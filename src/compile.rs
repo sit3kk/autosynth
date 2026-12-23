@@ -115,6 +115,7 @@ impl NodePlan<'_> {
             bounds: &self.bounds,
             beat,
             inputs: &self.in_channels,
+            note_hz: midi_hz(60.0),
         }
     }
 
@@ -500,11 +501,22 @@ impl<'r> Plan<'r> {
 
     /// How long a voice sounds when its note is held for `held` seconds;
     /// infinite when nothing ends it.
-    pub(crate) fn voice_life(&self, held: f64) -> f64 {
+    pub(crate) fn voice_life(&self, held: f64, midi: i32) -> f64 {
+        let life = self.life(held, midi, true);
+        if life.is_finite() {
+            life
+        } else {
+            self.life(held, midi, false).max(held)
+        }
+    }
+
+    /// The same, with or without what goes on by itself after its input.
+    fn life(&self, held: f64, midi: i32, sings: bool) -> f64 {
         let beat = self.beat();
         let mut ends = Vec::with_capacity(self.voice.len());
         for n in &self.voice {
-            let reach = n.reach(beat);
+            let mut reach = n.reach(beat);
+            reach.note_hz = midi_hz(f64::from(midi));
             let of = |s: &Src| match *s {
                 Src::Node(k) => ends[k],
                 Src::Note(4) => held,
@@ -522,7 +534,10 @@ impl<'r> Plan<'r> {
             let e = match n.def.ends {
                 Ends::Never => f64::INFINITY,
                 Ends::At(f) => f(&reach, held),
-                Ends::After(f) => inputs(Signal::Audio, None).unwrap_or(0.0) + f(&reach),
+                Ends::After(f) => {
+                    let ring = Some(f(&reach)).filter(|r| sings || r.is_finite());
+                    inputs(Signal::Audio, None).unwrap_or(0.0) + ring.unwrap_or(0.0)
+                }
                 Ends::With(port) => inputs(Signal::Audio, None)
                     .unwrap_or(0.0)
                     .min(inputs(Signal::Control, Some(port)).unwrap_or(f64::INFINITY)),

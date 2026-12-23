@@ -8,7 +8,7 @@
       {
         "id": "a",
         "type": "wavetable",
-        "params": {"bank": "vowel", "unison": 3, "spread": 0.9, "drift_cents": 5, "phase_mode": "random"}
+        "params": {"bank": "vowel", "position": 0.5, "unison": 3, "spread": 0.9, "drift_cents": 5, "phase_mode": "random"}
       },
       {"id": "b", "type": "osc", "params": {"wave": "triangle", "tune_st": -12, "phase_mode": "random"}},
       {"id": "env", "type": "adsr", "params": {"sustain": 0.85, "curve": 0.5}},
@@ -23,7 +23,7 @@
         "id": "vca",
         "type": "amp",
         "inputs": {"in": "filt", "gain": "env"},
-        "params": {"velocity": 0.6, "level_db": -10.7}
+        "params": {"velocity": 0.6, "level_db": -13.6}
       }
     ],
     "voice_out": "vca",
@@ -45,7 +45,7 @@
     ],
     "out": "room",
     "modulation": [
-      {"from": "tide", "to": "a.position", "amount": 0.35},
+      {"from": "tide", "to": "a.position", "amount": 0.42},
       {"from": "tide", "to": "filt.cutoff_hz", "amount": 0.8},
       {"from": "drift", "to": "a.position", "amount": 0.08},
       {"from": "drift", "to": "filt.cutoff_hz", "amount": 0.3}

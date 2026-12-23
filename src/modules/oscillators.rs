@@ -157,9 +157,9 @@ impl Copies {
                     } else {
                         k as f64 * 0.618_033_988_75
                     };
-                // Neighbours in pitch go to opposite sides.
-                let side = if k % 2 == 0 { at.abs() } else { -at.abs() } * spread;
-                let side = if n % 2 == 1 && k == n / 2 { 0.0 } else { side };
+                // Neighbours in pitch go to opposite sides, and so do the two
+                // copies as far above and below the note: the sides balance.
+                let side = if k.min(n - 1 - k) % 2 == 0 { -at } else { at } * spread;
                 Copy {
                     phase: phase.rem_euclid(1.0),
                     at,

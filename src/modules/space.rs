@@ -1,7 +1,7 @@
 use super::blend;
 use crate::dsp::{Delay, OnePole};
 use crate::registry::*;
-use std::f64::consts::TAU;
+use std::f64::consts::{FRAC_1_SQRT_2, TAU};
 
 struct Chorus {
     lines: [Delay; 2],
@@ -29,8 +29,12 @@ impl Module for Chorus {
                 line.read((base + dep * (TAU * (self.phase + p)).sin()).max(1.0))
             };
             // Two readings a side, a quarter of a cycle between the sides.
-            let wl = 0.7 * (tap(&self.lines[0], 0.0) + tap(&self.lines[0], 0.5));
-            let wr = 0.7 * (tap(&self.lines[1], 0.25) + tap(&self.lines[1], 0.75));
+            // They add up in step at depth 0 and like noise when far apart; the
+            // curve between holds pink noise at its level.
+            let far = io.params[depth].at(i);
+            let gain = 0.5 + (FRAC_1_SQRT_2 - 0.5) * (far / (far + 1.0)).sqrt();
+            let wl = gain * (tap(&self.lines[0], 0.0) + tap(&self.lines[0], 0.5));
+            let wr = gain * (tap(&self.lines[1], 0.25) + tap(&self.lines[1], 0.75));
             let m = io.params[mix].at(i);
             io.out.l[i] = blend(l, wl, m);
             io.out.r[i] = blend(r, wr, m);
@@ -194,7 +198,7 @@ const LINES: [f64; 8] = [31.7, 37.1, 41.9, 47.3, 53.9, 61.1, 71.3, 83.9];
 const DIFFUSE: [f64; 4] = [4.77, 3.59, 12.73, 9.31];
 
 struct Reverb {
-    before: Delay,
+    before: [Delay; 2],
     wait: f64,
     spread: [(Delay, usize); 8],
     lines: Vec<(Delay, usize, f64)>,
@@ -213,10 +217,11 @@ impl Module for Reverb {
         for i in 0..io.n {
             let l = io.ports[0].l[i];
             let r = if self.stereo_in { io.ports[0].r[i] } else { l };
-            self.before.push(0.5 * (l + r));
+            self.before[0].push(0.5 * (l + r));
+            self.before[1].push(0.35 * (l - r));
             // The two sides are smeared apart, then share the lines.
-            let x = self.before.read(self.wait);
-            let mut sides = [x + 0.35 * (l - r), x - 0.35 * (l - r)];
+            let [mid, side] = [0, 1].map(|k| self.before[k].read(self.wait));
+            let mut sides = [mid + side, mid - side];
             for (c, x) in sides.iter_mut().enumerate() {
                 for (d, len) in &mut self.spread[c * 4..c * 4 + 4] {
                     let back = d.back(*len - 1);
@@ -299,7 +304,7 @@ pub(super) fn reverb() -> ModuleDef {
             let decay = s.number("decay_s");
             let len = |ms: f64| ((ms * 0.001 * s.rate).round() as usize).max(2);
             Box::new(Reverb {
-                before: Delay::new((0.26 * s.rate) as usize),
+                before: [0, 1].map(|_| Delay::new((0.26 * s.rate) as usize)),
                 wait: s.number("predelay_ms") * 0.001 * s.rate,
                 spread: std::array::from_fn(|k| {
                     let n = len(DIFFUSE[k % 4] * if k < 4 { 1.0 } else { 1.13 } * size.min(1.2));

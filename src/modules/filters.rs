@@ -1,9 +1,14 @@
 use super::like_input;
 use crate::dsp::{db, prewarp, OnePole, Svf};
 use crate::registry::*;
+use std::f64::consts::{SQRT_2, TAU};
 
 /// Samples between two values of a moving cutoff.
 const HOLD: usize = 4;
+/// The feedback of a ladder at resonance 1; it sings from 4.
+const LADDER_FEEDBACK: f64 = 4.15;
+/// Time constants in a fall of 60 dB.
+const SIXTY_DB: f64 = 6.907_755_278_982_137;
 
 struct Filter {
     mode: usize,
@@ -25,6 +30,39 @@ fn tracked(cutoff: f64, track: f64, hz: f64) -> f64 {
     }
 }
 
+/// The damping for a resonance: 0 is a flat Butterworth, 1 rings for long but
+/// never by itself. A square up to `KNEE`, then the exponential that goes on
+/// at the same slope, so every step up to 1 is heard.
+fn damping(resonance: f64) -> f64 {
+    const KNEE: f64 = 0.7;
+    let left = 1.0 - resonance.min(KNEE);
+    let past = (resonance - KNEE).max(0.0);
+    SQRT_2 * left * left * (-2.0 * past / (1.0 - KNEE)).exp()
+}
+
+/// The lowest corner a filter can have under a note.
+fn lowest(r: &Reach) -> f64 {
+    let (cutoff, _) = r.bounds("cutoff_hz");
+    let (lo, hi) = r.bounds("key_track");
+    tracked(cutoff, lo, r.note_hz).min(tracked(cutoff, hi, r.note_hz))
+}
+
+/// How long a filter rings after its input, to -60 dB.
+fn filter_ring(r: &Reach) -> f64 {
+    SIXTY_DB / (0.5 * damping(r.bounds("resonance").1) * TAU * lowest(r))
+}
+
+/// The same for a ladder, from the slowest of its four poles; infinite when
+/// it can sing by itself.
+fn ladder_ring(r: &Reach) -> f64 {
+    let left = 1.0 - (LADDER_FEEDBACK * r.bounds("resonance").1 / 4.0).powf(0.25);
+    if left > 0.0 {
+        SIXTY_DB / (left * TAU * lowest(r))
+    } else {
+        f64::INFINITY
+    }
+}
+
 impl Module for Filter {
     fn run(&mut self, io: &mut Io) {
         let (c, q, t) = (
@@ -36,8 +74,7 @@ impl Module for Filter {
         while i < io.n {
             let end = (i + HOLD).min(io.n);
             let g = prewarp(tracked(c.at(end - 1), t, io.note.hz[end - 1]), self.rate);
-            // 0 is a flat Butterworth, 1 rings for long but never by itself.
-            let k = std::f64::consts::SQRT_2 * (1.0 - q.at(end - 1)).powi(2).max(0.012);
+            let k = damping(q.at(end - 1));
             for ch in 0..self.channels {
                 let x = io.ports[0].ch(ch);
                 let o = io.out.ch_mut(ch);
@@ -47,7 +84,7 @@ impl Module for Filter {
                     let stages = if self.steep { 2 } else { 1 };
                     for (n, s) in s.iter_mut().enumerate().take(stages) {
                         // The second stage is flat: one resonance, not two.
-                        let k = if n == 0 { k } else { std::f64::consts::SQRT_2 };
+                        let k = if n == 0 { k } else { SQRT_2 };
                         let (lp, bp, hp) = s.tick(y, g, k);
                         y = match self.mode {
                             0 => lp,
@@ -96,7 +133,7 @@ pub(super) fn filter() -> ModuleDef {
             ),
         ],
         channels: like_input,
-        ends: Ends::After(|_| 0.0),
+        ends: Ends::After(filter_ring),
         settles: |_| 0.3,
         cost: |r| {
             let stages = 1.0 + r.choice("slope") as f64;
@@ -136,7 +173,7 @@ impl Module for Ladder {
             let hz = tracked(io.params[cutoff].at(j), track, io.note.hz[j]);
             let g = prewarp(hz, self.rate);
             let a = g / (1.0 + g);
-            let k = 4.15 * io.params[resonance].at(j);
+            let k = LADDER_FEEDBACK * io.params[resonance].at(j);
             let d = db(io.params[drive].at(j));
             // Resonance thins the lows of a ladder; this gives them back.
             let up = d * (1.0 + io.params[bass].at(j) * k * 0.6);
@@ -205,7 +242,7 @@ pub(super) fn ladder() -> ModuleDef {
             ),
         ],
         channels: like_input,
-        ends: Ends::After(|_| 0.0),
+        ends: Ends::After(ladder_ring),
         settles: |_| 0.3,
         cost: |r| 8.0 + 20.0 * like_input(r) as f64,
         make: |s| {

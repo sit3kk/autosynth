@@ -225,6 +225,8 @@ pub struct Reach<'a> {
     pub beat: f64,
     /// Channels of each input port.
     pub inputs: &'a [usize],
+    /// The pitch of the note, where the end of a voice is asked for; else C4.
+    pub note_hz: f64,
 }
 
 impl Reach<'_> {
@@ -528,7 +530,9 @@ pub enum Ends {
     /// So many seconds after the voice starts, given how long the note is
     /// held (an envelope, a struck string).
     At(fn(&Reach, f64) -> f64),
-    /// So many seconds after its inputs (a filter: 0).
+    /// So many seconds after its inputs (a filter: its ring). Infinite is a
+    /// module that sounds by itself: only an amplifier ends it, or else the
+    /// end of the note and of what feeds it.
     After(fn(&Reach) -> f64),
     /// When its input or the control port of this name does, whichever is
     /// first (an amplifier).

@@ -34,6 +34,7 @@ impl Module for Drive {
     fn run(&mut self, io: &mut Io) {
         let d = &io.params[self.drive];
         let bias = io.params[self.bias].at(0);
+        let rest = shape(self.shape, bias);
         let dc = OnePole::coef(8.0, self.rate);
         let of = |i: usize| {
             let k = db(d.at(i));
@@ -53,7 +54,8 @@ impl Module for Drive {
             let m = io.params[self.mix].at(i);
             for c in 0..self.channels {
                 let x = io.ports[0].ch(c)[i];
-                let mut y = shape(self.shape, k * x + bias) * down;
+                // Silence stays silence, whatever the bias.
+                let mut y = (shape(self.shape, k * x + bias) - rest) * down;
                 if bias != 0.0 || self.shape == 1 {
                     y -= self.dc[c].lp(y, dc);
                 }
