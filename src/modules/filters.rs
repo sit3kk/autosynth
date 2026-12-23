@@ -1,12 +1,12 @@
 use super::like_input;
-use crate::dsp::{db, prewarp, OnePole, Svf};
+use crate::dsp::{db, prewarp, rest, OnePole, Oversampler, Svf};
 use crate::registry::*;
 use std::f64::consts::{SQRT_2, TAU};
 
 /// Samples between two values of a moving cutoff.
 const HOLD: usize = 4;
-/// The feedback of a ladder at resonance 1; it sings from 4.
-const LADDER_FEEDBACK: f64 = 4.15;
+/// The feedback of a ladder at resonance 1, against the one it sings from.
+const LADDER_FEEDBACK: f64 = 1.0375;
 /// Time constants in a fall of 60 dB.
 const SIXTY_DB: f64 = 6.907_755_278_982_137;
 
@@ -53,9 +53,14 @@ fn filter_ring(r: &Reach) -> f64 {
 }
 
 /// The same for a ladder, from the slowest of its four poles; infinite when
-/// it can sing by itself.
+/// it can sing by itself. With no feedback a diode ladder has a slower one.
 fn ladder_ring(r: &Reach) -> f64 {
-    let left = 1.0 - (LADDER_FEEDBACK * r.bounds("resonance").1 / 4.0).powf(0.25);
+    let left = 1.0 - (LADDER_FEEDBACK * r.bounds("resonance").1).powf(0.25);
+    let left = if r.choice("circuit") == 1 {
+        left.min(0.1)
+    } else {
+        left
+    };
     if left > 0.0 {
         SIXTY_DB / (left * TAU * lowest(r))
     } else {
@@ -157,44 +162,139 @@ pub(super) fn filter() -> ModuleDef {
 
 struct Ladder {
     p: [usize; 5],
+    diode: bool,
     rate: f64,
-    s: [[f64; 4]; 2],
-    channels: usize,
+    s: Vec<(Oversampler, Rungs)>,
+}
+
+/// The four capacitors of one channel.
+#[derive(Clone, Default)]
+struct Rungs {
+    /// The state of each trapezoidal integrator.
+    s: [f64; 4],
+    /// The voltage across the input and each rung, a sample ago.
+    v: [f64; 5],
+}
+
+/// Where a circuit sings.
+struct Circuit {
+    /// The feedback.
+    feedback: f64,
+    /// Its own corner against the pitch.
+    corner: f64,
+    /// The mean on the input is half a sample late. What makes up for it in
+    /// the corner and in the feedback, for each radian a sample of the pitch.
+    late: (f64, f64),
+    /// How far the bends pull the pitch down as the feedback grows past 1.
+    loud: f64,
+}
+
+const TRANSISTOR: Circuit = Circuit {
+    feedback: 4.0,
+    corner: 1.0,
+    late: (0.253, 0.5),
+    loud: 0.23,
+};
+const DIODE: Circuit = Circuit {
+    feedback: 17.0,
+    corner: SQRT_2,
+    late: (0.385, 0.7),
+    loud: 0.14,
+};
+
+/// How much of a voltage gets through a transistor pair or a diode: a curve
+/// that bends like `tanh`, as a factor.
+#[inline]
+fn bend(v: f64) -> f64 {
+    1.0 / (1.0 + v * v).sqrt()
+}
+
+impl Rungs {
+    /// One sample. `g` is the prewarped corner, `k` the feedback. Every rung
+    /// bends, and the loop is solved without a delay for the bends of the
+    /// sample before.
+    #[inline]
+    fn tick<const DIODE: bool>(&mut self, x: f64, g: f64, k: f64) -> f64 {
+        let t = self.v.map(bend);
+        let s = &mut self.s;
+        let mut y = [0.0; 4];
+        // Each voltage as a + b * (the next one) + c * (the input).
+        let (mut a, mut b, mut c) = ([0.0; 4], [0.0; 4], [0.0; 4]);
+        for i in 0..4 {
+            // Diodes hold each capacitor to both neighbours, and all but the
+            // first one is twice as large.
+            let g = if DIODE && i > 0 { 0.5 * g } else { g };
+            let up = if DIODE && i < 3 { g * t[i + 1] } else { 0.0 };
+            let from = if i == 0 { g } else { g * t[i] };
+            let (pa, pb, pc) = match i {
+                0 => (0.0, 0.0, 1.0),
+                _ => (a[i - 1], b[i - 1], c[i - 1]),
+            };
+            // What flows in is `from * (y[i-1] - y[i])` between diodes, and
+            // `from * y[i-1]` between transistors.
+            let back = if DIODE && i > 0 { from } else { 0.0 };
+            let n = 1.0 / (1.0 + g * t[i + 1] + back - from * pb);
+            a[i] = (s[i] + from * pa) * n;
+            b[i] = up * n;
+            c[i] = from * pc * n;
+        }
+        // The input bends most, so it is solved as it is now, and read as its
+        // mean since the sample before, which keeps aliases down. What comes
+        // back of it within a sample is small: this closes in fast.
+        let open = x - k * a[3];
+        let last = self.v[0];
+        let root = (1.0 + last * last).sqrt();
+        let mean = |u: f64| (u + last) / ((1.0 + u * u).sqrt() + root);
+        let mut u = open - k * c[3] * mean(last);
+        u = open - k * c[3] * mean(u);
+        let flow = mean(u);
+        y[3] = a[3] + c[3] * flow;
+        for i in (0..3).rev() {
+            y[i] = a[i] + b[i] * y[i + 1] + c[i] * flow;
+        }
+        for (s, y) in s.iter_mut().zip(y) {
+            *s = rest(2.0 * y - *s);
+        }
+        self.v = if DIODE {
+            [u, y[0] - y[1], y[1] - y[2], y[2] - y[3], y[3]]
+        } else {
+            [u, y[0], y[1], y[2], y[3]]
+        };
+        y[3]
+    }
 }
 
 impl Module for Ladder {
     fn run(&mut self, io: &mut Io) {
         let [cutoff, resonance, drive, bass, track] = self.p;
         let track = io.params[track].at(0);
+        let rate = self.rate * Oversampler::factor(self.rate) as f64;
+        let c = if self.diode { &DIODE } else { &TRANSISTOR };
         let mut i = 0;
         while i < io.n {
             let end = (i + HOLD).min(io.n);
             let j = end - 1;
             let hz = tracked(io.params[cutoff].at(j), track, io.note.hz[j]);
-            let g = prewarp(hz, self.rate);
-            let a = g / (1.0 + g);
-            let k = LADDER_FEEDBACK * io.params[resonance].at(j);
+            let hz = hz.min(0.45 * self.rate);
+            let w = TAU * hz / rate;
+            let q = LADDER_FEEDBACK * io.params[resonance].at(j);
+            let sharp = 1.0 + c.late.0 * w + c.loud * (q - 1.0).max(0.0);
+            let g = prewarp(hz, rate) * c.corner * sharp;
+            let k = c.feedback * q / (1.0 + c.late.1 * w);
             let d = db(io.params[drive].at(j));
             // Resonance thins the lows of a ladder; this gives them back.
             let up = d * (1.0 + io.params[bass].at(j) * k * 0.6);
-            let down = d.powf(-0.6);
-            let a4 = a * a * a * a;
-            for ch in 0..self.channels {
-                let s = &mut self.s[ch];
+            // A sine at half scale keeps about its level.
+            let down = bend(0.5) / (d * bend(0.5 * d));
+            for (ch, (over, s)) in self.s.iter_mut().enumerate() {
                 let x = io.ports[0].ch(ch);
                 let o = io.out.ch_mut(ch);
                 for j in i..end {
-                    // The feedback is solved without a delay, then bent.
-                    let b = 1.0 - a;
-                    let past = b * (((s[0] * a + s[1]) * a + s[2]) * a + s[3]);
-                    let u = (x[j] * up - k * past) / (1.0 + k * a4);
-                    let mut y = u.tanh();
-                    for s in s.iter_mut() {
-                        let v = (y - *s) * a;
-                        y = v + *s;
-                        *s = y + v;
-                    }
-                    o[j] = y * down;
+                    o[j] = if self.diode {
+                        over.run(x[j], |x| down * s.tick::<true>(up * x, g, k))
+                    } else {
+                        over.run(x[j], |x| down * s.tick::<false>(up * x, g, k))
+                    };
                 }
             }
             i = end;
@@ -211,6 +311,12 @@ pub(super) fn ladder() -> ModuleDef {
             "a 24 dB low-pass that saturates and squeals like an analogue ladder: acid, fat basses",
         inputs: vec![PortDef::audio("in", "what is filtered")],
         params: vec![
+            ParamDef::choice(
+                "circuit",
+                &["transistor", "diode"],
+                "transistor",
+                "transistor is round and full; diode is rubbery and brighter under the corner's peak, with thinner lows",
+            ),
             ParamDef::log("cutoff_hz", (20.0, 20000.0), 800.0, "Hz", "the corner"),
             ParamDef::linear(
                 "resonance",
@@ -244,7 +350,7 @@ pub(super) fn ladder() -> ModuleDef {
         channels: like_input,
         ends: Ends::After(ladder_ring),
         settles: |_| 0.3,
-        cost: |r| 8.0 + 20.0 * like_input(r) as f64,
+        cost: |r| 10.0 + (108 * Oversampler::factor(r.rate) * like_input(r)) as f64,
         make: |s| {
             Box::new(Ladder {
                 p: [
@@ -255,9 +361,9 @@ pub(super) fn ladder() -> ModuleDef {
                     "key_track",
                 ]
                 .map(|p| s.param(p)),
+                diode: s.choice("circuit") == 1,
                 rate: s.rate,
-                s: Default::default(),
-                channels: s.channels,
+                s: vec![(Oversampler::new(s.rate), Rungs::default()); s.channels],
             })
         },
         ..ModuleDef::blank()
