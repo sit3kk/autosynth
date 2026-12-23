@@ -997,9 +997,9 @@ impl Graph {
                             }
                         }
                         None => {
-                            for i in 0..n {
+                            for (i, o) in port.l.iter_mut().enumerate().take(n) {
                                 let x = control(src, i) * gain;
-                                port.l[i] = if s == 0 { x } else { port.l[i] + x };
+                                *o = if s == 0 { x } else { *o + x };
                             }
                         }
                     }
