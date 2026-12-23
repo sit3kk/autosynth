@@ -29,7 +29,7 @@
         "id": "vca",
         "type": "amp",
         "inputs": {"in": ["cloud", "clicks"], "gain": "env"},
-        "params": {"level_db": -3.9}
+        "params": {"level_db": -1.5}
       }
     ],
     "voice_out": "vca",

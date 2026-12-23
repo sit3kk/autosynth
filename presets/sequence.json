@@ -13,7 +13,7 @@
         "inputs": {"in": "a"},
         "params": {"slope": "24", "resonance": 0.3, "key_track": 0.5}
       },
-      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": -5.0}}
+      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": -4.2}}
     ],
     "voice_out": "vca",
     "shared_nodes": [

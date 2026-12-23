@@ -139,11 +139,12 @@ pub(super) fn adsr() -> ModuleDef {
         ],
         ends: Ends::At(|r, held| {
             let hi = |p| r.bounds(p).1 * 0.001;
-            let end = held + hi("release_ms");
-            if r.bounds("sustain").1 == 0.0 {
-                end.min(hi("attack_ms") + hi("hold_ms") + hi("decay_ms") + 0.001)
+            let fallen = hi("attack_ms") + hi("hold_ms") + hi("decay_ms") + 0.001;
+            // With no sustain a note held past its decay is silent already.
+            if r.bounds("sustain").1 == 0.0 && held >= fallen {
+                fallen
             } else {
-                end
+                held + hi("release_ms")
             }
         }),
         cost: |_| 7.0,

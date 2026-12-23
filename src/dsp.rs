@@ -269,10 +269,41 @@ pub fn classic() -> &'static Classic {
 /// The names of the wavetable banks, in the order of [`bank`].
 pub const BANKS: &[&str] = &["classic", "vowel", "glass", "digital"];
 
+/// Scales the frames of a bank to one loudness, that of a sine at -6 dB, so
+/// that a move through it changes the colour and not the level. It is
+/// reckoned for A3, with the lift of the ear's curve above 1.5 kHz.
+fn even(mut frames: Vec<Wave>) -> Vec<Wave> {
+    for w in &mut frames {
+        let mut re: Vec<f64> = (0..TABLE).map(|i| f64::from(w.levels[0][i + 1])).collect();
+        let mut im = vec![0.0; TABLE];
+        fft(&mut re, &mut im, false);
+        let power: f64 = (1..TABLE / 2)
+            .map(|n| {
+                let x = (n as f64 * 220.0 / 1500.0).powi(2);
+                (re[n].powi(2) + im[n].powi(2)) * (1.0 + 2.5 * x) / (1.0 + x)
+            })
+            .sum::<f64>()
+            * 2.0
+            / (TABLE * TABLE) as f64;
+        let scale = (0.25 / power).sqrt() as f32;
+        for x in w.levels.iter_mut().flatten() {
+            *x *= scale;
+        }
+    }
+    frames
+}
+
 /// A bank of single-cycle frames to morph through, computed from formulas
-/// (no recorded or third-party table).
+/// (no recorded or third-party table) and as loud as each other.
 pub fn bank(index: usize) -> &'static [Wave] {
     static B: [OnceLock<Vec<Wave>>; 4] = [const { OnceLock::new() }; 4];
+    let index = index.min(3);
+    B[index].get_or_init(|| even(frames(index)))
+}
+
+/// The frames of a bank. Their partials keep one phase from frame to frame,
+/// or they would cancel halfway between two.
+fn frames(index: usize) -> Vec<Wave> {
     let formant = |n: usize, peaks: [(f64, f64); 3]| -> (f64, f64) {
         let f = n as f64;
         let tilt = 0.15 / f;
@@ -282,7 +313,7 @@ pub fn bank(index: usize) -> &'static [Wave] {
             .sum();
         (tilt + a, 0.0)
     };
-    B[index.min(3)].get_or_init(|| match index {
+    match index {
         0 => vec![
             Wave::from_harmonics(|n| (if n == 1 { 1.0 } else { 0.0 }, 0.0)),
             Wave::from_harmonics(|n| {
@@ -291,7 +322,7 @@ pub fn bank(index: usize) -> &'static [Wave] {
             }),
             Wave::from_harmonics(|n| (1.0 / n as f64, 0.0)),
             Wave::from_harmonics(|n| (if n % 2 == 1 { 1.0 / n as f64 } else { 0.0 }, 0.0)),
-            Wave::from_harmonics(|n| (0.0, (PI * n as f64 * 0.1).sin() / n as f64)),
+            Wave::from_harmonics(|n| ((PI * n as f64 * 0.1).sin() / n as f64, 0.0)),
         ],
         1 => [
             [(5.0, 1.0), (9.0, 0.6), (20.0, 0.25)],
@@ -324,14 +355,14 @@ pub fn bank(index: usize) -> &'static [Wave] {
             .map(|k| {
                 Wave::from_harmonics(move |n| {
                     let r = random_at(0x5EED + k, n as i64);
-                    let s = random_at(0xFACE + k, n as i64).signum();
+                    let s = random_at(0xFACE, n as i64).signum();
                     let keep = n == 1 || r > 0.2 - 0.25 * k as f64;
                     let tilt = (n as f64).powf(-1.6 + 0.2 * k as f64);
                     (if keep && n < 200 { s * tilt } else { 0.0 }, 0.0)
                 })
             })
             .collect(),
-    })
+    }
 }
 
 /// The linear-phase low-pass that brings the engine rate down by `factor`:
