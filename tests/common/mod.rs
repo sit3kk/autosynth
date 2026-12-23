@@ -19,7 +19,7 @@ pub fn tone(osc: Value, notes: Value) -> Value {
 }
 
 pub fn a4() -> Value {
-    json!([{"beat": 0, "length_beats": 3.5, "note": "A4"}])
+    json!([{"bar": 0, "beat": 0, "length_beats": 3.5, "note": "A4"}])
 }
 
 pub fn render(v: &Value) -> Rendered {

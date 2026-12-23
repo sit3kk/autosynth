@@ -502,7 +502,6 @@ impl Mode {
 #[serde(deny_unknown_fields)]
 pub struct Note {
     /// The bar it starts in, from 0.
-    #[serde(default)]
     pub bar: u32,
     /// The beat in that bar, from 0 to below 4.
     pub beat: f64,

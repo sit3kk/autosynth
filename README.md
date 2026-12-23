@@ -23,7 +23,7 @@ let patch = Patch::from_json(&json!({
         ],
         "voice_out": "vca"
     },
-    "performance": {"bars": 1, "bpm": 120, "notes": [{"beat": 0, "length_beats": 2, "note": "A3"}]}
+    "performance": {"bars": 1, "bpm": 120, "notes": [{"bar": 0, "beat": 0, "length_beats": 2, "note": "A3"}]}
 }))?;
 let sound = patch.plan(&registry)?.render(&Options::default())?;
 let file: Vec<u8> = wav::to_bytes(sound.rate, &sound.left, &sound.right);

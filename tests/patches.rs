@@ -321,7 +321,7 @@ fn a_bass_that_ducks_is_measured_as_leaving_the_kick_its_room() {
     let bass = |depth: f64| {
         let mut p = tone(
             json!({"wave": "sine"}),
-            json!([{"beat": 0, "length_beats": 8, "note": "A1"}]),
+            json!([{"bar": 0, "beat": 0, "length_beats": 8, "note": "A1"}]),
         );
         p["performance"]["bars"] = json!(2);
         p["performance"]["bpm"] = json!(130);

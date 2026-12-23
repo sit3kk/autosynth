@@ -6,7 +6,7 @@ use serde_json::json;
 #[test]
 fn poly_steals_the_note_released_longest_ago_and_says_so() {
     let notes: Vec<_> = (0..6)
-        .map(|k| json!({"beat": 0.1 * f64::from(k), "length_beats": 3, "note": (["A3", "C4", "E4", "G4", "B4", "D5"][k as usize])}))
+        .map(|k| json!({"bar": 0, "beat": 0.1 * f64::from(k), "length_beats": 3, "note": (["A3", "C4", "E4", "G4", "B4", "D5"][k as usize])}))
         .collect();
     let mut p = tone(json!({"wave": "sine"}), json!(notes));
     p["instrument"]["voice"] = json!({"polyphony": 4});
@@ -29,7 +29,7 @@ fn poly_steals_the_note_released_longest_ago_and_says_so() {
 #[test]
 fn a_steal_does_not_click() {
     let notes: Vec<_> = (0..16)
-        .map(|k| json!({"beat": 0.25 * f64::from(k), "length_beats": 0.25, "note": "A2"}))
+        .map(|k| json!({"bar": 0, "beat": 0.25 * f64::from(k), "length_beats": 0.25, "note": "A2"}))
         .collect();
     let mut p = tone(json!({"wave": "sine"}), json!(notes));
     p["instrument"]["voice"] = json!({"polyphony": 1});
@@ -51,8 +51,8 @@ fn a_mono_line_glides_from_note_to_note() {
         let mut p = tone(
             json!({"wave": "sine"}),
             json!([
-                {"beat": 0, "length_beats": 1, "note": "A3"},
-                {"beat": 1, "length_beats": 2, "note": "A4", "slide": slide}
+                {"bar": 0, "beat": 0, "length_beats": 1, "note": "A3"},
+                {"bar": 0, "beat": 1, "length_beats": 2, "note": "A4", "slide": slide}
             ]),
         );
         p["instrument"]["voice"] = json!({"mode": "mono", "glide_ms": 200, "glide": mode});
@@ -73,8 +73,8 @@ fn legato_keeps_the_envelope_and_a_new_note_starts_it() {
         let mut p = tone(
             json!({"wave": "sine"}),
             json!([
-                {"beat": 0, "length_beats": 2.5, "note": "A4"},
-                {"beat": 2, "length_beats": 1.5, "note": "C5"}
+                {"bar": 0, "beat": 0, "length_beats": 2.5, "note": "A4"},
+                {"bar": 0, "beat": 2, "length_beats": 1.5, "note": "C5"}
             ]),
         );
         p["instrument"]["voice"] = json!({"mode": "mono", "legato": legato});
@@ -91,7 +91,7 @@ fn legato_keeps_the_envelope_and_a_new_note_starts_it() {
 fn a_mono_note_that_ends_gives_the_voice_back_silent() {
     let mut p = tone(
         json!({}),
-        json!([{"beat": 0, "length_beats": 1, "note": "A3"}, {"beat": 2, "length_beats": 1, "note": "A3"}]),
+        json!([{"bar": 0, "beat": 0, "length_beats": 1, "note": "A3"}, {"bar": 0, "beat": 2, "length_beats": 1, "note": "A3"}]),
     );
     p["instrument"]["voice"] = json!({"mode": "mono"});
     let o = render(&p);
@@ -103,9 +103,9 @@ fn velocity_and_accent_are_two_controls() {
     let mut p = tone(
         json!({"wave": "sine"}),
         json!([
-            {"beat": 0, "length_beats": 0.9, "note": "A4"},
-            {"beat": 1, "length_beats": 0.9, "note": "A4", "velocity": 0.5},
-            {"beat": 2, "length_beats": 0.9, "note": "A4", "accent": true}
+            {"bar": 0, "beat": 0, "length_beats": 0.9, "note": "A4"},
+            {"bar": 0, "beat": 1, "length_beats": 0.9, "note": "A4", "velocity": 0.5},
+            {"bar": 0, "beat": 2, "length_beats": 0.9, "note": "A4", "accent": true}
         ]),
     );
     p["instrument"]["modulation"] =
@@ -122,7 +122,7 @@ fn a_reset_phase_repeats_and_a_random_one_does_not() {
         let p = tone(
             json!({"wave": "saw", "phase_mode": mode}),
             json!([
-            {"beat": 0, "length_beats": 0.5, "note": "A3"}, {"beat": 2, "length_beats": 0.5, "note": "A3"}]),
+            {"bar": 0, "beat": 0, "length_beats": 0.5, "note": "A3"}, {"bar": 0, "beat": 2, "length_beats": 0.5, "note": "A3"}]),
         );
         let o = render(&p);
         (0..12_000)
@@ -140,7 +140,7 @@ fn an_endless_mono_line_goes_round_the_loop() {
     let mut p = tone(
         json!({"wave": "sine"}),
         json!([
-        {"beat": 0, "length_beats": 2, "note": "A3"}, {"beat": 2, "length_beats": 2, "note": "E4", "slide": true}]),
+        {"bar": 0, "beat": 0, "length_beats": 2, "note": "A3"}, {"bar": 0, "beat": 2, "length_beats": 2, "note": "E4", "slide": true}]),
     );
     p["performance"]["notes"][0]["slide"] = json!(true);
     p["instrument"]["voice"] = json!({"mode": "mono", "legato": true, "glide_ms": 80});

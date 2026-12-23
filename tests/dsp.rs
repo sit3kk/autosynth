@@ -15,7 +15,7 @@ fn notes_are_in_tune_whatever_the_wave_and_the_rate() {
         for rate in [44_100, 48_000, 96_000] {
             let p = tone(
                 json!({"wave": wave}),
-                json!([{"beat": 0, "length_beats": 3.5, "note": note}]),
+                json!([{"bar": 0, "beat": 0, "length_beats": 3.5, "note": note}]),
             );
             let o = render_with(
                 &p,
@@ -40,7 +40,7 @@ fn the_physical_models_are_in_tune() {
         for (note, hz) in [("A2", 110.0), ("A4", 440.0), ("A5", 880.0)] {
             let mut p = tone(
                 json!({}),
-                json!([{"beat": 0, "length_beats": 3.9, "note": note}]),
+                json!([{"bar": 0, "beat": 0, "length_beats": 3.9, "note": note}]),
             );
             p["instrument"]["voice_nodes"][0] = json!({"id": "osc", "type": kind, "params": param});
             let o = render(&p);
@@ -126,7 +126,7 @@ fn a_loop_played_round_has_no_step_at_the_seam() {
 fn a_cut_tail_ends_in_silence_and_a_one_shot_does_not_click() {
     let mut p = tone(
         json!({}),
-        json!([{"beat": 0, "length_beats": 3.99, "note": "A3"}]),
+        json!([{"bar": 0, "beat": 0, "length_beats": 3.99, "note": "A3"}]),
     );
     p["performance"]["bars"] = Value::Null;
     p["performance"]["beats"] = json!(4);
@@ -141,7 +141,7 @@ fn high_notes_do_not_alias() {
     // A saw at 4186 Hz: what is not a multiple of it must lie far below.
     let p = tone(
         json!({"wave": "saw"}),
-        json!([{"beat": 0, "length_beats": 3.9, "note": "C8"}]),
+        json!([{"bar": 0, "beat": 0, "length_beats": 3.9, "note": "C8"}]),
     );
     let o = render(&p);
     let x = &o.left[4_800..52_800];
@@ -165,7 +165,7 @@ fn oversampling_lowers_the_aliases_of_a_fold() {
     let worst = |over: u32| {
         let mut p = tone(
             json!({"wave": "sine"}),
-            json!([{"beat": 0, "length_beats": 3.9, "note": "A6"}]),
+            json!([{"bar": 0, "beat": 0, "length_beats": 3.9, "note": "A6"}]),
         );
         p["instrument"]["oversample"] = json!(over);
         p["instrument"]["voice_nodes"].as_array_mut().unwrap().insert(1, json!(
@@ -242,7 +242,7 @@ fn extreme_settings_stay_finite_and_under_the_ceiling() {
             }
             inst["voice_nodes"] = json!(voice);
             let p = json!({"instrument": inst, "performance": {"bars": 1, "bpm": 200, "notes": [
-                {"beat": 0, "length_beats": 1.5, "note": "A1"}, {"beat": 2, "length_beats": 1, "note": "A7"}]}});
+                {"bar": 0, "beat": 0, "length_beats": 1.5, "note": "A1"}, {"bar": 0, "beat": 2, "length_beats": 1, "note": "A7"}]}});
             let o = render(&p);
             tried += 1;
             for x in o.left.iter().chain(&o.right) {
@@ -271,7 +271,7 @@ fn a_singing_filter_stays_bounded_while_its_corner_flies() {
                 {"from": "l", "to": "b.cutoff_hz", "amount": -6}
             ]
         },
-        "performance": {"bars": 4, "bpm": 120, "notes": [{"beat": 0, "length_beats": 15, "note": "A1"}]}
+        "performance": {"bars": 4, "bpm": 120, "notes": [{"bar": 0, "beat": 0, "length_beats": 15, "note": "A1"}]}
     });
     let o = render(&p);
     let peak = o.report.peak_before_guard_dbfs.unwrap();
@@ -322,7 +322,7 @@ fn unison_spread_is_stereo_and_survives_mono() {
 fn silence_is_silence() {
     let o = render(&tone(
         json!({}),
-        json!([{"beat": 0, "length_beats": 0.5, "note": "A4"}]),
+        json!([{"bar": 0, "beat": 0, "length_beats": 0.5, "note": "A4"}]),
     ));
     assert!(o.left[20_000..95_900]
         .iter()
@@ -372,7 +372,7 @@ fn an_effect_of_time_follows_the_tempo() {
     for bpm in [90.0, 140.0] {
         let mut p = tone(
             json!({"wave": "saw"}),
-            json!([{"beat": 0, "length_beats": 0.05, "note": "A4"}]),
+            json!([{"bar": 0, "beat": 0, "length_beats": 0.05, "note": "A4"}]),
         );
         p["performance"]["bpm"] = json!(bpm);
         p["instrument"]["shared_nodes"] = json!([{"id": "e", "type": "delay", "inputs": {"in": "voices"},
@@ -393,7 +393,7 @@ fn a_duck_dips_on_the_beat_and_on_triggers() {
     ] {
         let mut p = tone(
             json!({"wave": "sine"}),
-            json!([{"beat": 0, "length_beats": 4, "note": "A4"}]),
+            json!([{"bar": 0, "beat": 0, "length_beats": 4, "note": "A4"}]),
         );
         p["performance"]["triggers"] = json!([0.5, 2.25]);
         p["instrument"]["shared_nodes"] =
@@ -419,7 +419,7 @@ fn automation_lands_on_its_beat_and_a_jump_can_stay_sharp() {
     for (smooth, most) in [(0.0, 60), (100.0, 6_000)] {
         let mut p = tone(
             json!({"wave": "sine"}),
-            json!([{"beat": 0, "length_beats": 4, "note": "A5"}]),
+            json!([{"bar": 0, "beat": 0, "length_beats": 4, "note": "A5"}]),
         );
         p["performance"]["automation"] = json!([{"target": "vca.level_db", "smooth_ms": smooth,
             "points": [{"beat": 0, "value": -60, "curve": "hold"}, {"beat": 2, "value": -6}]}]);

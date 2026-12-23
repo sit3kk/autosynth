@@ -203,7 +203,10 @@ impl<'r> Plan<'r> {
         }
         // A node that could not be read would make every reference to it a
         // second, misleading error.
-        std::mem::take(&mut is).finish()?;
+        if nodes.len() < ins.voice_nodes.len() + ins.shared_nodes.len() {
+            is.finish()?;
+            unreachable!("a node that could not be read has its issue");
+        }
 
         connect(&mut is, &mut nodes);
         let lanes = targets(&mut is, ins, perf, &mut nodes);
