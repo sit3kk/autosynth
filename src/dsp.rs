@@ -57,6 +57,16 @@ impl Svf {
     }
 }
 
+/// A state that has died away comes to 0: denormal numbers are slow.
+#[inline]
+fn rest(x: f64) -> f64 {
+    if x.abs() < 1e-30 {
+        0.0
+    } else {
+        x
+    }
+}
+
 /// A one-pole low-pass.
 #[derive(Default, Clone, Copy)]
 pub struct OnePole {
@@ -75,7 +85,7 @@ impl OnePole {
     pub fn lp(&mut self, x: f64, a: f64) -> f64 {
         let v = (x - self.s) * a;
         let y = v + self.s;
-        self.s = y + v;
+        self.s = rest(y + v);
         y
     }
 }
@@ -137,7 +147,7 @@ impl HalfBand {
             let v = if i % 2 == 0 { &mut even } else { &mut odd };
             let y = (*v - self.y[i]) * self.a[i] + self.x[i];
             self.x[i] = *v;
-            self.y[i] = y;
+            self.y[i] = rest(y);
             *v = y;
         }
         (even, odd)
@@ -152,7 +162,7 @@ pub struct Oversampler {
 }
 
 impl Oversampler {
-    /// The power of two that brings `rate` to 352.8 kHz or more.
+    /// The power of two that brings `rate` to 352.8 kHz or more, at most `MOST`.
     pub fn factor(rate: f64) -> usize {
         ((352_800.0 / rate).ceil().max(1.0) as usize)
             .next_power_of_two()
@@ -531,6 +541,17 @@ pub fn decimator(factor: usize) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_oversampler_comes_to_rest() {
+        let mut o = Oversampler::new(48_000.0);
+        o.run(1.0, |v| v);
+        for _ in 0..48_000 {
+            o.run(0.0, |v| v);
+        }
+
+        assert!(o.up.iter().chain(&o.down).all(|s| s.y == [0.0; HALF]));
+    }
 
     #[test]
     fn an_oversampler_is_flat_and_clean() {

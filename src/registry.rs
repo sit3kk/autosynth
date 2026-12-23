@@ -227,6 +227,8 @@ pub struct Reach<'a> {
     pub inputs: &'a [usize],
     /// The pitch of the note, where the end of a voice is asked for; else C4.
     pub note_hz: f64,
+    /// The engine's rate, where the cost is asked for; else 48 kHz.
+    pub rate: f64,
 }
 
 impl Reach<'_> {

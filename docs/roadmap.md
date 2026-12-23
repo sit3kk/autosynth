@@ -3,6 +3,7 @@
 ## Known issues
 
 - [ ] `reverb`: the tail is thin
+- [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
 - [ ] `ladder`: bends only its input, and aliases when driven hard
 - [ ] `osc`: phase modulation of a saw aliases
 

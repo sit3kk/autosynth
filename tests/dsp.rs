@@ -193,6 +193,35 @@ fn distortion_of_high_notes_does_not_alias() {
 }
 
 #[test]
+fn the_clean_part_of_a_drive_ignores_its_drive() {
+    let mut p = tone(
+        json!({"wave": "sine"}),
+        json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A2"}]),
+    );
+    let i = &mut p["instrument"];
+    i["guard"] = json!("off");
+    i["voice_nodes"].as_array_mut().unwrap().insert(
+        1,
+        json!(
+        {"id": "x", "type": "drive", "inputs": {"in": "osc"}, "params": {"drive_db": 0, "mix": 0}}),
+    );
+    i["voice_nodes"][3]["inputs"]["in"] = json!("x");
+    let still = render(&p);
+    p["performance"]["automation"] = json!([{"target": "x.drive_db", "smooth_ms": 0, "points": [
+        {"beat": 0, "value": 48, "curve": "hold"}, {"beat": 1.1, "value": 0, "curve": "hold"},
+        {"beat": 1.6, "value": 48, "curve": "hold"}, {"beat": 2.2, "value": 0}]}]);
+    let moved = render(&p);
+    let off = still
+        .left
+        .iter()
+        .zip(&moved.left)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f32::max);
+
+    assert!(off < 1e-5, "{off}");
+}
+
+#[test]
 fn extreme_settings_stay_finite_and_under_the_ceiling() {
     // Every number of every module at both ends, on a loud source.
     use autosynth::registry::{Holds, Moves, Scope, Signal};

@@ -116,14 +116,17 @@ impl NodePlan<'_> {
             beat,
             inputs: &self.in_channels,
             note_hz: midi_hz(60.0),
+            rate: 48_000.0,
         }
     }
 
     /// Nanoseconds a sample, moving parameters included.
-    pub fn cost(&self, beat: f64) -> f64 {
+    pub fn cost(&self, beat: f64, rate: f64) -> f64 {
+        let mut reach = self.reach(beat);
+        reach.rate = rate;
         let moving = self.moving.iter().filter(|m| **m).count();
         let ports: usize = self.inputs.iter().map(Vec::len).sum();
-        (self.def.cost)(&self.reach(beat)) + 4.0 * moving as f64 + 1.0 * ports as f64
+        (self.def.cost)(&reach) + 4.0 * moving as f64 + 1.0 * ports as f64
     }
 }
 

@@ -119,15 +119,14 @@ impl Module for Drive {
                 }
                 let m = io.params[self.mix].at(i);
                 let x = io.ports[0].ch(c)[i];
-                io.out.ch_mut(c)[i] = s.over.run(k * x, |v| {
+                io.out.ch_mut(c)[i] = s.over.run(x, |x| {
                     // Silence stays silence, whatever the bias.
                     let rest = s.rest.next(kind, bias);
-                    let mut y = (s.wave.next(kind, v + bias) - rest) * down;
+                    let mut y = (s.wave.next(kind, k * x + bias) - rest) * down;
                     if bias != 0.0 || kind == 1 {
                         y -= s.dc.lp(y, dc);
                     }
                     // The clean part takes the same way, so the two stay in phase.
-                    let x = v / k;
                     x + (y - x) * m
                 });
             }
@@ -146,12 +145,12 @@ pub(super) fn drive() -> ModuleDef {
             ParamDef::choice("shape", &["tanh", "uneven", "hard", "fold"], "tanh", "tanh is warm; uneven adds even harmonics; hard clips; fold turns peaks back, metallic and moving"),
             ParamDef::linear("drive_db", (0.0, 48.0), 6.0, "dB", "how hard it is pushed; on fold, how many folds"),
             ParamDef::linear("bias", (-1.0, 1.0), 0.0, "", "pushes the wave to one side for more even harmonics"),
-            ParamDef::linear("mix", (0.0, 1.0), 1.0, "", "clean to distorted"),
+            ParamDef::linear("mix", (0.0, 1.0), 1.0, "", "clean to distorted; use it rather than a dry path beside the node, which the highs would cancel against"),
         ],
         channels: like_input,
         ends: Ends::After(|_| 0.0),
         settles: |_| 0.1,
-        cost: |r| 10.0 + 160.0 * like_input(r) as f64,
+        cost: |r| 10.0 + (40 * Oversampler::factor(r.rate) * like_input(r)) as f64,
         make: |s| {
             let kind = s.choice("shape");
             let side = Side {
