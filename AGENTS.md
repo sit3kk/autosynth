@@ -37,7 +37,7 @@ cargo run --release -- render acid out.wav
 - Keep the change to what was asked. No new dependency without asking.
 - Write down only numbers you measured, with the command that gives them. You cannot hear the result, so do not say that it sounds better.
 - Do not weaken or skip a test to make it pass.
-- Commits carry no agent names, co-author lines or session links.
+- Commits and pull requests carry no agent names, co-author lines or session links.
 
 ## When you change
 
