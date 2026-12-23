@@ -160,34 +160,103 @@ fn high_notes_do_not_alias() {
     assert!(top - worst > 70.0, "{:.1} dB", top - worst);
 }
 
+/// osc -> node -> amp, one note for 0.75 s.
+fn through(wave: &str, note: &str, over: u32, node: Value) -> Vec<f32> {
+    let mut p = tone(
+        json!({"wave": wave}),
+        json!([{"bar": 0, "beat": 0, "length_beats": 1.5, "note": note}]),
+    );
+    let i = &mut p["instrument"];
+    i["oversample"] = json!(over);
+    i["guard"] = json!("off");
+    let mut node = node;
+    node["id"] = json!("x");
+    node["inputs"] = json!({"in": "osc"});
+    i["voice_nodes"].as_array_mut().unwrap().insert(1, node);
+    i["voice_nodes"][3]["inputs"]["in"] = json!("x");
+    render(&p).left[4_800..28_800].to_vec()
+}
+
+/// How far the loudest alias lies under a sine at A8 after `node`.
+fn alias_under(over: u32, node: Value) -> f64 {
+    let x = through("sine", "A8", over, node);
+    // Every partial past the top comes back at a place we can name.
+    let worst = (2..200)
+        .map(|k| {
+            let hz = f64::from(k) * 7040.0 % 48_000.0;
+            hz.min(48_000.0 - hz)
+        })
+        .filter(|hz| *hz < 20_000.0 && (hz / 7040.0 - (hz / 7040.0).round()).abs() > 0.01)
+        .map(|hz| at_hz(&x, 48_000, hz))
+        .fold(-200.0, f64::max);
+    at_hz(&x, 48_000, 7040.0) - worst
+}
+
 #[test]
 fn distortion_of_high_notes_does_not_alias() {
-    for shape in ["tanh", "uneven", "hard", "fold"] {
-        for over in [1, 2] {
+    for over in [1, 2] {
+        for shape in ["tanh", "uneven", "hard", "fold"] {
+            let node = json!({"type": "drive", "params": {"shape": shape, "drive_db": 24}});
+            let under = alias_under(over, node);
+            assert!(under > 80.0, "{shape} at {over}x: {under:.1} dB");
+        }
+        for circuit in ["transistor", "diode"] {
+            let node = json!({"type": "ladder", "params": {"circuit": circuit,
+                "drive_db": 24, "resonance": 0, "cutoff_hz": 7000}});
+            let under = alias_under(over, node);
+            assert!(under > 80.0, "{circuit} at {over}x: {under:.1} dB");
+        }
+    }
+}
+
+#[test]
+fn a_ladder_sings_at_its_corner() {
+    for circuit in ["transistor", "diode"] {
+        for hz in [220.0, 1000.0, 4000.0, 10_000.0] {
             let mut p = tone(
-                json!({"wave": "sine"}),
-                json!([{"bar": 0, "beat": 0, "length_beats": 1.5, "note": "A8"}]),
+                json!({}),
+                json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A4"}]),
             );
             let i = &mut p["instrument"];
-            i["oversample"] = json!(over);
-            i["guard"] = json!("off");
-            i["voice_nodes"].as_array_mut().unwrap().insert(1, json!(
-                {"id": "x", "type": "drive", "inputs": {"in": "osc"}, "params": {"shape": shape, "drive_db": 24}}));
-            i["voice_nodes"][3]["inputs"]["in"] = json!("x");
-            let o = render(&p);
-            let x = &o.left[4_800..28_800];
-            // Every partial past the top comes back at a place we can name.
-            let worst = (2..200)
-                .map(|k| {
-                    let hz = f64::from(k) * 7040.0 % 48_000.0;
-                    hz.min(48_000.0 - hz)
-                })
-                .filter(|hz| *hz < 20_000.0 && (hz / 7040.0 - (hz / 7040.0).round()).abs() > 0.01)
-                .map(|hz| at_hz(x, 48_000, hz))
-                .fold(-200.0, f64::max);
-            let under = at_hz(x, 48_000, 7040.0) - worst;
+            // A short knock starts it.
+            i["voice_nodes"] = json!([
+                {"id": "osc", "type": "noise"},
+                {"id": "env", "type": "adsr", "params": {"attack_ms": 0.1, "decay_ms": 2, "sustain": 0}},
+                {"id": "vca", "type": "amp", "inputs": {"in": "osc", "gain": "env"}},
+                {"id": "x", "type": "ladder", "inputs": {"in": "vca"},
+                    "params": {"circuit": circuit, "cutoff_hz": hz, "resonance": 1}}
+            ]);
+            i["voice_out"] = json!("x");
+            let x = &render(&p).left[43_200..67_200];
+            let off = cents(pitch(x, 48_000, hz), hz);
+            assert!(
+                rms_db(x) > -60.0 && off.abs() < 3.0,
+                "{circuit} at {hz} Hz: {off:.1} cents, {:.1} dB",
+                rms_db(x)
+            );
+        }
+    }
+}
 
-            assert!(under > 80.0, "{shape} at {over}x: {under:.1} dB");
+#[test]
+fn a_driven_ladder_keeps_its_level() {
+    for circuit in ["transistor", "diode"] {
+        let level = |drive: f64| {
+            rms_db(&through(
+                "saw",
+                "A2",
+                2,
+                json!({"type": "ladder", "params":
+                {"circuit": circuit, "cutoff_hz": 2000, "resonance": 0, "drive_db": drive}}),
+            ))
+        };
+        let clean = level(0.0);
+        for drive in [12.0, 24.0, 36.0] {
+            let up = level(drive) - clean;
+            assert!(
+                (-1.0..6.0).contains(&up),
+                "{circuit}, {drive} dB: {up:+.1} dB"
+            );
         }
     }
 }

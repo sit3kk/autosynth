@@ -509,11 +509,12 @@ impl<'r> Plan<'r> {
         if life.is_finite() {
             life
         } else {
-            self.life(held, midi, false).max(held)
+            self.life(held, midi, false)
         }
     }
 
-    /// The same, with or without what goes on by itself after its input.
+    /// The same; without `sings`, a filter that goes on by itself stops with
+    /// the note.
     fn life(&self, held: f64, midi: i32, sings: bool) -> f64 {
         let beat = self.beat();
         let mut ends = Vec::with_capacity(self.voice.len());
@@ -538,8 +539,11 @@ impl<'r> Plan<'r> {
                 Ends::Never => f64::INFINITY,
                 Ends::At(f) => f(&reach, held),
                 Ends::After(f) => {
-                    let ring = Some(f(&reach)).filter(|r| sings || r.is_finite());
-                    inputs(Signal::Audio, None).unwrap_or(0.0) + ring.unwrap_or(0.0)
+                    let from = inputs(Signal::Audio, None).unwrap_or(0.0);
+                    match f(&reach) {
+                        ring if sings || ring.is_finite() => from + ring,
+                        _ => from.max(held),
+                    }
                 }
                 Ends::With(port) => inputs(Signal::Audio, None)
                     .unwrap_or(0.0)

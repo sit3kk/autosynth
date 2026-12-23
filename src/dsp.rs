@@ -51,15 +51,15 @@ impl Svf {
         let v3 = x - self.s2;
         let v1 = a1 * (self.s1 + g * v3);
         let v2 = self.s2 + g * v1;
-        self.s1 = 2.0 * v1 - self.s1;
-        self.s2 = 2.0 * v2 - self.s2;
+        self.s1 = rest(2.0 * v1 - self.s1);
+        self.s2 = rest(2.0 * v2 - self.s2);
         (v2, v1, x - k * v1 - v2)
     }
 }
 
 /// A state that has died away comes to 0: denormal numbers are slow.
 #[inline]
-fn rest(x: f64) -> f64 {
+pub fn rest(x: f64) -> f64 {
     if x.abs() < 1e-30 {
         0.0
     } else {
@@ -541,6 +541,18 @@ pub fn decimator(factor: usize) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filters_come_to_rest() {
+        let (mut one, mut svf) = (OnePole::default(), Svf::default());
+        for i in 0..96_000 {
+            let x = if i == 0 { 1.0 } else { 0.0 };
+            one.lp(x, 0.01);
+            svf.tick(x, 0.01, 1.0);
+        }
+
+        assert_eq!((one.s, svf.s1, svf.s2), (0.0, 0.0, 0.0));
+    }
 
     #[test]
     fn an_oversampler_comes_to_rest() {

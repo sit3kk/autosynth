@@ -25,7 +25,7 @@
         "id": "vca",
         "type": "amp",
         "inputs": {"in": "filt", "gain": "env"},
-        "params": {"velocity": 0.6, "level_db": -3.1}
+        "params": {"velocity": 0.6, "level_db": -6.6}
       }
     ],
     "voice_out": "vca",
