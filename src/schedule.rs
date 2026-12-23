@@ -1,0 +1,318 @@
+//! From notes to voices: when each voice starts, what it plays, when it is
+//! silent, and which gives way when there are too many. It is decided before
+//! any audio, from the times alone, so every render of a patch, a part of it
+//! included, has the same voices.
+
+use crate::compile::{NotePlan, Plan};
+use crate::dsp::mix64;
+use crate::patch::{Glide, Tail, VoiceMode};
+
+/// How long a voice that gives way takes to fade.
+pub(crate) const STEAL_SECONDS: f64 = 0.004;
+/// The fade of a voice that nothing in its graph ends.
+pub(crate) const GATE_FADE_SECONDS: f64 = 0.005;
+/// The longest a voice sounds after its note.
+pub(crate) const LONGEST_RELEASE: f64 = 30.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct NoteOn {
+    pub midi: i32,
+    pub velocity: f64,
+    pub accent: f64,
+    /// Whether the envelopes start again.
+    pub retrigger: bool,
+    /// Whether the pitch glides here from the note before.
+    pub glide: bool,
+    /// The key of the note's random stream.
+    pub random: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum What {
+    On(NoteOn),
+    Off,
+}
+
+/// One voice over its whole life, in frames at the engine's rate.
+#[derive(Debug, Clone)]
+pub(crate) struct VoicePlan {
+    /// Where it starts, from the start of the performance.
+    pub start: i64,
+    /// What happens in it, by frames from its start.
+    pub events: Vec<(i64, What)>,
+    /// When it is silent, from its start.
+    pub end: i64,
+    /// Its last frames are faded over this many.
+    pub fade: i64,
+    /// The first frames are rendered but not heard (a mono voice that never
+    /// pauses runs once round first), and the seam is crossed over `fade`.
+    pub skip: i64,
+}
+
+#[derive(Default)]
+pub(crate) struct Schedule {
+    pub voices: Vec<VoicePlan>,
+    /// The most voices at once.
+    pub most: usize,
+    /// Voices that gave way.
+    pub stolen: usize,
+    /// Whether some voice was ended by the gate because nothing else would.
+    pub gate_ended: bool,
+}
+
+struct Timed {
+    start: i64,
+    held: i64,
+    n: NotePlan,
+    random: u64,
+}
+
+/// Lays out the voices of a plan for an engine rate and a length in frames.
+pub(crate) fn schedule(plan: &Plan, rate: f64, frames: i64) -> Schedule {
+    let per_beat = plan.beat() * rate;
+    let seed = mix64(u64::from(plan.performance.seed) ^ 0xA5_7055_1D);
+    let mut notes: Vec<Timed> = Vec::with_capacity(plan.notes.len());
+    for n in &plan.notes {
+        let start = ((n.start * per_beat).round() as i64).min(frames - 1);
+        let held = ((n.length * per_beat).round() as i64).clamp(1, frames);
+        // The same note at the same time twice is told apart by its count;
+        // the rest of the list does not matter.
+        let twin = notes
+            .iter()
+            .rev()
+            .take_while(|o| o.start == start)
+            .filter(|o| o.n.midi == n.midi)
+            .count() as u64;
+        let when = mix64((n.start * 65536.0).round() as u64);
+        let random = mix64(seed ^ when ^ mix64((n.midi as u64) << 32 | twin));
+        notes.push(Timed {
+            start,
+            held,
+            n: *n,
+            random,
+        });
+    }
+    let round = plan.performance.is_loop() && plan.instrument.tail == Tail::Ring;
+    let mut s = match plan.instrument.voice.mode {
+        VoiceMode::Poly => poly(plan, &notes, rate, frames, round),
+        VoiceMode::Mono => mono(plan, &notes, rate, frames, round),
+    };
+    s.voices.sort_by_key(|v| v.start);
+    s
+}
+
+/// Life of a voice in frames and the length of its last fade.
+fn life(plan: &Plan, held: i64, rate: f64, s: &mut Schedule) -> (i64, i64) {
+    let held_s = held as f64 / rate;
+    let l = plan.voice_life(held_s);
+    let gate_fade = (GATE_FADE_SECONDS * rate) as i64;
+    if l.is_finite() {
+        let l = l.min(held_s + LONGEST_RELEASE);
+        // Envelopes end at zero; the short fade is for a ring cut at -60 dB.
+        let f = (l * rate).ceil() as i64;
+        (f.max(1), (0.002 * rate) as i64)
+    } else {
+        s.gate_ended = true;
+        (held + gate_fade, gate_fade)
+    }
+}
+
+fn on(n: &Timed, retrigger: bool, glide: bool) -> What {
+    What::On(NoteOn {
+        midi: n.n.midi,
+        velocity: n.n.velocity,
+        accent: n.n.accent,
+        retrigger,
+        glide,
+        random: n.random,
+    })
+}
+
+fn poly(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Schedule {
+    let mut s = Schedule::default();
+    let lives: Vec<(i64, i64)> = notes
+        .iter()
+        .map(|n| life(plan, n.held, rate, &mut s))
+        .collect();
+    let most = plan.instrument.voice.polyphony as usize;
+    // In a loop the voices settle into a pattern that repeats; it is read
+    // off the middle of enough rounds.
+    let longest = lives.iter().map(|l| l.0).max().unwrap_or(0);
+    let reach = if round {
+        ((longest + frames - 1) / frames).clamp(1, 16)
+    } else {
+        0
+    };
+    let (rounds, kept) = (2 * reach + 1, reach);
+    struct Live {
+        round: i64,
+        i: usize,
+        start: i64,
+        off: i64,
+        end: i64,
+    }
+    let mut live: Vec<Live> = Vec::new();
+    let mut cut: Vec<Option<i64>> = vec![None; notes.len()];
+    for r in 0..rounds {
+        for (i, n) in notes.iter().enumerate() {
+            let now = n.start + r * frames;
+            live.retain(|v| v.end > now);
+            if live.len() >= most {
+                let k = (0..live.len())
+                    .min_by_key(|&k| {
+                        let v = &live[k];
+                        if v.off <= now {
+                            (0, v.off, v.start)
+                        } else {
+                            (1, v.start, 0)
+                        }
+                    })
+                    .expect("a voice");
+                let v = live.remove(k);
+                if v.round == kept {
+                    cut[v.i] = Some(now - v.start);
+                    s.stolen += 1;
+                }
+            }
+            live.push(Live {
+                round: r,
+                i,
+                start: now,
+                off: now + n.held,
+                end: now + lives[i].0,
+            });
+            if r == kept {
+                s.most = s.most.max(live.len());
+            }
+        }
+    }
+    let steal = (STEAL_SECONDS * rate) as i64;
+    for ((n, &(end, fade)), cut) in notes.iter().zip(&lives).zip(cut) {
+        let (end, fade) = match cut {
+            Some(c) if c + steal < end => (c + steal, steal),
+            _ => (end, fade),
+        };
+        s.voices.push(VoicePlan {
+            start: n.start,
+            events: vec![(0, on(n, true, false)), (n.held, What::Off)],
+            end,
+            fade: fade.min(end),
+            skip: 0,
+        });
+    }
+    s
+}
+
+fn mono(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Schedule {
+    let mut s = Schedule::default();
+    let voice = &plan.instrument.voice;
+    let count = notes.len();
+    if count == 0 {
+        return s;
+    }
+    s.most = 1;
+    // Notes at one time cannot both sound: the last of the list, the
+    // highest, is played.
+    let rounds = if round { 3 } else { 1 };
+    let at = |k: usize| notes[k % count].start + (k / count) as i64 * frames;
+    // Whether each note continues the voice of the one before, and how.
+    let mut chains: Vec<Vec<(i64, What)>> = Vec::new();
+    let mut heads: Vec<usize> = Vec::new();
+    let mut ends: Vec<(i64, i64)> = Vec::new();
+    let mut off = i64::MIN;
+    let mut end = i64::MIN;
+    let mut attack = 0;
+    for k in 0..rounds * count {
+        let n = &notes[k % count];
+        let start = at(k);
+        let next = (k + 1 < rounds * count).then(|| at(k + 1));
+        if next == Some(start) {
+            continue;
+        }
+        let slid = n.n.slide && !chains.is_empty();
+        let overlaps = start < off;
+        let sounding = start < end || slid;
+        let mut release = start + n.held;
+        if let Some(next) = next {
+            let after = &notes[(k + 1) % count];
+            if after.n.slide {
+                release = release.max(next);
+            }
+        }
+        if sounding {
+            let tied = slid || (voice.legato && overlaps);
+            let glides = match voice.glide {
+                _ if voice.glide_ms <= 0.0 => false,
+                Glide::Slide => slid,
+                Glide::Overlap => slid || overlaps,
+                Glide::Always => true,
+            };
+            let chain = chains.last_mut().expect("a voice");
+            let head = at(*heads.last().expect("a head"));
+            // The note before ends where this one starts.
+            if let Some(&(t, What::Off)) = chain.last() {
+                if t + head >= start {
+                    chain.pop();
+                }
+            }
+            chain.push((start - head, on(n, !tied, glides)));
+            chain.push((release - head, What::Off));
+            if !tied {
+                attack = start;
+            }
+        } else {
+            heads.push(k);
+            chains.push(vec![(0, on(n, true, false)), (release - start, What::Off)]);
+            ends.push((0, 0));
+            attack = start;
+        }
+        off = release;
+        let (l, fade) = life(plan, release - attack, rate, &mut s);
+        end = attack + l;
+        *ends.last_mut().expect("a voice") = (end - at(*heads.last().expect("a head")), fade);
+    }
+    if !round {
+        for ((h, events), (end, fade)) in heads.iter().zip(chains).zip(ends) {
+            s.voices.push(VoicePlan {
+                start: at(*h),
+                events,
+                end,
+                fade: fade.min(end),
+                skip: 0,
+            });
+        }
+        return s;
+    }
+    // A pause anywhere in the second round: the voices that start in it are
+    // one whole round.
+    let second: Vec<usize> = (0..heads.len())
+        .filter(|&c| (count..2 * count).contains(&heads[c]))
+        .collect();
+    if second.is_empty() {
+        let head = at(heads[0]);
+        let fade = (0.005 * rate) as i64;
+        let mut events = chains.swap_remove(0);
+        let end = 2 * frames + fade.min(frames / 2);
+        events.retain(|(t, _)| *t < end);
+        s.voices.push(VoicePlan {
+            start: head,
+            events,
+            end,
+            fade: fade.min(frames / 2),
+            skip: frames,
+        });
+        return s;
+    }
+    for c in second {
+        let events = std::mem::take(&mut chains[c]);
+        let (end, fade) = ends[c];
+        s.voices.push(VoicePlan {
+            start: at(heads[c]) - frames,
+            events,
+            end,
+            fade: fade.min(end),
+            skip: 0,
+        });
+    }
+    s
+}

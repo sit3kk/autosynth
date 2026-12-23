@@ -1,0 +1,22 @@
+#![doc = include_str!("../README.md")]
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
+mod compile;
+pub mod dsp;
+mod issue;
+pub mod measure;
+mod modules;
+pub mod patch;
+pub mod presets;
+pub mod registry;
+mod render;
+mod schedule;
+pub mod variant;
+pub mod wav;
+
+pub use compile::Plan;
+pub use issue::{Issue, Rejected};
+pub use patch::{Instrument, Performance};
+pub use registry::Registry;
+pub use render::{Cost, Options, Rendered, Report, MOST_WORK};

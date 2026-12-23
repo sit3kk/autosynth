@@ -1,0 +1,373 @@
+//! Small DSP parts shared by the modules: `f64`, single threaded, no state
+//! outside the structs (the wavetables are constants computed once).
+
+use std::f64::consts::PI;
+use std::sync::OnceLock;
+
+/// SplitMix64's finaliser: a well-mixed 64-bit hash of `z`.
+pub fn mix64(z: u64) -> u64 {
+    let mut z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
+/// A hash of a name (FNV-1a), the stable identity of a random stream.
+pub fn name_key(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// The number `index` of the random stream `key`, uniform in `[-1, 1)`. A
+/// pure function: no order of calls can change it.
+pub fn random_at(key: u64, index: i64) -> f64 {
+    let z = mix64(key ^ mix64(index as u64));
+    (z >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+}
+
+/// dB to a linear factor.
+pub fn db(x: f64) -> f64 {
+    10f64.powf(x / 20.0)
+}
+
+/// `tan(pi * hz / rate)`, the cutoff kept below 0.49 of the rate.
+pub fn prewarp(hz: f64, rate: f64) -> f64 {
+    (PI * (hz / rate).clamp(1e-6, 0.49)).tan()
+}
+
+/// A topology-preserving state-variable filter (12 dB/octave).
+#[derive(Default, Clone, Copy)]
+pub struct Svf {
+    s1: f64,
+    s2: f64,
+}
+
+impl Svf {
+    /// One sample: low-pass, band-pass and high-pass. `k` is `1 / Q`.
+    #[inline]
+    pub fn tick(&mut self, x: f64, g: f64, k: f64) -> (f64, f64, f64) {
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let v3 = x - self.s2;
+        let v1 = a1 * (self.s1 + g * v3);
+        let v2 = self.s2 + g * v1;
+        self.s1 = 2.0 * v1 - self.s1;
+        self.s2 = 2.0 * v2 - self.s2;
+        (v2, v1, x - k * v1 - v2)
+    }
+}
+
+/// A one-pole low-pass.
+#[derive(Default, Clone, Copy)]
+pub struct OnePole {
+    s: f64,
+}
+
+impl OnePole {
+    /// The coefficient for a cutoff.
+    pub fn coef(hz: f64, rate: f64) -> f64 {
+        let g = prewarp(hz, rate);
+        g / (1.0 + g)
+    }
+
+    /// One sample of the low-pass (the high-pass is `x - lp`).
+    #[inline]
+    pub fn lp(&mut self, x: f64, a: f64) -> f64 {
+        let v = (x - self.s) * a;
+        let y = v + self.s;
+        self.s = y + v;
+        y
+    }
+}
+
+/// A delay line read at a fractional distance (4-point Hermite).
+pub struct Delay {
+    buf: Vec<f64>,
+    at: usize,
+}
+
+impl Delay {
+    /// A line that can be read up to `max` samples back.
+    pub fn new(max: usize) -> Self {
+        Delay {
+            buf: vec![0.0; (max + 8).next_power_of_two()],
+            at: 0,
+        }
+    }
+
+    /// Writes the newest sample.
+    #[inline]
+    pub fn push(&mut self, x: f64) {
+        self.at = (self.at + 1) & (self.buf.len() - 1);
+        self.buf[self.at] = x;
+    }
+
+    /// The sample `d` samples before the newest (whole).
+    #[inline]
+    pub fn back(&self, d: usize) -> f64 {
+        self.buf[self.at.wrapping_sub(d) & (self.buf.len() - 1)]
+    }
+
+    /// The same at a fractional distance of at least 1.
+    #[inline]
+    pub fn read(&self, d: f64) -> f64 {
+        let d = d.max(1.0);
+        let i = d as usize;
+        hermite(
+            d - i as f64,
+            self.back(i - 1),
+            self.back(i),
+            self.back(i + 1),
+            self.back(i + 2),
+        )
+    }
+}
+
+/// 4-point, 3rd-order Hermite interpolation between `b` and `c`.
+#[inline]
+pub fn hermite(t: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+    let c1 = 0.5 * (c - a);
+    let c2 = a - 2.5 * b + 2.0 * c - 0.5 * d;
+    let c3 = 0.5 * (d - a) + 1.5 * (b - c);
+    ((c3 * t + c2) * t + c1) * t + b
+}
+
+/// In-place radix-2 FFT (`re.len()` a power of two); `inverse` leaves out
+/// the division by the length.
+pub fn fft(re: &mut [f64], im: &mut [f64], inverse: bool) {
+    let n = re.len();
+    debug_assert!(n.is_power_of_two() && im.len() == n);
+    let mut j = 0;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j |= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let sign = if inverse { 1.0 } else { -1.0 };
+    let mut len = 2;
+    while len <= n {
+        let half = len / 2;
+        let tw: Vec<(f64, f64)> = (0..half)
+            .map(|k| (sign * 2.0 * PI * k as f64 / len as f64).sin_cos())
+            .collect();
+        for start in (0..n).step_by(len) {
+            for (k, &(s, c)) in tw.iter().enumerate() {
+                let (a, b) = (start + k, start + k + half);
+                let (xr, xi) = (re[b] * c - im[b] * s, re[b] * s + im[b] * c);
+                re[b] = re[a] - xr;
+                im[b] = im[a] - xi;
+                re[a] += xr;
+                im[a] += xi;
+            }
+        }
+        len *= 2;
+    }
+}
+
+const TABLE: usize = 4096;
+const TOP_HARMONIC: usize = 1024;
+/// Two tables an octave, down to one harmonic.
+const LEVELS: usize = 21;
+
+/// One cycle stored band-limited at every half octave of pitch, so that no
+/// harmonic above half the sample rate is ever read.
+pub struct Wave {
+    levels: Vec<Vec<f32>>,
+}
+
+impl Wave {
+    /// Builds the tables from harmonics given as (sine, cosine) amplitudes,
+    /// harmonic 1 first, scaled so that the fullest table peaks at 1.
+    pub fn from_harmonics(h: impl Fn(usize) -> (f64, f64)) -> Self {
+        let amps: Vec<(f64, f64)> = (1..=TOP_HARMONIC).map(h).collect();
+        let mut scale = 0.0;
+        let levels = (0..LEVELS)
+            .map(|l| {
+                let top = (TOP_HARMONIC as f64 / 2f64.powf(l as f64 / 2.0) + 1e-9) as usize;
+                let (mut re, mut im) = (vec![0.0; TABLE], vec![0.0; TABLE]);
+                for (i, &(s, c)) in amps.iter().take(top.max(1)).enumerate() {
+                    re[i + 1] = c;
+                    im[i + 1] = -s;
+                }
+                fft(&mut re, &mut im, true);
+                if l == 0 {
+                    let peak = re.iter().fold(0.0f64, |a, x| a.max(x.abs()));
+                    scale = if peak > 0.0 { 1.0 / peak } else { 0.0 };
+                }
+                let mut t: Vec<f32> = Vec::with_capacity(TABLE + 3);
+                t.push((re[TABLE - 1] * scale) as f32);
+                t.extend(re.iter().map(|x| (x * scale) as f32));
+                t.push((re[0] * scale) as f32);
+                t.push((re[1] * scale) as f32);
+                t
+            })
+            .collect();
+        Wave { levels }
+    }
+
+    #[inline]
+    fn at_level(&self, l: usize, phase: f64) -> f64 {
+        let t = &self.levels[l.min(LEVELS - 1)];
+        let x = phase * TABLE as f64;
+        let i = (x as usize).min(TABLE - 1);
+        hermite(
+            x - i as f64,
+            f64::from(t[i]),
+            f64::from(t[i + 1]),
+            f64::from(t[i + 2]),
+            f64::from(t[i + 3]),
+        )
+    }
+
+    /// The wave at `phase` in `[0, 1)`; `level` from [`Wave::level`].
+    #[inline]
+    pub fn read(&self, phase: f64, level: f64) -> f64 {
+        let l = level as usize;
+        let f = level - l as f64;
+        // Both tables hold no harmonic above half the rate; the blend keeps a
+        // sweep from stepping.
+        let a = self.at_level(l + 1, phase);
+        let b = self.at_level(l + 2, phase);
+        a + (b - a) * f
+    }
+
+    /// The (fractional) table for a phase step of `dt` cycles a sample.
+    #[inline]
+    pub fn level(dt: f64) -> f64 {
+        (2.0 * (dt.abs() * 2.0 * TOP_HARMONIC as f64).max(0.5).log2())
+            .clamp(-1.0, LEVELS as f64)
+            .max(0.0)
+    }
+}
+
+/// The classic waves.
+pub struct Classic {
+    /// Rising saw.
+    pub saw: Wave,
+    /// Triangle.
+    pub triangle: Wave,
+}
+
+/// The saw and the triangle, computed once.
+pub fn classic() -> &'static Classic {
+    static W: OnceLock<Classic> = OnceLock::new();
+    W.get_or_init(|| Classic {
+        saw: Wave::from_harmonics(|n| (-1.0 / n as f64, 0.0)),
+        triangle: Wave::from_harmonics(|n| {
+            let odd = n % 2 == 1;
+            let s = if n % 4 == 1 { 1.0 } else { -1.0 };
+            (if odd { s / (n * n) as f64 } else { 0.0 }, 0.0)
+        }),
+    })
+}
+
+/// The names of the wavetable banks, in the order of [`bank`].
+pub const BANKS: &[&str] = &["classic", "vowel", "glass", "digital"];
+
+/// A bank of single-cycle frames to morph through, computed from formulas
+/// (no recorded or third-party table).
+pub fn bank(index: usize) -> &'static [Wave] {
+    static B: [OnceLock<Vec<Wave>>; 4] = [const { OnceLock::new() }; 4];
+    let formant = |n: usize, peaks: [(f64, f64); 3]| -> (f64, f64) {
+        let f = n as f64;
+        let tilt = 0.15 / f;
+        let a: f64 = peaks
+            .iter()
+            .map(|&(c, g)| g * (-((f - c) / (0.12 * c + 0.8)).powi(2)).exp())
+            .sum();
+        (tilt + a, 0.0)
+    };
+    B[index.min(3)].get_or_init(|| match index {
+        0 => vec![
+            Wave::from_harmonics(|n| (if n == 1 { 1.0 } else { 0.0 }, 0.0)),
+            Wave::from_harmonics(|n| {
+                let s = if n % 4 == 1 { 1.0 } else { -1.0 };
+                (if n % 2 == 1 { s / (n * n) as f64 } else { 0.0 }, 0.0)
+            }),
+            Wave::from_harmonics(|n| (1.0 / n as f64, 0.0)),
+            Wave::from_harmonics(|n| (if n % 2 == 1 { 1.0 / n as f64 } else { 0.0 }, 0.0)),
+            Wave::from_harmonics(|n| (0.0, (PI * n as f64 * 0.1).sin() / n as f64)),
+        ],
+        1 => [
+            [(5.0, 1.0), (9.0, 0.6), (20.0, 0.25)],
+            [(3.5, 1.0), (15.0, 0.6), (21.0, 0.3)],
+            [(2.0, 1.0), (19.0, 0.5), (25.0, 0.35)],
+            [(3.5, 1.0), (6.5, 0.7), (21.0, 0.15)],
+            [(2.2, 1.0), (5.0, 0.5), (19.0, 0.1)],
+        ]
+        .into_iter()
+        .map(|p| Wave::from_harmonics(|n| formant(n, p)))
+        .collect(),
+        2 => [
+            &[(1, 1.0)][..],
+            &[(1, 1.0), (4, 0.35), (9, 0.12)],
+            &[(1, 0.8), (3, 0.3), (8, 0.35), (13, 0.2)],
+            &[(1, 0.6), (5, 0.4), (11, 0.35), (18, 0.25), (27, 0.12)],
+            &[
+                (1, 0.45),
+                (7, 0.4),
+                (16, 0.35),
+                (25, 0.3),
+                (39, 0.2),
+                (56, 0.1),
+            ],
+        ]
+        .into_iter()
+        .map(|p| Wave::from_harmonics(|n| (p.iter().find(|x| x.0 == n).map_or(0.0, |x| x.1), 0.0)))
+        .collect(),
+        _ => (0..5u64)
+            .map(|k| {
+                Wave::from_harmonics(move |n| {
+                    let r = random_at(0x5EED + k, n as i64);
+                    let s = random_at(0xFACE + k, n as i64).signum();
+                    let keep = n == 1 || r > 0.2 - 0.25 * k as f64;
+                    let tilt = (n as f64).powf(-1.6 + 0.2 * k as f64);
+                    (if keep && n < 200 { s * tilt } else { 0.0 }, 0.0)
+                })
+            })
+            .collect(),
+    })
+}
+
+/// The linear-phase low-pass that brings the engine rate down by `factor`:
+/// flat to 0.45 of the output rate, more than 90 dB down from 0.55. Odd
+/// length, its centre at `taps.len() / 2`, sum 1.
+pub fn decimator(factor: usize) -> Vec<f64> {
+    if factor <= 1 {
+        return vec![1.0];
+    }
+    let half = 32 * factor;
+    let beta = 9.0;
+    let i0 = |x: f64| {
+        let (mut s, mut t, mut k) = (1.0, 1.0, 1.0);
+        while t > 1e-14 * s {
+            t *= (x / (2.0 * k)).powi(2);
+            s += t;
+            k += 1.0;
+        }
+        s
+    };
+    let fc = 0.5 / factor as f64;
+    let mut h: Vec<f64> = (0..=2 * half)
+        .map(|i| {
+            let x = i as f64 - half as f64;
+            let sinc = if x == 0.0 {
+                2.0 * fc
+            } else {
+                (2.0 * PI * fc * x).sin() / (PI * x)
+            };
+            let r = x / half as f64;
+            sinc * i0(beta * (1.0 - r * r).max(0.0).sqrt()) / i0(beta)
+        })
+        .collect();
+    let sum: f64 = h.iter().sum();
+    h.iter_mut().for_each(|x| *x /= sum);
+    h
+}

@@ -1,0 +1,31 @@
+# AutoSynth is written to be taken out of this repository as it is: nothing here is inherited from a
+# workspace, and nothing outside this directory is read at build or test time.
+[package]
+name = "autosynth"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+description = "Offline modular synthesiser driven by data: an instrument is a JSON patch over a self-describing module registry"
+readme = "README.md"
+keywords = ["audio", "synthesizer", "dsp", "offline", "modular"]
+categories = ["multimedia::audio"]
+publish = false
+
+[lib]
+name = "autosynth"
+
+[[bin]]
+name = "autosynth"
+path = "src/bin/autosynth.rs"
+
+# serde (MIT OR Apache-2.0): the patch and the reports are plain data.
+# serde_json (MIT OR Apache-2.0): their JSON form.
+# serde_path_to_error (MIT OR Apache-2.0): the path of a field that is not of its shape.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_path_to_error = "0.1"
+
+[lints.clippy]
+all = "warn"
