@@ -20,3 +20,6 @@ pub use issue::{Issue, Rejected};
 pub use patch::{Instrument, Performance};
 pub use registry::Registry;
 pub use render::{Cost, Options, Rendered, Report, MOST_WORK};
+
+/// The form of a patch in words, for a person or a program that writes one.
+pub const FORMAT: &str = include_str!("../FORMAT.md");

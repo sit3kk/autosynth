@@ -380,11 +380,11 @@ impl<'r> Plan<'r> {
             }
             let mut params = n.params.clone();
             for p in params.iter_mut().flatten() {
+                let fix = |s: Src| match s {
+                    Src::Node(k) => src(k, n),
+                    other => other,
+                };
                 for m in &mut p.mods {
-                    let fix = |s: Src| match s {
-                        Src::Node(k) => src(k, n),
-                        other => other,
-                    };
                     m.from = fix(m.from);
                     m.via = m.via.map(fix);
                 }

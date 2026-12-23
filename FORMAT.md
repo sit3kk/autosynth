@@ -1,0 +1,48 @@
+# A patch
+
+`{"instrument": ..., "performance": ...}`. The instrument is a timbre and holds no notes, tempo or key; the performance plays it. A field that is left out takes its default. An unknown field is refused.
+
+## instrument
+- `voice_nodes`: the modules of one voice, `{"id", "type", "inputs", "params"}`. `id` is your own name; `type` a module of the catalog; `params` only what differs from the defaults. `inputs` maps a port to a node id, to `{"from": id, "gain_db": -6}`, or to a list of these, which is summed. No rings: feedback lives inside modules.
+- `voice_out`: the voice node whose audio is the voice.
+- `shared_nodes`, `out`: the modules after the voices are summed (effects), which read that sum as `voices`, and the one that is heard. Without them `out` is `voices`: the dry sound.
+- `voice`: `{"mode": "poly" | "mono", "polyphony": 8, "legato": false, "glide_ms": 0, "glide": "overlap" | "always" | "slide"}`. In `mono`, a note that begins while the last is held overlaps it; `legato` then keeps the envelopes running.
+- `modulation`: `[{"from", "to": "node.param", "amount", "via"}]`. `from` is a control node (`adsr`, `points`, `lfo`) or `note.velocity`, `note.accent`, `note.key`, `note.random`, `note.gate`. `amount` is what a source at 1 adds: octaves where the catalog says `modulate_in: octaves`, else the parameter's own unit. `via` is a second control that scales the route. Several routes on one parameter add up.
+- `macros`: `[{"name", "help", "default", "maps": [{"to": "node.param", "min", "max", "curve"}]}]`: one knob from 0 to 1 over several parameters. `max` below `min` turns a parameter the other way; `curve` is a power. A macro sets its parameters: a value of their own is not heard.
+- `tail`: `ring` (over the seam of a loop; faded at the end of a one-shot) or `cut`. `guard`: `soft` (bends peaks above -3 dBFS to stay under -1) or `off`. `oversample`: 1, 2 or 4 for everything; 4 for harsh distortion of high notes.
+
+A value is made in this order: the parameter, or its macro; automation in its place; plus modulation; held to the parameter's range.
+
+## performance
+- `bars` (of 4 beats) or `beats`; `bpm`; `key` `{"root": "A", "mode": "minor"}`, needed by `degree`; `seed`; `gain_db` (-60 to 0). `bars` makes a loop and `beats` a one-shot, unless `loop` says otherwise.
+- `notes`: `[{"bar", "beat", "length_beats", "degree" and "octave" | "note", "velocity", "accent", "slide"}]`. `bar` and `beat` count from 0, `beat` may be a fraction. `degree` 1 is the root, 8 the root above; `note` is a name such as `F#2`. `velocity` 0 to 1; `accent` 0 to 1 or true is a second control, for `note.accent`; `slide` glides into the note in `mono`.
+- `macros`: `{"Brightness": 0.7}`: where they stand.
+- `automation`: `[{"target": "macro.Brightness" | "node.param", "points": [{"beat", "value", "curve"}], "smooth_ms": 5}]`. `beat` counts from the start of the performance. `curve` is the way to the next point: `linear`, `ease_in`, `ease_out`, `smooth`, `hold`. `smooth_ms: 0` keeps a jump sharp.
+- `triggers`: beats at which a `duck` with `on: triggers` dips, such as the kicks of another part.
+
+## An example
+```json
+{
+  "instrument": {
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 60},
+    "voice_nodes": [
+      {"id": "osc", "type": "osc", "params": {"wave": "saw"}},
+      {"id": "env", "type": "adsr", "params": {"decay_ms": 180, "sustain": 0.3}},
+      {"id": "filt", "type": "ladder", "inputs": {"in": "osc"}, "params": {"resonance": 0.4}},
+      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": -9}}
+    ],
+    "voice_out": "vca",
+    "modulation": [{"from": "env", "to": "filt.cutoff_hz", "amount": 2.5}],
+    "macros": [{"name": "Brightness", "default": 0.4, "maps": [{"to": "filt.cutoff_hz", "min": 80, "max": 2000}]}]
+  },
+  "performance": {
+    "bars": 2, "bpm": 132, "key": {"root": "F", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0.5, "length_beats": 0.4, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.75, "degree": 5, "octave": 1, "velocity": 0.8},
+      {"bar": 1, "beat": 3, "length_beats": 1, "degree": 8, "octave": 1, "slide": true}
+    ],
+    "automation": [{"target": "macro.Brightness", "points": [{"beat": 0, "value": 0.2}, {"beat": 8, "value": 0.8}]}]
+  }
+}
+```

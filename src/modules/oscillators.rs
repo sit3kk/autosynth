@@ -1,4 +1,4 @@
-use crate::dsp::{bank, classic, random_at, Wave, BANKS};
+use crate::dsp::{bank, classic, hermite, random_at, Wave, BANKS};
 use crate::registry::*;
 use std::f64::consts::TAU;
 
@@ -376,8 +376,10 @@ impl Module for Table {
             let x = pos.at(i) * (bank.len() - 1) as f64;
             let k = (x as usize).min(bank.len() - 2);
             let f = x - k as f64;
-            let a = bank[k].read(p, l);
-            a + (bank[k + 1].read(p, l) - a) * f
+            let (a, t) = bank[k].around(p, l);
+            let (b, _) = bank[k + 1].around(p, l);
+            let mix = |i: usize| a[i] + (b[i] - a[i]) * f;
+            hermite(t, mix(0), mix(1), mix(2), mix(3))
         });
     }
 }

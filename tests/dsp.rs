@@ -329,9 +329,7 @@ fn silence_is_silence() {
         .chain(&o.right[20_000..95_900])
         .all(|x| x.abs() < 1e-7));
     let none = tone(json!({}), json!([]));
-    let e = try_render(&none, &Options::default())
-        .err()
-        .expect("nothing to play");
+    let e = try_render(&none, &Options::default()).expect_err("nothing to play");
     assert_eq!(e.issues[0].path, "performance.notes");
 }
 

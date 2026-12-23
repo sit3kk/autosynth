@@ -212,30 +212,28 @@ impl Wave {
         Wave { levels }
     }
 
+    /// The four points round `phase` in `[0, 1)`, blended between the two
+    /// tables of `level`, and how far past the second the phase lies. Both
+    /// tables hold no harmonic above half the rate; the blend keeps a sweep
+    /// from stepping. Blending the points before the curve is drawn is the
+    /// same sum for a fraction of the work.
     #[inline]
-    fn at_level(&self, l: usize, phase: f64) -> f64 {
-        let t = &self.levels[l.min(LEVELS - 1)];
+    pub fn around(&self, phase: f64, level: f64) -> ([f64; 4], f64) {
+        let l = level as usize;
+        let f = level - l as f64;
         let x = phase * TABLE as f64;
         let i = (x as usize).min(TABLE - 1);
-        hermite(
-            x - i as f64,
-            f64::from(t[i]),
-            f64::from(t[i + 1]),
-            f64::from(t[i + 2]),
-            f64::from(t[i + 3]),
-        )
+        let a = &self.levels[(l + 1).min(LEVELS - 1)][i..i + 4];
+        let b = &self.levels[(l + 2).min(LEVELS - 1)][i..i + 4];
+        let mix = |k: usize| f64::from(a[k]) + (f64::from(b[k]) - f64::from(a[k])) * f;
+        ([mix(0), mix(1), mix(2), mix(3)], x - i as f64)
     }
 
     /// The wave at `phase` in `[0, 1)`; `level` from [`Wave::level`].
     #[inline]
     pub fn read(&self, phase: f64, level: f64) -> f64 {
-        let l = level as usize;
-        let f = level - l as f64;
-        // Both tables hold no harmonic above half the rate; the blend keeps a
-        // sweep from stepping.
-        let a = self.at_level(l + 1, phase);
-        let b = self.at_level(l + 2, phase);
-        a + (b - a) * f
+        let ([a, b, c, d], t) = self.around(phase, level);
+        hermite(t, a, b, c, d)
     }
 
     /// The (fractional) table for a phase step of `dt` cycles a sample.

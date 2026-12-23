@@ -70,7 +70,7 @@ struct Timed {
 /// Lays out the voices of a plan for an engine rate and a length in frames.
 pub(crate) fn schedule(plan: &Plan, rate: f64, frames: i64) -> Schedule {
     let per_beat = plan.beat() * rate;
-    let seed = mix64(u64::from(plan.performance.seed) ^ 0xA5_7055_1D);
+    let seed = mix64(u64::from(plan.performance.seed) ^ 0xA570_551D);
     let mut notes: Vec<Timed> = Vec::with_capacity(plan.notes.len());
     for n in &plan.notes {
         let start = ((n.start * per_beat).round() as i64).min(frames - 1);
