@@ -9,8 +9,6 @@ const HOLD: usize = 4;
 const LADDER_FEEDBACK: f64 = 4.15;
 /// Time constants in a fall of 60 dB.
 const SIXTY_DB: f64 = 6.907_755_278_982_137;
-/// The note a tracked corner is reckoned with when a tail is measured (C1).
-const LOWEST_NOTE_HZ: f64 = 32.703_195_662_574_83;
 
 struct Filter {
     mode: usize,
@@ -42,10 +40,11 @@ fn damping(resonance: f64) -> f64 {
     SQRT_2 * left * left * (-2.0 * past / (1.0 - KNEE)).exp()
 }
 
-/// The lowest corner a filter can have in a voice.
+/// The lowest corner a filter can have under a note.
 fn lowest(r: &Reach) -> f64 {
-    let (_, track) = r.bounds("key_track");
-    tracked(r.bounds("cutoff_hz").0, track, LOWEST_NOTE_HZ)
+    let (cutoff, _) = r.bounds("cutoff_hz");
+    let (lo, hi) = r.bounds("key_track");
+    tracked(cutoff, lo, r.note_hz).min(tracked(cutoff, hi, r.note_hz))
 }
 
 /// How long a filter rings after its input, to -60 dB.

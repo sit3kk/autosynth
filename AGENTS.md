@@ -20,6 +20,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - Voices, glide, envelopes: `tests/voices.rs`
 - Error messages and limits: `tests/refusals.rs`
 - Presets, repeatability, variants, measures: `tests/patches.rs`
+- Defects found by measuring, one test each: `tests/regressions.rs`
 - A module added from outside the crate: `tests/custom_module.rs`
 
 ## Commands

@@ -102,9 +102,9 @@ pub(crate) fn schedule(plan: &Plan, rate: f64, frames: i64) -> Schedule {
 }
 
 /// Life of a voice in frames and the length of its last fade.
-fn life(plan: &Plan, held: i64, rate: f64, s: &mut Schedule) -> (i64, i64) {
+fn life(plan: &Plan, held: i64, midi: i32, rate: f64, s: &mut Schedule) -> (i64, i64) {
     let held_s = held as f64 / rate;
-    let l = plan.voice_life(held_s);
+    let l = plan.voice_life(held_s, midi);
     let gate_fade = (GATE_FADE_SECONDS * rate) as i64;
     if l.is_finite() {
         let l = l.min(held_s + LONGEST_RELEASE);
@@ -132,7 +132,7 @@ fn poly(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Sc
     let mut s = Schedule::default();
     let lives: Vec<(i64, i64)> = notes
         .iter()
-        .map(|n| life(plan, n.held, rate, &mut s))
+        .map(|n| life(plan, n.held, n.n.midi, rate, &mut s))
         .collect();
     let most = plan.instrument.voice.polyphony as usize;
     // In a loop the voices settle into a pattern that repeats; it is read
@@ -267,7 +267,7 @@ fn mono(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Sc
             attack = start;
         }
         off = release;
-        let (l, fade) = life(plan, release - attack, rate, &mut s);
+        let (l, fade) = life(plan, release - attack, n.n.midi, rate, &mut s);
         end = attack + l;
         *ends.last_mut().expect("a voice") = (end - at(*heads.last().expect("a head")), fade);
     }

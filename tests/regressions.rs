@@ -246,3 +246,63 @@ fn a_resonant_filter_rings_on_after_what_struck_it() {
     );
     assert!(rms_db(&x[49000..]) < -100.0, "it goes on after the note");
 }
+
+#[test]
+fn a_singing_ladder_after_the_amp_keeps_the_release() {
+    for (sustain, held) in [(1.0, 250.0), (0.0, 40.0)] {
+        for resonance in [0.95, 0.97, 1.0] {
+            let mut v = tone(
+                json!({}),
+                json!([{"bar": 0, "beat": 0, "length_beats": held / 500.0, "note": "A3"}]),
+            );
+            let i = &mut v["instrument"];
+            i["voice_nodes"][1]["params"] = json!({"attack_ms": 5, "decay_ms": 300,
+                "sustain": sustain, "release_ms": 1000, "curve": 0});
+            i["voice_nodes"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id": "x", "type": "ladder", "inputs": {"in": "vca"},
+                    "params": {"cutoff_hz": 800, "resonance": resonance}}));
+            i["voice_out"] = json!("x");
+            i["guard"] = json!("off");
+            let o = render(&v);
+            let end = end_ms(&o);
+            assert!(
+                (-30.0..60.0).contains(&(end - held - 1000.0)),
+                "sustain {sustain}, resonance {resonance}: ends at {end:.0} ms"
+            );
+            assert!(o.report.notices.is_empty(), "{:?}", o.report.notices);
+        }
+    }
+}
+
+#[test]
+fn a_tracked_filter_rings_as_long_as_its_note_asks() {
+    for (note, hz) in [("A1", 55.0), ("A3", 220.0), ("A5", 880.0)] {
+        let mut v = tone(
+            json!({}),
+            json!([{"bar": 0, "beat": 0, "length_beats": 0.1, "note": note}]),
+        );
+        let i = &mut v["instrument"];
+        i["voice_nodes"][1]["params"] =
+            json!({"attack_ms": 0.1, "decay_ms": 2, "sustain": 0, "release_ms": 2});
+        i["voice_nodes"][2]["params"] = json!({"level_db": 0});
+        i["voice_nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id": "x", "type": "filter", "inputs": {"in": "vca"},
+                "params": {"cutoff_hz": 261.63, "resonance": 0.9, "key_track": 1}}));
+        i["voice_out"] = json!("x");
+        i["guard"] = json!("off");
+        i["tail"] = json!("cut");
+        v["performance"]["bars"] = json!(2);
+        let x = render(&v).left;
+        let last = x.iter().rposition(|x| *x != 0.0).unwrap() as f64 / 48000.0;
+        // k at 0.9 is 0.0335: 60 dB in 6.9078 / (k / 2 * tau * hz).
+        let want = 6.9078 / (0.01677 * std::f64::consts::TAU * hz);
+        assert!(
+            (last - want).abs() < 0.03,
+            "{note}: {last:.3} s, not {want:.3}"
+        );
+    }
+}
