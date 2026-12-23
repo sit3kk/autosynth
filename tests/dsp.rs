@@ -161,31 +161,64 @@ fn high_notes_do_not_alias() {
 }
 
 #[test]
-fn oversampling_lowers_the_aliases_of_a_fold() {
-    let worst = |over: u32| {
-        let mut p = tone(
-            json!({"wave": "sine"}),
-            json!([{"bar": 0, "beat": 0, "length_beats": 3.9, "note": "A6"}]),
-        );
-        p["instrument"]["oversample"] = json!(over);
-        p["instrument"]["voice_nodes"].as_array_mut().unwrap().insert(1, json!(
-            {"id": "fold", "type": "drive", "inputs": {"in": "osc"}, "params": {"shape": "fold", "drive_db": 24}}));
-        p["instrument"]["voice_nodes"][3]["inputs"]["in"] = json!("fold");
-        let o = render(&p);
-        let x = &o.left[4_800..52_800];
-        // Every partial past the top comes back at a place we can name.
-        (14..200)
-            .map(|k| {
-                let hz = f64::from(k) * 1760.0 % 48_000.0;
-                hz.min(48_000.0 - hz)
-            })
-            .filter(|hz| *hz < 18_000.0 && (hz / 1760.0 - (hz / 1760.0).round()).abs() > 0.05)
-            .map(|hz| at_hz(x, 48_000, hz))
-            .fold(-200.0, f64::max)
-    };
-    let (one, two, four) = (worst(1), worst(2), worst(4));
-    println!("fold aliases: 1x {one:.0} dBFS, 2x {two:.0}, 4x {four:.0}");
-    assert!(two < one - 12.0 && four < -80.0);
+fn distortion_of_high_notes_does_not_alias() {
+    for shape in ["tanh", "uneven", "hard", "fold"] {
+        for over in [1, 2] {
+            let mut p = tone(
+                json!({"wave": "sine"}),
+                json!([{"bar": 0, "beat": 0, "length_beats": 1.5, "note": "A8"}]),
+            );
+            let i = &mut p["instrument"];
+            i["oversample"] = json!(over);
+            i["guard"] = json!("off");
+            i["voice_nodes"].as_array_mut().unwrap().insert(1, json!(
+                {"id": "x", "type": "drive", "inputs": {"in": "osc"}, "params": {"shape": shape, "drive_db": 24}}));
+            i["voice_nodes"][3]["inputs"]["in"] = json!("x");
+            let o = render(&p);
+            let x = &o.left[4_800..28_800];
+            // Every partial past the top comes back at a place we can name.
+            let worst = (2..200)
+                .map(|k| {
+                    let hz = f64::from(k) * 7040.0 % 48_000.0;
+                    hz.min(48_000.0 - hz)
+                })
+                .filter(|hz| *hz < 20_000.0 && (hz / 7040.0 - (hz / 7040.0).round()).abs() > 0.01)
+                .map(|hz| at_hz(x, 48_000, hz))
+                .fold(-200.0, f64::max);
+            let under = at_hz(x, 48_000, 7040.0) - worst;
+
+            assert!(under > 80.0, "{shape} at {over}x: {under:.1} dB");
+        }
+    }
+}
+
+#[test]
+fn the_clean_part_of_a_drive_ignores_its_drive() {
+    let mut p = tone(
+        json!({"wave": "sine"}),
+        json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A2"}]),
+    );
+    let i = &mut p["instrument"];
+    i["guard"] = json!("off");
+    i["voice_nodes"].as_array_mut().unwrap().insert(
+        1,
+        json!(
+        {"id": "x", "type": "drive", "inputs": {"in": "osc"}, "params": {"drive_db": 0, "mix": 0}}),
+    );
+    i["voice_nodes"][3]["inputs"]["in"] = json!("x");
+    let still = render(&p);
+    p["performance"]["automation"] = json!([{"target": "x.drive_db", "smooth_ms": 0, "points": [
+        {"beat": 0, "value": 48, "curve": "hold"}, {"beat": 1.1, "value": 0, "curve": "hold"},
+        {"beat": 1.6, "value": 48, "curve": "hold"}, {"beat": 2.2, "value": 0}]}]);
+    let moved = render(&p);
+    let off = still
+        .left
+        .iter()
+        .zip(&moved.left)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f32::max);
+
+    assert!(off < 1e-5, "{off}");
 }
 
 #[test]

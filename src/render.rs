@@ -170,9 +170,18 @@ impl Plan<'_> {
 
     fn cost_of(&self, f: &Frames, s: &Schedule, bus: &Bus) -> Cost {
         let beat = self.beat();
-        let voice: f64 = self.voice.iter().map(|n| n.cost(beat)).sum::<f64>() + 12.0;
-        let shared: f64 = self.shared.iter().map(|n| n.cost(beat)).sum::<f64>() + 4.0;
-        let global: f64 = self.globals.iter().map(|n| n.cost(beat) + 2.0).sum();
+        let voice: f64 = self.voice.iter().map(|n| n.cost(beat, f.rate)).sum::<f64>() + 12.0;
+        let shared: f64 = self
+            .shared
+            .iter()
+            .map(|n| n.cost(beat, f.rate))
+            .sum::<f64>()
+            + 4.0;
+        let global: f64 = self
+            .globals
+            .iter()
+            .map(|n| n.cost(beat, f.rate) + 2.0)
+            .sum();
         let lanes = (self.lanes.len() * 20) as f64;
         let sung: i64 = s.voices.iter().map(|v| bus.needed(v)).sum();
         let ticks = (f.total * f.over / TICK) as f64;

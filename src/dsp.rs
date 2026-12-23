@@ -57,6 +57,16 @@ impl Svf {
     }
 }
 
+/// A state that has died away comes to 0: denormal numbers are slow.
+#[inline]
+fn rest(x: f64) -> f64 {
+    if x.abs() < 1e-30 {
+        0.0
+    } else {
+        x
+    }
+}
+
 /// A one-pole low-pass.
 #[derive(Default, Clone, Copy)]
 pub struct OnePole {
@@ -75,8 +85,135 @@ impl OnePole {
     pub fn lp(&mut self, x: f64, a: f64) -> f64 {
         let v = (x - self.s) * a;
         let y = v + self.s;
-        self.s = y + v;
+        self.s = rest(y + v);
         y
+    }
+}
+
+/// Second-order allpasses of a half-band filter, the most one has.
+const HALF: usize = 12;
+
+/// Halves or doubles a rate without a pre-ring or a fixed delay: two chains of allpasses whose sum passes the
+/// lower half of the band and whose difference passes the upper one.
+#[derive(Clone)]
+struct HalfBand {
+    a: [f64; HALF],
+    n: usize,
+    x: [f64; HALF],
+    y: [f64; HALF],
+}
+
+impl HalfBand {
+    /// `edge` is the highest frequency to keep, against the higher rate (under
+    /// 0.25); what lies over `0.5 - edge` is stopped by about 100 dB or more.
+    /// An elliptic design in closed form (Valenzuela and Constantinides 1983).
+    fn new(edge: f64) -> Self {
+        let k = (PI * edge).tan().powi(2);
+        let root = (1.0 - k * k).powf(0.25);
+        let e = 0.5 * (1.0 - root) / (1.0 + root);
+        let q = e + 2.0 * e.powi(5) + 15.0 * e.powi(9);
+        // The stopband of an order is 4 q^(order / 2) in power.
+        let mut n = 2;
+        while n < HALF && 4.0 * q.powf(n as f64 + 0.5) > 1e-11 {
+            n += 1;
+        }
+        let order = (2 * n + 1) as f64;
+        let mut a = [0.0; HALF];
+        for (c, a) in a.iter_mut().enumerate().take(n) {
+            let w = (c + 1) as f64 * PI / order;
+            let (mut num, mut den, mut sign) = (0.0, 0.5, 1.0);
+            for i in 0..8 {
+                let i = f64::from(i);
+                num += sign * q.powf(i * (i + 1.0)) * ((2.0 * i + 1.0) * w).sin();
+                sign = -sign;
+                den += sign * q.powf((i + 1.0) * (i + 1.0)) * (2.0 * (i + 1.0) * w).cos();
+            }
+            let ww = (num * q.powf(0.25) / den).powi(2);
+            let x = ((1.0 - ww * k) * (1.0 - ww / k)).sqrt() / (1.0 + ww);
+            *a = (1.0 - x) / (1.0 + x);
+        }
+        HalfBand {
+            a,
+            n,
+            x: [0.0; HALF],
+            y: [0.0; HALF],
+        }
+    }
+
+    /// The two chains, each fed one of two neighbouring samples.
+    #[inline]
+    fn chains(&mut self, mut even: f64, mut odd: f64) -> (f64, f64) {
+        for i in 0..self.n {
+            let v = if i % 2 == 0 { &mut even } else { &mut odd };
+            let y = (*v - self.y[i]) * self.a[i] + self.x[i];
+            self.x[i] = *v;
+            self.y[i] = rest(y);
+            *v = y;
+        }
+        (even, odd)
+    }
+}
+
+/// Runs a part of a module at a multiple of the engine's rate.
+#[derive(Clone)]
+pub struct Oversampler {
+    up: Vec<HalfBand>,
+    down: Vec<HalfBand>,
+}
+
+impl Oversampler {
+    /// The power of two that brings `rate` to 352.8 kHz or more, at most `MOST`.
+    pub fn factor(rate: f64) -> usize {
+        ((352_800.0 / rate).ceil().max(1.0) as usize)
+            .next_power_of_two()
+            .min(Self::MOST)
+    }
+
+    /// The highest factor.
+    pub const MOST: usize = 8;
+
+    /// Runs at `factor(rate)` times `rate`.
+    pub fn new(rate: f64) -> Self {
+        let mut stages = Vec::new();
+        let mut r = rate;
+        for _ in 0..Self::factor(rate).trailing_zeros() {
+            r *= 2.0;
+            stages.push(HalfBand::new((20_500.0 / r).min(0.225)));
+        }
+        Oversampler {
+            up: stages.clone(),
+            down: stages,
+        }
+    }
+
+    /// One sample through `f`, which is called for each sample of the higher
+    /// rate in order.
+    #[inline]
+    pub fn run(&mut self, x: f64, mut f: impl FnMut(f64) -> f64) -> f64 {
+        let mut b = [0.0; Self::MOST];
+        b[0] = x;
+        let mut n = 1;
+        for s in &mut self.up {
+            for i in (0..n).rev() {
+                // Written from the back: the place of `i` is read first.
+                b[2 * i] = b[i];
+            }
+            for i in 0..n {
+                (b[2 * i], b[2 * i + 1]) = s.chains(b[2 * i], b[2 * i]);
+            }
+            n *= 2;
+        }
+        for v in &mut b[..n] {
+            *v = f(*v);
+        }
+        for s in self.down.iter_mut().rev() {
+            n /= 2;
+            for i in 0..n {
+                let (p, q) = s.chains(b[2 * i + 1], b[2 * i]);
+                b[i] = 0.5 * (p + q);
+            }
+        }
+        b[0]
     }
 }
 
@@ -399,4 +536,58 @@ pub fn decimator(factor: usize) -> Vec<f64> {
     let sum: f64 = h.iter().sum();
     h.iter_mut().for_each(|x| *x /= sum);
     h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_oversampler_comes_to_rest() {
+        let mut o = Oversampler::new(48_000.0);
+        o.run(1.0, |v| v);
+        for _ in 0..48_000 {
+            o.run(0.0, |v| v);
+        }
+
+        assert!(o.up.iter().chain(&o.down).all(|s| s.y == [0.0; HALF]));
+    }
+
+    #[test]
+    fn an_oversampler_is_flat_and_clean() {
+        for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            let gain = |hz: f64, f: &dyn Fn(f64, usize) -> f64, read: f64| {
+                let mut o = Oversampler::new(rate);
+                let (mut re, mut im, mut n) = (0.0, 0.0, 0);
+                let len = (rate / 5.0) as usize;
+                for i in 0..2 * len {
+                    let x = (2.0 * PI * hz * i as f64 / rate).sin();
+                    let y = o.run(x, |v| {
+                        n += 1;
+                        f(v, n)
+                    });
+                    if i >= len {
+                        let (s, c) = (2.0 * PI * read * i as f64 / rate).sin_cos();
+                        re += y * s;
+                        im += y * c;
+                    }
+                }
+                20.0 * (2.0 * re.hypot(im) / len as f64).max(1e-12).log10()
+            };
+            for hz in [50.0, 1000.0, 10_000.0, 20_000.0] {
+                let g = gain(hz, &|x, _| x, hz);
+                assert!(g.abs() < 0.01, "{rate}: {hz} Hz at {g:.3} dB");
+            }
+            // What is made over the engine's rate must not come back.
+            let f = Oversampler::factor(rate);
+            for hz in [500.0, 5000.0, 19_000.0] {
+                let w = 2.0 * PI * (rate - hz) / (rate * f as f64);
+                let g = gain(hz, &|_, n| (w * n as f64).sin(), hz);
+                assert!(
+                    f == 1 || g < -95.0,
+                    "{rate}: {hz} Hz comes back at {g:.1} dB"
+                );
+            }
+        }
+    }
 }
