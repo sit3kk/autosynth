@@ -1,0 +1,32 @@
+name: Bug report
+description: Something sounds wrong, fails or crashes
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happens, and what should happen.
+    validations:
+      required: true
+  - type: textarea
+    id: patch
+    attributes:
+      label: Patch and command
+      description: The smallest patch that shows it, and how you render it.
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: macOS 26, Apple Silicon
+    validations:
+      required: true
