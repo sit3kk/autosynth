@@ -1,6 +1,7 @@
 # Contributing
 
 ```bash
+git config core.hooksPath .githooks
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test --release
@@ -12,6 +13,7 @@ cargo test --release
 - A new instrument is a JSON file in `presets/`, no code.
 - A change of sound needs the numbers before and after.
 - Do not commit audio or code under a copyleft licence.
+- A change a user notices adds a line to `CHANGELOG.md`.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
 
 ## AI-assisted contributions
