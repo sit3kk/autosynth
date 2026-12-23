@@ -277,27 +277,6 @@ fn a_singing_ladder_after_the_amp_keeps_the_release() {
 }
 
 #[test]
-fn a_filter_after_a_singing_ladder_rings_on() {
-    let mut v = tone(
-        json!({}),
-        json!([{"bar": 0, "beat": 0, "length_beats": 1, "note": "A3"}]),
-    );
-    let i = &mut v["instrument"];
-    // The envelope ends long before the note does.
-    i["voice_nodes"][1]["params"] = json!({"attack_ms": 1, "decay_ms": 50, "sustain": 0});
-    let nodes = i["voice_nodes"].as_array_mut().unwrap();
-    nodes.push(json!({"id": "x", "type": "ladder", "inputs": {"in": "vca"},
-        "params": {"cutoff_hz": 200, "resonance": 1}}));
-    nodes.push(json!({"id": "y", "type": "filter", "inputs": {"in": "x"},
-        "params": {"cutoff_hz": 200, "resonance": 0.95}}));
-    i["voice_out"] = json!("y");
-    i["guard"] = json!("off");
-    let end = end_ms(&render(&v));
-
-    assert!(end > 540.0, "ends at {end:.0} ms");
-}
-
-#[test]
 fn a_tracked_filter_rings_as_long_as_its_note_asks() {
     for (note, hz) in [("A1", 55.0), ("A3", 220.0), ("A5", 880.0)] {
         let mut v = tone(

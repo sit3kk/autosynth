@@ -5,6 +5,7 @@
 - [ ] `reverb`: the tail is thin
 - [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
 - [ ] `ladder`: aliases at −70 dBc with resonance 0.8, `bass_keep` and 24 dB of drive on a 7 kHz note
+- [ ] `ladder`: a filter after one that sings is cut without ringing out
 - [ ] `osc`: phase modulation of a saw aliases
 
 ## Planned
