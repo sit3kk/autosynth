@@ -1,0 +1,83 @@
+{
+  "about": "one dark held note whose overtones fold in and out over the bars",
+  "instrument": {
+    "format": 1,
+    "name": "Folded drone",
+    "voice": {"polyphony": 4},
+    "voice_nodes": [
+      {"id": "a", "type": "osc", "params": {"wave": "sine", "drift_cents": 4}},
+      {"id": "b", "type": "osc", "params": {"wave": "sine", "ratio": 2.005, "drift_cents": 4}},
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 900, "decay_ms": 2000, "sustain": 1, "release_ms": 1200}
+      },
+      {
+        "id": "fold",
+        "type": "drive",
+        "inputs": {"in": ["a", {"from": "b", "gain_db": -10}]},
+        "params": {"shape": "fold"}
+      },
+      {
+        "id": "filt",
+        "type": "filter",
+        "inputs": {"in": "fold"},
+        "params": {"slope": "24", "resonance": 0.15}
+      },
+      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": -6.2}}
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {"id": "slow", "type": "lfo", "params": {"every": 32, "phase": 0.75, "positive": true}},
+      {"id": "mid", "type": "lfo", "params": {"shape": "smooth_random", "every": 4}},
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {"decay_s": 5, "size": 1.8, "lowcut_hz": 300, "damping_hz": 3000}
+      }
+    ],
+    "out": "room",
+    "modulation": [
+      {"from": "slow", "to": "fold.drive_db", "amount": 14},
+      {"from": "mid", "to": "fold.bias", "amount": 0.3},
+      {"from": "mid", "to": "filt.cutoff_hz", "amount": 0.5}
+    ],
+    "macros": [
+      {
+        "name": "Folds",
+        "help": "how many overtones fold in",
+        "default": 0.3,
+        "maps": [{"to": "fold.drive_db", "min": 0, "max": 26}]
+      },
+      {
+        "name": "Brightness",
+        "help": "the filter's corner",
+        "default": 0.4,
+        "maps": [{"to": "filt.cutoff_hz", "min": 200, "max": 5000}]
+      },
+      {
+        "name": "Movement",
+        "help": "how far it wanders",
+        "default": 0.7,
+        "maps": [{"to": "slow.depth", "min": 0, "max": 1}, {"to": "mid.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Space",
+        "help": "room; 0 is dry",
+        "default": 0.3,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]
+      }
+    ],
+    "oversample": 4
+  },
+  "example": {
+    "bars": 8,
+    "bpm": 132,
+    "key": {"root": "F", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 32, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 0, "length_beats": 32, "degree": 5, "octave": 1, "velocity": 0.5}
+    ]
+  }
+}

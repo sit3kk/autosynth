@@ -1,0 +1,92 @@
+{
+  "about": "dust and small glassy grains with no beat: a bed behind sparse music",
+  "instrument": {
+    "format": 1,
+    "name": "Grain texture",
+    "voice": {"polyphony": 6},
+    "voice_nodes": [
+      {"id": "cloud", "type": "grains", "params": {"bank": "glass", "position": 0.4}},
+      {"id": "dust", "type": "noise", "params": {"color": "dust", "stereo": true}},
+      {
+        "id": "tint",
+        "type": "filter",
+        "inputs": {"in": "dust"},
+        "params": {"mode": "bandpass", "cutoff_hz": 3200, "resonance": 0.55}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 1500, "decay_ms": 1000, "sustain": 1, "release_ms": 2500}
+      },
+      {"id": "wander", "type": "lfo", "params": {"shape": "smooth_random", "every": 2, "start": "note"}},
+      {
+        "id": "clicks",
+        "type": "amp",
+        "inputs": {"in": {"from": "tint", "gain_db": 20}},
+        "params": {"velocity": 0}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["cloud", "clicks"], "gain": "env"},
+        "params": {"level_db": -3.9}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {"decay_s": 3.5, "size": 1.4, "lowcut_hz": 350}
+      }
+    ],
+    "out": "room",
+    "modulation": [
+      {"from": "wander", "to": "cloud.position", "amount": 0.4},
+      {"from": "wander", "to": "tint.cutoff_hz", "amount": 1.1}
+    ],
+    "macros": [
+      {
+        "name": "Density",
+        "help": "a few grains to a cloud",
+        "default": 0.4,
+        "maps": [{"to": "cloud.density", "min": 3, "max": 70}, {"to": "dust.density", "min": 2, "max": 160}]
+      },
+      {
+        "name": "Grain",
+        "help": "ticks to smears",
+        "default": 0.45,
+        "maps": [{"to": "cloud.size_ms", "min": 15, "max": 500}]
+      },
+      {
+        "name": "Strange",
+        "help": "random pitch",
+        "default": 0.1,
+        "maps": [{"to": "cloud.jitter_cents", "min": 0, "max": 900, "curve": 2}]
+      },
+      {
+        "name": "Dust",
+        "help": "clicks against tones",
+        "default": 0.4,
+        "maps": [{"to": "clicks.level_db", "min": -30, "max": 18}]
+      },
+      {
+        "name": "Space",
+        "help": "room; 0 is dry",
+        "default": 0.35,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 8,
+    "bpm": 100,
+    "key": {"root": "A", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 32, "degree": 1, "octave": 4, "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 32, "degree": 5, "octave": 4, "velocity": 0.6},
+      {"bar": 4, "beat": 0, "length_beats": 16, "degree": 9, "octave": 4, "velocity": 0.5}
+    ]
+  }
+}

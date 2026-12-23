@@ -65,7 +65,8 @@ impl Module for Pluck {
                 self.fed += 1;
             }
             let x = self.burst.lp(x, burst) * (1.0 + 2.0 * (1.0 - hard));
-            let back = self.line.read(self.delay);
+            // What was pushed last is one sample old already.
+            let back = self.line.read(self.delay - 1.0);
             self.lp += self.loop_a * (back - self.lp);
             let y = x + self.lp * self.gain;
             self.line.push(y);

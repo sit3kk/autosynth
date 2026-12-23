@@ -1,0 +1,100 @@
+{
+  "about": "a short bright note for arpeggios and sequences; every note is a little different by the seed",
+  "instrument": {
+    "format": 1,
+    "name": "Sequence",
+    "voice_nodes": [
+      {"id": "a", "type": "wavetable", "params": {"bank": "classic", "unison": 2, "spread": 0.6}},
+      {"id": "fenv", "type": "adsr", "params": {"attack_ms": 0.8, "sustain": 0, "release_ms": 90}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1, "sustain": 0, "release_ms": 120}},
+      {
+        "id": "filt",
+        "type": "filter",
+        "inputs": {"in": "a"},
+        "params": {"slope": "24", "resonance": 0.3, "key_track": 0.5}
+      },
+      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": -5.0}}
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "voices"},
+        "params": {"time_beats": 0.75, "feedback": 0.35, "ping_pong": true, "lowcut_hz": 400}
+      }
+    ],
+    "out": "echo",
+    "modulation": [
+      {"from": "fenv", "to": "filt.cutoff_hz", "amount": 2.4},
+      {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": 1},
+      {"from": "note.random", "to": "filt.cutoff_hz", "amount": 0.35},
+      {"from": "note.random", "to": "a.position", "amount": 0.05}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "the filter's corner",
+        "default": 0.35,
+        "maps": [{"to": "filt.cutoff_hz", "min": 250, "max": 5000}]
+      },
+      {
+        "name": "Wave",
+        "help": "round to hollow to thin",
+        "default": 0.5,
+        "maps": [{"to": "a.position", "min": 0.05, "max": 0.95}]
+      },
+      {
+        "name": "Decay",
+        "help": "a tick to a ring",
+        "default": 0.3,
+        "maps": [{"to": "fenv.decay_ms", "min": 40, "max": 500}, {"to": "env.decay_ms", "min": 90, "max": 900}]
+      },
+      {
+        "name": "Space",
+        "help": "echoes; 0 is dry",
+        "default": 0.35,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.5}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 2,
+    "bpm": 128,
+    "key": {"root": "A", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 0.18, "degree": 1, "octave": 3},
+      {"bar": 0, "beat": 0.25, "length_beats": 0.18, "degree": 5, "octave": 3, "velocity": 0.6},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.18, "degree": 8, "octave": 3, "velocity": 0.8},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.18, "degree": 10, "octave": 3, "velocity": 0.55},
+      {"bar": 0, "beat": 1.0, "length_beats": 0.18, "degree": 12, "octave": 3},
+      {"bar": 0, "beat": 1.25, "length_beats": 0.18, "degree": 10, "octave": 3, "velocity": 0.6},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.18, "degree": 8, "octave": 3, "velocity": 0.8},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.18, "degree": 5, "octave": 3, "velocity": 0.55},
+      {"bar": 0, "beat": 2.0, "length_beats": 0.18, "degree": 1, "octave": 3},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.18, "degree": 5, "octave": 3, "velocity": 0.6},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.18, "degree": 8, "octave": 3, "velocity": 0.8},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.18, "degree": 10, "octave": 3, "velocity": 0.55},
+      {"bar": 0, "beat": 3.0, "length_beats": 0.18, "degree": 12, "octave": 3},
+      {"bar": 0, "beat": 3.25, "length_beats": 0.18, "degree": 10, "octave": 3, "velocity": 0.6},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.18, "degree": 8, "octave": 3, "velocity": 0.8},
+      {"bar": 0, "beat": 3.75, "length_beats": 0.18, "degree": 5, "octave": 3, "velocity": 0.55},
+      {"bar": 1, "beat": 0.0, "length_beats": 0.18, "degree": 10, "octave": 3},
+      {"bar": 1, "beat": 0.25, "length_beats": 0.18, "degree": 12, "octave": 3, "velocity": 0.6},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.18, "degree": 10, "octave": 3, "velocity": 0.8},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.18, "degree": 8, "octave": 3, "velocity": 0.55},
+      {"bar": 1, "beat": 1.0, "length_beats": 0.18, "degree": 5, "octave": 3},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.18, "degree": 1, "octave": 3, "velocity": 0.6},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.18, "degree": 5, "octave": 3, "velocity": 0.8},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.18, "degree": 8, "octave": 3, "velocity": 0.55},
+      {"bar": 1, "beat": 2.0, "length_beats": 0.18, "degree": 10, "octave": 3},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.18, "degree": 12, "octave": 3, "velocity": 0.6},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.18, "degree": 10, "octave": 3, "velocity": 0.8},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.18, "degree": 8, "octave": 3, "velocity": 0.55},
+      {"bar": 1, "beat": 3.0, "length_beats": 0.18, "degree": 5, "octave": 3},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.18, "degree": 1, "octave": 3, "velocity": 0.6},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.18, "degree": 5, "octave": 3, "velocity": 0.8},
+      {"bar": 1, "beat": 3.75, "length_beats": 0.18, "degree": 8, "octave": 3, "velocity": 0.55}
+    ]
+  }
+}

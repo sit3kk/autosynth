@@ -440,11 +440,11 @@ impl Module for Noise {
                             *s += a * (w - *s);
                             sum += *s * (32.0 / (1u32 << k) as f64);
                         }
-                        sum * 0.012 * (self.rate / 96_000.0).sqrt() * 2.0
+                        sum * 0.13 * (self.rate / 96_000.0).sqrt() * 2.0
                     }
                     2 => {
                         s[0] += self.poles[1] * (w - s[0]);
-                        s[0] * 12.0 * (self.rate / 96_000.0).sqrt()
+                        s[0] * 20.0 * (self.rate / 96_000.0).sqrt()
                     }
                     _ => {
                         let p = io.params[self.density].at(i) / self.rate;

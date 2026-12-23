@@ -1,0 +1,322 @@
+//! A wrong patch is refused before any audio, by path, with what is allowed.
+mod common;
+use autosynth::variant::Patch;
+use autosynth::{Options, Registry};
+use common::*;
+use serde_json::{json, Value};
+
+fn refused(v: &Value) -> Vec<(String, String)> {
+    let r = Registry::standard();
+    let e = Patch::from_json(v)
+        .and_then(|p| p.plan(&r).map(|_| ()))
+        .expect_err("it is wrong");
+    println!("{e}");
+    e.issues
+        .into_iter()
+        .map(|i| {
+            (
+                i.path,
+                format!("{} | {}", i.problem, i.allowed.unwrap_or_default()),
+            )
+        })
+        .collect()
+}
+
+/// The base with one change; the path refused and a word of the message.
+fn wrong(change: impl Fn(&mut Value), path: &str, word: &str) {
+    let mut p = tone(json!({}), a4());
+    change(&mut p);
+    let got = refused(&p);
+    assert!(
+        got.iter().any(|(p, m)| p == path && m.contains(word)),
+        "wanted `{word}` at {path}, got {got:?}"
+    );
+}
+
+#[test]
+fn every_kind_of_mistake_names_its_place() {
+    let v = |i: usize| format!("instrument.voice_nodes[{i}]");
+    wrong(
+        |p| p["instrument"]["voice_nodes"][0]["type"] = json!("oscilator"),
+        &format!("{}.type", v(0)),
+        "osc",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][0]["params"]["wav"] = json!("saw"),
+        &format!("{}.params.wav", v(0)),
+        "wave",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][0]["params"]["wave"] = json!("square"),
+        &format!("{}.params.wave", v(0)),
+        "pulse",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][0]["params"]["unison"] = json!(12),
+        &format!("{}.params.unison", v(0)),
+        "1 to 9",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][0]["params"]["unison"] = json!("two"),
+        &format!("{}.params.unison", v(0)),
+        "number",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][2]["inputs"]["in"] = json!("oscc"),
+        &format!("{}.inputs.in", v(2)),
+        "osc",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][2]["inputs"]["in"] = json!("env"),
+        &format!("{}.inputs.in", v(2)),
+        "audio",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][2]["inputs"]["gain"] = json!("osc"),
+        &format!("{}.inputs.gain", v(2)),
+        "control",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][2]["inputs"]["out"] = json!("osc"),
+        &format!("{}.inputs.out", v(2)),
+        "gain",
+    );
+    wrong(
+        |p| {
+            p["instrument"]["voice_nodes"][2]["inputs"]
+                .as_object_mut()
+                .unwrap()
+                .remove("in");
+        },
+        &format!("{}.inputs.in", v(2)),
+        "",
+    );
+    wrong(
+        |p| p["instrument"]["voice_nodes"][1]["id"] = json!("osc"),
+        &format!("{}.id", v(1)),
+        "",
+    );
+    wrong(
+        |p| p["instrument"]["voice_out"] = json!("nothing"),
+        "instrument.voice_out",
+        "vca",
+    );
+    wrong(
+        |p| p["instrument"]["voice_out"] = json!("env"),
+        "instrument.voice_out",
+        "audio",
+    );
+    wrong(
+        |p| p["instrument"]["out"] = json!("room"),
+        "instrument.out",
+        "voices",
+    );
+    wrong(
+        |p| p["instrument"]["oversample"] = json!(3),
+        "instrument.oversample",
+        "4",
+    );
+    wrong(
+        |p| p["instrument"]["format"] = json!(2),
+        "instrument.format",
+        "1",
+    );
+    wrong(
+        |p| p["instrument"]["colour"] = json!(2),
+        "instrument.colour",
+        "unknown field",
+    );
+    wrong(
+        |p| {
+            p["instrument"]["modulation"] = json!([{"from": "osc", "to": "osc.width", "amount": 1}])
+        },
+        "instrument.modulation[0].from",
+        "control",
+    );
+    wrong(
+        |p| {
+            p["instrument"]["modulation"] = json!([{"from": "env", "to": "osc.widht", "amount": 1}])
+        },
+        "instrument.modulation[0].to",
+        "width",
+    );
+    wrong(
+        |p| {
+            p["instrument"]["modulation"] = json!([{"from": "env", "to": "osc.phase", "amount": 1}])
+        },
+        "instrument.modulation[0].to",
+        "",
+    );
+    wrong(
+        |p| {
+            p["instrument"]["macros"] = json!([{"name": "B", "default": 0, "maps": [{"to": "osc.width", "min": 0, "max": 2}]}])
+        },
+        "instrument.macros[0].maps[0].min",
+        "0.98",
+    );
+    wrong(
+        |p| p["performance"]["bpm"] = json!(20),
+        "performance.bpm",
+        "40 to 300",
+    );
+    wrong(
+        |p| p["performance"]["bpm"] = Value::Null,
+        "performance.bpm",
+        "number",
+    );
+    wrong(
+        |p| p["performance"]["bars"] = json!(65),
+        "performance.bars",
+        "64",
+    );
+    wrong(
+        |p| p["performance"]["macros"] = json!({"Brightness": 1}),
+        "performance.macros.Brightness",
+        "",
+    );
+    wrong(
+        |p| p["performance"]["notes"][0]["note"] = json!("H4"),
+        "performance.notes[0].note",
+        "",
+    );
+    wrong(
+        |p| p["performance"]["notes"][0]["length_beats"] = json!(9),
+        "performance.notes[0].length_beats",
+        "at most 4",
+    );
+    wrong(
+        |p| p["performance"]["notes"][0]["velocity"] = json!(0),
+        "performance.notes[0].velocity",
+        "1",
+    );
+    wrong(
+        |p| p["performance"]["notes"][0]["degree"] = json!(1),
+        "performance.notes[0].note",
+        "not both",
+    );
+    wrong(
+        |p| {
+            p["performance"]["automation"] =
+                json!([{"target": "osc.widht", "points": [{"beat": 0, "value": 0.5}]}])
+        },
+        "performance.automation[0].target",
+        "width",
+    );
+    wrong(
+        |p| {
+            p["performance"]["automation"] =
+                json!([{"target": "osc.width", "points": [{"beat": 0, "value": 5}]}])
+        },
+        "performance.automation[0].points[0].value",
+        "0.98",
+    );
+    wrong(
+        |p| p["performance"]["automation"] = json!([{"target": "osc.width", "points": [{"beat": 2, "value": 0.5}, {"beat": 1, "value": 0.5}]}]),
+        "performance.automation[0].points[1].beat",
+        "",
+    );
+}
+
+#[test]
+fn a_ring_of_nodes_is_named() {
+    let mut p = tone(json!({}), a4());
+    p["instrument"]["voice_nodes"][0]["inputs"] = json!({"pm": "vca"});
+    let got = refused(&p);
+    assert!(
+        got.iter()
+            .any(|(_, m)| m.contains("osc") && m.contains("vca")),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn several_mistakes_come_in_one_answer() {
+    let mut p = tone(json!({"wave": "square", "unison": 12}), a4());
+    p["performance"]["bpm"] = json!(1000);
+    assert_eq!(refused(&p).len(), 3);
+}
+
+#[test]
+fn a_patch_past_the_limits_is_refused_before_it_costs_anything() {
+    let t = std::time::Instant::now();
+    // Too many nodes.
+    let mut p = tone(json!({}), a4());
+    for k in 0..40 {
+        p["instrument"]["voice_nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id": format!("n{k}"), "type": "noise"}));
+    }
+    assert!(refused(&p)[0].0.starts_with("instrument.voice_nodes"));
+    // A legal graph that is too much work: 32 voices of 9 copies through 20
+    // oscillators, two minutes long.
+    let mut nodes = vec![json!({"id": "env", "type": "adsr", "params": {"release_ms": 20000}})];
+    let mut from = Vec::new();
+    for k in 0..8 {
+        nodes.push(json!({"id": format!("n{k}"), "type": "osc", "params": {"unison": 9}}));
+        from.push(json!(format!("n{k}")));
+    }
+    nodes.push(json!({"id": "vca", "type": "amp", "inputs": {"in": from, "gain": "env"}}));
+    let notes: Vec<_> = (0..1000)
+        .map(|k| json!({"bar": k / 16, "beat": f64::from(k % 16) * 0.25, "length_beats": 0.25, "note": "A3"}))
+        .collect();
+    let p = json!({"instrument": {"voice": {"polyphony": 32}, "voice_nodes": nodes, "voice_out": "vca", "oversample": 4},
+        "performance": {"bars": 63, "bpm": 170, "notes": notes}});
+    let e = try_render(&p, &Options::default()).expect_err("too much");
+    println!("{e}");
+    assert!(t.elapsed().as_secs_f64() < 1.0, "{:?}", t.elapsed());
+}
+
+#[test]
+fn hostile_json_is_refused_and_never_panics() {
+    let r = Registry::standard();
+    let base = tone(json!({}), a4());
+    // Every value of the patch replaced by each of these in turn.
+    let odd = [
+        json!(null),
+        json!(-1),
+        json!(1e308),
+        json!(""),
+        json!("a".repeat(5000)),
+        json!([]),
+        json!({}),
+        json!([[[[]]]]),
+        json!(true),
+        json!("../../etc/passwd"),
+        json!(4294967296u64),
+    ];
+    fn paths(v: &Value, at: String, out: &mut Vec<String>) {
+        match v {
+            Value::Object(o) => o
+                .iter()
+                .for_each(|(k, v)| paths(v, format!("{at}/{k}"), out)),
+            Value::Array(a) => a
+                .iter()
+                .enumerate()
+                .for_each(|(k, v)| paths(v, format!("{at}/{k}"), out)),
+            _ => {}
+        }
+        out.push(at);
+    }
+    let mut all = Vec::new();
+    paths(&base, String::new(), &mut all);
+    let mut refused = 0;
+    for p in &all {
+        for o in &odd {
+            let mut v = base.clone();
+            *v.pointer_mut(p).unwrap() = o.clone();
+            if let Ok(p) = Patch::from_json(&v) {
+                match p.plan(&r) {
+                    Ok(plan) => {
+                        let _ = plan.cost(&Options::default());
+                    }
+                    Err(_) => refused += 1,
+                }
+            } else {
+                refused += 1;
+            }
+        }
+    }
+    println!("{refused} of {} refused", all.len() * odd.len());
+    assert!(refused > all.len() * odd.len() / 2);
+}

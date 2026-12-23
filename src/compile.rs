@@ -1031,10 +1031,16 @@ fn connect(is: &mut Issues, nodes: &mut [Named]) {
             };
             too_many(is, &at, sources.0.len(), limits::INPUTS_PER_PORT);
             for (k, s) in sources.0.iter().enumerate().take(limits::INPUTS_PER_PORT) {
-                is.range(format!("{at}[{k}].gain_db"), s.gain_db, -96.0, 24.0);
+                // One source is most often written without a list.
+                let at = if sources.0.len() == 1 {
+                    at.clone()
+                } else {
+                    format!("{at}[{k}]")
+                };
+                is.range(format!("{at}.gain_db"), s.gain_db, -96.0, 24.0);
                 match resolve(&s.from, nodes, n.shared, n.def.inputs[p].signal) {
                     Ok(x) => inputs[p].push((x, crate::dsp::db(s.gain_db))),
-                    Err((m, a)) => is.allowed(format!("{at}[{k}]"), m, a),
+                    Err((m, a)) => is.allowed(at, m, a),
                 }
             }
         }

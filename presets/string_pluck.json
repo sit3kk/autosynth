@@ -1,0 +1,82 @@
+{
+  "about": "a plucked string, from nylon to steel; it dies by itself",
+  "instrument": {
+    "format": 1,
+    "name": "String pluck",
+    "voice_nodes": [
+      {"id": "string", "type": "pluck", "params": {"release_s": 0.35}},
+      {
+        "id": "tone",
+        "type": "filter",
+        "inputs": {"in": "string"},
+        "params": {"mode": "lowpass", "key_track": 0.4}
+      },
+      {"id": "vca", "type": "amp", "inputs": {"in": "tone"}, "params": {"velocity": 0.8, "level_db": -5.0}}
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {"decay_s": 1.4, "predelay_ms": 18}
+      }
+    ],
+    "out": "room",
+    "modulation": [
+      {"from": "note.velocity", "to": "string.hardness", "amount": 0.35},
+      {"from": "note.random", "to": "string.pick", "amount": 0.03}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "soft to steel",
+        "default": 0.5,
+        "maps": [
+          {"to": "string.brightness", "min": 0.1, "max": 0.95},
+          {"to": "string.hardness", "min": 0.1, "max": 0.65},
+          {"to": "tone.cutoff_hz", "min": 1200, "max": 16000}
+        ]
+      },
+      {
+        "name": "Ring",
+        "help": "a damped stub to a long ring",
+        "default": 0.55,
+        "maps": [{"to": "string.decay_s", "min": 0.2, "max": 8}]
+      },
+      {
+        "name": "Pick",
+        "help": "at the bridge to over the middle",
+        "default": 0.3,
+        "maps": [{"to": "string.pick", "min": 0.04, "max": 0.46}]
+      },
+      {
+        "name": "Space",
+        "help": "room; 0 is dry",
+        "default": 0.25,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.5}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 2,
+    "bpm": 96,
+    "key": {"root": "D", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.9, "degree": 1, "octave": 3},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.9, "degree": 5, "octave": 3, "velocity": 0.6},
+      {"bar": 0, "beat": 1, "length_beats": 0.9, "degree": 8, "octave": 3, "velocity": 0.8},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.9, "degree": 10, "octave": 3, "velocity": 0.7},
+      {"bar": 0, "beat": 2, "length_beats": 0.9, "degree": 12, "octave": 3, "velocity": 0.9},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.9, "degree": 10, "octave": 3, "velocity": 0.55},
+      {"bar": 0, "beat": 3, "length_beats": 0.9, "degree": 8, "octave": 3, "velocity": 0.7},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.9, "degree": 5, "octave": 3, "velocity": 0.6},
+      {"bar": 1, "beat": 0, "length_beats": 0.9, "degree": 6, "octave": 3},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.9, "degree": 8, "octave": 3, "velocity": 0.6},
+      {"bar": 1, "beat": 1, "length_beats": 0.9, "degree": 10, "octave": 3, "velocity": 0.8},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.9, "degree": 13, "octave": 3, "velocity": 0.7},
+      {"bar": 1, "beat": 2, "length_beats": 0.9, "degree": 12, "octave": 3, "velocity": 0.9},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "degree": 9, "octave": 3, "velocity": 0.6}
+    ]
+  }
+}

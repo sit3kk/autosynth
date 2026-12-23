@@ -522,12 +522,30 @@ pub struct Note {
     pub velocity: f64,
     /// How much it is accented, 0 to 1: a second control of its own, read by
     /// `note.accent`.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(
+        default,
+        skip_serializing_if = "is_zero",
+        deserialize_with = "number_or_switch"
+    )]
     pub accent: f64,
     /// In a mono voice: slid into from the note before, which is held until
     /// this one starts; the envelopes do not start again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slide: bool,
+}
+
+/// `true` is a full accent.
+fn number_or_switch<'de, D: de::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged, expecting = "expected a number from 0 to 1")]
+    enum Either {
+        Number(f64),
+        Switch(bool),
+    }
+    Ok(match Either::deserialize(d)? {
+        Either::Number(x) => x,
+        Either::Switch(on) => f64::from(u8::from(on)),
+    })
 }
 
 /// The octave of a degree that names none.
@@ -640,6 +658,20 @@ pub fn from_value<T: de::DeserializeOwned>(root: &str, v: &Value) -> Result<T, R
         {
             add(f);
         }
-        Rejected::one(path, inner)
+        // Rust's names of types mean nothing to who wrote the JSON.
+        let plain = [
+            ("expected f64", "expected a number"),
+            ("expected u32", "expected a whole number from 0"),
+            ("expected i32", "expected a whole number"),
+            ("expected a sequence", "expected a list"),
+            ("expected a map", "expected an object"),
+        ]
+        .iter()
+        .fold(inner, |s, (a, b)| s.replace(a, b));
+        let plain = match plain.split_once("expected struct ") {
+            Some((a, _)) => format!("{a}expected an object"),
+            None => plain,
+        };
+        Rejected::one(path, plain)
     })
 }

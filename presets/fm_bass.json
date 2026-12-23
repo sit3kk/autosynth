@@ -1,0 +1,80 @@
+{
+  "about": "a woody, percussive bass from a sine bent by a sine; harder notes are brighter",
+  "instrument": {
+    "format": 1,
+    "name": "FM bass",
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 35},
+    "voice_nodes": [
+      {"id": "mod", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "car", "type": "osc", "inputs": {"pm": "mod"}, "params": {"wave": "sine"}},
+      {"id": "click", "type": "osc", "params": {"wave": "sine", "ratio": 7}},
+      {"id": "ienv", "type": "adsr", "params": {"attack_ms": 0.5, "sustain": 0.12, "release_ms": 60}},
+      {
+        "id": "cenv",
+        "type": "adsr",
+        "params": {"attack_ms": 0.3, "decay_ms": 18, "sustain": 0, "release_ms": 10}
+      },
+      {"id": "tick", "type": "amp", "inputs": {"in": "click", "gain": "cenv"}},
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 1.5, "decay_ms": 350, "sustain": 0.55, "release_ms": 50}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["car", {"from": "tick", "gain_db": -16}], "gain": "env"},
+        "params": {"velocity": 0.7, "level_db": -6.6}
+      }
+    ],
+    "voice_out": "vca",
+    "modulation": [{"from": "ienv", "to": "car.pm_depth", "amount": 5, "via": "note.velocity"}],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "how far the sine is bent all the time",
+        "default": 0.2,
+        "maps": [{"to": "car.pm_depth", "min": 0, "max": 3.5}]
+      },
+      {
+        "name": "Knock",
+        "help": "how short the bright start is",
+        "default": 0.5,
+        "maps": [{"to": "ienv.decay_ms", "min": 500, "max": 45}]
+      },
+      {
+        "name": "Metal",
+        "help": "the ratio of the two sines, whole to uneven",
+        "default": 0.0,
+        "maps": [{"to": "mod.ratio", "min": 1, "max": 3.53}]
+      },
+      {
+        "name": "Grit",
+        "help": "the lower sine bent by itself",
+        "default": 0.15,
+        "maps": [{"to": "mod.feedback", "min": 0, "max": 1.4}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 2,
+    "bpm": 124,
+    "key": {"root": "E", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.4, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.6},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.3, "degree": 5, "octave": 1, "velocity": 0.8},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.7},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.4, "degree": 7, "octave": 1, "velocity": 0.95},
+      {"bar": 0, "beat": 3.25, "length_beats": 0.2, "degree": 8, "octave": 1, "velocity": 0.6},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.4, "degree": 4, "octave": 1, "velocity": 0.85},
+      {"bar": 1, "beat": 0, "length_beats": 0.4, "degree": 1, "octave": 1},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.6},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.3, "degree": 5, "octave": 1, "velocity": 0.8},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.7},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.4, "degree": 7, "octave": 1, "velocity": 0.95},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.2, "degree": 8, "octave": 1, "velocity": 0.6},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.4, "degree": 4, "octave": 1, "velocity": 0.85}
+    ]
+  }
+}

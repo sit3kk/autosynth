@@ -1,0 +1,98 @@
+{
+  "about": "a small wooden box with metal tongues; warm, short, for motifs",
+  "instrument": {
+    "format": 1,
+    "name": "Kalimba",
+    "voice_nodes": [
+      {"id": "tongue", "type": "resonator", "params": {"model": "bar", "release_s": 1.2, "strike": 0.28}},
+      {"id": "thumb", "type": "noise", "params": {"color": "brown"}},
+      {
+        "id": "tenv",
+        "type": "adsr",
+        "params": {"attack_ms": 0.5, "decay_ms": 35, "sustain": 0, "release_ms": 20}
+      },
+      {"id": "knock", "type": "amp", "inputs": {"in": "thumb", "gain": "tenv"}},
+      {
+        "id": "box",
+        "type": "filter",
+        "inputs": {"in": "knock"},
+        "params": {"mode": "bandpass", "cutoff_hz": 420, "resonance": 0.35}
+      },
+      {"id": "buzz", "type": "drive", "inputs": {"in": "tongue"}, "params": {"shape": "uneven"}},
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["buzz", {"from": "box", "gain_db": 12}]},
+        "params": {"velocity": 0.6, "level_db": -4.4}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {"decay_s": 0.7, "size": 0.5, "predelay_ms": 4, "lowcut_hz": 250}
+      }
+    ],
+    "out": "room",
+    "modulation": [
+      {"from": "note.velocity", "to": "tongue.hardness", "amount": 0.25},
+      {"from": "note.random", "to": "tongue.strike", "amount": 0.06},
+      {"from": "note.random", "to": "tongue.stretch", "amount": 0.006}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "thumb flesh to nail",
+        "default": 0.3,
+        "maps": [{"to": "tongue.hardness", "min": 0.02, "max": 0.7}]
+      },
+      {
+        "name": "Ring",
+        "help": "how long it rings",
+        "default": 0.4,
+        "maps": [{"to": "tongue.decay_s", "min": 0.15, "max": 4}]
+      },
+      {
+        "name": "Buzz",
+        "help": "rattle on the tongue",
+        "default": 0.15,
+        "maps": [{"to": "buzz.drive_db", "min": 0, "max": 30}]
+      },
+      {
+        "name": "Box",
+        "help": "the knock of the wood",
+        "default": 0.5,
+        "maps": [{"to": "knock.level_db", "min": -30, "max": 6}]
+      },
+      {
+        "name": "Space",
+        "help": "a small room; 0 is dry",
+        "default": 0.2,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.5}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 2,
+    "bpm": 104,
+    "key": {"root": "C", "mode": "major"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.4, "degree": 1, "octave": 4},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.4, "degree": 5, "octave": 4, "velocity": 0.6},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.4, "degree": 8, "octave": 4, "velocity": 0.7},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "degree": 6, "octave": 4, "velocity": 0.8},
+      {"bar": 0, "beat": 2, "length_beats": 0.4, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.4, "degree": 3, "octave": 4, "velocity": 0.6},
+      {"bar": 0, "beat": 3.25, "length_beats": 0.4, "degree": 5, "octave": 4, "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 0.4, "degree": 2, "octave": 4},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.4, "degree": 5, "octave": 4, "velocity": 0.6},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.4, "degree": 9, "octave": 4, "velocity": 0.7},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.4, "degree": 8, "octave": 4, "velocity": 0.8},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.4, "degree": 6, "octave": 4, "velocity": 0.7},
+      {"bar": 1, "beat": 3, "length_beats": 0.4, "degree": 5, "octave": 4, "velocity": 0.8},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.4, "degree": 3, "octave": 4, "velocity": 0.5}
+    ]
+  }
+}

@@ -1,0 +1,434 @@
+//! What the sound itself must hold.
+mod common;
+use autosynth::Options;
+use common::*;
+use serde_json::{json, Value};
+
+#[test]
+fn notes_are_in_tune_whatever_the_wave_and_the_rate() {
+    for (wave, note, hz) in [
+        ("sine", "A1", 55.0),
+        ("saw", "A4", 440.0),
+        ("pulse", "C6", 1046.502),
+        ("triangle", "A3", 220.0),
+    ] {
+        for rate in [44_100, 48_000, 96_000] {
+            let p = tone(
+                json!({"wave": wave}),
+                json!([{"beat": 0, "length_beats": 3.5, "note": note}]),
+            );
+            let o = render_with(
+                &p,
+                &Options {
+                    rate,
+                    ..Options::default()
+                },
+            );
+            let x = &o.left[rate as usize / 10..rate as usize];
+            let c = cents(pitch(x, rate, hz), hz);
+            assert!(c.abs() < 0.5, "{wave} {note} at {rate}: {c:.2} cents");
+        }
+    }
+}
+
+#[test]
+fn the_physical_models_are_in_tune() {
+    for (kind, param) in [
+        ("pluck", json!({"decay_s": 8, "release_s": 8})),
+        ("resonator", json!({"model": "string", "decay_s": 8})),
+    ] {
+        for (note, hz) in [("A2", 110.0), ("A4", 440.0), ("A5", 880.0)] {
+            let mut p = tone(
+                json!({}),
+                json!([{"beat": 0, "length_beats": 3.9, "note": note}]),
+            );
+            p["instrument"]["voice_nodes"][0] = json!({"id": "osc", "type": kind, "params": param});
+            let o = render(&p);
+            let c = cents(pitch(&o.left[9_600..72_000], 48_000, hz), hz);
+            assert!(c.abs() < 4.0, "{kind} {note}: {c:.2} cents");
+        }
+    }
+}
+
+#[test]
+fn a_loop_has_its_exact_length_and_notes_start_where_they_should() {
+    for bpm in [90.0f64, 132.0, 133.37] {
+        let mut p = tone(
+            json!({"wave": "saw"}),
+            json!([
+                {"bar": 0, "beat": 0, "length_beats": 0.2, "note": "A4"},
+                {"bar": 1, "beat": 2.5, "length_beats": 0.2, "note": "A4"},
+                {"bar": 15, "beat": 3.75, "length_beats": 0.1, "note": "A4"}
+            ]),
+        );
+        p["performance"]["bars"] = json!(16);
+        p["performance"]["bpm"] = json!(bpm);
+        p["instrument"]["voice_nodes"][1]["params"]["attack_ms"] = json!(0.1);
+        let o = render(&p);
+        let beat = 60.0 / bpm * 48_000.0;
+        assert_eq!(o.left.len(), (64.0 * beat).round() as usize, "{bpm}");
+        for at in [6.5, 63.75] {
+            let want = at * beat;
+            let from = want as usize - 200;
+            let got = from + first_over(&o.left[from..], 0.005);
+            // The decimator's own delay is taken out, to a few samples.
+            assert!(
+                (got as f64 - want).abs() < 12.0,
+                "{bpm} beat {at}: {got} for {want:.1}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_loop_played_round_has_no_step_at_the_seam() {
+    // A held chord whose release, echo and room all go over the end.
+    let p = json!({
+        "instrument": {
+            "voice_nodes": [
+                {"id": "osc", "type": "osc", "params": {"wave": "triangle"}},
+                {"id": "env", "type": "adsr", "params": {"attack_ms": 20, "release_ms": 900}},
+                {"id": "vca", "type": "amp", "inputs": {"in": "osc", "gain": "env"}, "params": {"level_db": -15}}
+            ],
+            "voice_out": "vca",
+            "shared_nodes": [
+                {"id": "wob", "type": "lfo", "params": {"rate_hz": 0.7}},
+                {"id": "echo", "type": "delay", "inputs": {"in": "voices"}},
+                {"id": "room", "type": "reverb", "inputs": {"in": "echo"}, "params": {"decay_s": 3}},
+                {"id": "all", "type": "amp", "inputs": {"in": "room"}}
+            ],
+            "out": "all",
+            "modulation": [{"from": "wob", "to": "all.level_db", "amount": 6}]
+        },
+        "performance": {"bars": 2, "bpm": 110, "notes": [
+            {"bar": 0, "beat": 1, "length_beats": 2, "note": "A3"},
+            {"bar": 1, "beat": 2, "length_beats": 2, "note": "E4"}
+        ]}
+    });
+    let o = render(&p);
+    for x in [&o.left, &o.right] {
+        let n = x.len();
+        // Three rounds: the second difference at a seam is like elsewhere.
+        let three: Vec<f32> = x.iter().chain(x).chain(x).copied().collect();
+        let bend = |i: usize| (three[i + 1] - 2.0 * three[i] + three[i - 1]).abs();
+        let usual = (1..n - 1).map(bend).fold(0.0, f32::max);
+        for i in [n - 1, n, 2 * n - 1, 2 * n] {
+            assert!(bend(i) <= usual, "seam {} against {usual}", bend(i));
+        }
+        assert!(
+            rms_db(&x[..480]) > -60.0,
+            "the tail comes round to the start"
+        );
+    }
+}
+
+#[test]
+fn a_cut_tail_ends_in_silence_and_a_one_shot_does_not_click() {
+    let mut p = tone(
+        json!({}),
+        json!([{"beat": 0, "length_beats": 3.99, "note": "A3"}]),
+    );
+    p["performance"]["bars"] = Value::Null;
+    p["performance"]["beats"] = json!(4);
+    p["instrument"]["voice_nodes"][1]["params"]["release_ms"] = json!(500);
+    let o = render(&p);
+    assert_eq!(o.left.len(), 96_000);
+    assert!(o.left[95_999].abs() < 1e-3, "{}", o.left[95_999]);
+}
+
+#[test]
+fn high_notes_do_not_alias() {
+    // A saw at 4186 Hz: what is not a multiple of it must lie far below.
+    let p = tone(
+        json!({"wave": "saw"}),
+        json!([{"beat": 0, "length_beats": 3.9, "note": "C8"}]),
+    );
+    let o = render(&p);
+    let x = &o.left[4_800..52_800];
+    let f = pitch(x, 48_000, 4186.01);
+    let top = at_hz(x, 48_000, f);
+    let mut worst = -200.0f64;
+    let mut hz = 60.0f64;
+    while hz < 20_000.0 {
+        let near = (hz / f - (hz / f).round()).abs() * f;
+        if near > 20.0 {
+            worst = worst.max(at_hz(x, 48_000, hz));
+        }
+        hz += 7.3;
+    }
+    println!("alias {:.1} dB under the note", top - worst);
+    assert!(top - worst > 70.0, "{:.1} dB", top - worst);
+}
+
+#[test]
+fn oversampling_lowers_the_aliases_of_a_fold() {
+    let worst = |over: u32| {
+        let mut p = tone(
+            json!({"wave": "sine"}),
+            json!([{"beat": 0, "length_beats": 3.9, "note": "A6"}]),
+        );
+        p["instrument"]["oversample"] = json!(over);
+        p["instrument"]["voice_nodes"].as_array_mut().unwrap().insert(1, json!(
+            {"id": "fold", "type": "drive", "inputs": {"in": "osc"}, "params": {"shape": "fold", "drive_db": 24}}));
+        p["instrument"]["voice_nodes"][3]["inputs"]["in"] = json!("fold");
+        let o = render(&p);
+        let x = &o.left[4_800..52_800];
+        // Every partial past the top comes back at a place we can name.
+        (14..200)
+            .map(|k| {
+                let hz = f64::from(k) * 1760.0 % 48_000.0;
+                hz.min(48_000.0 - hz)
+            })
+            .filter(|hz| *hz < 18_000.0 && (hz / 1760.0 - (hz / 1760.0).round()).abs() > 0.05)
+            .map(|hz| at_hz(x, 48_000, hz))
+            .fold(-200.0, f64::max)
+    };
+    let (one, two, four) = (worst(1), worst(2), worst(4));
+    println!("fold aliases: 1x {one:.0} dBFS, 2x {two:.0}, 4x {four:.0}");
+    assert!(two < one - 12.0 && four < -80.0);
+}
+
+#[test]
+fn extreme_settings_stay_finite_and_under_the_ceiling() {
+    // Every number of every module at both ends, on a loud source.
+    use autosynth::registry::{Holds, Moves, Scope, Signal};
+    let r = autosynth::Registry::standard();
+    let mut tried = 0;
+    for d in r.all().iter().filter(|d| d.output == Signal::Audio) {
+        for high in [false, true] {
+            let mut params = json!({});
+            for p in &d.params {
+                match &p.holds {
+                    Holds::Number { min, max, .. } => {
+                        // Sixteen voices of the most grains is a matter of
+                        // cost, not of this test.
+                        params[p.id] = json!(if high { max } else { min });
+                    }
+                    Holds::Choice { options, .. } => {
+                        params[p.id] = json!(if high {
+                            options.last()
+                        } else {
+                            options.first()
+                        });
+                    }
+                    Holds::Switch { .. } => params[p.id] = json!(high),
+                    Holds::Points { .. } => {}
+                }
+                let _ = Moves::Fixed;
+            }
+            let mut inputs = json!({});
+            for i in &d.inputs {
+                inputs[i.id] = json!(if i.signal == Signal::Audio {
+                    "src"
+                } else {
+                    "env"
+                });
+            }
+            let node = json!({"id": "x", "type": d.id, "inputs": inputs, "params": params});
+            let mut voice = vec![
+                json!({"id": "src", "type": "osc", "params": {"wave": "saw"}}),
+                json!({"id": "env", "type": "adsr", "params": {"release_ms": 20}}),
+                json!({"id": "vca", "type": "amp", "inputs": {"in": "src", "gain": "env"}}),
+            ];
+            let mut inst = json!({"voice_out": "vca"});
+            if d.scope == Scope::Shared {
+                let mut n = node;
+                n["inputs"] = json!({"in": "voices"});
+                inst["shared_nodes"] = json!([n]);
+                inst["out"] = json!("x");
+            } else {
+                voice.push(node);
+                voice[2]["inputs"]["in"] = json!("x");
+            }
+            inst["voice_nodes"] = json!(voice);
+            let p = json!({"instrument": inst, "performance": {"bars": 1, "bpm": 200, "notes": [
+                {"beat": 0, "length_beats": 1.5, "note": "A1"}, {"beat": 2, "length_beats": 1, "note": "A7"}]}});
+            let o = render(&p);
+            tried += 1;
+            for x in o.left.iter().chain(&o.right) {
+                assert!(x.is_finite() && x.abs() <= 0.8913, "{} {high}: {x}", d.id);
+            }
+        }
+    }
+    assert!(tried >= 30, "{tried}");
+}
+
+#[test]
+fn a_singing_filter_stays_bounded_while_its_corner_flies() {
+    let p = json!({
+        "instrument": {
+            "voice_nodes": [
+                {"id": "osc", "type": "osc", "params": {"wave": "pulse"}},
+                {"id": "l", "type": "lfo", "params": {"rate_hz": 40}},
+                {"id": "a", "type": "ladder", "inputs": {"in": "osc"}, "params": {"resonance": 1, "drive_db": 12}},
+                {"id": "b", "type": "filter", "inputs": {"in": "a"}, "params": {"resonance": 1, "slope": "24"}},
+                {"id": "env", "type": "adsr"},
+                {"id": "vca", "type": "amp", "inputs": {"in": "b", "gain": "env"}, "params": {"level_db": -40}}
+            ],
+            "voice_out": "vca",
+            "modulation": [
+                {"from": "l", "to": "a.cutoff_hz", "amount": 6},
+                {"from": "l", "to": "b.cutoff_hz", "amount": -6}
+            ]
+        },
+        "performance": {"bars": 4, "bpm": 120, "notes": [{"beat": 0, "length_beats": 15, "note": "A1"}]}
+    });
+    let o = render(&p);
+    let peak = o.report.peak_before_guard_dbfs.unwrap();
+    assert!(peak.is_finite() && peak < 6.0, "{peak}");
+}
+
+#[test]
+fn no_dc_and_mono_stays_mono() {
+    for wave in ["saw", "pulse"] {
+        let o = render(&tone(json!({"wave": wave, "width": 0.2}), a4()));
+        let mean = o.left.iter().map(|x| f64::from(*x)).sum::<f64>() / o.left.len() as f64;
+        assert!(mean.abs() < 1e-3, "{wave}: {mean}");
+        assert!(o.report.mono && o.left == o.right);
+    }
+    let mut p = tone(json!({"wave": "saw"}), a4());
+    p["instrument"]["voice_nodes"].as_array_mut().unwrap().push(json!(
+        {"id": "d", "type": "drive", "inputs": {"in": "vca"}, "params": {"shape": "uneven", "drive_db": 20, "bias": 0.6}}));
+    p["instrument"]["voice_out"] = json!("d");
+    let o = render(&p);
+    let mean = o.left.iter().map(|x| f64::from(*x)).sum::<f64>() / o.left.len() as f64;
+    assert!(mean.abs() < 5e-3, "drive: {mean}");
+}
+
+#[test]
+fn unison_spread_is_stereo_and_survives_mono() {
+    let o = render(&tone(
+        json!({"wave": "saw", "unison": 5, "spread": 1, "detune_cents": 15}),
+        a4(),
+    ));
+    let m = autosynth::measure::measure(&autosynth::measure::Sound {
+        rate: 48_000,
+        left: &o.left,
+        right: &o.right,
+    });
+    assert!(!o.report.mono);
+    assert!(m.stereo.mono_loss_db.unwrap() < 3.0, "{:?}", m.stereo);
+    // One copy with spread asked for is a sub that stays in the middle.
+    assert!(
+        render(&tone(json!({"wave": "sine", "spread": 1}), a4()))
+            .report
+            .mono
+    );
+}
+
+// The last samples hold the first note's start: the filter that halves the
+// rate rings a little before it.
+#[test]
+fn silence_is_silence() {
+    let o = render(&tone(
+        json!({}),
+        json!([{"beat": 0, "length_beats": 0.5, "note": "A4"}]),
+    ));
+    assert!(o.left[20_000..95_900]
+        .iter()
+        .chain(&o.right[20_000..95_900])
+        .all(|x| x.abs() < 1e-7));
+    let none = tone(json!({}), json!([]));
+    let e = try_render(&none, &Options::default())
+        .err()
+        .expect("nothing to play");
+    assert_eq!(e.issues[0].path, "performance.notes");
+}
+
+#[test]
+fn a_part_is_the_same_samples_as_in_the_whole() {
+    for id in ["acid", "evolving_pad", "dub_stab", "electric_piano"] {
+        let mut p = autosynth::presets::get(id).unwrap().patch().unwrap();
+        if id == "evolving_pad" {
+            p.performance.bpm = 160.0;
+        }
+        let r = autosynth::Registry::standard();
+        let plan = p.plan(&r).unwrap();
+        let whole = plan.render(&Options::default()).unwrap();
+        let beat = 60.0 / p.performance.bpm * 48_000.0;
+        for (from, len) in [(0.0, 1.0), (5.0, 2.0)] {
+            let part = plan
+                .render(&Options {
+                    window: Some((from, len)),
+                    ..Options::default()
+                })
+                .unwrap();
+            let at = (from * beat).round() as usize;
+            let worst = part
+                .left
+                .iter()
+                .zip(&whole.left[at..])
+                .chain(part.right.iter().zip(&whole.right[at..]))
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0, f32::max);
+            println!("{id} from {from}: {worst:e}");
+            assert!((part.left.len() as f64 - len * beat).abs() <= 1.0);
+            assert!(worst < 2e-3, "{id} from {from}: {worst}");
+        }
+    }
+}
+
+#[test]
+fn an_effect_of_time_follows_the_tempo() {
+    // One short note and its echo half a beat later, at two tempi.
+    for bpm in [90.0, 140.0] {
+        let mut p = tone(
+            json!({"wave": "saw"}),
+            json!([{"beat": 0, "length_beats": 0.05, "note": "A4"}]),
+        );
+        p["performance"]["bpm"] = json!(bpm);
+        p["instrument"]["shared_nodes"] = json!([{"id": "e", "type": "delay", "inputs": {"in": "voices"},
+            "params": {"time_beats": 0.5, "feedback": 0, "mix": 0.5}}]);
+        p["instrument"]["out"] = json!("e");
+        let o = render(&p);
+        let half = (0.5 * 60.0 / bpm * 48_000.0) as usize;
+        let got = half - 1500 + first_over(&o.left[half - 1500..], 0.01);
+        assert!(got.abs_diff(half) < 60, "{bpm}: {got} for {half}");
+    }
+}
+
+#[test]
+fn a_duck_dips_on_the_beat_and_on_triggers() {
+    for (params, beats) in [
+        (json!({"depth_db": 24}), vec![0.0, 1.0, 2.0, 3.0]),
+        (json!({"on": "triggers", "depth_db": 24}), vec![0.5, 2.25]),
+    ] {
+        let mut p = tone(
+            json!({"wave": "sine"}),
+            json!([{"beat": 0, "length_beats": 4, "note": "A4"}]),
+        );
+        p["performance"]["triggers"] = json!([0.5, 2.25]);
+        p["instrument"]["shared_nodes"] =
+            json!([{"id": "d", "type": "duck", "inputs": {"in": "voices"}, "params": params}]);
+        p["instrument"]["out"] = json!("d");
+        let o = render(&p);
+        for b in beats {
+            let at = (b * 24_000.0) as usize;
+            let (low, high) = (
+                rms_db(&o.left[at + 480..at + 1200]),
+                rms_db(&o.left[at + 13_000..at + 14_000]),
+            );
+            // The first beat falls on the note's own start.
+            if b > 0.0 {
+                assert!(high - low > 18.0, "beat {b}: {low:.1} against {high:.1}");
+            }
+        }
+    }
+}
+
+#[test]
+fn automation_lands_on_its_beat_and_a_jump_can_stay_sharp() {
+    for (smooth, most) in [(0.0, 60), (100.0, 6_000)] {
+        let mut p = tone(
+            json!({"wave": "sine"}),
+            json!([{"beat": 0, "length_beats": 4, "note": "A5"}]),
+        );
+        p["performance"]["automation"] = json!([{"target": "vca.level_db", "smooth_ms": smooth,
+            "points": [{"beat": 0, "value": -60, "curve": "hold"}, {"beat": 2, "value": -6}]}]);
+        let o = render(&p);
+        assert!(rms_db(&o.left[40_000..47_000]) < -60.0);
+        // The loop comes round from loud to quiet: look after that.
+        let at = 24_000 + first_over(&o.left[24_000..], 0.4);
+        assert!(at >= 47_900 && at < 48_000 + most, "{smooth} ms: {at}");
+    }
+}

@@ -982,8 +982,7 @@ impl Graph {
                     match audio {
                         Some((b, stereo)) => {
                             for c in 0..*ch {
-                                // A mono source feeds both sides. Its right is
-                                // kept equal by `Graph::run` below.
+                                // A mono source feeds both sides.
                                 let x = if stereo { b.ch(c) } else { &b.l };
                                 let o = port.ch_mut(c);
                                 if s == 0 {
@@ -1004,6 +1003,11 @@ impl Graph {
                             }
                         }
                     }
+                }
+            }
+            for (port, ch) in node.ports.iter_mut().zip(&node.in_channels) {
+                if *ch == 1 {
+                    port.r = port.l;
                 }
             }
             let out = &mut rest[0];

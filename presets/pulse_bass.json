@@ -1,0 +1,134 @@
+{
+  "about": "a rolling low sequence with a hollow, moving middle; ducks on the beat to leave the kick its room",
+  "instrument": {
+    "format": 1,
+    "name": "Pulse bass",
+    "voice": {"mode": "mono"},
+    "voice_nodes": [
+      {"id": "a", "type": "osc", "params": {"wave": "pulse"}},
+      {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "fenv", "type": "adsr", "params": {"attack_ms": 1, "sustain": 0, "release_ms": 60}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 2, "sustain": 0.25, "release_ms": 30}},
+      {"id": "wander", "type": "lfo", "params": {"shape": "smooth_random", "every": 1, "depth": 1}},
+      {
+        "id": "filt",
+        "type": "ladder",
+        "inputs": {"in": "a"},
+        "params": {"resonance": 0.45, "bass_keep": 0.2}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": [{"from": "filt", "gain_db": 0}, {"from": "sub", "gain_db": -8}], "gain": "env"},
+        "params": {"level_db": -4.2}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "room",
+        "type": "duck",
+        "inputs": {"in": "voices"},
+        "params": {"every_beats": 1, "attack_ms": 3, "hold_ms": 60, "release_ms": 130}
+      }
+    ],
+    "out": "room",
+    "modulation": [
+      {"from": "fenv", "to": "filt.cutoff_hz", "amount": 2},
+      {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": 1},
+      {"from": "wander", "to": "a.width", "amount": 0.12},
+      {"from": "wander", "to": "filt.cutoff_hz", "amount": 0.35}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "the filter's corner",
+        "default": 0.45,
+        "maps": [{"to": "filt.cutoff_hz", "min": 70, "max": 1300}]
+      },
+      {
+        "name": "Length",
+        "help": "how long each note sounds",
+        "default": 0.4,
+        "maps": [{"to": "env.decay_ms", "min": 70, "max": 500}, {"to": "fenv.decay_ms", "min": 50, "max": 350}]
+      },
+      {
+        "name": "Grit",
+        "help": "drive into the filter",
+        "default": 0.3,
+        "maps": [{"to": "filt.drive_db", "min": 0, "max": 24}]
+      },
+      {
+        "name": "Kick room",
+        "help": "how far it dips on each beat",
+        "default": 0.5,
+        "maps": [{"to": "room.depth_db", "min": 0, "max": 18}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 132,
+    "key": {"root": "F", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 0, "beat": 1.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 0, "beat": 3.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 3.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 1, "beat": 0.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 1, "beat": 3.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 2, "beat": 0.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 2, "beat": 1.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 2, "beat": 3.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 2, "beat": 3.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 3, "beat": 0.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 3, "beat": 1.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 3, "beat": 2.25, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.75},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.2, "degree": 1, "octave": 1},
+      {"bar": 3, "beat": 2.75, "length_beats": 0.2, "degree": 1, "octave": 1, "velocity": 0.8},
+      {"bar": 3, "beat": 3.25, "length_beats": 0.2, "degree": 7, "octave": 0, "velocity": 0.75},
+      {"bar": 3, "beat": 3.5, "length_beats": 0.2, "degree": 7, "octave": 0},
+      {"bar": 3, "beat": 3.75, "length_beats": 0.2, "degree": 7, "octave": 0, "velocity": 0.8}
+    ],
+    "automation": [
+      {
+        "target": "macro.Brightness",
+        "points": [
+          {"beat": 0, "value": 0.2},
+          {"beat": 14, "value": 0.65, "curve": "ease_out"},
+          {"beat": 16, "value": 0.2}
+        ]
+      }
+    ]
+  }
+}

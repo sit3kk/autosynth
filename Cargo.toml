@@ -4,7 +4,7 @@
 name = "autosynth"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.82"
 license = "MIT OR Apache-2.0"
 description = "Offline modular synthesiser driven by data: an instrument is a JSON patch over a self-describing module registry"
 readme = "README.md"

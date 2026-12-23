@@ -1,0 +1,83 @@
+{
+  "about": "struck glass: a clear, wide, slowly dying ring for sparse high notes",
+  "instrument": {
+    "format": 1,
+    "name": "Glass",
+    "voice_nodes": [
+      {"id": "body", "type": "resonator", "params": {"model": "glass", "release_s": 3.5, "spread": 0.6}},
+      {"id": "air", "type": "noise", "params": {"color": "pink"}},
+      {
+        "id": "aenv",
+        "type": "adsr",
+        "params": {"attack_ms": 6, "decay_ms": 160, "sustain": 0, "release_ms": 60}
+      },
+      {"id": "breath", "type": "amp", "inputs": {"in": "air", "gain": "aenv"}},
+      {
+        "id": "breathf",
+        "type": "filter",
+        "inputs": {"in": "breath"},
+        "params": {"mode": "bandpass", "cutoff_hz": 4200, "key_track": 0.3}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["body", {"from": "breathf", "gain_db": -26}]},
+        "params": {"velocity": 0.5, "level_db": 7.3}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {"decay_s": 4, "size": 1.5, "predelay_ms": 30, "lowcut_hz": 400}
+      }
+    ],
+    "out": "room",
+    "modulation": [
+      {"from": "note.velocity", "to": "body.hardness", "amount": 0.3},
+      {"from": "note.random", "to": "body.strike", "amount": 0.05}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "felt to a hard tip",
+        "default": 0.35,
+        "maps": [{"to": "body.hardness", "min": 0.05, "max": 0.7}, {"to": "body.damping", "min": 0.8, "max": 0.05}]
+      },
+      {
+        "name": "Ring",
+        "help": "how long it rings",
+        "default": 0.5,
+        "maps": [{"to": "body.decay_s", "min": 0.4, "max": 12}]
+      },
+      {
+        "name": "Strange",
+        "help": "the partials pulled apart",
+        "default": 0.5,
+        "maps": [{"to": "body.stretch", "min": 0.9, "max": 1.1}]
+      },
+      {
+        "name": "Space",
+        "help": "room; 0 is dry",
+        "default": 0.35,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 90,
+    "key": {"root": "D", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 1, "length_beats": 2, "degree": 5, "octave": 5, "velocity": 0.6},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.4, "degree": 9, "octave": 5, "velocity": 0.4},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.4, "degree": 8, "octave": 5, "velocity": 0.55},
+      {"bar": 2, "beat": 0.5, "length_beats": 3, "degree": 3, "octave": 5, "velocity": 0.6},
+      {"bar": 2, "beat": 3, "length_beats": 1, "degree": 7, "octave": 5, "velocity": 0.35},
+      {"bar": 3, "beat": 1, "length_beats": 2.8, "degree": 5, "octave": 5, "velocity": 0.5},
+      {"bar": 3, "beat": 2.5, "length_beats": 1.4, "degree": 12, "octave": 4, "velocity": 0.4}
+    ]
+  }
+}

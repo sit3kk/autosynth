@@ -1,0 +1,74 @@
+{
+  "about": "a transition: noise and a gliding tone that open and climb to the end; one long note, its length is the rise",
+  "instrument": {
+    "format": 1,
+    "name": "Riser",
+    "voice": {"polyphony": 2},
+    "voice_nodes": [
+      {"id": "air", "type": "noise", "params": {"color": "pink", "stereo": true}},
+      {"id": "tone", "type": "osc", "params": {"wave": "saw", "unison": 5, "detune_cents": 18, "spread": 1}},
+      {
+        "id": "filt",
+        "type": "filter",
+        "inputs": {"in": ["air", {"from": "tone", "gain_db": -13}]},
+        "params": {"mode": "bandpass"}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 60, "decay_ms": 10, "sustain": 1, "release_ms": 40}
+      },
+      {"id": "beat", "type": "lfo", "params": {"shape": "saw_down", "every": 0.25, "positive": true}},
+      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": 0.3}},
+      {"id": "chop", "type": "amp", "inputs": {"in": "vca"}, "params": {"velocity": 0}}
+    ],
+    "voice_out": "chop",
+    "shared_nodes": [
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {"decay_s": 2.5, "size": 1.4, "lowcut_hz": 300}
+      }
+    ],
+    "out": "room",
+    "modulation": [{"from": "beat", "to": "chop.level_db", "amount": 12}],
+    "macros": [
+      {
+        "name": "Rise",
+        "help": "from the floor to the top; automate it 0 to 1",
+        "default": 0,
+        "maps": [
+          {"to": "filt.cutoff_hz", "min": 250, "max": 9000},
+          {"to": "tone.tune_st", "min": 0, "max": 24},
+          {"to": "chop.level_db", "min": -22, "max": 0},
+          {"to": "filt.resonance", "min": 0.15, "max": 0.5}
+        ]
+      },
+      {
+        "name": "Chop",
+        "help": "sixteenths in the level",
+        "default": 0.4,
+        "maps": [{"to": "beat.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Space",
+        "help": "room; 0 is dry",
+        "default": 0.35,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.5}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 16,
+    "bpm": 132,
+    "key": {"root": "F", "mode": "minor"},
+    "notes": [{"bar": 0, "beat": 0, "length_beats": 16, "degree": 1, "octave": 3}],
+    "automation": [
+      {
+        "target": "macro.Rise",
+        "points": [{"beat": 0, "value": 0, "curve": "ease_in"}, {"beat": 15.5, "value": 1}, {"beat": 16, "value": 1}]
+      }
+    ]
+  }
+}

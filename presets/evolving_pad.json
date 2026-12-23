@@ -1,0 +1,109 @@
+{
+  "about": "a wide soft layer whose colour moves over eight bars; slow in, slow out",
+  "instrument": {
+    "format": 1,
+    "name": "Evolving pad",
+    "voice": {"polyphony": 10},
+    "voice_nodes": [
+      {
+        "id": "a",
+        "type": "wavetable",
+        "params": {"bank": "vowel", "unison": 3, "spread": 0.9, "drift_cents": 5, "phase_mode": "random"}
+      },
+      {"id": "b", "type": "osc", "params": {"wave": "triangle", "tune_st": -12, "phase_mode": "random"}},
+      {"id": "env", "type": "adsr", "params": {"sustain": 0.85, "curve": 0.5}},
+      {"id": "drift", "type": "lfo", "params": {"shape": "smooth_random", "every": 3, "start": "note"}},
+      {
+        "id": "filt",
+        "type": "filter",
+        "inputs": {"in": ["a", {"from": "b", "gain_db": -4}]},
+        "params": {"slope": "12", "resonance": 0.12, "key_track": 0.3}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": "filt", "gain": "env"},
+        "params": {"velocity": 0.6, "level_db": -10.7}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {"id": "tide", "type": "lfo", "params": {"every": 32, "phase": 0.75}},
+      {
+        "id": "chor",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"rate_hz": 0.23, "depth_ms": 4.5}
+      },
+      {"id": "clear", "type": "eq", "inputs": {"in": "chor"}, "params": {"lowcut_hz": 110}},
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "clear"},
+        "params": {"decay_s": 4.5, "size": 1.6, "predelay_ms": 25, "lowcut_hz": 250}
+      }
+    ],
+    "out": "room",
+    "modulation": [
+      {"from": "tide", "to": "a.position", "amount": 0.35},
+      {"from": "tide", "to": "filt.cutoff_hz", "amount": 0.8},
+      {"from": "drift", "to": "a.position", "amount": 0.08},
+      {"from": "drift", "to": "filt.cutoff_hz", "amount": 0.3}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "the filter's corner",
+        "default": 0.4,
+        "maps": [{"to": "filt.cutoff_hz", "min": 250, "max": 6000}]
+      },
+      {
+        "name": "Movement",
+        "help": "how far its colour wanders",
+        "default": 0.6,
+        "maps": [{"to": "tide.depth", "min": 0, "max": 1}, {"to": "drift.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Attack",
+        "help": "how slowly it comes in and leaves",
+        "default": 0.5,
+        "maps": [{"to": "env.attack_ms", "min": 20, "max": 4000}, {"to": "env.release_ms", "min": 250, "max": 5000}]
+      },
+      {
+        "name": "Width",
+        "help": "copies apart and chorus",
+        "default": 0.5,
+        "maps": [{"to": "a.detune_cents", "min": 0, "max": 26}, {"to": "chor.mix", "min": 0, "max": 0.65}]
+      },
+      {
+        "name": "Space",
+        "help": "room; 0 is dry",
+        "default": 0.4,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 8,
+    "bpm": 90,
+    "key": {"root": "D", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 8, "degree": 1, "octave": 2, "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 8, "degree": 5, "octave": 2, "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 8, "degree": 3, "octave": 3, "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 8, "degree": 8, "octave": 3, "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 8, "degree": 6, "octave": 1, "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 8, "degree": 3, "octave": 3, "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 8, "degree": 6, "octave": 3, "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 8, "degree": 8, "octave": 3, "velocity": 0.8},
+      {"bar": 4, "beat": 0, "length_beats": 8, "degree": 4, "octave": 2, "velocity": 0.8},
+      {"bar": 4, "beat": 0, "length_beats": 8, "degree": 1, "octave": 3, "velocity": 0.8},
+      {"bar": 4, "beat": 0, "length_beats": 8, "degree": 4, "octave": 3, "velocity": 0.8},
+      {"bar": 4, "beat": 0, "length_beats": 8, "degree": 6, "octave": 3, "velocity": 0.8},
+      {"bar": 6, "beat": 0, "length_beats": 8, "degree": 7, "octave": 1, "velocity": 0.8},
+      {"bar": 6, "beat": 0, "length_beats": 8, "degree": 2, "octave": 3, "velocity": 0.8},
+      {"bar": 6, "beat": 0, "length_beats": 8, "degree": 5, "octave": 3, "velocity": 0.8},
+      {"bar": 6, "beat": 0, "length_beats": 8, "degree": 7, "octave": 3, "velocity": 0.8}
+    ]
+  }
+}

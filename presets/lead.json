@@ -1,0 +1,99 @@
+{
+  "about": "a singing mono lead with a moving pulse; overlapping notes glide, vibrato comes in late",
+  "instrument": {
+    "format": 1,
+    "name": "Lead",
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 75},
+    "voice_nodes": [
+      {"id": "a", "type": "osc", "params": {"wave": "pulse", "width": 0.4, "unison": 3, "spread": 0.5}},
+      {"id": "b", "type": "osc", "params": {"wave": "saw", "tune_st": -12}},
+      {"id": "vib", "type": "lfo", "params": {"rate_hz": 5.3, "start": "note", "fade_in_ms": 500}},
+      {"id": "pwm", "type": "lfo", "params": {"rate_hz": 0.33, "shape": "triangle"}},
+      {
+        "id": "fenv",
+        "type": "adsr",
+        "params": {"attack_ms": 15, "decay_ms": 600, "sustain": 0.4, "release_ms": 200}
+      },
+      {"id": "env", "type": "adsr", "params": {"sustain": 0.8, "decay_ms": 500, "release_ms": 180}},
+      {
+        "id": "filt",
+        "type": "ladder",
+        "inputs": {"in": ["a", {"from": "b", "gain_db": -6}]},
+        "params": {"resonance": 0.35, "drive_db": 8, "key_track": 0.5}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": "filt", "gain": "env"},
+        "params": {"velocity": 0.6, "level_db": -3.1}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "voices"},
+        "params": {"time_beats": 0.75, "feedback": 0.35, "lowcut_hz": 350, "highcut_hz": 4500}
+      },
+      {"id": "room", "type": "reverb", "inputs": {"in": "echo"}, "params": {"decay_s": 1.8}}
+    ],
+    "out": "room",
+    "modulation": [
+      {"from": "vib", "to": "a.tune_st", "amount": 0.22},
+      {"from": "vib", "to": "b.tune_st", "amount": 0.22},
+      {"from": "pwm", "to": "a.width", "amount": 0.25},
+      {"from": "fenv", "to": "filt.cutoff_hz", "amount": 1.6},
+      {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": 0.6}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "the filter's corner",
+        "default": 0.45,
+        "maps": [{"to": "filt.cutoff_hz", "min": 350, "max": 7000}]
+      },
+      {
+        "name": "Vibrato",
+        "help": "how deep it swings",
+        "default": 0.5,
+        "maps": [{"to": "vib.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Attack",
+        "help": "sharp to breathed",
+        "default": 0.2,
+        "maps": [{"to": "env.attack_ms", "min": 2, "max": 400}]
+      },
+      {
+        "name": "Thick",
+        "help": "the copies apart",
+        "default": 0.35,
+        "maps": [{"to": "a.detune_cents", "min": 0, "max": 35}]
+      },
+      {
+        "name": "Space",
+        "help": "echo and room; 0 is dry",
+        "default": 0.3,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.45}, {"to": "room.mix", "min": 0, "max": 0.35}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 128,
+    "key": {"root": "E", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.6, "degree": 5, "octave": 4},
+      {"bar": 0, "beat": 1.5, "length_beats": 1, "degree": 7, "octave": 4, "velocity": 0.8},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.4, "degree": 8, "octave": 4, "velocity": 0.9},
+      {"bar": 1, "beat": 0, "length_beats": 2.8, "degree": 10, "octave": 4},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "degree": 9, "octave": 4, "velocity": 0.7},
+      {"bar": 2, "beat": 0, "length_beats": 1.5, "degree": 8, "octave": 4, "velocity": 0.9},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.5, "degree": 7, "octave": 4, "velocity": 0.7},
+      {"bar": 2, "beat": 2, "length_beats": 2, "degree": 5, "octave": 4},
+      {"bar": 3, "beat": 0, "length_beats": 0.75, "degree": 4, "octave": 4, "velocity": 0.8},
+      {"bar": 3, "beat": 0.75, "length_beats": 3, "degree": 5, "octave": 4, "velocity": 0.95}
+    ]
+  }
+}
