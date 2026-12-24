@@ -198,7 +198,7 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         {"id": "echo", "type": "delay", "inputs": {"in": "voices"}, "params": {"time_ms": 90}},
         {"id": "dip", "type": "duck", "inputs": {"in": "echo"},
             "params": {"on": "triggers", "every_beats": 2, "offset_beats": 1}},
-        {"id": "wave", "type": "lfo", "params": {"every": 4, "start": "note", "fade_in_ms": 500}},
+        {"id": "wave", "type": "lfo", "params": {"every": 4, "start": "note", "fade_in_ms": 500, "fade_from": "note"}},
         {"id": "end", "type": "amp", "inputs": {"in": "dip"}, "params": {"velocity": 0.2}}]);
     p["instrument"]["out"] = json!("end");
     p["instrument"]["modulation"] = json!([
@@ -214,6 +214,7 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         of(1, "offset_beats"),
         of(2, "start"),
         of(2, "fade_in_ms"),
+        of(2, "fade_from"),
         of(3, "velocity"),
     ];
     let mut without = vec![
@@ -232,6 +233,7 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
             ("instrument.shared_nodes[1].params.offset_beats", "triggers"),
             ("instrument.shared_nodes[2].params.start", "no note"),
             ("instrument.shared_nodes[2].params.fade_in_ms", "no note"),
+            ("instrument.shared_nodes[2].params.fade_from", "no note"),
             ("instrument.shared_nodes[3].params.velocity", "no note"),
             ("instrument.voice.legato", "mode is poly"),
             ("instrument.voice.glide_ms", "mode is poly"),
@@ -245,6 +247,26 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         unheard(&p, &["/instrument/voice/polyphony"]),
         &[("instrument.voice.polyphony: 3 ", "mode is mono")],
     );
+
+    // A fade with nothing to start it again, or none to start.
+    let from = "/instrument/voice_nodes/3/params/fade_from";
+    for (mode, ms, from_is, said) in [
+        ("poly", 300, "note", Some("mode is poly")),
+        ("mono", 0, "note", Some("`fade_in_ms` is 0")),
+        ("mono", 300, "note", None),
+        ("poly", 300, "voice", None),
+    ] {
+        let mut p = tone(json!({}), a4());
+        p["instrument"]["voice"] = json!({"mode": mode});
+        let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+        nodes.push(
+            json!({"id": "vib", "type": "lfo", "params": {"fade_in_ms": ms, "fade_from": from_is}}),
+        );
+        p["instrument"]["modulation"] = json!([{"from": "vib", "to": "osc.tune_st", "amount": 1}]);
+        let is = "instrument.voice_nodes[3].params.fade_from: \"note\" ";
+        let want: Vec<(&str, &str)> = said.iter().map(|w| (is, *w)).collect();
+        says(unheard(&p, &[from]), &want);
+    }
 
     // An input that is not connected.
     let osc = json!({"pm_depth": 2, "clean": true, "fm_depth": 3});

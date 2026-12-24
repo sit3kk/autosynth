@@ -75,6 +75,8 @@ pub struct NoteNow {
     /// Set on the first block of a note that starts the envelopes; true when
     /// the voice was already sounding.
     pub on: Option<bool>,
+    /// Whether this is the first block of a note, a tied one too.
+    pub starts: bool,
     /// Velocity.
     pub velocity: f64,
     /// Accent.

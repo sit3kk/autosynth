@@ -280,6 +280,9 @@ const SHAPES: &[&str] = &[
     "smooth_random",
 ];
 
+/// How long a fade that starts again takes to fall to nothing.
+const FALL_SECONDS: f64 = 0.01;
+
 struct Lfo {
     shape: usize,
     rate_hz: usize,
@@ -293,6 +296,11 @@ struct Lfo {
     song: bool,
     positive: bool,
     fade: f64,
+    /// Whether every note starts the fade, not only the first of a voice.
+    each: bool,
+    /// Samples since the fade started, and how far in it was before.
+    since: u64,
+    left: f64,
     key: u64,
     rate: f64,
     /// The time of a jump in samples, and as a part of the cycle.
@@ -306,6 +314,13 @@ fn edge(frames: f64, cycle: f64) -> f64 {
 }
 
 impl Lfo {
+    /// How far the movement has come in.
+    fn come_in(&self, since: u64) -> f64 {
+        let t = since as f64;
+        let rise = (t / self.fade).min(1.0);
+        rise.max(self.left * (1.0 - t / (FALL_SECONDS * self.rate)))
+    }
+
     fn shape(&self, phase: f64) -> f64 {
         let cycle = phase.floor();
         let p = phase - cycle;
@@ -344,6 +359,10 @@ impl Module for Lfo {
         if let (true, Some(s)) = (self.song, self.step) {
             self.phase = io.frame as f64 * s;
         }
+        if self.each && io.note.starts {
+            self.left = self.come_in(self.since);
+            self.since = 0;
+        }
         for i in 0..io.n {
             let step = self.step.unwrap_or_else(|| {
                 let step = io.params[self.rate_hz].at(i) / self.rate;
@@ -355,11 +374,12 @@ impl Module for Lfo {
                 x = 0.5 * (x + 1.0);
             }
             if self.fade > 0.0 {
-                x *= ((io.age + i as u64) as f64 / self.fade).min(1.0);
+                x *= self.come_in(self.since + i as u64);
             }
             io.out.l[i] = x * io.params[self.depth].at(i);
             self.phase += step;
         }
+        self.since += io.n as u64;
     }
 }
 
@@ -389,6 +409,7 @@ pub(super) fn lfo() -> ModuleDef {
             ParamDef::switch("positive", false, "0 to 1 in place of -1 to 1"),
             ParamDef::linear("depth", (0.0, 1.0), 1.0, "", "how much of it; automate it to bring the movement in"),
             ParamDef::linear("fade_in_ms", (0.0, 20000.0), 0.0, "ms", "in a voice: how long it takes to come in").fixed(),
+            ParamDef::choice("fade_from", &["voice", "note"], "voice", "in mono, what starts fade_in_ms. `voice`: the first note after a silence; `note`: every note, tied and slid ones too: the movement falls to 0 in 10 ms and comes in again. Its phase runs on"),
             ParamDef::linear("edge_ms", (0.0, 1000.0), 3.0, "ms", "how long a jump of a square, saw or sample_hold takes").fixed(),
         ],
         cost: |_| 14.0,
@@ -407,6 +428,11 @@ pub(super) fn lfo() -> ModuleDef {
             })
         },
         make: |s| {
+            let fade = if s.per_voice {
+                s.number("fade_in_ms") * 0.001 * s.rate
+            } else {
+                0.0
+            };
             let song = !s.per_voice || s.choice("start") == 0;
             let every = s.number("every");
             let hz = s.number("rate_hz");
@@ -438,11 +464,10 @@ pub(super) fn lfo() -> ModuleDef {
                 start: s.number("phase"),
                 song,
                 positive: s.switch("positive"),
-                fade: if s.per_voice {
-                    s.number("fade_in_ms") * 0.001 * s.rate
-                } else {
-                    0.0
-                },
+                fade,
+                each: fade > 0.0 && s.choice("fade_from") == 1,
+                since: 0,
+                left: 0.0,
                 // One movement for the whole song, or one for each note.
                 key: if song { s.song_random } else { s.random },
                 rate: s.rate,
