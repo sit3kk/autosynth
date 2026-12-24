@@ -1042,6 +1042,8 @@ fn resolve(
     shared: bool,
     want: Signal,
 ) -> Result<usize, (String, String)> {
+    // The name of a bus that is refused is no advice.
+    let offered = || buses.keys().map(String::as_str).filter(|b| valid_id(b));
     let usable = || {
         let mut ids: Vec<String> = nodes
             .iter()
@@ -1052,7 +1054,7 @@ fn resolve(
             .collect();
         if want == Signal::Audio && shared {
             ids.push("voices".into());
-            ids.extend(buses.keys().map(|b| format!("voices.{b}")));
+            ids.extend(offered().map(|b| format!("voices.{b}")));
         }
         if want == Signal::Control && !shared {
             ids.extend(NOTE_SOURCES.iter().map(|s| (*s).to_string()));
@@ -1074,7 +1076,7 @@ fn resolve(
         } else if let Some(k) = buses.keys().position(|b| b == bus) {
             return Ok(VOICES + 1 + k);
         } else {
-            let hint = closest(bus, buses.keys().map(String::as_str))
+            let hint = closest(bus, offered())
                 .map_or(String::new(), |c| format!("; did you mean voices.{c}?"));
             format!("there is no bus \"{bus}\" in voice_buses{hint}")
         };
