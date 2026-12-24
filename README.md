@@ -7,7 +7,7 @@
 Modular synthesizer for programs and AI agents. An instrument is a JSON graph of modules, rendered offline to audio.
 
 ```text
-$ autosynth render acid acid.wav --set macro.Decay=0.8
+$ autosynth render dub_stab stab.wav --set macro.Brightness=0.9
 ```
 
 Early development: the API, the patch format and the sound can still change.
