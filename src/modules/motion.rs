@@ -236,6 +236,7 @@ pub(super) fn points() -> ModuleDef {
                     default: &[(0.0, 1.0), (1.0, 0.0)],
                 },
                 moves: Moves::Fixed,
+                audio_rate: false,
                 help: "each point's time from the start, its value and the way to the next; the last value stays",
             },
             ParamDef::choice("unit", &["beats", "ms"], "beats", "what `at` counts"),

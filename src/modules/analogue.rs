@@ -1,6 +1,6 @@
 //! Filters that bend, and those made of a delay.
 
-use super::filters::{damping, lowest, tracked, HOLD, SIXTY_DB};
+use super::filters::{damping, lowest, sweep_cost, tracked, Sweep, HOLD, SIXTY_DB};
 use super::like_input;
 use crate::dsp::{bend, db, prewarp, rest, Delay, Oversampler};
 use crate::registry::*;
@@ -56,6 +56,7 @@ struct Svf {
     rate: f64,
     s: Vec<(Oversampler, [Pair; 2])>,
     down: f64,
+    sweep: Sweep,
 }
 
 impl Module for Svf {
@@ -65,15 +66,23 @@ impl Module for Svf {
         let rate = self.rate * Oversampler::factor(self.rate) as f64;
         let stages = if self.steep { 2 } else { 1 };
         let mode = self.mode;
+        let audio = io.params[cutoff].audio();
+        let hold = if audio { 1 } else { HOLD };
         let mut i = 0;
         while i < io.n {
-            let end = (i + HOLD).min(io.n);
+            let end = (i + hold).min(io.n);
             let j = end - 1;
             let hz = tracked(io.params[cutoff].at(j), track, io.note.hz[j]).min(0.45 * self.rate);
             let k = sing(io.params[resonance].at(j));
             // The curves pull the pitch down as it sings louder.
-            let g =
-                prewarp(hz, rate) * (1.0 + 0.35 * (1.0 - 1.25 * TAU * hz / rate) * (-k).max(0.0));
+            let tuned = |hz: f64| {
+                prewarp(hz, rate) * (1.0 + 0.35 * (1.0 - 1.25 * TAU * hz / rate) * (-k).max(0.0))
+            };
+            let tuned = if audio {
+                self.sweep.run(hz, self.rate).map(tuned)
+            } else {
+                [tuned(hz); Oversampler::MOST]
+            };
             let up = db(io.params[drive].at(j));
             // A sine at half scale keeps about its level.
             let down = bend(0.5) / (up * bend(0.5 * up));
@@ -87,7 +96,9 @@ impl Module for Svf {
                 let x = io.ports[0].ch(ch);
                 let o = io.out.ch_mut(ch);
                 for j in i..end {
+                    let mut tuned = tuned.iter();
                     o[j] = over.run(x[j], |x| {
+                        let g = *tuned.next().expect("one for each sample");
                         let mut y = up * x;
                         for (n, s) in s.iter_mut().enumerate().take(stages) {
                             // The second stage is flat: one resonance, not two.
@@ -134,7 +145,7 @@ pub(super) fn svf() -> ModuleDef {
                 "what passes",
             ),
             ParamDef::choice("slope", &["12", "24"], "12", "dB an octave"),
-            ParamDef::log("cutoff_hz", (20.0, 20000.0), 2000.0, "Hz", "the corner"),
+            ParamDef::log("cutoff_hz", (20.0, 20000.0), 2000.0, "Hz", "the corner").audio_rate(),
             ParamDef::linear(
                 "resonance",
                 (0.0, 1.0),
@@ -163,6 +174,7 @@ pub(super) fn svf() -> ModuleDef {
         cost: |r| {
             let stages = 1 + r.choice("slope");
             10.0 + ((20 + 10 * stages) * Oversampler::factor(r.rate) * like_input(r)) as f64
+                + sweep_cost(r)
         },
         make: |s| {
             Box::new(Svf {
@@ -172,6 +184,7 @@ pub(super) fn svf() -> ModuleDef {
                 rate: s.rate,
                 s: vec![(Oversampler::new(s.rate), Default::default()); s.channels],
                 down: 1.0,
+                sweep: Sweep::default(),
             })
         },
         ..ModuleDef::blank()

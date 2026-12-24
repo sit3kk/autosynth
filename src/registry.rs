@@ -54,6 +54,7 @@ impl Buf {
 pub struct Track {
     pub(crate) v: [f64; BLOCK],
     pub(crate) moving: bool,
+    pub(crate) audio: bool,
 }
 
 impl Track {
@@ -67,6 +68,12 @@ impl Track {
     /// computed once stays right.
     pub fn moving(&self) -> bool {
         self.moving
+    }
+
+    /// Whether audio moves it, so that every sample has to be read. Only on a
+    /// parameter made with [`ParamDef::audio_rate`].
+    pub fn audio(&self) -> bool {
+        self.audio
     }
 }
 
@@ -263,6 +270,7 @@ pub struct Reach<'a> {
     pub(crate) def: &'a ModuleDef,
     pub(crate) settings: &'a [Setting],
     pub(crate) bounds: &'a [(f64, f64)],
+    pub(crate) audio: &'a [bool],
     /// Seconds of one beat.
     pub beat: f64,
     /// Channels of each input port.
@@ -287,6 +295,11 @@ impl Reach<'_> {
     /// that moves it.
     pub fn bounds(&self, id: &str) -> (f64, f64) {
         self.bounds[self.at(id)]
+    }
+
+    /// Whether audio moves a number.
+    pub fn audio(&self, id: &str) -> bool {
+        self.audio[self.at(id)]
     }
 
     /// The index of a choice's option.
@@ -457,6 +470,9 @@ pub struct ParamDef {
     pub holds: Holds,
     /// How it can move.
     pub moves: Moves,
+    /// Whether audio of the voice can move it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub audio_rate: bool,
     /// What it does.
     pub help: &'static str,
 }
@@ -480,6 +496,7 @@ const fn number(
             whole: false,
         },
         moves: Moves::Always,
+        audio_rate: false,
         help,
     }
 }
@@ -525,6 +542,7 @@ impl ParamDef {
                 whole: true,
             },
             moves: Moves::Fixed,
+            audio_rate: false,
             help,
         }
     }
@@ -540,6 +558,7 @@ impl ParamDef {
             id,
             holds: Holds::Choice { options, default },
             moves: Moves::Fixed,
+            audio_rate: false,
             help,
         }
     }
@@ -550,6 +569,7 @@ impl ParamDef {
             id,
             holds: Holds::Switch { default },
             moves: Moves::Fixed,
+            audio_rate: false,
             help,
         }
     }
@@ -557,6 +577,13 @@ impl ParamDef {
     /// The same parameter, read when a voice starts.
     pub const fn per_note(mut self) -> Self {
         self.moves = Moves::PerNote;
+        self
+    }
+
+    /// The same parameter, open to audio of the voice as a source. The module
+    /// then reads every sample of it when [`Track::audio`] says so.
+    pub const fn audio_rate(mut self) -> Self {
+        self.audio_rate = true;
         self
     }
 
@@ -709,6 +736,9 @@ impl ModuleDef {
                     }
                 }
                 o.insert("moves".into(), json!(p.moves));
+                if p.audio_rate {
+                    o.insert("audio_rate".into(), json!(true));
+                }
                 o.insert("help".into(), json!(p.help));
                 Value::Object(o)
             })
@@ -781,6 +811,14 @@ impl Registry {
             };
             if !good {
                 return fail(format!("the range or default of {} is wrong", p.id));
+            }
+            if p.audio_rate
+                && !(p.moves == Moves::Always && matches!(p.holds, Holds::Number { .. }))
+            {
+                return fail(format!(
+                    "audio cannot move {}, which does not always move",
+                    p.id
+                ));
             }
         }
         for (i, p) in d.inputs.iter().enumerate() {
