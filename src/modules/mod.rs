@@ -10,6 +10,7 @@ mod formant;
 mod mixing;
 mod motion;
 mod oscillators;
+mod phaser;
 mod shapers;
 mod space;
 mod struck;
@@ -42,6 +43,7 @@ pub(crate) fn all() -> Vec<ModuleDef> {
         dynamics::limiter(),
         dynamics::duck(),
         space::chorus(),
+        phaser::phaser(),
         space::delay(),
         space::reverb(),
     ]
