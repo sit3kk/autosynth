@@ -137,7 +137,8 @@ pub struct Setup<'a> {
     pub song_random: u64,
     /// The oversampling factor.
     pub oversample: f64,
-    /// Frames the output is late by, from [`ModuleDef::latency`].
+    /// Frames the output has to be late by: [`ModuleDef::latency`] rounded up
+    /// to whole blocks.
     pub latency: usize,
     /// Whether it runs once for each voice.
     pub per_voice: bool,
@@ -568,10 +569,10 @@ pub struct ModuleDef {
     pub ends: Ends,
     /// For the shared graph: how many seconds it takes to forget its past.
     pub settles: fn(&Reach) -> f64,
-    /// For the shared graph: how many seconds its output is late, rounded to
-    /// frames. What runs beside it waits, what follows it is moved with its
-    /// input, and the file starts on time. The graph of a voice does not make
-    /// up for it.
+    /// For the shared graph: how many seconds its output is late. The
+    /// module delays by [`Setup::latency`], which is this rounded up. What runs
+    /// beside it waits, what follows it is moved with its input, and the file
+    /// starts on time. The graph of a voice does not make up for it.
     pub latency: fn(&Reach) -> f64,
     /// Its cost in nanoseconds a sample at the engine's rate, measured on one
     /// machine; used for limits, not promises.
