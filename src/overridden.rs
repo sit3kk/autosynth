@@ -19,6 +19,18 @@ fn over(why: impl Into<String>, instead: impl Into<String>) -> Option<Over> {
     })
 }
 
+/// The parameter of the same module that is used in place of this one: when
+/// it is above 0, or not at its first option.
+pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
+    match (kind, param) {
+        ("lfo", "rate_hz") => Some("every"),
+        ("delay", "time_ms") => Some("time_beats"),
+        ("osc" | "wavetable" | "grains", "ratio") => Some("fixed_hz"),
+        ("duck", "every_beats" | "offset_beats") => Some("on"),
+        _ => None,
+    }
+}
+
 impl NodePlan<'_> {
     fn lowest(&self, param: &str) -> f64 {
         let k = self.def.params.iter().position(|p| p.id == param);
@@ -31,25 +43,19 @@ impl NodePlan<'_> {
 
     /// Another parameter of the same module that is used in place of this one.
     fn unread(&self, param: &str) -> Option<Over> {
-        let by = match (self.def.id, param) {
-            ("lfo", "rate_hz") => "every",
-            ("delay", "time_ms") => "time_beats",
-            ("osc" | "wavetable" | "grains", "ratio") => "fixed_hz",
-            ("duck", "every_beats" | "offset_beats") if self.lowest("on") > 0.0 => {
-                return over(
-                    "`on` is triggers, which replace it",
-                    "change performance.triggers, or set `on` to beats",
-                );
-            }
-            _ => return None,
-        };
-        if self.lowest(by) > 0.0 {
+        let by = replaced_by(self.def.id, param)?;
+        if self.lowest(by) <= 0.0 {
+            None
+        } else if by == "on" {
+            over(
+                "`on` is triggers, which replace it",
+                "change performance.triggers, or set `on` to beats",
+            )
+        } else {
             over(
                 format!("`{by}` is above 0 and replaces it"),
                 format!("change `{by}`, or set it to 0"),
             )
-        } else {
-            None
         }
     }
 }

@@ -361,6 +361,248 @@ fn a_variant_changes_what_it_names_and_locks_hold() {
         .is_ok());
 }
 
+fn names(x: &[&str]) -> Vec<String> {
+    x.iter().map(|l| (*l).to_string()).collect()
+}
+
+#[test]
+fn a_lock_holds_whatever_would_move_it() {
+    let mut base = autosynth::presets::get("acid").unwrap().patch().unwrap();
+    let points = |v: f64| json!([{"beat": 0, "value": v}]);
+    let lane = |to: &str, v: f64| json!({"target": to, "points": points(v)});
+    let bright = base.get("automation[0]");
+    // Each lock refuses the first list, naming the word, and lets the second be.
+    let try_all = |base: &Patch, lock: &str, no: &[(Value, &str)], yes: &[Value]| {
+        for (set, word) in no {
+            let e = base
+                .with(set.as_object().unwrap(), &names(&[lock]))
+                .expect_err(&format!("{lock} lets {set} through"));
+            let (path, _) = set.as_object().unwrap().iter().next().unwrap();
+            println!("{e}");
+            assert_eq!(e.issues.len(), 1, "{e}");
+            assert_eq!(&e.issues[0].path, path);
+            let said = &e.issues[0].problem;
+            assert!(
+                said.contains(word) && said.contains(&format!("locked by `{lock}`")),
+                "{lock}, {set}: {said}"
+            );
+        }
+        for set in yes {
+            let got = base.with(set.as_object().unwrap(), &names(&[lock]));
+            assert!(got.is_ok(), "{lock}, {set}: {}", got.unwrap_err());
+        }
+    };
+    let decay = "the macro Decay moves fenv.decay_ms,";
+    let lanes = json!([bright, lane("fenv.sustain", 0.5)]);
+    try_all(
+        &base,
+        "envelopes",
+        &[
+            (json!({"macro.Decay": 0.9}), decay),
+            (json!({"macros.Decay": 0.9}), "fenv.decay_ms"),
+            (json!({"macros": {"Decay": 0.9}}), "fenv.decay_ms"),
+            (json!({"env.sustain": 0.1}), "it is"),
+            (json!({"automation": lanes}), "fenv.sustain"),
+        ],
+        &[
+            json!({"macro.Squeal": 0.9}),
+            json!({"automation": []}),
+            json!({"macros": {"Grit": 0.9}}),
+            json!({"notes": [], "bpm": 90}),
+        ],
+    );
+    for lock in ["fenv.decay_ms", "fenv.*", "fenv"] {
+        let lanes = json!([bright, lane("macro.Decay", 0.5)]);
+        try_all(
+            &base,
+            lock,
+            &[
+                (json!({"macro.Decay": 0.9}), decay),
+                (json!({"automation": lanes}), "fenv.decay_ms"),
+            ],
+            &[json!({"macro.Grit": 0.9}), json!({"env.sustain": 0.1})],
+        );
+    }
+    // One macro over two nodes.
+    for lock in ["vca.level_db", "filt.*"] {
+        try_all(
+            &base,
+            lock,
+            &[(json!({"macro.Grit": 0.9}), "the macro Grit moves ")],
+            &[json!({"macro.Decay": 0.9})],
+        );
+    }
+    // What automation holds, a macro's own value does not move. What a
+    // modulation adds belongs to its source.
+    try_all(
+        &base,
+        "filt.cutoff_hz",
+        &[
+            (json!({"automation": []}), "filt.cutoff_hz"),
+            (
+                json!({"automation[0].points[1].value": 0.9}),
+                "filt.cutoff_hz",
+            ),
+            (
+                json!({"automation": [bright, lane("filt.cutoff_hz", 900.0)]}),
+                "filt.cutoff_hz",
+            ),
+        ],
+        &[
+            json!({"macro.Brightness": 0.9}),
+            json!({"macro.Decay": 0.9, "fenv.sustain": 0.2}),
+            json!({"automation": [bright, lane("filt.resonance", 0.3)]}),
+        ],
+    );
+    try_all(
+        &base,
+        "automation",
+        &[
+            (json!({"automation": []}), "it is"),
+            (json!({"automation[0].smooth_ms": 1}), "it is"),
+        ],
+        &[json!({"macro.Decay": 0.9})],
+    );
+    for lock in ["macros", "macro.Decay", "macro.*"] {
+        let lanes = json!([bright, lane("macro.Decay", 0.5)]);
+        try_all(
+            &base,
+            lock,
+            &[
+                (json!({"macro.Decay": 0.9}), "it is"),
+                (json!({"macros": {"Decay": 0.9}}), "macro.Decay"),
+                (json!({"automation": lanes}), "macro.Decay"),
+            ],
+            &[json!({"env.sustain": 0.1}), json!({"bpm": 90})],
+        );
+    }
+    let note = |b: f64, d: i32| json!({"bar": 0, "beat": b, "length_beats": 0.14, "degree": d, "octave": 1});
+    base.performance.notes.truncate(2);
+    let louder = json!([{"bar": 0, "beat": 0, "length_beats": 0.14, "degree": 4, "velocity": 0.3}, note(0.25, 6)]);
+    let slid = json!([note(0.0, 1), {"bar": 0, "beat": 0.25, "length_beats": 0.14, "degree": 1, "slide": true}]);
+    try_all(
+        &base,
+        "rhythm",
+        &[
+            (json!({"bpm": 90}), "it is"),
+            (json!({"bars": 3}), "it is"),
+            (json!({"notes[1].beat": 0.5}), "it is"),
+            (json!({"notes": [note(0.0, 1), note(0.5, 1)]}), "places"),
+            (json!({"notes": slid}), "places"),
+        ],
+        &[json!({"notes": louder}), json!({"key.root": "C"})],
+    );
+    let key = json!({"root": "C", "mode": "minor"});
+    try_all(
+        &base,
+        "notes",
+        &[
+            (json!({"notes": louder}), "it is"),
+            (json!({"notes[0].velocity": 0.2}), "it is"),
+            (json!({"key": key}), "it is"),
+            (json!({"bars": 3}), "it is"),
+        ],
+        &[json!({"bpm": 90}), json!({"macro.Decay": 0.9})],
+    );
+    for lock in ["notes[0]", "notes[0].degree"] {
+        try_all(
+            &base,
+            lock,
+            &[
+                (json!({"notes": louder}), "notes[0]"),
+                (json!({"key": key}), "the pitch of notes[0]"),
+            ],
+            &[json!({"notes[1].degree": 5}), json!({"bpm": 90})],
+        );
+    }
+    try_all(
+        &base,
+        "notes[0].velocity",
+        &[(json!({"notes": louder}), "notes[0].velocity")],
+        &[json!({"key": key})],
+    );
+    for (lock, set) in [
+        ("key", json!({"key.root": "C"})),
+        ("key.root", json!({"key": key})),
+        ("bpm", json!({"bpm": 90})),
+        ("seed", json!({"seed": 4})),
+        ("voice", json!({"voice.glide_ms": 5})),
+        ("voice.glide_ms", json!({"voice.glide_ms": 5})),
+        ("automation[0]", json!({"automation": []})),
+    ] {
+        try_all(
+            &base,
+            lock,
+            &[(set, "")],
+            &[json!({"voice.legato": false, "gain_db": -3})][usize::from(lock == "voice")..],
+        );
+    }
+    // One parameter in place of another.
+    let mut p = tone(json!({}), a4());
+    p["instrument"]["shared_nodes"] = json!([{"id": "echo", "type": "delay", "inputs": {"in": "voices"}, "params": {"time_beats": 0}}]);
+    try_all(
+        &Patch::from_json(&p).unwrap(),
+        "echo.time_ms",
+        &[(json!({"echo.time_beats": 0.5}), "echo.time_ms")],
+        &[json!({"echo.feedback": 0.1})],
+    );
+}
+
+#[test]
+fn a_search_leaves_out_what_would_move_a_lock_and_refuses_it_by_name() {
+    let r = Registry::standard();
+    let e = |vary: &[&str]| Explore {
+        count: 8,
+        vary: names(vary),
+        amount: 1.0,
+        seed: 1,
+    };
+    let base = autosynth::presets::get("acid").unwrap().patch().unwrap();
+    let no = base
+        .explore(&r, &e(&["macro.Decay"]), &names(&["envelopes"]))
+        .unwrap_err()
+        .to_string();
+    println!("{no}");
+    assert!(no.contains("the macro Decay moves fenv.decay_ms, locked by `envelopes`"));
+
+    let mut left_out = 0;
+    for p in PRESETS {
+        let base = p.patch().unwrap();
+        let maps = base.instrument.macros.iter().flat_map(|m| &m.maps);
+        let single = maps.map(|m| m.to.as_str());
+        for lock in single.chain(["envelopes", "notes", "rhythm", "automation"]) {
+            let locks = names(&[lock]);
+            for vary in [&[][..], &["macro.*"]] {
+                // Every macro may be left out.
+                let Ok(sets) = base.explore(&r, &e(vary), &locks) else {
+                    continue;
+                };
+                for set in sets {
+                    let (v, _) = base.with(&set, &locks).unwrap();
+                    for m in &base.instrument.macros {
+                        let path = format!("macro.{}", m.name);
+                        let lanes = &base.performance.automation;
+                        let still = lanes.iter().any(|l| l.target == path);
+                        let touches = m.maps.iter().any(|x| {
+                            let id = x.to.split('.').next().unwrap();
+                            let nodes = &base.instrument.voice_nodes;
+                            let kind = nodes.iter().find(|n| n.id == id).map(|n| &n.kind[..]);
+                            x.to == lock
+                                || lock == "envelopes" && matches!(kind, Some("adsr" | "points"))
+                        });
+                        if touches && !still {
+                            assert_eq!(v.get(&path), base.get(&path), "{} {lock} {path}", p.id);
+                            left_out += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{left_out} macros left out");
+    assert!(left_out > 100);
+}
+
 #[test]
 fn a_search_gives_sounds_that_differ_and_the_same_ones_again() {
     let r = Registry::standard();

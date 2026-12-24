@@ -9,5 +9,6 @@
 - `drive` has three new shapes, `tube`, `diode` and `tape`, and `tone_db`, which tilts the distorted part round 1 kHz.
 - New filters: `svf`, which saturates and keeps its lows, and `comb`, a tuned echo that rings like a string or a tube.
 - A setting that something else replaces, such as a macro that the performance automates, gives a notice; `variants` prints notices too. `check` leaves out defaults that are replaced.
+- Locks of `variants` hold against macros, automation and the key too: `--lock envelopes` refuses a macro that sets a decay, and `macro.*` leaves it out.
 - `autosynth mcp`: an MCP server with tools to list, describe, check and render, and a plugin with a skill on writing patches.
 - `osc` has hard sync (`sync_st`), linear FM through zero (`fm`, `fm_depth`) and `clean`, which takes the aliases out of phase modulation: at 440 Hz with a `pm_depth` of 4, from 43 to over 90 dB under the note for a saw. All are off by default and cost more.
