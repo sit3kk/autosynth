@@ -174,7 +174,7 @@ fn a_chorus_keeps_the_level_at_every_depth() {
 
 #[test]
 fn a_biased_drive_is_silent_in_silence() {
-    for shape in ["tanh", "uneven", "hard", "fold"] {
+    for shape in ["tanh", "uneven", "hard", "fold", "tube", "diode", "tape"] {
         for bias in [-1.0, 0.3, 1.0] {
             let node =
                 json!({"type": "drive", "params": {"shape": shape, "bias": bias, "drive_db": 24}});

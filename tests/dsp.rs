@@ -195,7 +195,7 @@ fn alias_under(over: u32, node: Value) -> f64 {
 #[test]
 fn distortion_of_high_notes_does_not_alias() {
     for over in [1, 2] {
-        for shape in ["tanh", "uneven", "hard", "fold"] {
+        for shape in ["tanh", "uneven", "hard", "fold", "tube", "diode", "tape"] {
             let node = json!({"type": "drive", "params": {"shape": shape, "drive_db": 24}});
             let under = alias_under(over, node);
             assert!(under > 80.0, "{shape} at {over}x: {under:.1} dB");
@@ -211,6 +211,207 @@ fn distortion_of_high_notes_does_not_alias() {
                 "drive_db": 24, "resonance": 0, "cutoff_hz": 7000}});
             let under = alias_under(over, node);
             assert!(under > 80.0, "svf {mode} at {over}x: {under:.1} dB");
+        }
+    }
+}
+
+/// The shapes of `drive` with a circuit.
+const CIRCUITS: [&str; 3] = ["tube", "diode", "tape"];
+
+/// A sine through `drive`: the level of the note, then of partials 2 to 5
+/// against it, all in dB.
+fn partials(note: &str, hz: f64, params: Value) -> [f64; 5] {
+    let x = through("sine", note, 1, json!({"type": "drive", "params": params}));
+    let own = at_hz(&x, 48_000, hz);
+    [1, 2, 3, 4, 5].map(|k| match k {
+        1 => own,
+        k => at_hz(&x, 48_000, f64::from(k) * hz) - own,
+    })
+}
+
+#[test]
+fn each_circuit_has_its_own_colour() {
+    let at =
+        |shape: &str, drive: i32| partials("A2", 110.0, json!({"shape": shape, "drive_db": drive}));
+    for drive in [12, 24] {
+        let [tanh, hard, uneven] = ["tanh", "hard", "uneven"].map(|s| at(s, drive));
+        let [tube, diode, tape] = CIRCUITS.map(|s| at(s, drive));
+        // A tube has even partials, far over those of `uneven`.
+        assert!(tube[1] > -22.0 && tube[1] > uneven[1] + 15.0, "{tube:?}");
+        assert!(diode[1] < -100.0 && tape[1] < -100.0);
+        // A diode is the brightest, a tape the softest.
+        assert!(diode[4] > hard[4] + 1.5, "{diode:?} against {hard:?}");
+        assert!(tape[4] < tanh[4] - 2.0, "{tape:?} against {tanh:?}");
+    }
+    // The bias of a tube moves with the level: so do its even partials.
+    assert!(at("tube", 12)[1] > at("tube", 0)[1] + 6.0);
+}
+
+#[test]
+fn the_highs_of_each_circuit_bend_in_their_own_way() {
+    // How much louder A8 comes out than A2.
+    let lift = |shape: &str| {
+        let [high, low] = [("A8", 7040.0), ("A2", 110.0)].map(|(note, hz)| {
+            let mut p = json!({"shape": shape, "drive_db": 24});
+            let bent = partials(note, hz, p.clone())[0];
+            p["mix"] = json!(0);
+            bent - partials(note, hz, p)[0]
+        });
+        high - low
+    };
+    for (shape, range) in [
+        ("tanh", -0.2..0.2),
+        ("tube", -0.5..0.5),
+        ("diode", 3.0..5.0),
+        ("tape", -8.0..-5.0),
+    ] {
+        let d = lift(shape);
+        assert!(range.contains(&d), "{shape}: {d:+.2} dB");
+    }
+}
+
+#[test]
+fn a_circuit_keeps_its_level_and_no_dc() {
+    for shape in CIRCUITS {
+        let x = |drive: i32, mix: i32| {
+            let node = json!({"type": "drive",
+                "params": {"shape": shape, "drive_db": drive, "mix": mix}});
+            through("saw", "A2", 1, node)
+        };
+        let clean = rms_db(&x(0, 0));
+        for drive in [0, 6, 12, 24, 36] {
+            let y = x(drive, 1);
+            let up = rms_db(&y) - clean;
+            let mean = y.iter().map(|x| f64::from(*x)).sum::<f64>() / y.len() as f64;
+            assert!(
+                (-2.0..1.5).contains(&up),
+                "{shape}, {drive} dB: {up:+.1} dB"
+            );
+            assert!(mean.abs() < 1e-3, "{shape}, {drive} dB: {mean}");
+        }
+    }
+}
+
+#[test]
+fn the_tone_tilts_round_1_khz() {
+    for shape in ["tanh", "tape"] {
+        for (note, hz) in [("A2", 110.0), ("A8", 7040.0)] {
+            let at = |tone: f64| {
+                let p = json!({"shape": shape, "drive_db": 0, "tone_db": tone});
+                partials(note, hz, p)[0]
+            };
+            for tone in [-12.0, 12.0] {
+                let d = at(tone) - at(0.0);
+                // One pole at 1 kHz between the two halves.
+                let (up, r) = (10f64.powf(tone / 40.0), hz / 1000.0);
+                let want = 20.0 * ((1.0 / up).hypot(r * up) / 1f64.hypot(r)).log10();
+                assert!(
+                    (d - want).abs() < 0.1,
+                    "{shape} {note}, {tone} dB: {d:+.2} for {want:+.2} dB"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_jump_of_a_circuit_does_not_spike() {
+    let jump = |shape: &str, mix: f64, to: &str, from: f64, then: f64| {
+        let mut p = tone(
+            json!({"wave": "sine"}),
+            json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A2"}]),
+        );
+        let i = &mut p["instrument"];
+        i["guard"] = json!("off");
+        i["voice_nodes"].as_array_mut().unwrap().insert(
+            1,
+            json!({"id": "x", "type": "drive", "inputs": {"in": "osc"},
+                "params": {"shape": shape, "drive_db": 24, "mix": mix}}),
+        );
+        i["voice_nodes"][3]["inputs"]["in"] = json!("x");
+        p["performance"]["automation"] = json!([{"target": format!("x.{to}"), "smooth_ms": 0,
+            "points": [{"beat": 0, "value": from, "curve": "hold"}, {"beat": 1.5, "value": then}]}]);
+        let x = render(&p).left;
+        let peak =
+            |from: usize, to: usize| x[from..to].iter().fold(0.0, |a: f32, x| a.max(x.abs()));
+        peak(35_900, 47_000) / peak(28_000, 35_800).max(peak(60_000, 71_000))
+    };
+    for shape in CIRCUITS {
+        for (to, low, high, most) in [
+            ("drive_db", 0.0, 48.0, 1.2),
+            ("bias", -1.0, 1.0, 1.45),
+            ("tone_db", -24.0, 24.0, 1.05),
+            ("mix", 0.0, 1.0, 1.05),
+        ] {
+            for mix in [1.0, 0.5] {
+                for (from, then) in [(low, high), (high, low)] {
+                    let up = jump(shape, mix, to, from, then);
+                    assert!(
+                        up < most,
+                        "{shape} {to} {from} to {then}, mix {mix}: {up:.2}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_circuit_ends_alike_in_a_voice_and_after_it() {
+    for shape in CIRCUITS {
+        let [voice, shared] = [false, true].map(|shared| {
+            let mut p = tone(
+                json!({"wave": "sine"}),
+                json!([{"bar": 0, "beat": 0, "length_beats": 1, "note": "A2"}]),
+            );
+            let mut node = json!({"id": "x", "type": "drive", "inputs": {"in": "vca"},
+                "params": {"shape": shape, "drive_db": 24, "bias": 0.5}});
+            let i = &mut p["instrument"];
+            if shared {
+                node["inputs"]["in"] = json!("voices");
+                i["shared_nodes"] = json!([node]);
+                i["out"] = json!("x");
+            } else {
+                i["voice_nodes"].as_array_mut().unwrap().push(node);
+                i["voice_out"] = json!("x");
+            }
+            render(&p).left
+        });
+        let apart = voice
+            .iter()
+            .zip(&shared)
+            .fold(0.0f32, |a, (x, y)| a.max((x - y).abs()));
+        // A voice fades its last 5 ms, here before the drive and there after.
+        assert!(apart < 5e-3, "{shape}: {apart}");
+        assert!(rms_db(&voice[40_000..90_000]) < -80.0, "{shape}");
+    }
+}
+
+#[test]
+fn hard_driven_shapes_stay_bounded_at_every_rate() {
+    for shape in ["tanh", "uneven", "hard", "fold", "tube", "diode", "tape"] {
+        for rate in [22_050, 48_000, 96_000] {
+            for (bias, tone_db) in [(-1.0, -24.0), (1.0, 24.0)] {
+                let mut p = tone(json!({"wave": "saw"}), a4());
+                p["performance"]["notes"][0]["note"] = json!("A7");
+                let i = &mut p["instrument"];
+                i["guard"] = json!("off");
+                i["voice_nodes"].as_array_mut().unwrap().push(
+                    json!({"id": "x", "type": "drive", "inputs": {"in": "osc"}, "params":
+                        {"shape": shape, "drive_db": 48, "bias": bias, "tone_db": tone_db}}),
+                );
+                i["voice_nodes"][2]["inputs"]["in"] = json!("x");
+                i["voice_nodes"].as_array_mut().unwrap().swap(2, 3);
+                let options = Options {
+                    rate,
+                    ..Options::default()
+                };
+                let o = render_with(&p, &options);
+                assert!(
+                    o.left.iter().all(|x| x.is_finite() && x.abs() < 2.0),
+                    "{shape} at {rate}"
+                );
+            }
         }
     }
 }
