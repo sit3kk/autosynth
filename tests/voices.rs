@@ -358,14 +358,14 @@ fn every_note_hears_the_same_lfo_when_its_rate_moves() {
     let sweep = json!([{"beat": 0, "value": 0.7}, {"beat": 1, "value": 9, "curve": "smooth"}, {"beat": 3, "value": 2}]);
     let jumps = json!([{"beat": 0, "value": 0.01, "curve": "hold"}, {"beat": 0.7, "value": 40, "curve": "hold"}, {"beat": 2, "value": 3}]);
     for shape in ["sine", "triangle", "smooth_random"] {
-        for (points, smooth, most) in [(&sweep, 5, 1e-3), (&jumps, 0, 0.02)] {
+        for (points, smooth) in [(&sweep, 5), (&jumps, 0)] {
             for looped in [false, true] {
                 let more = json!({"loop": looped, "automation": [{"target": "vib.rate_hz", "points": points, "smooth_ms": smooth}]});
                 let lfo = json!({"shape": shape});
                 for beat in [0.3, 0.7001, 1.030125, 2.5] {
                     for part in [None, Some((beat + 0.2, 1.0))] {
                         let d = apart(&lfo, &more, beat, part);
-                        assert!(d < most, "{shape} {looped} {beat} {part:?}: {d}");
+                        assert!(d < 1e-6, "{shape} {looped} {beat} {part:?}: {d}");
                     }
                 }
             }
@@ -374,7 +374,7 @@ fn every_note_hears_the_same_lfo_when_its_rate_moves() {
 }
 
 /// A loop of one bar in which every note is heard for a beat after its end.
-fn round(lfo: Value, instrument: Value, performance: Value) -> Vec<f32> {
+fn round(lfo: Value, instrument: Value, performance: Value, rate: u32) -> Vec<f32> {
     let mut r = Registry::standard();
     r.register(ModuleDef {
         ends: Ends::At(|_, held| held + 0.5),
@@ -396,7 +396,11 @@ fn round(lfo: Value, instrument: Value, performance: Value) -> Vec<f32> {
         part.extend(more.as_object().unwrap().clone());
     }
     let plan = Patch::from_json(&v).unwrap().plan(&r).unwrap();
-    plan.render(&Options::default()).unwrap().left
+    let o = Options {
+        rate,
+        ..Options::default()
+    };
+    plan.render(&o).unwrap().left
 }
 
 #[test]
@@ -407,12 +411,13 @@ fn an_lfo_whose_rate_moves_is_the_same_over_the_seam_of_a_loop() {
             json!({}),
             json!({}),
             json!({"notes": notes, "automation": lanes}),
+            48_000,
         )
     };
     let first = play(json!([{"bar": 0, "beat": 0, "length_beats": 2.9, "note": "A3"}]));
     let over = play(json!([{"bar": 0, "beat": 3, "length_beats": 1, "note": "A3"}]));
     for i in (0..23_000).chain(73_000..93_000) {
-        assert!((first[i] - over[i]).abs() < 1e-3, "{i}");
+        assert!((first[i] - over[i]).abs() < 1e-6, "{i}");
     }
     // A mono line that never pauses is one voice that runs round twice.
     let slid = json!([
@@ -423,27 +428,36 @@ fn an_lfo_whose_rate_moves_is_the_same_over_the_seam_of_a_loop() {
     let more = json!({"loop": true, "automation": lanes});
     let line = movement(mono, &json!({}), &slid, more, &Options::default());
     for i in 1_000..93_000 {
-        assert!((first[i] - line[i]).abs() < 1e-3, "{i}");
+        assert!((first[i] - line[i]).abs() < 1e-6, "{i}");
     }
 }
 
 #[test]
 fn a_note_that_moves_the_rate_of_an_lfo_leaves_from_where_the_song_is() {
-    let by = json!({"modulation": [{"from": "note.velocity", "to": "vib.rate_hz", "amount": 1}]});
+    // A shared control that stands at 1.
+    let one =
+        json!([{"id": "one", "type": "points", "params": {"points": [{"at": 0, "value": 1}]}}]);
+    let ways = [
+        json!({"from": "note.velocity", "to": "vib.rate_hz", "amount": 1}),
+        json!({"from": "note.velocity", "via": "one", "to": "vib.rate_hz", "amount": 1}),
+        json!({"from": "one", "via": "note.velocity", "to": "vib.rate_hz", "amount": 1}),
+    ];
     let notes = json!({"notes": [{"bar": 0, "beat": 2.75, "length_beats": 1.25, "velocity": 0.5, "note": "A3"}]});
     // 1.375 s at 2 Hz before the note; its own rate from there, over the seam
     // too.
-    for (start, before) in [("song", 2.75), ("note", 0.0)] {
+    let starts = [("song", 2.75), ("note", 0.0)];
+    for ((start, before), way) in starts.iter().flat_map(|s| ways.iter().map(move |w| (s, w))) {
         let x = round(
             json!({"rate_hz": 2, "start": start}),
-            by.clone(),
+            json!({"shared_nodes": one, "modulation": [way]}),
             notes.clone(),
+            48_000,
         );
         for i in 0..53_000 {
             let t = i as f64 / 48_000.0;
             let want = (std::f64::consts::TAU * (before + 8f64.sqrt() * t)).sin();
             let got = f64::from(x[(66_000 + i) % 96_000]);
-            assert!((got - want).abs() < 1e-3, "{start} {i}: {got} {want}");
+            assert!((got - want).abs() < 1e-3, "{start} {way} {i}: {got} {want}");
         }
     }
 }
@@ -459,10 +473,49 @@ fn an_lfo_moved_by_a_macro_and_a_shared_lfo_is_the_same_for_every_note() {
         let note = json!([{"bar": 0, "beat": beat, "length_beats": 3.9 - beat, "note": "A3"}]);
         let lane = json!([{"target": "macro.Rate", "points": [{"beat": 0, "value": 0}, {"beat": 4, "value": 1}]}]);
         let more = json!({"notes": note, "automation": lane});
-        round(json!({}), by.clone(), more)
+        round(json!({}), by.clone(), more, 48_000)
     };
     let (first, late) = (play(0.0), play(1.7));
     for i in 40_800..93_000 {
-        assert!((first[i] - late[i]).abs() < 1e-3, "{i}");
+        assert!((first[i] - late[i]).abs() < 1e-6, "{i}");
+    }
+}
+
+#[test]
+fn notes_stay_together_over_two_minutes_of_jumps() {
+    let square = |hz: f64, amount: f64, edge: f64| {
+        let by = json!({
+            "shared_nodes": [{"id": "sq", "type": "lfo", "params": {"shape": "square", "rate_hz": hz, "edge_ms": edge}}],
+            "modulation": [{"from": "sq", "to": "vib.rate_hz", "amount": amount}]
+        });
+        (by, json!([]))
+    };
+    let points: Vec<Value> = (0..480)
+        .map(|k| json!({"beat": 0.5 * f64::from(k), "value": if k % 2 == 0 { 0.01 } else { 40.0 }, "curve": "hold"}))
+        .collect();
+    let lanes = json!([{"target": "vib.rate_hz", "points": points, "smooth_ms": 0}]);
+    let ways = [
+        square(8.0, 2.0, 0.0),
+        square(8.0, 2.0, 3.0),
+        square(40.0, 6.0, 3.0),
+        (json!({}), lanes),
+    ];
+    for (k, (by, lanes)) in ways.iter().enumerate() {
+        for rate in [48_000, 22_050] {
+            let play = |bar: u32, beat: f64| {
+                let note = json!([{"bar": bar, "beat": beat, "length_beats": 239.9 - 4.0 * f64::from(bar) - beat, "note": "A3"}]);
+                let more = json!({"bars": 60, "loop": false, "notes": note, "automation": lanes});
+                round(json!({}), by.clone(), more, rate)
+            };
+            let (first, late) = (play(0, 0.0), play(57, 2.3));
+            let frame = |beat: f64| (beat * 0.5 * f64::from(rate)).round() as usize;
+            let held = frame(230.3)..frame(239.8);
+            let far = held.map(|i| (first[i] - late[i]).abs()).fold(0.0, f32::max);
+            assert!(far < 1e-6, "way {k}, {rate} Hz: {far}");
+            // At most 40 Hz: no step that the rate does not explain.
+            let step = largest_step(&first[..frame(239.8)]);
+            let most = std::f32::consts::TAU * 40.0 / rate as f32;
+            assert!(step < 1.001 * most, "way {k}, {rate} Hz: {step}");
+        }
     }
 }

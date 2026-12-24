@@ -20,9 +20,8 @@ impl Module for Chorus {
         if let Some(s) = self.step {
             self.phase = (io.frame as f64 * s).rem_euclid(1.0);
         }
-        let set = self.turns.as_ref().and_then(|t| t.set(io));
         for i in 0..io.n {
-            if let Some((_, phase)) = set.filter(|s| s.0 == i) {
+            if let Some(phase) = self.turns.as_ref().and_then(|t| t.phase(io, i)) {
                 self.phase = phase;
             }
             let l = io.ports[0].l[i];

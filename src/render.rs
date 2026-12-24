@@ -11,13 +11,10 @@ use crate::compile::{Base, NodePlan, ParamPlan, Plan, Src};
 use crate::dsp::{db, decimator, mix64, name_key, random_at};
 use crate::issue::Rejected;
 use crate::patch::{limits, midi_hz, Guard, Tail};
-use crate::registry::{Buf, Io, Module, NoteNow, Setup, Track, Turns, BLOCK};
+use crate::registry::{Buf, Io, Module, NoteNow, Setup, Track, Turns, BLOCK, TICK};
 use crate::schedule::{schedule, NoteOn, Schedule, VoicePlan, What};
 use serde::Serialize;
 
-/// Engine frames between two values of an automation lane or a shared
-/// control; between them they are straight lines.
-const TICK: i64 = 32;
 /// Samples between two values of a moving parameter.
 const STEP: usize = 4;
 /// The longest the shared graph is run up before the first frame.
@@ -484,7 +481,6 @@ impl Plan<'_> {
             }
             Turns {
                 at: at.into(),
-                every: TICK,
                 round: env.round.then_some(env.whole),
                 own: p.mods.len() < mods,
             }

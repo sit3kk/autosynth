@@ -360,13 +360,12 @@ impl Module for Lfo {
         if let (true, Some(s)) = (self.song, self.step) {
             self.phase = io.frame as f64 * s;
         }
-        let set = self.turns.as_ref().and_then(|t| t.set(io));
         if self.each && io.note.starts {
             self.left = self.come_in(self.since);
             self.since = 0;
         }
         for i in 0..io.n {
-            if let Some((_, phase)) = set.filter(|s| s.0 == i) {
+            if let Some(phase) = self.turns.as_ref().and_then(|t| t.phase(io, i)) {
                 self.phase = phase;
             }
             let step = self.step.unwrap_or_else(|| {

@@ -8,6 +8,9 @@ use std::sync::Arc;
 
 /// Samples of a block at the engine's rate.
 pub const BLOCK: usize = 32;
+/// Engine frames between two values of an automation lane or a shared
+/// control; between them they are straight lines.
+pub(crate) const TICK: i64 = 32;
 
 /// One block of a signal; a mono signal fills `l` only.
 #[derive(Clone, Copy)]
@@ -109,9 +112,8 @@ pub struct Io<'a> {
 /// performance, so that a module that starts late finds its place.
 #[derive(Clone)]
 pub struct Turns {
-    /// Cycles at every `every` frames.
+    /// Cycles at every tick.
     pub(crate) at: Arc<[f64]>,
-    pub(crate) every: i64,
     /// Frames of the loop.
     pub(crate) round: Option<i64>,
     /// Whether the voice moves the rate too: it then goes its own way.
@@ -119,21 +121,21 @@ pub struct Turns {
 }
 
 impl Turns {
-    /// Where the phase is set in this block: a sample and its phase. It is
-    /// where the module starts, and where the loop comes round.
-    pub fn set(&self, io: &Io) -> Option<(usize, f64)> {
-        if io.age == 0 {
-            return Some((0, self.at(io.frame)));
-        }
-        let left = (-io.frame).rem_euclid(self.round.filter(|_| !self.own)?);
-        (left < io.n as i64).then_some((left as usize, 0.0))
+    /// The phase at sample `i` of the block, for every sample. When the voice
+    /// moves the rate too, only for its first: it adds up its own from there.
+    #[inline]
+    pub fn phase(&self, io: &Io, i: usize) -> Option<f64> {
+        (!self.own || (io.age == 0 && i == 0)).then(|| self.at(io.frame + i as i64))
     }
 
     fn at(&self, frame: i64) -> f64 {
-        let f = self.round.map_or(frame, |r| frame.rem_euclid(r));
-        let i = (f / self.every).clamp(0, self.at.len() as i64 - 2);
+        let f = match self.round {
+            Some(r) if !(0..r).contains(&frame) => frame.rem_euclid(r),
+            _ => frame,
+        };
+        let i = (f / TICK).clamp(0, self.at.len() as i64 - 2);
         let (a, b) = (self.at[i as usize], self.at[i as usize + 1]);
-        a + (b - a) * (f - i * self.every) as f64 / self.every as f64
+        a + (b - a) * (f - i * TICK) as f64 / TICK as f64
     }
 }
 

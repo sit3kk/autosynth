@@ -1235,6 +1235,6 @@ fn a_part_hears_a_chorus_whose_rate_moves_where_the_whole_does() {
         );
         let pairs = whole.left[31_200..].iter().zip(&part.left);
         let apart = pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
-        assert!(apart < 1e-3, "{looped}: {apart}");
+        assert!(apart < 1e-6, "{looped}: {apart}");
     }
 }
