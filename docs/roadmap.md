@@ -3,11 +3,11 @@
 ## Known issues
 
 - [ ] `reverb`: a band that is to decay in under 0.5 s can ring too long: by up to 14 % from 0.25 s, 20 % at 0.2 s, half and more at 0.1 s, and to 3.5 times its length at 0.03 s. A `treble` of 0.1 also shortens the band two octaves below `damping_hz`, by up to 41 % with a `decay_s` of 0.3
-- [ ] `reverb`: at 22.05 kHz with `oversample` 1, a decay above 7 kHz is up to 22 % short at 2 s and 44 % at 12 s with a `size` of 0.2; above 8.5 kHz 42 % and 77 %. With `oversample` 2 it is within 2 %
+- [ ] `reverb`: at 22.05 kHz with `oversample` 1, a decay from 7 to 8.5 kHz is up to 27 % short at 2 s and 69 % at 12 s with a `size` of 0.2; from 8.5 to 10 kHz 56 % and 88 %. With `oversample` 2 it is within 4 %
 - [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
 - [ ] `drive`: a jump of `bias` from -1 to 1 without smoothing thumps, worst at a `drive_db` of 0: a peak up to 2.3 times the steady one on `diode`, 1.5 on `tube` and 3.7 on `fold`
 - [ ] `drive`: `tube`, and every shape with a `bias`, moves its rest with the level, so a note starts and ends with a thump. On `tube` at 24 dB it is 0.2 of the peak at the start, 0.14 after a release of 30 ms, 0.03 after 400 ms and up to 0.48 after a dead stop. An `amp` after the drive hides the one at the end
-- [ ] `drive`, `ladder` and `svf` come out late against a path or a bus beside them without one: at 110 Hz and 48 kHz about 1.6, 2.3 and 2 samples, 5.2, 5.8 and 5.5 with `oversample` 1
+- [ ] `drive`, `ladder` and `svf` come out late against a path or a bus beside them without one: at 110 Hz and 48 kHz 1.6, 3.0 and 2.2 samples, 5.2, 6.6 and 5.7 with `oversample` 1. The filters are measured with the cutoff at 20 kHz, a `resonance` of 0 and slope 12; a lower cutoff makes them later
 - [ ] `ladder`: aliases at −70 dBc with resonance 0.8, `bass_keep` and 24 dB of drive on a 7 kHz note
 - [ ] `ladder`: a filter after one that sings is cut without ringing out
 - [ ] `svf`: with 24 dB of drive on a 7 kHz note, aliases at −41 dBc with `highpass`, slope 24, resonance 0.8 and the cutoff at 20 kHz; at −60 dBc with `notch`, slope 24 and the cutoff at 7 kHz

@@ -250,6 +250,16 @@ fn a_wrong_bus_names_its_place() {
     wrong(shared("voices.strik"), input, "did you mean voices.strike?");
     wrong(shared("voices."), input, "voices.strike");
     wrong(shared("strike"), input, "voices.strike");
+    // A name that is refused itself is not offered.
+    for bad in ["", "Strike"] {
+        let mut p = tone(json!({}), a4());
+        shared("voices.strik")(&mut p);
+        p["instrument"]["voice_buses"] = json!({bad: "osc", "sub": "osc"});
+        let got = refused(&p);
+        let (_, said) = got.iter().find(|(p, _)| p == input).unwrap();
+        assert!(!said.contains("did you mean"), "{said}");
+        assert!(said.ends_with("voices, voices.sub"), "{said}");
+    }
     wrong(shared("osc"), input, "voice_buses");
     wrong(
         |p| {

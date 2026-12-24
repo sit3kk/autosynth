@@ -272,6 +272,10 @@ impl Patch {
         for f in fields {
             out.insert((*f).to_string(), self.get(f));
         }
+        // In the other mode a glide or a polyphony is not heard.
+        if lock.starts_with("voice.") {
+            out.insert("voice.mode".into(), self.get("voice.mode"));
+        }
         if lock == "rhythm" {
             out.insert("the places of the notes".into(), places(p));
         }

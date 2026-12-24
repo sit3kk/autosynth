@@ -6,7 +6,7 @@ use autosynth::variant::Patch;
 use autosynth::{Options, Registry, Rendered};
 use common::*;
 use serde_json::{json, Value};
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{PI, SQRT_2, TAU};
 
 const RATE: f64 = 48_000.0;
 /// The frame of the output with the click.
@@ -537,4 +537,47 @@ fn the_low_cut_takes_the_lows_out_of_the_room_alone() {
         "highs fall by {:.1} dB",
         high - high_cut
     );
+}
+
+#[test]
+fn a_smaller_room_is_louder_and_the_bass_begins_at_250_hz() {
+    let sizes = [0.2, 1.0, 2.0];
+    // The energy of both sides against that of the click, as measured.
+    let levels = [
+        [-3.0, -11.2, -14.2],
+        [-1.1, -8.1, -10.9],
+        [-2.4, -10.0, -13.1],
+    ];
+    for (kind, levels) in KINDS.into_iter().zip(levels) {
+        for (size, want) in sizes.into_iter().zip(levels) {
+            let p = json!({"character": kind, "size": size, "decay_s": 1, "treble": 1, "bass": 2});
+            let all = clicks(&p, 3);
+            let sum: f64 = all.iter().flatten().map(|x| f64::from(*x).powi(2)).sum();
+            let level = 10.0 * (sum / 2.0).log10();
+            // Halfway between the decays of 2 s below and 1 s above.
+            let corner = decay(&all, (177.0, 354.0));
+            println!("{kind} size {size}: {level:.1} dB, {corner:.2} s at 250 Hz");
+            assert!(
+                (level - want).abs() < 1.0,
+                "{kind} size {size}: {level:.1} dB"
+            );
+            assert!(
+                (corner / SQRT_2 - 1.0).abs() < 0.08,
+                "{kind} size {size}: {corner:.2} s at 250 Hz"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_mix_keeps_the_power() {
+    let at = |mix: f64| wet(json!({}), json!({"mix": mix}), 1).left;
+    let (dry, wet) = (at(0.0), at(1.0));
+    for mix in [0.25, 0.5] {
+        let (w, d) = (mix * PI / 2.0).sin_cos();
+        let off = (at(mix).iter().zip(dry.iter().zip(&wet)))
+            .map(|(x, (a, b))| (f64::from(*x) - d * f64::from(*a) - w * f64::from(*b)).abs())
+            .fold(0.0, f64::max);
+        assert!(off < 1e-6, "mix {mix}: {off:e}");
+    }
 }
