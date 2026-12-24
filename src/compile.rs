@@ -12,7 +12,7 @@
 //! 5. the sum is held inside the parameter's range.
 
 use crate::issue::{closest, Issues, Rejected};
-use crate::patch::{limits, midi_hz, pitch, EnvPoint, Instrument, Node, Performance};
+use crate::patch::{limits, midi_hz, pitch, EnvPoint, Instrument, Node, Partial, Performance};
 use crate::registry::{
     valid_id, Ends, Holds, ModuleDef, Moves, Reach, Registry, Scale, Scope, Setting, Signal, BLOCK,
 };
@@ -672,6 +672,7 @@ fn default_of(h: &Holds) -> Value {
             .iter()
             .map(|(a, v)| json!({"at": a, "value": v}))
             .collect(),
+        Holds::Partials => json!([]),
     }
 }
 
@@ -1038,6 +1039,42 @@ fn read_param(
                 }
             }
             (Setting::Points(x), None)
+        }
+        Holds::Partials => {
+            let mut x = Vec::new();
+            if let Some(v) = given {
+                match crate::patch::from_value::<Vec<Partial>>(&at, v) {
+                    Ok(p) => {
+                        check_partials(is, &at, &p);
+                        x = p;
+                    }
+                    Err(e) => is.0.extend(e.issues),
+                }
+            }
+            (Setting::Partials(x), None)
+        }
+    }
+}
+
+fn check_partials(is: &mut Issues, at: &str, p: &[Partial]) {
+    if p.len() > limits::PARTIALS {
+        is.allowed(
+            at,
+            format!("{} partials", p.len()),
+            format!("up to {}", limits::PARTIALS),
+        );
+        return;
+    }
+    for (i, x) in p.iter().enumerate() {
+        let decay = x.decay_s.map(|t| ("decay_s", t, Partial::DECAY_S));
+        for (field, v, (min, max)) in [
+            ("ratio", x.ratio, Partial::RATIO),
+            ("level_db", x.level_db, Partial::LEVEL_DB),
+        ]
+        .into_iter()
+        .chain(decay)
+        {
+            is.range(format!("{at}[{i}].{field}"), v, min, max);
         }
     }
 }

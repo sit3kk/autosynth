@@ -31,6 +31,8 @@ pub mod limits {
     pub const LANES: usize = 32;
     /// Points of one automation lane or envelope.
     pub const POINTS: usize = 512;
+    /// Partials of one source.
+    pub const PARTIALS: usize = 64;
     /// Notes.
     pub const NOTES: usize = 1024;
     /// Trigger times.
@@ -378,6 +380,35 @@ pub struct EnvPoint {
     /// The way to the next point.
     #[serde(default, skip_serializing_if = "Curve::is_linear")]
     pub curve: Curve,
+}
+
+/// One partial of a module's `partials` parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Partial {
+    /// Its frequency, in times the pitch.
+    pub ratio: f64,
+    /// Its level; at 0 it is as loud as a sine `osc`.
+    #[serde(default)]
+    pub level_db: f64,
+    /// How long it rings, to -60 dB, in place of what the module gives it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decay_s: Option<f64>,
+}
+
+impl Partial {
+    /// Range of `ratio`.
+    pub const RATIO: (f64, f64) = (0.01, 256.0);
+    /// Range of `level_db`.
+    pub const LEVEL_DB: (f64, f64) = (-96.0, 0.0);
+    /// Range of `decay_s`; at the top it holds.
+    pub const DECAY_S: (f64, f64) = (0.01, 100.0);
+
+    /// Whether a decay is at the top; a logarithm and back leaves it just
+    /// under.
+    pub(crate) fn holds(decay_s: f64) -> bool {
+        decay_s > Self::DECAY_S.1 * 0.999
+    }
 }
 
 /// The way from one point to the next.

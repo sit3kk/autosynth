@@ -1,0 +1,491 @@
+//! The bank of sines: where its partials are, how loud, for how long, and
+//! that nothing that moves them clicks.
+mod common;
+use autosynth::Options;
+use common::*;
+use serde_json::{json, Value};
+
+const RATES: [u32; 4] = [22_050, 44_100, 48_000, 96_000];
+
+/// One note of a source at a level that no guard touches.
+fn note(kind: &str, params: Value, note: &str) -> Value {
+    json!({
+        "instrument": {
+            "voice_nodes": [
+                {"id": "x", "type": kind, "params": params},
+                {"id": "vca", "type": "amp", "inputs": {"in": "x"}, "params": {"level_db": -20}}
+            ],
+            "voice_out": "vca",
+            "guard": "off"
+        },
+        "performance": {"beats": 8, "bpm": 120, "notes": [{"bar": 0, "beat": 0, "length_beats": 7.9, "note": note}]}
+    })
+}
+
+fn at_rate(p: &Value, rate: u32) -> Vec<f32> {
+    let o = Options {
+        rate,
+        ..Options::default()
+    };
+    render_with(p, &o).left
+}
+
+fn lane(p: &mut Value, target: &str, smooth_ms: f64, points: Value) {
+    p["performance"]["automation"] =
+        json!([{"target": target, "smooth_ms": smooth_ms, "points": points}]);
+}
+
+/// The level of a sine `osc` in the same patch.
+fn unit(rate: u32) -> f64 {
+    let x = at_rate(&note("osc", json!({"wave": "sine"}), "A4"), rate);
+    at_hz(&x[..rate as usize], rate, 440.0)
+}
+
+/// Each partial is where it was asked for, as loud as it was asked for.
+fn holds(params: Value, want: &[(f64, f64)]) {
+    let mut worst = (0.0f64, 0.0f64);
+    for rate in RATES {
+        let x = at_rate(&note("additive", params.clone(), "A4"), rate);
+        let x = &x[rate as usize / 2..rate as usize * 5 / 2];
+        let one = unit(rate);
+        for &(hz, db) in want.iter().filter(|w| w.0 < 0.45 * f64::from(rate)) {
+            let (c, d) = (off_pitch(x, rate, hz), at_hz(x, rate, hz) - one - db);
+            worst = (worst.0.max(c.abs()), worst.1.max(d.abs()));
+            assert!(c.abs() < 0.17, "{rate}: {hz} Hz is off by {c} cents");
+            assert!(d.abs() < 0.1, "{rate}: {hz} Hz is off by {d} dB");
+        }
+    }
+    println!("worst: {:.1e} cents, {:.1e} dB", worst.0, worst.1);
+}
+
+#[test]
+fn listed_partials_are_exact() {
+    let list = [
+        (0.5, -6.0),
+        (1.0, 0.0),
+        (2.756, -3.5),
+        (5.404, -12.0),
+        (8.933, -20.0),
+        (13.344, -40.0),
+        (21.7, -9.0),
+        (22.3, -9.0),
+        (40.0, -1.0),
+    ];
+    let partials: Vec<Value> = list
+        .iter()
+        .map(|(r, l)| json!({"ratio": r, "level_db": l}))
+        .collect();
+    let want: Vec<(f64, f64)> = list.iter().map(|(r, l)| (440.0 * r, *l)).collect();
+    holds(json!({"partials": partials}), &want);
+}
+
+#[test]
+fn the_row_tilts_stretches_and_leaves_out_every_second() {
+    let row = |of: &dyn Fn(f64) -> (f64, f64)| -> Vec<(f64, f64)> {
+        (1..=32).map(|n| of(f64::from(n))).collect()
+    };
+    let db = |x: f64| 20.0 * x.log10();
+    holds(json!({}), &row(&|n| (440.0 * n, -db(n))));
+    holds(
+        json!({"tilt_db": -4, "stretch": 1.05}),
+        &row(&|n| (440.0 * n.powf(1.05), -db(n) - 4.0 * n.log2())),
+    );
+    holds(
+        json!({"odd_even": 0.5, "ratio": 0.5, "tune_st": 12}),
+        &row(&|n| {
+            (
+                440.0 * n,
+                -db(n) - if n % 2.0 == 0.0 { db(2.0) } else { 0.0 },
+            )
+        }),
+    );
+    for (odd_even, gone) in [(1, 0), (-1, 1)] {
+        let x = at_rate(
+            &note("additive", json!({"odd_even": odd_even}), "A4"),
+            48_000,
+        );
+        for n in 1..32 {
+            let l = at_hz(&x[..48_000], 48_000, 440.0 * f64::from(n));
+            assert_eq!(n % 2 == gone, l < -120.0, "{odd_even}, {n}: {l} dB");
+        }
+    }
+}
+
+/// Seconds to -60 dB of a partial, from its level in two places.
+fn decay_of(x: &[f32], rate: u32, hz: f64, within: f64) -> f64 {
+    let r = f64::from(rate);
+    let (len, gap) = ((0.25 * within * r) as usize, (0.35 * within * r) as usize);
+    let at = |from: usize| at_hz(&x[from..from + len], rate, hz);
+    60.0 * gap as f64 / r / (at(0) - at(gap))
+}
+
+#[test]
+fn partials_decay_by_the_law_and_by_their_own() {
+    let list = json!([{"ratio": 1}, {"ratio": 3, "decay_s": 0.8}, {"ratio": 5}, {"ratio": 9, "decay_s": 3},
+        {"ratio": 14}, {"ratio": 20, "decay_s": 100}]);
+    for rate in RATES {
+        let p = json!({"partials": list, "decay_s": 2, "damping": 0.25});
+        let x = at_rate(&note("additive", p, "A4"), rate);
+        for (ratio, want) in [
+            (1.0, 2.0),
+            (3.0, 0.8),
+            (5.0, 2.0 / 3.0),
+            (9.0, 3.0),
+            (14.0, 2.0 / 7.5),
+        ] {
+            let got = decay_of(&x, rate, 440.0 * ratio, want);
+            let off = got / want - 1.0;
+            println!("{rate}, {ratio}: {:.2} % off", 100.0 * off);
+            assert!(off.abs() < 0.02, "{rate}, {ratio}: {got} s for {want}");
+        }
+        let held = &x[rate as usize * 3..rate as usize * 7 / 2];
+        let d = at_hz(held, rate, 8800.0) - unit(rate);
+        assert!(d.abs() < 0.1, "{rate}: {d} dB");
+    }
+}
+
+#[test]
+fn a_decayed_voice_is_silent_and_a_new_note_brings_it_back() {
+    let mut p = note(
+        "additive",
+        json!({"count": 4, "decay_s": 0.4, "damping": 0}),
+        "A4",
+    );
+    let x = render(&p).left;
+    // It is followed to -90 dB: 0.6 s.
+    assert!(rms_db(&x[26_000..28_000]) > -110.0);
+    assert!(x[28_900..].iter().all(|x| *x == 0.0));
+    p["instrument"]["voice"] = json!({"mode": "mono"});
+    // One that comes before the end of the last, one tied, one after it.
+    p["performance"]["notes"] = json!([
+        {"bar": 0, "beat": 0, "length_beats": 0.9, "note": "A4"},
+        {"bar": 0, "beat": 0.8, "length_beats": 0.5, "note": "A4"},
+        {"bar": 0, "beat": 4, "length_beats": 0.5, "note": "A4"}
+    ]);
+    let loud = |x: &[f32], at: usize| rms_db(&x[at + 480..at + 1_440]);
+    let x = render(&p).left;
+    // It is back in 5 ms and decays from there.
+    assert!((loud(&x, 19_200) - loud(&x, 0) - 0.75).abs() < 0.1);
+    assert!((loud(&x, 96_000) - loud(&x, 0)).abs() < 0.2);
+    assert!(x[19_200 + 29_200..95_900].iter().all(|x| *x == 0.0));
+    let steepest = |x: &[f32]| x.windows(2).fold(0.0f32, |a, w| a.max((w[1] - w[0]).abs()));
+    let (again, first) = (steepest(&x[19_000..19_600]), steepest(&x[..600]));
+    assert!(again < 1.02 * first, "{again} after {first}");
+    p["instrument"]["voice"]["legato"] = json!(true);
+    assert!(loud(&render(&p).left, 19_200) < loud(&x, 0) - 50.0);
+}
+
+#[test]
+fn one_partial_is_a_sine_osc() {
+    let one = json!([{"ratio": 1}]);
+    for extra in [
+        json!({}),
+        json!({"phase": 0.3}),
+        json!({"phase_mode": "free", "phase": 0.1}),
+        json!({"tune_st": 7, "fine_cents": 20, "ratio": 2}),
+        json!({"fixed_hz": 300}),
+    ] {
+        let (mut a, mut b) = (extra.clone(), extra.clone());
+        a["partials"] = one.clone();
+        b["wave"] = json!("sine");
+        let (mut a, mut b) = (note("additive", a, "A4"), note("osc", b, "A4"));
+        for p in [&mut a, &mut b] {
+            p["performance"]["notes"][0]["beat"] = json!(0.37);
+            p["performance"]["notes"][0]["length_beats"] = json!(6);
+        }
+        let (a, b) = (render(&a).left, render(&b).left);
+        let off = a
+            .iter()
+            .zip(&b)
+            .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+        assert!(off < 1e-6, "{extra}: {off}");
+    }
+    // As with the copies of an `osc`, by the seed.
+    let random = |seed: u32| {
+        let mut p = note("additive", json!({"phase_mode": "random"}), "A4");
+        p["performance"]["seed"] = json!(seed);
+        render(&p).left
+    };
+    assert!(random(1) == random(1) && random(1) != random(2));
+}
+
+/// The level of every bin, dB, a sine at full scale at 0.
+fn spectrum(x: &[f32]) -> Vec<f64> {
+    let n = x.len();
+    let window = |i: usize| {
+        let t = std::f64::consts::TAU * i as f64 / n as f64;
+        0.35875 - 0.48829 * t.cos() + 0.14128 * (2.0 * t).cos() - 0.01168 * (3.0 * t).cos()
+    };
+    let mut re: Vec<f64> = (0..n).map(|i| f64::from(x[i]) * window(i)).collect();
+    let mut im = vec![0.0; n];
+    autosynth::dsp::fft(&mut re, &mut im, false);
+    let one = 0.35875 * n as f64 / 2.0;
+    let power = |k: usize| (re[k].powi(2) + im[k].powi(2)) / (one * one);
+    (0..n / 2)
+        .map(|k| 10.0 * power(k).max(1e-30).log10())
+        .collect()
+}
+
+#[test]
+fn a_partial_fades_before_the_end_of_the_band_and_does_not_alias() {
+    for (rate, over) in [
+        (22_050u32, 1),
+        (22_050, 2),
+        (48_000, 1),
+        (48_000, 2),
+        (48_000, 4),
+    ] {
+        let r = f64::from(rate);
+        let mut p = note(
+            "additive",
+            json!({"partials": [{"ratio": 1}], "fixed_hz": 0.24 * r}),
+            "A4",
+        );
+        p["instrument"]["oversample"] = json!(over);
+        p["instrument"]["voice_nodes"][1]["params"]["level_db"] = json!(0);
+        // Up through the end of the band and back.
+        lane(
+            &mut p,
+            "x.tune_st",
+            5.0,
+            json!([{"beat": 0, "value": 0}, {"beat": 4, "value": 14}, {"beat": 8, "value": 0}]),
+        );
+        let x = at_rate(&p, rate);
+        let len = 4096;
+        let (mut worst, mut quiet) = (-300.0f64, 0);
+        for from in (0..x.len() - len).step_by(len / 2) {
+            let x = &x[from..from + len];
+            if x.iter().all(|x| *x == 0.0) {
+                quiet += 1;
+                continue;
+            }
+            let beat = (from + len / 2) as f64 / r * 2.0;
+            let hz = 0.24
+                * r
+                * ((4.0 - (beat - 4.0).abs()) * 3.5 / 12.0)
+                    .exp2()
+                    .min(0.49 / 0.24);
+            if beat > 7.6 {
+                break;
+            }
+            for (k, db) in spectrum(x).into_iter().enumerate() {
+                if (k as f64 * r / len as f64 - hz).abs() > 0.02 * r {
+                    worst = worst.max(db);
+                }
+            }
+        }
+        println!("{rate} x{over}: {worst:.1} dBFS beside the partial, {quiet} silent windows");
+        assert!(worst < -90.0, "{rate}: {worst} dBFS");
+        assert!(quiet > 1, "{rate}: {quiet}");
+        // Its level falls and rises again without a step.
+        let peaks: Vec<f32> = x
+            .chunks(128)
+            .enumerate()
+            .filter(|(k, _)| {
+                let beat = (k * 128) as f64 / r * 2.0;
+                (3.1..4.9).contains(&beat)
+            })
+            .map(|(_, x)| x.iter().fold(0.0f32, |a, x| a.max(x.abs())))
+            .collect();
+        let step = peaks
+            .windows(2)
+            .fold(0.0f32, |a, w| a.max((w[1] - w[0]).abs()));
+        assert!(peaks[0] > 0.98 && step < 0.05, "{rate}: {step}");
+    }
+}
+
+/// The parameters that move, with a low and a high place.
+const MOVED: [(&str, f64, f64); 10] = [
+    ("tilt_db", -12.0, 0.0),
+    ("odd_even", -1.0, 1.0),
+    ("stretch", 0.9, 1.1),
+    ("detune_cents", 0.0, 100.0),
+    ("decay_s", 0.5, 100.0),
+    ("damping", 0.0, 1.0),
+    ("motion_db", 0.0, 12.0),
+    ("motion_hz", 0.01, 10.0),
+    ("tune_st", 0.0, 12.0),
+    ("fine_cents", -100.0, 100.0),
+];
+
+fn above(x: &[f32], hz: f64) -> f32 {
+    // Two poles high up: what a click has and these partials do not.
+    let a = (-std::f64::consts::TAU * hz / 48_000.0).exp();
+    let (mut s, mut worst) = ([0.0f64; 4], 0.0f64);
+    for (i, x) in x.iter().enumerate() {
+        let mut y = f64::from(*x);
+        for s in &mut s {
+            *s += (1.0 - a) * (y - *s);
+            y -= *s;
+        }
+        if i > 200 {
+            worst = worst.max(y.abs());
+        }
+    }
+    worst as f32
+}
+
+#[test]
+fn a_jump_of_any_parameter_does_not_click() {
+    // Eight partials up to 880 Hz: what is far above them is a click.
+    let peak = |x: &[f32]| x.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+    for (param, lo, hi) in MOVED {
+        let still = |v: f64| {
+            let mut q = json!({"count": 8, "phase_mode": "random", "decay_s": 60});
+            q[param] = json!(v);
+            render(&note("additive", q, "A2")).left
+        };
+        let (a, b) = (still(lo), still(hi));
+        let steady = peak(&a[..90_000]).max(peak(&b[..90_000]));
+        let mut p = note(
+            "additive",
+            json!({"count": 8, "phase_mode": "random", "decay_s": 60}),
+            "A2",
+        );
+        lane(
+            &mut p,
+            &format!("x.{param}"),
+            0.0,
+            json!([{"beat": 0, "value": lo, "curve": "hold"}, {"beat": 1, "value": hi, "curve": "hold"}, {"beat": 2, "value": lo}]),
+        );
+        let x = render(&p).left;
+        let high = above(&x[20_000..60_000], 6_000.0);
+        println!(
+            "{param}: peak {:.2}, above 6 kHz {:.4} of the steady peak",
+            peak(&x) / steady,
+            high / steady
+        );
+        assert!(peak(&x) < 1.1 * steady && high < 0.002 * steady, "{param}");
+    }
+}
+
+#[test]
+fn fast_steps_do_not_raise_the_peak() {
+    for (param, lo, hi) in [
+        ("tilt_db", -6.0, 0.0),
+        ("stretch", 1.0, 1.02),
+        ("stretch", 0.98, 1.0),
+    ] {
+        let peak = |x: &[f32]| x.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+        let steady = |v: f64| {
+            let mut q = json!({"phase_mode": "random"});
+            q[param] = json!(v);
+            peak(&render(&note("additive", q, "A3")).left)
+        };
+        let steady = steady(lo).max(steady(hi));
+        // A step every 5 ms, up and down again.
+        let points: Vec<Value> = (0..400)
+            .map(|k| {
+                let up = 1.0 - (f64::from(k % 40) / 20.0 - 1.0).abs();
+                json!({"beat": f64::from(k) * 0.01, "value": lo + (hi - lo) * up, "curve": "hold"})
+            })
+            .collect();
+        let mut p = note("additive", json!({"phase_mode": "random"}), "A3");
+        lane(&mut p, &format!("x.{param}"), 0.0, json!(points));
+        let x = peak(&render(&p).left) / steady;
+        println!("{param} {lo} to {hi}: {x:.3} of the steady peak");
+        assert!(x < 1.1, "{param}: {x}");
+    }
+}
+
+#[test]
+fn levels_wander_apart_from_each_other_by_the_seed() {
+    let p = |seed: u32| {
+        let mut p = note(
+            "additive",
+            json!({"tilt_db": 6, "count": 6, "motion_db": 6, "motion_hz": 2}),
+            "A4",
+        );
+        p["performance"]["seed"] = json!(seed);
+        p
+    };
+    let x = render(&p(1)).left;
+    assert!(x == render(&p(1)).left && x != render(&p(2)).left);
+    let one = unit(48_000);
+    let line = |n: u32| -> Vec<f64> {
+        let at = |k: usize| at_hz(&x[k * 4_800..][..4_800], 48_000, 440.0 * f64::from(n));
+        (0..39).map(|k| at(k) - one).collect()
+    };
+    let lines: Vec<Vec<f64>> = (1..=6).map(line).collect();
+    let spread = |x: &[f64]| {
+        let m = x.iter().sum::<f64>() / x.len() as f64;
+        x.iter().map(|x| x - m).collect::<Vec<f64>>()
+    };
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+    for (k, a) in lines.iter().enumerate() {
+        assert!(a.iter().all(|x| x.abs() < 6.1), "{a:?}");
+        let a = spread(a);
+        assert!((dot(&a, &a) / 39.0).sqrt() > 1.0, "{a:?}");
+        for b in &lines[..k] {
+            let b = spread(b);
+            let like = dot(&a, &b) / (dot(&a, &a) * dot(&b, &b)).sqrt();
+            assert!(like.abs() < 0.8, "{like}");
+        }
+    }
+}
+
+#[test]
+fn detune_is_alike_in_every_note_and_leaves_the_first() {
+    let mut p = note("additive", json!({"count": 6, "detune_cents": 40}), "A4");
+    let whole = render(&p).left;
+    let off: Vec<f64> = (1..=6)
+        .map(|n| {
+            cents(
+                pitch(&whole[..48_000], 48_000, 440.0 * f64::from(n)),
+                440.0 * f64::from(n),
+            )
+        })
+        .collect();
+    println!("{off:.1?}");
+    assert!(off[0].abs() < 0.1 && off.iter().all(|c| c.abs() < 40.1));
+    assert!(off[1..].iter().all(|c| c.abs() > 0.1));
+    p["performance"]["notes"][0]["beat"] = json!(2);
+    p["performance"]["notes"][0]["length_beats"] = json!(5);
+    let late = &render(&p).left[48_000..];
+    let worst = (0..90_000).fold(0.0f32, |a, i| a.max((late[i] - whole[i]).abs()));
+    assert!(worst < 1e-6, "{worst}");
+}
+
+#[test]
+fn a_part_is_the_whole_with_everything_moving() {
+    let mut p = note(
+        "additive",
+        json!({"count": 64, "phase_mode": "free", "motion_db": 12, "motion_hz": 5, "decay_s": 20, "detune_cents": 30}),
+        "C5",
+    );
+    p["instrument"]["voice_nodes"][1]["params"]["level_db"] = json!(-30);
+    lane(
+        &mut p,
+        "x.stretch",
+        5.0,
+        json!([{"beat": 0, "value": 0.9}, {"beat": 8, "value": 1.3}]),
+    );
+    for rate in RATES {
+        let mut o = Options {
+            rate,
+            ..Options::default()
+        };
+        let whole = render_with(&p, &o).left;
+        assert!(whole.iter().all(|x| x.is_finite()));
+        o.window = Some((3.0, 2.0));
+        let part = render_with(&p, &o).left;
+        let from = rate as usize * 3 / 2;
+        assert_eq!(part, whole[from..from + part.len()]);
+    }
+}
+
+#[test]
+fn the_estimate_grows_with_the_partials() {
+    let cost = |params: Value| {
+        let p = autosynth::variant::Patch::from_json(&note("additive", params, "A4")).unwrap();
+        let r = autosynth::Registry::standard();
+        let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
+        c.estimated_seconds
+    };
+    let few = cost(json!({"count": 8}));
+    let many = cost(json!({"count": 64}));
+    let list: Vec<Value> = (1..=64).map(|n| json!({"ratio": n})).collect();
+    assert_eq!(many, cost(json!({"partials": list})));
+    assert!(many - few > 56.0 * 1.2e-9 * 3.9 * 96_000.0, "{few} {many}");
+    assert!(cost(json!({"count": 64, "motion_db": 3})) > many);
+}
