@@ -228,6 +228,22 @@ fn a_bus_that_nothing_reads_is_named_and_changes_nothing() {
 }
 
 #[test]
+fn a_voice_out_that_nothing_reads_does_not_hold_up_the_buses() {
+    let once = json!({"beats": 4, "bpm": 120, "notes": [{"bar": 0, "beat": 0, "length_beats": 1, "note": "A3"}]});
+    let mut p = split(json!({}), once);
+    p["instrument"]["shared_nodes"][0]["inputs"]["in"] = json!("voices.sub");
+    let ends = render(&p);
+    // Nothing ends the sine, which would cut the sub short if it were read.
+    p["instrument"]["voice_out"] = json!("sine");
+    let endless = render(&p);
+    assert!(rms_db(&ends.left[36_000..38_000]) > -60.0);
+    assert!(ends.left == endless.left && ends.right == endless.right);
+    assert_eq!(ends.report.cost, endless.report.cost);
+    let said = endless.report.notices;
+    assert!(!said.iter().any(|n| n.contains("ends a note")), "{said:?}");
+}
+
+#[test]
 fn everything_on_buses_needs_no_word_and_an_endless_one_is_named() {
     let mut p = split(json!({}), plays(line()));
     p["instrument"]["voice_buses"] = json!({"body": "body", "sub": "low"});
