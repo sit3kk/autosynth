@@ -1,0 +1,98 @@
+{
+  "about": "bell keys: the octave of the strike melts away while a warm tone at the note's own pitch rises",
+  "instrument": {
+    "format": 1,
+    "name": "Melting bell",
+    "voice": {"polyphony": 12},
+    "voice_nodes": [
+      {"id": "f1", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "f2", "type": "osc", "params": {"wave": "sine", "ratio": 2}},
+      {"id": "f4", "type": "osc", "inputs": {"pm": "f1"}, "params": {"wave": "sine", "ratio": 4, "pm_depth": 0.9}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1, "decay_ms": 3600, "sustain": 0.25, "release_ms": 350}},
+      {"id": "melt", "type": "adsr", "params": {"attack_ms": 0.5, "sustain": 0.05, "release_ms": 250}},
+      {"id": "snap", "type": "adsr", "params": {"attack_ms": 0.5, "decay_ms": 120, "sustain": 0, "release_ms": 80}},
+      {"id": "low", "type": "adsr", "params": {"attack_ms": 700, "decay_ms": 2500, "sustain": 0.4, "release_ms": 350}},
+      {
+        "id": "f1b",
+        "type": "osc",
+        "params": {"wave": "sine", "feedback": 0.25, "unison": 2, "spread": 0.7, "detune_cents": 3}
+      },
+      {"id": "round", "type": "amp", "inputs": {"in": "f1", "gain": "env"}},
+      {"id": "under", "type": "amp", "inputs": {"in": "f1b", "gain": "low"}},
+      {"id": "bell", "type": "amp", "inputs": {"in": "f2", "gain": "melt"}},
+      {"id": "hit", "type": "amp", "inputs": {"in": "f4", "gain": "snap"}},
+      {"id": "out", "type": "amp", "inputs": {"in": ["round", "under", "bell", "hit"]}, "params": {"velocity": 0}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "dbl",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"mix": 0.1, "rate_hz": 0.6, "depth_ms": 2}
+      },
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "dbl"},
+        "params": {"character": "plate", "decay_s": 1.5, "size": 0.6, "damping_hz": 4500}
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}}
+    ],
+    "out": "eq",
+    "modulation": [
+      {"from": "note.velocity", "to": "hit.level_db", "amount": 5},
+      {"from": "note.key", "to": "bell.level_db", "amount": -5}
+    ],
+    "macros": [
+      {
+        "name": "Melt",
+        "help": "how long the bell takes to turn round and warm",
+        "default": 0.5,
+        "maps": [{"to": "melt.decay_ms", "min": 180, "max": 2700}]
+      },
+      {
+        "name": "Bell",
+        "help": "the octave at the strike",
+        "default": 0.5,
+        "maps": [
+          {"to": "bell.level_db", "min": -8, "max": 3},
+          {"to": "hit.level_db", "min": -14, "max": -1},
+          {"to": "round.level_db", "min": 1, "max": -1}
+        ]
+      },
+      {
+        "name": "Under",
+        "help": "the warmth that rises after the strike",
+        "default": 0.5,
+        "maps": [{"to": "under.level_db", "min": -20, "max": 0}, {"to": "out.level_db", "min": -12.8, "max": -14.5}]
+      },
+      {"name": "Room", "help": "dry to a plate", "default": 0.35, "maps": [{"to": "room.mix", "min": 0, "max": 0.38}]}
+    ]
+  },
+  "example": {
+    "beats": 16,
+    "bpm": 92,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.9, "note": "E4", "velocity": 0.5},
+      {"bar": 0, "beat": 1, "length_beats": 0.9, "note": "B4", "velocity": 0.7},
+      {"bar": 0, "beat": 2, "length_beats": 1.9, "note": "G4", "velocity": 0.9},
+      {"bar": 0, "beat": 2.02, "length_beats": 3.6, "note": "C3", "velocity": 0.5},
+      {"bar": 0, "beat": 2.02, "length_beats": 3.6, "note": "G3", "velocity": 0.5},
+      {"bar": 0, "beat": 2.02, "length_beats": 3.6, "note": "D4", "velocity": 0.5},
+      {"bar": 1, "beat": 0.25, "length_beats": 0.6, "note": "F#4", "velocity": 0.45},
+      {"bar": 1, "beat": 1, "length_beats": 0.9, "note": "D5", "velocity": 0.95},
+      {"bar": 1, "beat": 2, "length_beats": 1.9, "note": "B4", "velocity": 0.6},
+      {"bar": 1, "beat": 2.03, "length_beats": 3.7, "note": "A2", "velocity": 0.52},
+      {"bar": 1, "beat": 2.03, "length_beats": 3.7, "note": "E3", "velocity": 0.52},
+      {"bar": 1, "beat": 2.03, "length_beats": 3.7, "note": "C4", "velocity": 0.52},
+      {"bar": 2, "beat": 0.27, "length_beats": 0.6, "note": "A4", "velocity": 0.4},
+      {"bar": 2, "beat": 1, "length_beats": 0.9, "note": "G4", "velocity": 0.75},
+      {"bar": 2, "beat": 2, "length_beats": 3.5, "note": "E3", "velocity": 0.62},
+      {"bar": 2, "beat": 2, "length_beats": 3.5, "note": "B3", "velocity": 0.62},
+      {"bar": 2, "beat": 2, "length_beats": 3.5, "note": "F#4", "velocity": 0.62},
+      {"bar": 2, "beat": 2.04, "length_beats": 3.4, "note": "B4", "velocity": 0.85}
+    ]
+  }
+}
