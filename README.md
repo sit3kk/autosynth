@@ -72,11 +72,12 @@ assert_eq!(sound.left.len(), 96_000);
 autosynth presets
 autosynth modules ladder
 autosynth check patch.json
+autosynth audit patch.json
 autosynth render patch.json out.wav
 autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 ```
 
-`check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. The same patch gives the same samples on the same build and machine.
+`check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. `audit` plays the patch in short probes, lists what is likely wrong with the sound and fails on a fault ([how](docs/audit.md)). The same patch gives the same samples on the same build and machine.
 
 ## Use with an MCP client
 
@@ -91,6 +92,7 @@ autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 | `list_modules` | Modules and presets, a line each |
 | `describe` | One module, one preset, or the patch format |
 | `check_patch` | Issues with their paths, or notices and the cost |
+| `audit_patch` | What is likely wrong with the sound, and what to change |
 | `render_patch` | A new WAV file and its measurements |
 
 It writes only into the folder of `--out`, `autosynth-out` in the working directory without it, and never replaces a file. Patches come in the call or as the name of a preset; it reads no files.
@@ -107,6 +109,7 @@ claude plugin install autosynth@autosynth
 | | |
 |---|---|
 | [Patch format](docs/format.md) | Instrument, performance, modulation, automation |
+| [Audit](docs/audit.md) | What `audit` plays, its limits and why they are there |
 | [Architecture](docs/architecture.md) | From a patch to a sound, and which file does what |
 | [Custom module](tests/custom_module.rs) | Add a module from outside the crate |
 | [Roadmap](docs/roadmap.md) | Known issues and what is next |

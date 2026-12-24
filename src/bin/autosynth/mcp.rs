@@ -7,6 +7,7 @@
 //! cancellation is read while a render goes on.
 
 use crate::told;
+use autosynth::audit::audit_until;
 use autosynth::patch::from_value;
 use autosynth::variant::Patch;
 use autosynth::{presets, wav, Issue, Options, Registry, Rejected, FORMAT};
@@ -38,6 +39,7 @@ const UNSUPPORTED: i64 = -32022;
 const INSTRUCTIONS: &str = "A synthesizer controlled by JSON patches. \
 Call describe with `format` for how a patch is written, list_modules for what there is, \
 describe for the parameters of a module, check_patch until there are no issues, \
+audit_patch for what is likely wrong with the sound, \
 render_patch for a WAV file and its measurements.";
 
 /// Answers until the input ends and the calls that came in are done.
@@ -314,17 +316,25 @@ enum Tool {
     List,
     Describe,
     Check,
+    Audit,
     Render,
 }
 
 impl Tool {
-    const ALL: [Tool; 4] = [Tool::List, Tool::Describe, Tool::Check, Tool::Render];
+    const ALL: [Tool; 5] = [
+        Tool::List,
+        Tool::Describe,
+        Tool::Check,
+        Tool::Audit,
+        Tool::Render,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Tool::List => "list_modules",
             Tool::Describe => "describe",
             Tool::Check => "check_patch",
+            Tool::Audit => "audit_patch",
             Tool::Render => "render_patch",
         }
     }
@@ -394,6 +404,13 @@ fn tools() -> Value {
             Tool::Check,
             "Check a patch",
             "Whether a patch can be rendered, without rendering it. Gives each issue with its path, the problem and what is allowed there, up to 12 at once; a field of the wrong name or type hides the issues behind it, so check again after a repair. For a good patch: notices and the cost.",
+            source.clone(),
+            json!([])
+        ),
+        tool(
+            Tool::Audit,
+            "Find what is wrong with a sound",
+            "Plays a patch or a preset in a fixed set of short probes, single notes, a loud chord, every macro at its ends, another sample rate, and lists what it finds: silence, a bent peak, a pitch off the note, clicks, loss in mono, DC, a sound that does not end, a macro that does nothing. Each finding has its level, the setting to look at, the probes, a figure with its limit, and a hint. A `fault` is hardly ever meant and makes `pass` false; a `warning` can be. Takes up to about 20 s.",
             source,
             json!([])
         ),
@@ -520,6 +537,7 @@ impl Call {
             Tool::List => self.list(r).map(Some),
             Tool::Describe => self.describe(r).map(Some),
             Tool::Check => self.check(r).map(Some),
+            Tool::Audit => self.audit(r),
             Tool::Render => self.render(r, folder),
         };
         match done {
@@ -562,6 +580,12 @@ impl Call {
             Ok(json!({"ok": true, "issues": [], "notices": plan.notices(), "cost": cost}))
         });
         Ok(checked.unwrap_or_else(|e| json!({"ok": false, "issues": e.issues})))
+    }
+
+    fn audit(&self, r: &Registry) -> Result<Option<Value>, Rejected> {
+        let given: Given = from_value("", &self.args)?;
+        let done = audit_until(&given.read()?, r, &|| self.stopped())?;
+        Ok(done.map(|a| json!(a)))
     }
 
     fn render(&self, r: &Registry, folder: &Folder) -> Result<Option<Value>, Rejected> {

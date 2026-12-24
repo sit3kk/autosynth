@@ -3,6 +3,7 @@
 
 mod mcp;
 
+use autosynth::audit::audit;
 use autosynth::measure::{measure, Sound};
 use autosynth::variant::{Explore, Patch};
 use autosynth::{presets, wav, Options, Registry, Rejected, Rendered};
@@ -16,6 +17,7 @@ autosynth format               how a patch is written
 autosynth modules [ID...]      the module types; with ids, all about those
 autosynth presets [ID]         the instruments that come with it; with an id, its JSON
 autosynth check PATCH          is it right? prints it with the defaults that are heard filled in
+autosynth audit PATCH          is something wrong with the sound? plays short probes; fails on a fault
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
 autosynth bench [--runs N]     times a short part, 16 bars, a heavy patch and a series of variants
@@ -76,6 +78,16 @@ fn run(args: &[String]) -> Result<(), String> {
                 &json!({"instrument": instrument, "performance": performance,
                 "cost": cost, "notices": plan.notices()}),
             )
+        }
+        "audit" => {
+            let (free, _) = split(rest, &[])?;
+            let a = audit(&patch(one(&free, 0, "PATCH")?)?, &r).map_err(said)?;
+            show(&json!(a))?;
+            if a.pass {
+                Ok(())
+            } else {
+                Err("there are faults".into())
+            }
         }
         "render" => {
             let (free, flags) = split(rest, &["--rate", "--part", "--set"])?;

@@ -13,7 +13,7 @@ There are two graphs. The voice graph runs once for each note; in `mono`, a note
 
 A shared module that looks ahead, such as `limiter`, comes out late. Paths beside it wait, what follows it moves along, and the file starts on time.
 
-The library measures a sound and does not judge it. What to change next is up to whoever sent the patch.
+A render comes with measures, not with a verdict. `audit` is the one part that judges: it renders a patch in short probes and lists what passes [its limits](audit.md). It changes nothing; what to change next is up to whoever sent the patch.
 
 ## Where it is in the source
 
@@ -27,5 +27,6 @@ The library measures a sound and does not judge it. What to change next is up to
 | Estimate the cost, run voices, shared graph and guard, make up for latency | `src/render.rs` |
 | Write the WAV | `src/wav.rs` |
 | Measure | `src/measure.rs` |
+| Find what is likely wrong with a sound | `src/audit.rs` |
 | Change a patch, hold locks, propose variants | `src/variant.rs` |
 | Command line, MCP server | `src/bin/autosynth/` |

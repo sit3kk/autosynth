@@ -784,7 +784,7 @@ impl Plan<'_> {
 const GUARD_KNEE: f64 = 0.707_945_784_384_137_9;
 
 /// Linear up to -3 dBFS, then bent to stay under -1 dBFS.
-fn soften(x: f64) -> f64 {
+pub(crate) fn soften(x: f64) -> f64 {
     let top = 0.891_250_938_133_745_6 - GUARD_KNEE;
     let a = x.abs();
     if a <= GUARD_KNEE {

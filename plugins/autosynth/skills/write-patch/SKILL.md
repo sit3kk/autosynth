@@ -12,6 +12,7 @@ A patch is JSON: an `instrument` (a graph of modules) and a `performance` (notes
 3. **Check.** `check_patch` (`autosynth check patch.json`) until `issues` is empty. Each issue has the path of the field, the problem and what is allowed. Read `notices` too: they are not errors, but often mean the patch does not do what you meant.
 4. **Render.** `render_patch` with a new file name each time (`autosynth render patch.json out.wav`). To try a setting, pass `set` instead of sending the patch again with an edit: `{"macro.Brightness": 0.7, "vca.level_db": -12}`.
 5. **Read the measurements**, compare them with the last render, change one or two things, and go back to 3.
+6. **Audit** when it is nearly done: `audit_patch` (`autosynth audit patch.json`). Repair each `fault` with its `path` and `hint`; keep a `warning` that is meant.
 
 ## Read the measurements
 
