@@ -1,0 +1,141 @@
+{
+  "about": "an organ of three stops through a turning speaker: the bright ones and the low one turn apart, and Rotor runs both from slow to fast",
+  "instrument": {
+    "format": 1,
+    "name": "Rotor organ",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {"id": "turn", "type": "lfo"},
+      {"id": "wob", "type": "lfo"},
+      {"id": "low", "type": "osc", "params": {"wave": "sine", "feedback": 0.45}},
+      {"id": "mid", "type": "osc", "params": {"wave": "sine", "ratio": 2, "feedback": 0.5}},
+      {"id": "hi", "type": "osc", "params": {"wave": "sine", "ratio": 3, "feedback": 0.9}},
+      {"id": "gate", "type": "adsr", "params": {"attack_ms": 3, "decay_ms": 100, "sustain": 1, "release_ms": 60}},
+      {"id": "kenv", "type": "adsr", "params": {"attack_ms": 0.5, "sustain": 0, "release_ms": 50}},
+      {"id": "perc", "type": "amp", "inputs": {"in": "hi", "gain": "kenv"}, "params": {"velocity": 0}},
+      {
+        "id": "horn",
+        "type": "amp",
+        "inputs": {"in": [{"from": "mid", "gain_db": -7}, {"from": "hi", "gain_db": -13}, "perc"], "gain": "gate"},
+        "params": {"velocity": 0.35}
+      },
+      {"id": "drum", "type": "amp", "inputs": {"in": "low", "gain": "gate"}, "params": {"velocity": 0.35}}
+    ],
+    "voice_out": "drum",
+    "voice_buses": {"horn": "horn"},
+    "shared_nodes": [
+      {"id": "hl", "type": "lfo", "params": {"phase": 0.25}},
+      {"id": "hp", "type": "lfo"},
+      {"id": "dl", "type": "lfo", "params": {"phase": 0.25}},
+      {"id": "hornp", "type": "amp", "inputs": {"in": "voices.horn"}},
+      {"id": "drump", "type": "amp", "inputs": {"in": "voices"}},
+      {"id": "amp1", "type": "drive", "inputs": {"in": ["hornp", "drump"]}, "params": {"shape": "tube", "mix": 0.6}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "amp1"}},
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "trim"},
+        "params": {"character": "room", "decay_s": 1, "mix": 0.15, "damping_hz": 5000}
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}}
+    ],
+    "out": "eq",
+    "modulation": [
+      {"from": "turn", "to": "mid.tune_st", "amount": 0.16},
+      {"from": "turn", "to": "hi.tune_st", "amount": 0.16},
+      {"from": "wob", "to": "low.tune_st", "amount": 0.03},
+      {"from": "hl", "to": "hornp.level_db", "amount": 3.5},
+      {"from": "hp", "to": "hornp.pan", "amount": 0.5},
+      {"from": "dl", "to": "drump.level_db", "amount": 1}
+    ],
+    "macros": [
+      {
+        "name": "Rotor",
+        "help": "how fast the speaker turns",
+        "default": 0.1,
+        "maps": [
+          {"to": "turn.rate_hz", "min": 0.7, "max": 6.8},
+          {"to": "hl.rate_hz", "min": 0.7, "max": 6.8},
+          {"to": "hp.rate_hz", "min": 0.7, "max": 6.8},
+          {"to": "wob.rate_hz", "min": 0.6, "max": 5.6},
+          {"to": "dl.rate_hz", "min": 0.6, "max": 5.6}
+        ]
+      },
+      {
+        "name": "Horn",
+        "help": "the two upper stops against the low one",
+        "default": 0.5,
+        "maps": [{"to": "horn.level_db", "min": -28, "max": -15}, {"to": "drum.level_db", "min": -21, "max": -24}]
+      },
+      {
+        "name": "Knock",
+        "help": "none to a hard, longer knock at the key",
+        "default": 0.5,
+        "maps": [{"to": "perc.level_db", "min": -27, "max": 3}, {"to": "kenv.decay_ms", "min": 45, "max": 180}]
+      },
+      {
+        "name": "Tube",
+        "help": "how hard the valve is driven",
+        "default": 0.35,
+        "maps": [{"to": "amp1.drive_db", "min": 0, "max": 12}, {"to": "trim.level_db", "min": 1.05, "max": -1.95}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 104,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "C3", "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "G3", "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "A#3", "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "D#4", "velocity": 0.8},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "F4", "velocity": 0.55},
+      {"bar": 0, "beat": 2, "length_beats": 1.9, "note": "C3", "velocity": 0.75},
+      {"bar": 0, "beat": 2, "length_beats": 1.9, "note": "G3", "velocity": 0.75},
+      {"bar": 0, "beat": 2, "length_beats": 1.9, "note": "A#3", "velocity": 0.75},
+      {"bar": 0, "beat": 2, "length_beats": 1.9, "note": "G4", "velocity": 0.75},
+      {"bar": 1, "beat": 0, "length_beats": 0.6, "note": "F2", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 0.6, "note": "A3", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 0.6, "note": "C4", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 0.6, "note": "D#4", "velocity": 0.8},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.4, "note": "D4", "velocity": 0.55},
+      {"bar": 1, "beat": 1.25, "length_beats": 2.5, "note": "F2", "velocity": 0.8},
+      {"bar": 1, "beat": 1.25, "length_beats": 2.5, "note": "A3", "velocity": 0.8},
+      {"bar": 1, "beat": 1.25, "length_beats": 2.5, "note": "C4", "velocity": 0.8},
+      {"bar": 1, "beat": 1.25, "length_beats": 2.5, "note": "F4", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "G#2", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "C4", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "D#4", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "G4", "velocity": 0.8},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.4, "note": "G#2", "velocity": 0.65},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.4, "note": "C4", "velocity": 0.65},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.4, "note": "D#4", "velocity": 0.65},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.4, "note": "G4", "velocity": 0.65},
+      {"bar": 2, "beat": 1.5, "length_beats": 1.2, "note": "A#2", "velocity": 0.8},
+      {"bar": 2, "beat": 1.5, "length_beats": 1.2, "note": "D4", "velocity": 0.8},
+      {"bar": 2, "beat": 1.5, "length_beats": 1.2, "note": "F4", "velocity": 0.8},
+      {"bar": 2, "beat": 1.5, "length_beats": 1.2, "note": "G#4", "velocity": 0.8},
+      {"bar": 2, "beat": 3, "length_beats": 4, "note": "C3", "velocity": 0.9},
+      {"bar": 2, "beat": 3, "length_beats": 4, "note": "G3", "velocity": 0.9},
+      {"bar": 2, "beat": 3, "length_beats": 4, "note": "A#3", "velocity": 0.9},
+      {"bar": 2, "beat": 3, "length_beats": 4, "note": "D#4", "velocity": 0.9},
+      {"bar": 2, "beat": 3, "length_beats": 4, "note": "G4", "velocity": 0.9},
+      {"bar": 2, "beat": 3, "length_beats": 4, "note": "C5", "velocity": 0.9}
+    ],
+    "automation": [
+      {
+        "target": "macro.Rotor",
+        "points": [
+          {"beat": 0, "value": 0.05},
+          {"beat": 5.25, "value": 0.05, "curve": "smooth"},
+          {"beat": 7.75, "value": 0.95},
+          {"beat": 9.5, "value": 0.95, "curve": "smooth"},
+          {"beat": 11, "value": 0.05},
+          {"beat": 11.5, "value": 0.05, "curve": "smooth"},
+          {"beat": 14, "value": 1}
+        ]
+      }
+    ]
+  }
+}
