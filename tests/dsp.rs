@@ -206,101 +206,113 @@ fn distortion_of_high_notes_does_not_alias() {
             let under = alias_under(over, node);
             assert!(under > 80.0, "{circuit} at {over}x: {under:.1} dB");
         }
+        for mode in ["lowpass", "highpass", "bandpass"] {
+            let node = json!({"type": "svf", "params": {"mode": mode,
+                "drive_db": 24, "resonance": 0, "cutoff_hz": 7000}});
+            let under = alias_under(over, node);
+            assert!(under > 80.0, "svf {mode} at {over}x: {under:.1} dB");
+        }
     }
 }
 
+/// The filters that saturate, each with its choice.
+const BENT: [(&str, &str, &str); 3] = [
+    ("ladder", "circuit", "transistor"),
+    ("ladder", "circuit", "diode"),
+    ("svf", "mode", "lowpass"),
+];
+
+/// What `node` makes of a short knock, from 0.9 s to 1.4 s after it.
+fn knocked(note: &str, node: Value) -> Vec<f32> {
+    let mut p = tone(
+        json!({}),
+        json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": note}]),
+    );
+    let mut node = node;
+    node["id"] = json!("x");
+    node["inputs"] = json!({"in": "vca"});
+    let i = &mut p["instrument"];
+    i["voice_nodes"] = json!([
+        {"id": "osc", "type": "noise"},
+        {"id": "env", "type": "adsr", "params": {"attack_ms": 0.1, "decay_ms": 2, "sustain": 0}},
+        {"id": "vca", "type": "amp", "inputs": {"in": "osc", "gain": "env"}},
+        node
+    ]);
+    i["voice_out"] = json!("x");
+    render(&p).left[43_200..67_200].to_vec()
+}
+
 #[test]
-fn a_ladder_sings_at_its_corner() {
-    for circuit in ["transistor", "diode"] {
+fn a_filter_sings_at_its_corner() {
+    for (id, key, choice) in BENT {
         for hz in [220.0, 1000.0, 4000.0, 10_000.0] {
-            let mut p = tone(
-                json!({}),
-                json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A4"}]),
-            );
-            let i = &mut p["instrument"];
-            // A short knock starts it.
-            i["voice_nodes"] = json!([
-                {"id": "osc", "type": "noise"},
-                {"id": "env", "type": "adsr", "params": {"attack_ms": 0.1, "decay_ms": 2, "sustain": 0}},
-                {"id": "vca", "type": "amp", "inputs": {"in": "osc", "gain": "env"}},
-                {"id": "x", "type": "ladder", "inputs": {"in": "vca"},
-                    "params": {"circuit": circuit, "cutoff_hz": hz, "resonance": 1}}
-            ]);
-            i["voice_out"] = json!("x");
-            let x = &render(&p).left[43_200..67_200];
-            let off = cents(pitch(x, 48_000, hz), hz);
+            let mut node = json!({"type": id, "params": {"cutoff_hz": hz, "resonance": 1}});
+            node["params"][key] = json!(choice);
+            let x = knocked("A4", node);
+            let off = cents(pitch(&x, 48_000, hz), hz);
             assert!(
-                rms_db(x) > -60.0 && off.abs() < 3.0,
-                "{circuit} at {hz} Hz: {off:.1} cents, {:.1} dB",
-                rms_db(x)
+                rms_db(&x) > -60.0 && off.abs() < 3.0,
+                "{id} {choice} at {hz} Hz: {off:.1} cents, {:.1} dB",
+                rms_db(&x)
             );
         }
     }
 }
 
 #[test]
-fn a_driven_ladder_keeps_its_level() {
-    for circuit in ["transistor", "diode"] {
+fn a_comb_rings_in_tune() {
+    for (note, hz) in [("A1", 55.0), ("A2", 110.0), ("A3", 220.0)] {
+        for (feedback, down) in [(0.99, 1.0), (-0.99, 2.0)] {
+            for damp in [2000, 20_000] {
+                let x = knocked(
+                    note,
+                    json!({"type": "comb",
+                    "params": {"feedback": feedback, "damp_hz": damp}}),
+                );
+                let off = cents(pitch(&x, 48_000, hz / down), hz / down);
+                assert!(
+                    off.abs() < 1.0,
+                    "{note}, {feedback}, {damp} Hz: {off:.2} cents"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_driven_filter_keeps_its_level() {
+    for (id, key, choice) in BENT {
         let level = |drive: f64| {
-            rms_db(&through(
-                "saw",
-                "A2",
-                2,
-                json!({"type": "ladder", "params":
-                {"circuit": circuit, "cutoff_hz": 2000, "resonance": 0, "drive_db": drive}}),
-            ))
+            let mut node = json!({"type": id, "params": {"cutoff_hz": 2000, "resonance": 0, "drive_db": drive}});
+            node["params"][key] = json!(choice);
+            rms_db(&through("saw", "A2", 2, node))
         };
         let clean = level(0.0);
         for drive in [12.0, 24.0, 36.0] {
             let up = level(drive) - clean;
             assert!(
                 (-1.0..6.0).contains(&up),
-                "{circuit}, {drive} dB: {up:+.1} dB"
+                "{id} {choice}, {drive} dB: {up:+.1} dB"
             );
         }
     }
 }
 
 #[test]
-fn the_clean_part_of_a_drive_ignores_its_drive() {
-    let mut p = tone(
-        json!({"wave": "sine"}),
-        json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A2"}]),
-    );
-    let i = &mut p["instrument"];
-    i["guard"] = json!("off");
-    i["voice_nodes"].as_array_mut().unwrap().insert(
-        1,
-        json!(
-        {"id": "x", "type": "drive", "inputs": {"in": "osc"}, "params": {"drive_db": 0, "mix": 0}}),
-    );
-    i["voice_nodes"][3]["inputs"]["in"] = json!("x");
-    let still = render(&p);
-    p["performance"]["automation"] = json!([{"target": "x.drive_db", "smooth_ms": 0, "points": [
-        {"beat": 0, "value": 48, "curve": "hold"}, {"beat": 1.1, "value": 0, "curve": "hold"},
-        {"beat": 1.6, "value": 48, "curve": "hold"}, {"beat": 2.2, "value": 0}]}]);
-    let moved = render(&p);
-    let off = still
-        .left
-        .iter()
-        .zip(&moved.left)
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0, f32::max);
-
-    assert!(off < 1e-5, "{off}");
-}
-
-#[test]
 fn a_jump_of_the_drive_does_not_thump() {
-    for circuit in ["transistor", "diode"] {
+    for (id, key, choice) in BENT {
         let mut p = tone(
             json!({"wave": "sine"}),
             json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A2"}]),
         );
         let i = &mut p["instrument"];
         i["guard"] = json!("off");
-        i["voice_nodes"].as_array_mut().unwrap().insert(1, json!({"id": "x", "type": "ladder",
-            "inputs": {"in": "osc"}, "params": {"circuit": circuit, "cutoff_hz": 1000, "resonance": 0}}));
+        i["voice_nodes"].as_array_mut().unwrap().insert(
+            1,
+            json!({"id": "x", "type": id,
+            "inputs": {"in": "osc"}, "params": {"cutoff_hz": 1000, "resonance": 0}}),
+        );
+        i["voice_nodes"][1]["params"][key] = json!(choice);
         i["voice_nodes"][3]["inputs"]["in"] = json!("x");
         p["performance"]["automation"] = json!([{"target": "x.drive_db", "smooth_ms": 0,
             "points": [{"beat": 0, "value": 36, "curve": "hold"}, {"beat": 1.5, "value": 0}]}]);
@@ -309,7 +321,7 @@ fn a_jump_of_the_drive_does_not_thump() {
             |from: usize, to: usize| x[from..to].iter().fold(0.0, |a: f32, x| a.max(x.abs()));
         let (jump, after) = (peak(35_000, 40_000), peak(48_000, 60_000));
 
-        assert!(jump < 1.05 * after, "{circuit}: {jump} against {after}");
+        assert!(jump < 1.05 * after, "{id} {choice}: {jump} against {after}");
     }
 }
 

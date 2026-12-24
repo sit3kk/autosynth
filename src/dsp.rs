@@ -217,7 +217,15 @@ impl Oversampler {
     }
 }
 
+/// How much of a voltage gets through a transistor pair or a diode: a curve
+/// that bends like `tanh`, as a factor.
+#[inline]
+pub fn bend(v: f64) -> f64 {
+    1.0 / (1.0 + v * v).sqrt()
+}
+
 /// A delay line read at a fractional distance (4-point Hermite).
+#[derive(Clone)]
 pub struct Delay {
     buf: Vec<f64>,
     at: usize,

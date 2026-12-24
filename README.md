@@ -17,7 +17,7 @@ Early development: the API, the patch format and the sound can still change.
 | | |
 |---|---|
 | Sources | `osc` `wavetable` `noise` `grains` `pluck` `resonator` |
-| Filters | `filter` `ladder` `eq` |
+| Filters | `filter` `ladder` `svf` `comb` `eq` |
 | Colour | `drive` `ring` |
 | Modulation | `adsr` `lfo` `points` |
 | Dynamics | `compressor` `duck` |

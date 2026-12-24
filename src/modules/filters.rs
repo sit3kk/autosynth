@@ -1,14 +1,14 @@
 use super::like_input;
-use crate::dsp::{db, prewarp, rest, OnePole, Oversampler, Svf};
+use crate::dsp::{bend, db, prewarp, rest, OnePole, Oversampler, Svf};
 use crate::registry::*;
 use std::f64::consts::{SQRT_2, TAU};
 
 /// Samples between two values of a moving cutoff.
-const HOLD: usize = 4;
+pub(super) const HOLD: usize = 4;
 /// The feedback of a ladder at resonance 1, against the one it sings from.
 const LADDER_FEEDBACK: f64 = 1.0375;
 /// Time constants in a fall of 60 dB.
-const SIXTY_DB: f64 = 6.907_755_278_982_137;
+pub(super) const SIXTY_DB: f64 = 6.907_755_278_982_137;
 
 struct Filter {
     mode: usize,
@@ -22,7 +22,7 @@ struct Filter {
 }
 
 /// The cutoff with the key: at 1 it moves an octave with an octave.
-fn tracked(cutoff: f64, track: f64, hz: f64) -> f64 {
+pub(super) fn tracked(cutoff: f64, track: f64, hz: f64) -> f64 {
     if track == 0.0 {
         cutoff
     } else {
@@ -33,7 +33,7 @@ fn tracked(cutoff: f64, track: f64, hz: f64) -> f64 {
 /// The damping for a resonance: 0 is a flat Butterworth, 1 rings for long but
 /// never by itself. A square up to `KNEE`, then the exponential that goes on
 /// at the same slope, so every step up to 1 is heard.
-fn damping(resonance: f64) -> f64 {
+pub(super) fn damping(resonance: f64) -> f64 {
     const KNEE: f64 = 0.7;
     let left = 1.0 - resonance.min(KNEE);
     let past = (resonance - KNEE).max(0.0);
@@ -41,15 +41,15 @@ fn damping(resonance: f64) -> f64 {
 }
 
 /// The lowest corner a filter can have under a note.
-fn lowest(r: &Reach) -> f64 {
-    let (cutoff, _) = r.bounds("cutoff_hz");
+pub(super) fn lowest(r: &Reach, corner: &str) -> f64 {
+    let (cutoff, _) = r.bounds(corner);
     let (lo, hi) = r.bounds("key_track");
     tracked(cutoff, lo, r.note_hz).min(tracked(cutoff, hi, r.note_hz))
 }
 
 /// How long a filter rings after its input, to -60 dB.
 fn filter_ring(r: &Reach) -> f64 {
-    SIXTY_DB / (0.5 * damping(r.bounds("resonance").1) * TAU * lowest(r))
+    SIXTY_DB / (0.5 * damping(r.bounds("resonance").1) * TAU * lowest(r, "cutoff_hz"))
 }
 
 /// The same for a ladder, from the slowest of its four poles; infinite when
@@ -62,7 +62,7 @@ fn ladder_ring(r: &Reach) -> f64 {
         left
     };
     if left > 0.0 {
-        SIXTY_DB / (left * TAU * lowest(r))
+        SIXTY_DB / (left * TAU * lowest(r, "cutoff_hz"))
     } else {
         f64::INFINITY
     }
@@ -203,13 +203,6 @@ const DIODE: Circuit = Circuit {
     late: (0.385, 0.7),
     loud: 0.14,
 };
-
-/// How much of a voltage gets through a transistor pair or a diode: a curve
-/// that bends like `tanh`, as a factor.
-#[inline]
-fn bend(v: f64) -> f64 {
-    1.0 / (1.0 + v * v).sqrt()
-}
 
 impl Rungs {
     fn scale(&mut self, by: f64) {
