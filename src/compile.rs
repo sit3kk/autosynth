@@ -14,7 +14,7 @@
 use crate::issue::{closest, Issues, Rejected};
 use crate::patch::{limits, midi_hz, pitch, EnvPoint, Instrument, Node, Performance};
 use crate::registry::{
-    valid_id, Ends, Holds, ModuleDef, Moves, Reach, Registry, Scale, Scope, Setting, Signal,
+    valid_id, Ends, Holds, ModuleDef, Moves, Reach, Registry, Scale, Scope, Setting, Signal, BLOCK,
 };
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -118,6 +118,15 @@ impl NodePlan<'_> {
             note_hz: midi_hz(60.0),
             rate: 48_000.0,
         }
+    }
+
+    /// Frames its output is late by at an engine rate: whole blocks, so that
+    /// what follows reads its parameters at the frames it would without.
+    pub fn latency(&self, beat: f64, rate: f64) -> i64 {
+        let mut reach = self.reach(beat);
+        reach.rate = rate;
+        let blocks = (self.def.latency)(&reach) * rate / BLOCK as f64;
+        (blocks - 1e-6).ceil().max(0.0) as i64 * BLOCK as i64
     }
 
     /// Nanoseconds a sample, moving parameters included.

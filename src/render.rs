@@ -168,6 +168,25 @@ impl Plan<'_> {
             .min(LONGEST_SETTLE)
     }
 
+    /// Frames the input and the output of each shared node are late by: it
+    /// waits for the slowest of what it reads.
+    fn late(&self, rate: f64) -> Vec<Late> {
+        let mut nodes: Vec<Late> = Vec::new();
+        for n in &self.shared {
+            let sources = n.inputs.iter().flatten();
+            let into = sources.map(|(s, _)| late_by(*s, &nodes)).max().unwrap_or(0);
+            let out = into + n.latency(self.beat(), rate);
+            nodes.push(Late { into, out });
+        }
+        nodes
+    }
+
+    fn bus(&self, f: &Frames) -> Bus {
+        let dry = self.shared.is_empty();
+        let late = late_by(self.out, &self.late(f.rate));
+        Bus::range(f, self.settle(), late, dry)
+    }
+
     fn cost_of(&self, f: &Frames, s: &Schedule, bus: &Bus) -> Cost {
         let beat = self.beat();
         // The first output is in the 12.
@@ -209,11 +228,7 @@ impl Plan<'_> {
     pub fn cost(&self, o: &Options) -> Result<Cost, Rejected> {
         let f = self.frames(o)?;
         let s = schedule(self, f.rate, f.total * f.over);
-        let c = self.cost_of(
-            &f,
-            &s,
-            &Bus::range(&f, self.settle(), self.shared.is_empty()),
-        );
+        let c = self.cost_of(&f, &s, &self.bus(&f));
         let most = o.most_work.min(MOST_WORK);
         if c.estimated_seconds > most {
             return Err(Rejected::one(
@@ -273,7 +288,7 @@ impl Plan<'_> {
         self.run_globals(&f, seed, &mut env, &mut notices);
 
         // The voices.
-        let mut bus = Bus::range(&f, self.settle(), self.shared.is_empty());
+        let mut bus = self.bus(&f);
         bus.data = vec![vec![[0.0; 2]; bus.len as usize]; self.taps.len()];
         for v in &s.voices {
             if stop() {
@@ -458,6 +473,7 @@ impl Plan<'_> {
             random,
             song_random: mix64(mix64(u64::from(self.performance.seed)) ^ name_key(&n.id)),
             oversample: f.over as f64,
+            latency: n.latency(self.beat(), rate) as usize,
             per_voice,
             inputs: &n.in_channels,
             channels: n.channels,
@@ -498,6 +514,8 @@ impl Plan<'_> {
                     params: n.params.iter().map(ParamRun::new).collect(),
                     values: n.params.iter().map(first_track).collect(),
                     inputs: n.inputs.clone(),
+                    waits: n.inputs.iter().map(|p| vec![None; p.len()]).collect(),
+                    late: 0,
                     in_channels: n.in_channels.clone(),
                     ports: vec![Buf::ZERO; n.inputs.len()],
                     mono: n.channels == 1,
@@ -655,9 +673,17 @@ impl Plan<'_> {
             |id| mix64(seed ^ name_key(id)),
             false,
         );
+        let late = self.late(f.rate);
+        for (n, l) in g.nodes.iter_mut().zip(&late) {
+            n.late = l.into;
+            for (w, (s, _)) in n.waits.iter_mut().flatten().zip(n.inputs.iter().flatten()) {
+                *w = Wait::new(l.into - late_by(*s, &late));
+            }
+        }
+        let late = late[out].out;
         let note = held();
         let start = bus.shared_from;
-        let hi = lo + mixed.len() as i64;
+        let hi = lo + mixed.len() as i64 + late;
         let mut at = start;
         let mut voices: Vec<(Buf, bool)> = (0..self.taps.len())
             .map(|k| (Buf::ZERO, self.stereo(k)))
@@ -690,7 +716,7 @@ impl Plan<'_> {
             let o = &g.outs[out];
             let stereo = self.shared[out].channels == 2;
             for i in 0..n {
-                let k = at + i as i64 - lo;
+                let k = at + i as i64 - late - lo;
                 if k >= 0 {
                     let l = o.l[i] as f32;
                     mixed[k as usize] = [l, if stereo { o.r[i] as f32 } else { l }];
@@ -712,6 +738,19 @@ fn soften(x: f64) -> f64 {
         x
     } else {
         (GUARD_KNEE + top * ((a - GUARD_KNEE) / top).tanh()).copysign(x)
+    }
+}
+
+struct Late {
+    into: i64,
+    out: i64,
+}
+
+/// Frames a source of the shared graph is late by; the voices never are.
+fn late_by(s: Src, nodes: &[Late]) -> i64 {
+    match s {
+        Src::Node(k) => nodes[k].out,
+        _ => 0,
     }
 }
 
@@ -743,10 +782,11 @@ struct Bus {
 }
 
 impl Bus {
-    fn range(f: &Frames, settle: f64, dry: bool) -> Bus {
+    fn range(f: &Frames, settle: f64, late: i64, dry: bool) -> Bus {
         let whole = f.total * f.over;
         let half = decimator(f.over as usize).len() as i64 / 2;
-        let (lo, hi) = (f.from * f.over - half, f.to * f.over + half);
+        let (lo, end) = (f.from * f.over - half, f.to * f.over + half);
+        let hi = end + late;
         let run = if dry {
             0
         } else {
@@ -767,7 +807,7 @@ impl Bus {
             all,
             shared_from: from,
             shared_frames: if dry { 0 } else { hi - from },
-            shared_out: if dry { 0 } else { hi - lo },
+            shared_out: if dry { 0 } else { end - lo },
         }
     }
 
@@ -898,11 +938,41 @@ fn first_track(p: &Option<ParamPlan>) -> Track {
     }
 }
 
+/// Holds a source back until the slowest one beside it is there.
+#[derive(Clone)]
+struct Wait {
+    line: Vec<[f64; 2]>,
+    at: usize,
+}
+
+impl Wait {
+    fn new(frames: i64) -> Option<Wait> {
+        (frames > 0).then(|| Wait {
+            line: vec![[0.0; 2]; frames as usize],
+            at: 0,
+        })
+    }
+
+    fn run(&mut self, b: &Buf, n: usize) -> Buf {
+        let mut o = Buf::ZERO;
+        for i in 0..n {
+            let x = std::mem::replace(&mut self.line[self.at], [b.l[i], b.r[i]]);
+            (o.l[i], o.r[i]) = (x[0], x[1]);
+            self.at = (self.at + 1) % self.line.len();
+        }
+        o
+    }
+}
+
 struct NodeRun {
     module: Box<dyn Module>,
     params: Vec<Option<ParamRun>>,
     values: Vec<Track>,
     inputs: Vec<Vec<(Src, f64)>>,
+    /// One for each of `inputs`.
+    waits: Vec<Vec<Option<Wait>>>,
+    /// Frames its input is late by.
+    late: i64,
     in_channels: Vec<usize>,
     ports: Vec<Buf>,
     mono: bool,
@@ -933,6 +1003,7 @@ impl Graph {
         for k in 0..self.nodes.len() {
             let (done, rest) = self.outs.split_at_mut(k);
             let node = &mut self.nodes[k];
+            let frame = frame - node.late;
             let control = |s: Src, i: usize| -> f64 {
                 match s {
                     Src::Node(j) => done[j].l[i],
@@ -988,10 +1059,11 @@ impl Graph {
                     i = end;
                 }
             }
-            for ((port, from), ch) in node
+            for (((port, from), waits), ch) in node
                 .ports
                 .iter_mut()
                 .zip(&node.inputs)
+                .zip(&mut node.waits)
                 .zip(&node.in_channels)
             {
                 for (s, &(src, gain)) in from.iter().enumerate() {
@@ -999,6 +1071,14 @@ impl Graph {
                         Src::Node(j) => Some((&done[j], true)),
                         Src::Voices(k) => voices.get(k).map(|(b, stereo)| (b, *stereo)),
                         _ => None,
+                    };
+                    let held;
+                    let audio = match (&mut waits[s], audio) {
+                        (Some(w), Some((b, stereo))) => {
+                            held = w.run(b, n);
+                            Some((&held, stereo))
+                        }
+                        _ => audio,
                     };
                     match audio {
                         Some((b, stereo)) => {
