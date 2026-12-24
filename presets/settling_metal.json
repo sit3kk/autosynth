@@ -1,0 +1,170 @@
+{
+  "about": "struck metal for chords: each note clangs in whole harmonics, clears to a plain tone, and its octave comes up after",
+  "instrument": {
+    "format": 1,
+    "name": "Settling metal",
+    "voice": {"mode": "poly", "polyphony": 14},
+    "voice_nodes": [
+      {"id": "hammer", "type": "osc", "params": {"wave": "sine", "ratio": 3}},
+      {"id": "blow", "type": "amp", "inputs": {"in": "hammer"}, "params": {"velocity": 0}},
+      {
+        "id": "ring",
+        "type": "osc",
+        "inputs": {"pm": "blow"},
+        "params": {"wave": "sine", "pm_depth": 0.12}
+      },
+      {
+        "id": "edge",
+        "type": "adsr",
+        "params": {"attack_ms": 0.8, "sustain": 0.04, "release_ms": 150}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 2, "decay_ms": 3200, "sustain": 0.35, "release_ms": 240}
+      },
+      {
+        "id": "body",
+        "type": "amp",
+        "inputs": {"in": "ring", "gain": "env"},
+        "params": {"velocity": 0.7}
+      },
+      {
+        "id": "oct",
+        "type": "osc",
+        "params": {"wave": "sine", "ratio": 2, "unison": 2, "detune_cents": 0.6, "spread": 0.8}
+      },
+      {
+        "id": "late",
+        "type": "adsr",
+        "params": {
+          "attack_ms": 500,
+          "decay_ms": 2600,
+          "sustain": 0.5,
+          "release_ms": 240,
+          "curve": 0.3
+        }
+      },
+      {
+        "id": "sheen",
+        "type": "amp",
+        "inputs": {"in": "oct", "gain": "late"},
+        "params": {"velocity": 0.6}
+      },
+      {
+        "id": "bar",
+        "type": "resonator",
+        "params": {
+          "model": "bar",
+          "decay_s": 0.05,
+          "damping": 0.2,
+          "hardness": 0.75,
+          "strike": 0.15,
+          "release_s": 0.03
+        }
+      },
+      {
+        "id": "tin",
+        "type": "filter",
+        "inputs": {"in": "bar"},
+        "params": {"mode": "highpass", "cutoff_hz": 750, "key_track": 0.5}
+      },
+      {"id": "clang", "type": "amp", "inputs": {"in": "tin"}, "params": {"velocity": 1}},
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["body", "sheen", {"from": "clang", "gain_db": -4}]},
+        "params": {"velocity": 0, "level_db": -16}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "dbl",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"mix": 0.14, "rate_hz": 0.45, "depth_ms": 1.6}
+      },
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "dbl"},
+        "params": {"character": "plate", "decay_s": 1.5, "damping_hz": 4500}
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 38}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "eq"}, "params": {"ceiling_db": -3}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "edge", "to": "ring.pm_depth", "amount": 2.2, "via": "note.velocity"},
+      {"from": "note.key", "to": "ring.pm_depth", "amount": -0.1}
+    ],
+    "macros": [
+      {
+        "name": "Settle",
+        "help": "how long the clang takes to clear",
+        "default": 0.5,
+        "maps": [{"to": "edge.decay_ms", "min": 250, "max": 1700, "curve": 1.2}]
+      },
+      {
+        "name": "Sheen",
+        "help": "how loud the late octave is",
+        "default": 0.5,
+        "maps": [{"to": "sheen.level_db", "min": -18, "max": -3}]
+      },
+      {
+        "name": "Strike",
+        "help": "soft to hard: how much metal is in the start of a note",
+        "default": 0.5,
+        "maps": [
+          {"to": "blow.level_db", "min": -8, "max": 8},
+          {"to": "clang.level_db", "min": 0, "max": 16.5, "curve": 0.3}
+        ]
+      },
+      {
+        "name": "Room",
+        "help": "dry to a plate",
+        "default": 0.4,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.36}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 14,
+    "bpm": 100,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 2.4, "note": "D3", "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "A3", "velocity": 0.6},
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "C4", "velocity": 0.6},
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "F4", "velocity": 0.6},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.95, "note": "A4", "velocity": 0.5},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.45, "note": "D3", "velocity": 0.55},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.45, "note": "A3", "velocity": 0.7},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.45, "note": "C4", "velocity": 0.7},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.45, "note": "E4", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 2.4, "note": "G2", "velocity": 0.85},
+      {"bar": 1, "beat": 0, "length_beats": 1.4, "note": "A#3", "velocity": 0.6},
+      {"bar": 1, "beat": 0, "length_beats": 1.4, "note": "D4", "velocity": 0.6},
+      {"bar": 1, "beat": 0, "length_beats": 1.4, "note": "F4", "velocity": 0.6},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.95, "note": "A#4", "velocity": 0.5},
+      {"bar": 1, "beat": 2.5, "length_beats": 1.45, "note": "G3", "velocity": 0.55},
+      {"bar": 1, "beat": 2.5, "length_beats": 1.45, "note": "A#3", "velocity": 0.7},
+      {"bar": 1, "beat": 2.5, "length_beats": 1.45, "note": "D4", "velocity": 0.7},
+      {"bar": 1, "beat": 2.5, "length_beats": 1.45, "note": "G4", "velocity": 0.7},
+      {"bar": 2, "beat": 0, "length_beats": 2.4, "note": "A#2", "velocity": 0.85},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "A3", "velocity": 0.6},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "D4", "velocity": 0.6},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "F4", "velocity": 0.6},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.95, "note": "C5", "velocity": 0.55},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.95, "note": "C3", "velocity": 0.6},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.95, "note": "G3", "velocity": 0.65},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.95, "note": "C4", "velocity": 0.65},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.95, "note": "E4", "velocity": 0.65},
+      {"bar": 2, "beat": 3.5, "length_beats": 2, "note": "D3", "velocity": 0.85},
+      {"bar": 2, "beat": 3.5, "length_beats": 2, "note": "A3", "velocity": 0.65},
+      {"bar": 2, "beat": 3.5, "length_beats": 2, "note": "D4", "velocity": 0.65},
+      {"bar": 2, "beat": 3.5, "length_beats": 2, "note": "F4", "velocity": 0.65}
+    ]
+  }
+}

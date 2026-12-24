@@ -1,0 +1,137 @@
+{
+  "about": "a dark pad with the octave below in it; its brightness, distance and width drift slowly, each at its own pace",
+  "instrument": {
+    "format": 1,
+    "name": "Tidal pad",
+    "voice": {"mode": "poly", "polyphony": 10},
+    "voice_nodes": [
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {
+          "attack_ms": 260,
+          "decay_ms": 2800,
+          "sustain": 0.62,
+          "release_ms": 950,
+          "curve": 0.5
+        }
+      },
+      {"id": "tone", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "deep", "type": "osc", "params": {"wave": "sine", "ratio": 0.5}},
+      {
+        "id": "core",
+        "type": "amp",
+        "inputs": {"in": ["tone", {"from": "deep", "gain_db": -9}], "gain": "env"},
+        "params": {"velocity": 0.4, "level_db": -15.5}
+      },
+      {"id": "mid", "type": "osc", "params": {"wave": "saw"}},
+      {
+        "id": "warm",
+        "type": "osc",
+        "params": {"wave": "saw", "unison": 6, "detune_cents": 5, "spread": 1}
+      },
+      {
+        "id": "open",
+        "type": "adsr",
+        "params": {"attack_ms": 160, "decay_ms": 2200, "sustain": 0.35, "release_ms": 600}
+      },
+      {"id": "sea", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.3}},
+      {
+        "id": "lid",
+        "type": "filter",
+        "inputs": {"in": ["mid", {"from": "warm", "gain_db": -6}]},
+        "params": {"slope": "24", "key_track": 0.4, "resonance": 0.05}
+      },
+      {
+        "id": "haze",
+        "type": "amp",
+        "inputs": {"in": "lid", "gain": "env"},
+        "params": {"velocity": 0.4}
+      }
+    ],
+    "voice_out": "core",
+    "voice_buses": {"haze": "haze"},
+    "shared_nodes": [
+      {"id": "go", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.22}},
+      {"id": "span", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.17}},
+      {"id": "near", "type": "amp", "inputs": {"in": "voices.haze"}},
+      {"id": "back", "type": "amp", "inputs": {"in": "voices.haze"}},
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "back"},
+        "params": {"decay_s": 2.4, "size": 1.4, "mix": 1, "damping_hz": 2800, "predelay_ms": 30}
+      },
+      {
+        "id": "wd",
+        "type": "width",
+        "inputs": {"in": ["near", "hall"]},
+        "params": {"width": 1.6, "mono_below_hz": 140}
+      },
+      {"id": "all", "type": "amp", "inputs": {"in": ["voices", "wd"]}, "params": {"level_db": -1}},
+      {"id": "eq", "type": "eq", "inputs": {"in": "all"}, "params": {"lowcut_hz": 45}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -3.5, "release_ms": 250}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "open", "to": "lid.cutoff_hz", "amount": 0.9},
+      {"from": "sea", "to": "lid.cutoff_hz", "amount": 0.5},
+      {"from": "go", "to": "near.level_db", "amount": 4},
+      {"from": "go", "to": "back.level_db", "amount": -4},
+      {"from": "span", "to": "wd.width", "amount": 0.45}
+    ],
+    "macros": [
+      {
+        "name": "Tide",
+        "help": "how far brightness, distance and width drift; at 0 only a slow waver of the width is left",
+        "default": 0.5,
+        "maps": [
+          {"to": "go.depth", "min": 0, "max": 1},
+          {"to": "span.depth", "min": 0, "max": 1},
+          {"to": "sea.depth", "min": 0, "max": 1}
+        ]
+      },
+      {
+        "name": "Light",
+        "help": "dark to open",
+        "default": 0.45,
+        "maps": [
+          {"to": "lid.cutoff_hz", "min": 300, "max": 900},
+          {"to": "haze.level_db", "min": -15.5, "max": -12.5}
+        ]
+      },
+      {
+        "name": "Far",
+        "help": "near to far",
+        "default": 0.4,
+        "maps": [
+          {"to": "near.level_db", "min": -1, "max": -7},
+          {"to": "back.level_db", "min": -12, "max": -1}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "beats": 12,
+    "bpm": 66,
+    "seed": 5,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 3.8, "note": "D3", "velocity": 0.7},
+      {"bar": 0, "beat": 0, "length_beats": 3.8, "note": "A3", "velocity": 0.55},
+      {"bar": 0, "beat": 0.04, "length_beats": 3.7, "note": "F4", "velocity": 0.6},
+      {"bar": 1, "beat": 0, "length_beats": 3.8, "note": "G2", "velocity": 0.75},
+      {"bar": 1, "beat": 0, "length_beats": 3.8, "note": "D3", "velocity": 0.55},
+      {"bar": 1, "beat": 0.04, "length_beats": 3.7, "note": "A#3", "velocity": 0.6},
+      {"bar": 1, "beat": 1, "length_beats": 2.7, "note": "F4", "velocity": 0.5},
+      {"bar": 2, "beat": 0, "length_beats": 2.4, "note": "A2", "velocity": 0.7},
+      {"bar": 2, "beat": 0, "length_beats": 2.4, "note": "E3", "velocity": 0.55},
+      {"bar": 2, "beat": 0.04, "length_beats": 2.3, "note": "C4", "velocity": 0.6},
+      {"bar": 2, "beat": 0.5, "length_beats": 1.9, "note": "G4", "velocity": 0.5}
+    ]
+  }
+}
