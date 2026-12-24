@@ -22,6 +22,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - Decay, level, density, balance and motion of the reverb: `tests/reverb.rs`
 - Voices, glide, envelopes: `tests/voices.rs`
 - The limiter, and shared nodes that come out late: `tests/limiter.rs`
+- The three-band compressor: `tests/multiband.rs`
 - Outputs of a voice beside `voice_out`: `tests/buses.rs`
 - Error messages and limits: `tests/refusals.rs`
 - Presets, repeatability, variants, measures: `tests/patches.rs`

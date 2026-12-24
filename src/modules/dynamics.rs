@@ -1,7 +1,25 @@
 use super::like_input;
-use crate::dsp::{db, decimator};
+use crate::dsp::{db, decimator, prewarp, rest, Svf};
 use crate::registry::*;
 use std::collections::VecDeque;
+use std::f64::consts::SQRT_2;
+
+/// How far over a threshold a level counts, in dB: a knee 6 dB wide.
+#[inline]
+fn knee(over: f64) -> f64 {
+    if over <= -3.0 {
+        0.0
+    } else if over >= 3.0 {
+        over
+    } else {
+        (over + 3.0).powi(2) / 12.0
+    }
+}
+
+/// The part of the way that a smoother goes in one sample.
+fn coef(ms: f64, rate: f64) -> f64 {
+    1.0 - (-1.0 / (ms * 0.001 * rate)).exp()
+}
 
 struct Compressor {
     p: [usize; 6],
@@ -15,8 +33,7 @@ impl Module for Compressor {
     fn run(&mut self, io: &mut Io) {
         let [threshold, ratio, attack, release, makeup, mix] =
             self.p.map(|p| io.params[p].at(io.n - 1));
-        let coef = |ms: f64| 1.0 - (-1.0 / (ms * 0.001 * self.rate)).exp();
-        let (a, r) = (coef(attack), coef(release));
+        let (a, r) = (coef(attack, self.rate), coef(release, self.rate));
         let up = db(makeup);
         for i in 0..io.n {
             let mut peak = io.ports[0].l[i].abs();
@@ -24,15 +41,7 @@ impl Module for Compressor {
                 peak = peak.max(io.ports[0].r[i].abs());
             }
             let over = 20.0 * peak.max(1e-7).log10() - threshold;
-            // A knee 6 dB wide.
-            let want = (1.0 - 1.0 / ratio)
-                * if over <= -3.0 {
-                    0.0
-                } else if over >= 3.0 {
-                    over
-                } else {
-                    (over + 3.0).powi(2) / 12.0
-                };
+            let want = (1.0 - 1.0 / ratio) * knee(over);
             self.down += (want - self.down) * if want > self.down { a } else { r };
             let g = db(-self.down) * up;
             for c in 0..self.channels {
@@ -93,6 +102,153 @@ pub(super) fn compressor() -> ModuleDef {
                 .map(|p| s.param(p)),
                 rate: s.rate,
                 down: 0.0,
+                channels: s.channels,
+            })
+        },
+        ..ModuleDef::blank()
+    }
+}
+
+/// Where raising ends, in dBFS: what is quieter is noise or a tail's end.
+const FLOOR: f64 = -90.0;
+/// How long each band takes, against `time_ms`.
+const PACE: [f64; 3] = [2.0, 1.0, 0.5];
+
+/// A low-pass and a high-pass of 24 dB an octave (Linkwitz and Riley: two
+/// equal Butterworths each) that add up to an allpass.
+#[derive(Default, Clone, Copy)]
+struct Crossover {
+    first: Svf,
+    second: [Svf; 2],
+}
+
+impl Crossover {
+    #[inline]
+    fn tick(&mut self, x: f64, g: f64) -> (f64, f64) {
+        let (lp, _, hp) = self.first.tick(x, g, SQRT_2);
+        let (low, _, _) = self.second[0].tick(lp, g, SQRT_2);
+        let (_, _, high) = self.second[1].tick(hp, g, SQRT_2);
+        (low, high)
+    }
+}
+
+/// The three bands of one channel. They add up to the input with its phase
+/// turned by an allpass at each crossover.
+#[derive(Default, Clone, Copy)]
+struct Bands {
+    cross: [Crossover; 2],
+    turn: Svf,
+}
+
+impl Bands {
+    #[inline]
+    fn tick(&mut self, x: f64, g: [f64; 2]) -> [f64; 3] {
+        let (low, over) = self.cross[0].tick(x, g[0]);
+        let (mid, high) = self.cross[1].tick(over, g[1]);
+        // The low band turns like the sum of the other two.
+        let (_, bp, _) = self.turn.tick(low, g[1], SQRT_2);
+        [low - 2.0 * SQRT_2 * bp, mid, high]
+    }
+}
+
+/// The peak level and the gain of one band.
+#[derive(Default, Clone, Copy)]
+struct Follower {
+    peak: f64,
+    /// In dB.
+    gain: f64,
+}
+
+struct Multiband {
+    p: [usize; 6],
+    levels: [usize; 3],
+    g: [f64; 2],
+    rate: f64,
+    bands: [Bands; 2],
+    followers: [Follower; 3],
+    channels: usize,
+}
+
+impl Module for Multiband {
+    fn run(&mut self, io: &mut Io) {
+        let [amount, level, up, down, limit, time] = self.p.map(|p| &io.params[p]);
+        let time = time.at(io.n - 1);
+        let attack = PACE.map(|p| coef(0.1 * p * time, self.rate));
+        let fall = PACE.map(|p| 1.0 - coef(p * time, self.rate));
+        for i in 0..io.n {
+            let mut x = [[0.0; 3]; 2];
+            for c in 0..self.channels {
+                x[c] = self.bands[c].tick(io.ports[0].ch(c)[i], self.g);
+            }
+            let mut y = [0.0; 2];
+            for (b, h) in self.followers.iter_mut().enumerate() {
+                h.peak = rest((h.peak * fall[b]).max(x[0][b].abs()).max(x[1][b].abs()));
+                let now = 20.0 * h.peak.max(1e-7).log10();
+                let over = now - level.at(i);
+                let raise = (up.at(i) * knee(-over))
+                    .min(limit.at(i))
+                    .min((now - FLOOR).max(0.0));
+                let want = raise - down.at(i) * knee(over);
+                h.gain += (want - h.gain) * attack[b];
+                let g = db(amount.at(i) * (h.gain + io.params[self.levels[b]].at(i)));
+                y[0] += x[0][b] * g;
+                y[1] += x[1][b] * g;
+            }
+            for (c, y) in y.iter().enumerate().take(self.channels) {
+                io.out.ch_mut(c)[i] = *y;
+            }
+        }
+    }
+}
+
+/// What a module with nothing to do gives.
+struct Pass(usize);
+
+impl Module for Pass {
+    fn run(&mut self, io: &mut Io) {
+        for c in 0..self.0 {
+            *io.out.ch_mut(c) = *io.ports[0].ch(c);
+        }
+    }
+}
+
+pub(super) fn multiband() -> ModuleDef {
+    ModuleDef {
+        id: "multiband",
+        group: "dynamics",
+        scope: Scope::Shared,
+        summary: "pulls the low, the mid and the high band each towards one level, loud parts down and quiet ones up, both sides together; it turns the phase round the crossovers, so a dry path beside it cancels there",
+        inputs: vec![PortDef::audio("in", "what is compressed")],
+        params: vec![
+            ParamDef::linear("amount", (0.0, 1.0), 1.0, "", "scales every gain below, in dB; at 0 for the whole render the input passes untouched, at 0 on the way elsewhere only its phase is turned"),
+            ParamDef::linear("level_db", (-60.0, 0.0), -24.0, "dB", "the peak level each band is pulled towards"),
+            ParamDef::linear("up", (0.0, 1.0), 0.5, "", "how much of the way a band under the level is raised"),
+            ParamDef::linear("down", (0.0, 1.0), 0.5, "", "how much of the way a band over the level is turned down; 0.5 is a ratio of 2, 0.75 of 4, 1 a flat top"),
+            ParamDef::linear("up_limit_db", (0.0, 36.0), 18.0, "dB", "the most a band is raised; it is also raised by no more than it lies over -90 dBFS, so silence stays silent"),
+            ParamDef::log("time_ms", (10.0, 500.0), 100.0, "ms", "how fast the mid band lets go; it takes hold ten times as fast. The low band takes twice as long, the high one half; short bends low notes: a sine of 40 Hz at -6 dBFS gets 0.08 % of harmonics at 100 ms and 4 % at 10"),
+            ParamDef::log("low_hz", (40.0, 1000.0), 120.0, "Hz", "where the low band ends").fixed(),
+            ParamDef::log("high_hz", (1000.0, 16000.0), 2500.0, "Hz", "where the high band starts").fixed(),
+            ParamDef::linear("low_db", (-24.0, 24.0), 0.0, "dB", "level of the low band afterwards"),
+            ParamDef::linear("mid_db", (-24.0, 24.0), 0.0, "dB", "level of the mid band afterwards"),
+            ParamDef::linear("high_db", (-24.0, 24.0), 0.0, "dB", "level of the high band afterwards"),
+        ],
+        channels: like_input,
+        ends: Ends::After(|_| 0.0),
+        // The low band from 20 dB over full scale to the floor.
+        settles: |r| 0.03 * r.bounds("time_ms").1 + 0.2,
+        cost: |r| 100.0 + 40.0 * like_input(r) as f64,
+        make: |s| {
+            if s.highest("amount") <= 0.0 {
+                return Box::new(Pass(s.channels));
+            }
+            Box::new(Multiband {
+                p: ["amount", "level_db", "up", "down", "up_limit_db", "time_ms"]
+                    .map(|p| s.param(p)),
+                levels: ["low_db", "mid_db", "high_db"].map(|p| s.param(p)),
+                g: ["low_hz", "high_hz"].map(|p| prewarp(s.number(p), s.rate)),
+                rate: s.rate,
+                bands: Default::default(),
+                followers: Default::default(),
                 channels: s.channels,
             })
         },
