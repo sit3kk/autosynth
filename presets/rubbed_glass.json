@@ -1,0 +1,161 @@
+{
+  "about": "a plucked string that loses its upper harmonics while three pure ones swell in its place and waver",
+  "instrument": {
+    "format": 1,
+    "name": "Rubbed glass",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {"id": "f1", "type": "osc", "params": {"wave": "sine"}},
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 2, "decay_ms": 1100, "sustain": 0.3, "release_ms": 350}
+      },
+      {
+        "id": "body",
+        "type": "amp",
+        "inputs": {"in": "f1", "gain": "env"},
+        "params": {"velocity": 0.7}
+      },
+      {"id": "bow", "type": "osc", "params": {"wave": "sine"}},
+      {
+        "id": "wire",
+        "type": "osc",
+        "inputs": {"pm": "bow"},
+        "params": {"wave": "sine", "ratio": 1, "pm_depth": 0.45}
+      },
+      {
+        "id": "nail",
+        "type": "adsr",
+        "params": {"attack_ms": 0.8, "decay_ms": 900, "sustain": 0.0, "release_ms": 100}
+      },
+      {
+        "id": "hold",
+        "type": "adsr",
+        "params": {"attack_ms": 0.8, "decay_ms": 1300, "sustain": 0, "release_ms": 150}
+      },
+      {
+        "id": "string",
+        "type": "amp",
+        "inputs": {"in": "wire", "gain": "hold"},
+        "params": {"velocity": 0.9}
+      },
+      {"id": "hiss", "type": "noise", "params": {"color": "pink"}},
+      {
+        "id": "puff",
+        "type": "filter",
+        "inputs": {"in": "hiss"},
+        "params": {"mode": "bandpass", "cutoff_hz": 1800, "resonance": 0.2, "key_track": 0.5}
+      },
+      {
+        "id": "tap",
+        "type": "adsr",
+        "params": {"attack_ms": 0.8, "decay_ms": 28, "sustain": 0, "release_ms": 20}
+      },
+      {
+        "id": "strike",
+        "type": "amp",
+        "inputs": {"in": "puff", "gain": "tap"},
+        "params": {"velocity": 1}
+      },
+      {
+        "id": "rub",
+        "type": "adsr",
+        "params": {"decay_ms": 3000, "sustain": 0.7, "release_ms": 380, "curve": 0.2}
+      },
+      {"id": "shake", "type": "lfo", "params": {"rate_hz": 5.1, "start": "note", "fade_in_ms": 900}},
+      {"id": "g2", "type": "osc", "params": {"wave": "sine", "ratio": 2}},
+      {"id": "g3", "type": "osc", "params": {"wave": "sine", "ratio": 3}},
+      {
+        "id": "glass",
+        "type": "amp",
+        "inputs": {
+          "in": ["f1", {"from": "g2", "gain_db": -3}, {"from": "g3", "gain_db": -7}],
+          "gain": "rub"
+        },
+        "params": {"velocity": 0.5}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["body", "string", "strike", "glass"]},
+        "params": {"velocity": 0}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "dbl",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"mix": 0.1, "rate_hz": 0.35, "depth_ms": 1.2}
+      },
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "dbl"},
+        "params": {"character": "hall", "decay_s": 1.3, "damping_hz": 4500}
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "eq"}, "params": {"ceiling_db": -3}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "nail", "to": "wire.pm_depth", "amount": 4, "via": "note.velocity"},
+      {"from": "shake", "to": "glass.level_db", "amount": 2.2}
+    ],
+    "macros": [
+      {
+        "name": "Sing",
+        "help": "how strongly the glass swells",
+        "default": 0.5,
+        "maps": [
+          {"to": "glass.level_db", "min": -9, "max": 4},
+          {"to": "out.level_db", "min": -17, "max": -23}
+        ]
+      },
+      {
+        "name": "Swell",
+        "help": "late to soon",
+        "default": 0.5,
+        "maps": [{"to": "rub.attack_ms", "min": 1300, "max": 250}]
+      },
+      {
+        "name": "Pluck",
+        "help": "soft to sharp",
+        "default": 0.5,
+        "maps": [
+          {"to": "string.level_db", "min": -5, "max": 4},
+          {"to": "strike.level_db", "min": -20, "max": -5}
+        ]
+      },
+      {
+        "name": "Room",
+        "help": "dry to far",
+        "default": 0.4,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.36}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 12,
+    "bpm": 76,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.9, "note": "D3", "velocity": 0.75},
+      {"bar": 0, "beat": 0, "length_beats": 1.9, "note": "A3", "velocity": 0.5},
+      {"bar": 0, "beat": 0.5, "length_beats": 1.4, "note": "F4", "velocity": 0.8},
+      {"bar": 0, "beat": 2, "length_beats": 0.9, "note": "E4", "velocity": 0.6},
+      {"bar": 0, "beat": 3, "length_beats": 0.9, "note": "D4", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 1.9, "note": "A#2", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 1.9, "note": "F3", "velocity": 0.5},
+      {"bar": 1, "beat": 0.5, "length_beats": 1.4, "note": "D4", "velocity": 0.75},
+      {"bar": 1, "beat": 2, "length_beats": 0.9, "note": "C4", "velocity": 0.55},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "note": "D4", "velocity": 0.7},
+      {"bar": 2, "beat": 0, "length_beats": 2.9, "note": "G2", "velocity": 0.75},
+      {"bar": 2, "beat": 0, "length_beats": 2.9, "note": "D3", "velocity": 0.55},
+      {"bar": 2, "beat": 0.5, "length_beats": 2.4, "note": "A#3", "velocity": 0.55},
+      {"bar": 2, "beat": 1, "length_beats": 1.9, "note": "G4", "velocity": 0.85}
+    ]
+  }
+}
