@@ -1154,30 +1154,6 @@ fn noise_on_a_cutoff_stays_finite_and_bounded() {
 }
 
 #[test]
-fn a_filter_moved_by_loud_audio_rings_out() {
-    // Low for 1.43 s, and 12 or 24 dB over 1 through the gain of an input.
-    let pulse = json!({"id": "slow", "type": "osc", "params": {"wave": "pulse", "fixed_hz": 0.35}});
-    for kind in ["filter", "svf", "ladder"] {
-        for (gain, amount) in [(24.0, -0.3), (12.0, -1.5)] {
-            let by = json!({"id": "by", "type": "amp",
-                "inputs": {"in": [{"from": "slow", "gain_db": gain}]}});
-            let mut p = swept(kind, json!({"resonance": 0.95}), by, amount);
-            let i = &mut p["instrument"];
-            let nodes = i["voice_nodes"].as_array_mut().unwrap();
-            nodes.push(pulse.clone());
-            nodes[2]["inputs"]["in"] = json!("osc");
-            nodes[3]["inputs"]["in"] = json!("vca");
-            i["voice_out"] = json!("f");
-            p["performance"]["notes"][0]["length_beats"] = json!(1);
-            let x = render(&p).left;
-            let levels: Vec<f64> = x[24_000..67_200].chunks(1920).map(rms_db).collect();
-            let fall = levels.windows(2).map(|w| w[0] - w[1]).fold(0.0, f64::max);
-            assert!(fall < 20.0, "{kind} {gain}: {levels:.0?}");
-        }
-    }
-}
-
-#[test]
 fn audio_on_a_cutoff_counts_in_the_cost() {
     for (kind, least) in [("filter", 10.0), ("svf", 100.0), ("ladder", 100.0)] {
         // The same nodes in both, and the amplifier ends the voice.

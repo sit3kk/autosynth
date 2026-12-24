@@ -519,10 +519,6 @@ impl<'r> Plan<'r> {
 
     /// The lowest and highest value a parameter can reach.
     fn bounds(&self, p: &ParamPlan) -> (f64, f64) {
-        // Audio has no highest level: a unison, a gain or a resonance is over 1.
-        if p.audio {
-            return (p.min, p.max);
-        }
         let (mut lo, mut hi) = match p.base {
             Base::Still(v) => (v, v),
             Base::Lane(l) => span(self.lanes[l].points.iter().map(|x| x.value)),
@@ -532,7 +528,8 @@ impl<'r> Plan<'r> {
             }
         };
         for m in &p.mods {
-            // Controls stay within -1 to 1, the key within five octaves.
+            // Controls stay within -1 to 1, audio about so, the key within
+            // five octaves.
             let reach = m.amount.abs() * if m.from == Src::Note(2) { 5.0 } else { 1.0 };
             lo -= reach;
             hi += reach;
