@@ -33,13 +33,13 @@ These pass the check:
 - A parameter that a macro maps gets a value of its own. The macro wins; set `macro.Name`, or change the map's `min` and `max`.
 - The `adsr` is not connected. It shapes the level only through the `gain` input of an `amp`: `"inputs": {"in": "filt", "gain": "env"}`.
 - `shared_nodes` without `out`: the effects are not heard. `out` names the last one.
+- `bar` or `beat` counted from 1. Both start at 0, so the phrase comes late, and is refused only when it runs past the end.
 - Chords at a `level_db` that suits one note. Voices add up; start near -18 for chords and -9 for a mono line.
 
 These are refused:
 
 - `amount` of a route in Hz. For a parameter with `modulate_in: octaves` it is octaves, -12 to 12.
 - `degree` without `key` in the performance, or `degree` and `note` together. `note` is a name such as `F#2`, not a number.
-- `bar` or `beat` counted from 1. Both start at 0.
 - An effect of scope `shared` among `voice_nodes`, or a shared node that reads a voice node. The first effect reads `voices`.
 - An oscillator as the source of a `modulation`. Use `lfo`, `adsr`, `points` or `note.*`.
 

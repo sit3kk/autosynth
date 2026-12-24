@@ -24,7 +24,7 @@ const VERSION: &str = "2026-07-28";
 /// Revisions with a handshake, the latest first.
 const HANDSHAKE: [&str; 2] = ["2025-11-25", "2025-06-18"];
 /// The longest message that is read.
-const MOST_BYTES: usize = 4 << 20;
+const MOST_BYTES: usize = 512 << 10;
 const MOST_WAITING: usize = 16;
 const FOLDER: &str = "autosynth-out";
 
@@ -272,7 +272,7 @@ impl Session<'_> {
             "ping" if !modern => Ok(Some(reply(id, false, json!({})))),
             "server/discover" if modern => lasting(json!({"supportedVersions": [VERSION],
                 "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS})),
-            "tools/list" if params.get("cursor").is_some() => Err((
+            "tools/list" if params.get("cursor").is_some_and(|c| !c.is_null()) => Err((
                 PARAMS,
                 "there is no such cursor: the list is one page".into(),
             )),
@@ -283,7 +283,7 @@ impl Session<'_> {
                     return Err((PARAMS, format!("Unknown tool: {name}")));
                 };
                 let args = match params.get("arguments") {
-                    None => json!({}),
+                    None | Some(Value::Null) => json!({}),
                     Some(a) if a.is_object() => a.clone(),
                     Some(_) => return Err((PARAMS, "arguments must be an object".into())),
                 };
