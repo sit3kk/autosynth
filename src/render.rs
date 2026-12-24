@@ -11,13 +11,10 @@ use crate::compile::{Base, NodePlan, ParamPlan, Plan, Src};
 use crate::dsp::{db, decimator, mix64, name_key, random_at};
 use crate::issue::Rejected;
 use crate::patch::{limits, midi_hz, Guard, Tail};
-use crate::registry::{Buf, Io, Module, NoteNow, Setup, Track, BLOCK};
+use crate::registry::{Buf, Io, Module, NoteNow, Setup, Track, Turns, BLOCK, TICK};
 use crate::schedule::{schedule, NoteOn, Schedule, VoicePlan, What};
 use serde::Serialize;
 
-/// Engine frames between two values of an automation lane or a shared
-/// control; between them they are straight lines.
-const TICK: i64 = 32;
 /// Samples between two values of a moving parameter.
 const STEP: usize = 4;
 /// The longest the shared graph is run up before the first frame.
@@ -203,14 +200,16 @@ impl Plan<'_> {
             .iter()
             .map(|n| n.cost(beat, f.rate) + 2.0)
             .sum();
-        let lanes = (self.lanes.len() * 20) as f64;
+        let turns = self.voice.iter().chain(&self.shared);
+        let turns = turns.filter(|n| n.turns(beat).is_some()).count();
+        let lanes = (self.lanes.len() * 20 + turns * 80) as f64;
         let sung: i64 = s.voices.iter().map(|v| bus.needed(v)).sum();
         let ticks = (f.total * f.over / TICK) as f64;
         let ns = voice * sung as f64
             + shared * bus.shared_frames as f64
             + (global + lanes) * ticks
             + 60.0 * ((f.to - f.from) * f.over) as f64;
-        let tables = (self.lanes.len() + self.globals.len()) as f64 * ticks * 4.0;
+        let tables = (self.lanes.len() + self.globals.len() + 2 * turns) as f64 * ticks * 4.0;
         Cost {
             frames: (f.to - f.from) as u64,
             voices: s.most,
@@ -287,6 +286,9 @@ impl Plan<'_> {
         env.lanes = self.lanes(&f, env.round);
         self.run_globals(&f, seed, &mut env, &mut notices);
 
+        let voice_turns = self.turns(&self.voice, &f, &env);
+        let shared_turns = self.turns(&self.shared, &f, &env);
+
         // The voices.
         let mut bus = self.bus(&f);
         bus.data = vec![vec![[0.0; 2]; bus.len as usize]; self.taps.len()];
@@ -294,7 +296,7 @@ impl Plan<'_> {
             if stop() {
                 return Ok(None);
             }
-            self.run_voice(v, &f, seed, &env, &mut bus);
+            self.run_voice(v, &f, seed, &env, &voice_turns, &mut bus);
         }
 
         // The shared graph.
@@ -306,7 +308,7 @@ impl Plan<'_> {
         let stereo = match self.out {
             Src::Node(k) => {
                 mixed = vec![[0.0f32; 2]; (hi - lo) as usize];
-                if !self.run_shared(k, &f, seed, &env, &bus, lo, &mut mixed, stop) {
+                if !self.run_shared(k, &f, seed, &env, &shared_turns, &bus, lo, &mut mixed, stop) {
                     return Ok(None);
                 }
                 self.shared[k].channels == 2
@@ -453,6 +455,40 @@ impl Plan<'_> {
             .collect()
     }
 
+    /// For each node, the cycles of its rate from the start, a value a tick,
+    /// without what the voice adds to it.
+    fn turns(&self, nodes: &[NodePlan], f: &Frames, env: &Env) -> Vec<Option<Turns>> {
+        let of = |p: &ParamPlan| {
+            let mut p = p.clone();
+            let mods = p.mods.len();
+            let song = |s: Src| matches!(s, Src::Global(_));
+            p.mods.retain(|m| song(m.from) && m.via.is_none_or(song));
+            let rate = |at: i64| {
+                let at = at.min(env.whole - 1);
+                p.value(env, at, |s| match s {
+                    Src::Global(j) => env.read(&env.globals[j], at),
+                    _ => 0.0,
+                })
+            };
+            let (mut sum, mut a) = (0.0, rate(0));
+            let mut at = vec![0.0];
+            for i in 0..=env.whole / TICK {
+                // Simpson's rule.
+                let (mid, b) = (rate(i * TICK + TICK / 2), rate((i + 1) * TICK));
+                sum += (a + 4.0 * mid + b) / 6.0 * TICK as f64 / f.rate;
+                at.push(sum);
+                a = b;
+            }
+            Turns {
+                at: at.into(),
+                round: env.round.then_some(env.whole),
+                own: p.mods.len() < mods,
+            }
+        };
+        nodes.iter().map(|n| n.turns(self.beat()).map(of)).collect()
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn setup<'a>(
         &self,
         n: &'a NodePlan,
@@ -461,6 +497,7 @@ impl Plan<'_> {
         random: u64,
         per_voice: bool,
         triggers: &'a [f64],
+        turns: Option<&'a Turns>,
     ) -> Setup<'a> {
         Setup {
             rate,
@@ -478,6 +515,7 @@ impl Plan<'_> {
             inputs: &n.in_channels,
             channels: n.channels,
             triggers,
+            turns,
             def: n.def,
             settings: &n.settings,
             bounds: &n.bounds,
@@ -492,6 +530,7 @@ impl Plan<'_> {
         rate: f64,
         random: impl Fn(&str) -> u64,
         per_voice: bool,
+        turns: &[Option<Turns>],
     ) -> Graph {
         let triggers: Vec<f64> = self
             .performance
@@ -502,7 +541,8 @@ impl Plan<'_> {
         Graph {
             nodes: nodes
                 .iter()
-                .map(|n| NodeRun {
+                .enumerate()
+                .map(|(k, n)| NodeRun {
                     module: (n.def.make)(&self.setup(
                         n,
                         f,
@@ -510,6 +550,7 @@ impl Plan<'_> {
                         random(&n.id),
                         per_voice,
                         &triggers,
+                        turns.get(k).and_then(Option::as_ref),
                     )),
                     params: n.params.iter().map(ParamRun::new).collect(),
                     values: n.params.iter().map(first_track).collect(),
@@ -545,6 +586,7 @@ impl Plan<'_> {
             rate,
             |id| mix64(seed ^ name_key(id)),
             false,
+            &[],
         );
         let ticks = (env.whole / TICK) as usize + 2;
         let mut out = vec![vec![0.0f32; ticks]; self.globals.len()];
@@ -563,7 +605,15 @@ impl Plan<'_> {
         env.globals = out;
     }
 
-    fn run_voice(&self, v: &VoicePlan, f: &Frames, seed: u64, env: &Env, bus: &mut Bus) {
+    fn run_voice(
+        &self,
+        v: &VoicePlan,
+        f: &Frames,
+        seed: u64,
+        env: &Env,
+        turns: &[Option<Turns>],
+        bus: &mut Bus,
+    ) {
         let last = bus.needed(v);
         if last <= 0 {
             return;
@@ -577,6 +627,7 @@ impl Plan<'_> {
             f.rate,
             |id| mix64(seed ^ name_key(id) ^ first.random.rotate_left(17)),
             true,
+            turns,
         );
         let glide = (self.instrument.voice.glide_ms * 0.001 * f.rate).max(1.0);
         let mut note = held();
@@ -661,6 +712,7 @@ impl Plan<'_> {
         f: &Frames,
         seed: u64,
         env: &Env,
+        turns: &[Option<Turns>],
         bus: &Bus,
         lo: i64,
         mixed: &mut [[f32; 2]],
@@ -672,6 +724,7 @@ impl Plan<'_> {
             f.rate,
             |id| mix64(seed ^ name_key(id)),
             false,
+            turns,
         );
         let late = self.late(f.rate);
         for (n, l) in g.nodes.iter_mut().zip(&late) {
@@ -902,6 +955,29 @@ impl Env {
     }
 }
 
+impl ParamPlan {
+    /// The value at an engine frame, given its sources there.
+    #[inline]
+    fn value(&self, env: &Env, at: i64, control: impl Fn(Src) -> f64) -> f64 {
+        let mut x = match self.base {
+            Base::Still(v) => v,
+            Base::Lane(l) => env.read(&env.lanes[l], at),
+            Base::Macro(l, m) => m.at(env.read(&env.lanes[l], at), self.log),
+        };
+        for m in &self.mods {
+            let mut a = m.amount * control(m.from);
+            if let Some(v) = m.via {
+                a *= control(v);
+            }
+            x += a;
+        }
+        if self.log {
+            x = x.exp2();
+        }
+        x.clamp(self.min, self.max)
+    }
+}
+
 struct ParamRun {
     plan: ParamPlan,
     last: f64,
@@ -1024,22 +1100,7 @@ impl Graph {
                 }
                 let value = |i: usize| -> f64 {
                     let at = frame + i as i64 * scale;
-                    let mut x = match p.plan.base {
-                        Base::Still(v) => v,
-                        Base::Lane(l) => env.read(&env.lanes[l], at),
-                        Base::Macro(l, m) => m.at(env.read(&env.lanes[l], at), p.plan.log),
-                    };
-                    for m in &p.plan.mods {
-                        let mut a = m.amount * control(m.from, i);
-                        if let Some(v) = m.via {
-                            a *= control(v, i);
-                        }
-                        x += a;
-                    }
-                    if p.plan.log {
-                        x = x.exp2();
-                    }
-                    x.clamp(p.plan.min, p.plan.max)
+                    p.plan.value(env, at, |s| control(s, i))
                 };
                 if p.plan.per_note {
                     t.v = [value(0); BLOCK];

@@ -1215,3 +1215,26 @@ fn automation_lands_on_its_beat_and_a_jump_can_stay_sharp() {
         assert!(at >= 47_900 && at < 48_000 + most, "{smooth} ms: {at}");
     }
 }
+
+#[test]
+fn a_part_hears_a_chorus_whose_rate_moves_where_the_whole_does() {
+    let mut p = tone(json!({"wave": "sine"}), a4());
+    p["instrument"]["shared_nodes"] =
+        json!([{"id": "chor", "type": "chorus", "inputs": {"in": "voices"}, "params": {"mix": 1}}]);
+    p["instrument"]["out"] = json!("chor");
+    p["performance"]["automation"] = json!([{"target": "chor.rate_hz", "points": [{"beat": 0, "value": 0.5}, {"beat": 4, "value": 6}]}]);
+    for looped in [false, true] {
+        p["performance"]["loop"] = json!(looped);
+        let whole = render(&p);
+        let part = render_with(
+            &p,
+            &Options {
+                window: Some((1.3, 2.0)),
+                ..Options::default()
+            },
+        );
+        let pairs = whole.left[31_200..].iter().zip(&part.left);
+        let apart = pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        assert!(apart < 1e-6, "{looped}: {apart}");
+    }
+}

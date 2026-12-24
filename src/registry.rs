@@ -4,9 +4,13 @@
 use crate::patch::{Curve, EnvPoint};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
+use std::sync::Arc;
 
 /// Samples of a block at the engine's rate.
 pub const BLOCK: usize = 32;
+/// Engine frames between two values of an automation lane or a shared
+/// control; between them they are straight lines.
+pub(crate) const TICK: i64 = 32;
 
 /// One block of a signal; a mono signal fills `l` only.
 #[derive(Clone, Copy)]
@@ -104,6 +108,37 @@ pub struct Io<'a> {
     pub out: &'a mut Buf,
 }
 
+/// The cycles that a rate which moves has run since the start of the
+/// performance, so that a module that starts late finds its place.
+#[derive(Clone)]
+pub struct Turns {
+    /// Cycles at every tick.
+    pub(crate) at: Arc<[f64]>,
+    /// Frames of the loop.
+    pub(crate) round: Option<i64>,
+    /// Whether the voice moves the rate too: it then goes its own way.
+    pub(crate) own: bool,
+}
+
+impl Turns {
+    /// The phase at sample `i` of the block, for every sample. When the voice
+    /// moves the rate too, only for its first: it adds up its own from there.
+    #[inline]
+    pub fn phase(&self, io: &Io, i: usize) -> Option<f64> {
+        (!self.own || (io.age == 0 && i == 0)).then(|| self.at(io.frame + i as i64))
+    }
+
+    fn at(&self, frame: i64) -> f64 {
+        let f = match self.round {
+            Some(r) if !(0..r).contains(&frame) => frame.rem_euclid(r),
+            _ => frame,
+        };
+        let i = (f / TICK).clamp(0, self.at.len() as i64 - 2);
+        let (a, b) = (self.at[i as usize], self.at[i as usize + 1]);
+        a + (b - a) * (f - i * TICK) as f64 / TICK as f64
+    }
+}
+
 /// A running module. It keeps its own state and shares none.
 pub trait Module: Send {
     /// Computes one block.
@@ -151,6 +186,8 @@ pub struct Setup<'a> {
     pub channels: usize,
     /// Event times in frames at the engine's rate, in order.
     pub triggers: &'a [f64],
+    /// For the parameter that [`ModuleDef::turns`] names, when it moves.
+    pub turns: Option<&'a Turns>,
     pub(crate) def: &'a ModuleDef,
     pub(crate) settings: &'a [Setting],
     pub(crate) bounds: &'a [(f64, f64)],
@@ -238,7 +275,7 @@ pub struct Reach<'a> {
 }
 
 impl Reach<'_> {
-    fn at(&self, id: &str) -> usize {
+    pub(crate) fn at(&self, id: &str) -> usize {
         self.def
             .params
             .iter()
@@ -576,6 +613,10 @@ pub struct ModuleDef {
     /// beside it waits, what follows it is moved with its input, and the file
     /// starts on time. The graph of a voice does not make up for it.
     pub latency: fn(&Reach) -> f64,
+    /// A rate in Hz whose cycles are counted from the start of the
+    /// performance when it moves; they come in [`Setup::turns`]. In the graph
+    /// of a voice, or for an audio module of the shared graph.
+    pub turns: fn(&Reach) -> Option<&'static str>,
     /// Its cost in nanoseconds a sample at the engine's rate, measured on one
     /// machine; used for limits, not promises.
     pub cost: fn(&Reach) -> f64,
@@ -611,6 +652,7 @@ impl ModuleDef {
             ends: Ends::Never,
             settles: |_| 0.0,
             latency: |_| 0.0,
+            turns: |_| None,
             cost: |_| 10.0,
             notice: |_, _| None,
             make: |_| Box::new(Silent),

@@ -289,6 +289,7 @@ struct Lfo {
     depth: usize,
     /// Cycles a sample when it does not move.
     step: Option<f64>,
+    turns: Option<Turns>,
     /// Cycles in the loop, for the random shapes to come round.
     round: Option<i64>,
     phase: f64,
@@ -364,6 +365,9 @@ impl Module for Lfo {
             self.since = 0;
         }
         for i in 0..io.n {
+            if let Some(phase) = self.turns.as_ref().and_then(|t| t.phase(io, i)) {
+                self.phase = phase;
+            }
             let step = self.step.unwrap_or_else(|| {
                 let step = io.params[self.rate_hz].at(i) / self.rate;
                 self.edge = edge(self.edge_frames, 1.0 / step);
@@ -404,7 +408,7 @@ pub(super) fn lfo() -> ModuleDef {
             ParamDef::choice("shape", SHAPES, "sine", "the movement"),
             ParamDef::log("rate_hz", (0.01, 40.0), 0.5, "Hz", "speed when `every` is 0"),
             ParamDef::linear("every", (0.0, 256.0), 0.0, "beats", "above 0: one cycle in so many beats, in place of rate_hz").fixed(),
-            ParamDef::choice("start", &["song", "note"], "song", "`song`: every note hears the same movement; `note`: it starts with each note. In the shared graph always song"),
+            ParamDef::choice("start", &["song", "note"], "song", "`song`: every note hears the same movement; if `note.*` or a node of the voice moves rate_hz, a note joins it where it would be without them and runs on at its own rate. `note`: it starts with each note. In the shared graph always song"),
             ParamDef::linear("phase", (0.0, 1.0), 0.0, "cycles", "where a cycle starts").fixed(),
             ParamDef::switch("positive", false, "0 to 1 in place of -1 to 1"),
             ParamDef::linear("depth", (0.0, 1.0), 1.0, "", "how much of it; automate it to bring the movement in"),
@@ -413,6 +417,7 @@ pub(super) fn lfo() -> ModuleDef {
             ParamDef::linear("edge_ms", (0.0, 1000.0), 3.0, "ms", "how long a jump of a square, saw or sample_hold takes").fixed(),
         ],
         cost: |_| 14.0,
+        turns: |r| (r.choice("start") == 0 && r.bounds("every").1 == 0.0).then_some("rate_hz"),
         notice: |r, beats| {
             if r.choice("start") == 1 {
                 return None;
@@ -459,6 +464,7 @@ pub(super) fn lfo() -> ModuleDef {
                 rate_hz: s.param("rate_hz"),
                 depth: s.param("depth"),
                 step,
+                turns: s.turns.cloned(),
                 round,
                 phase: 0.0,
                 start: s.number("phase"),
