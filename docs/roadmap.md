@@ -2,7 +2,7 @@
 
 ## Known issues
 
-- [ ] `reverb`: the tail is thin
+- [ ] `reverb`: the decay is up to 9 % off in the lows below 0.5 s, and up to 10 % short in the highs at a sample rate of 22.05 kHz
 - [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
 - [ ] `drive`: a jump of `bias` from -1 to 1 without smoothing thumps, worst at a `drive_db` of 0: a peak up to 2.3 times the steady one on `diode`, 1.5 on `tube` and 3.7 on `fold`
 - [ ] `drive`: `tube`, and every shape with a `bias`, moves its rest with the level, so a note starts and ends with a thump. On `tube` at 24 dB it is 0.2 of the peak at the start, 0.14 after a release of 30 ms, 0.03 after 400 ms and up to 0.48 after a dead stop. An `amp` after the drive hides the one at the end
@@ -23,7 +23,7 @@
 | Better unison | Level steady over voices and detune |
 | Audio-rate modulation of any parameter | Aliases under −70 dBc |
 | Wavetable import, morphing and warps | 1 LU between frames |
-| Modulated reverb, ensemble, phaser, multiband dynamics | Decay time within 5 % in three bands |
+| Ensemble, phaser, multiband dynamics | Bands add up to the input within 0.1 dB |
 | 12 reference instruments | Blind listening test |
 | Sampler, granular, additive and spectral sources | Pitch within 0.1 cent |
 | Macro sensitivity and search towards a target | Half the distance in 64 previews |
