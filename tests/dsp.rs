@@ -291,6 +291,29 @@ fn the_clean_part_of_a_drive_ignores_its_drive() {
 }
 
 #[test]
+fn a_jump_of_the_drive_does_not_thump() {
+    for circuit in ["transistor", "diode"] {
+        let mut p = tone(
+            json!({"wave": "sine"}),
+            json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A2"}]),
+        );
+        let i = &mut p["instrument"];
+        i["guard"] = json!("off");
+        i["voice_nodes"].as_array_mut().unwrap().insert(1, json!({"id": "x", "type": "ladder",
+            "inputs": {"in": "osc"}, "params": {"circuit": circuit, "cutoff_hz": 1000, "resonance": 0}}));
+        i["voice_nodes"][3]["inputs"]["in"] = json!("x");
+        p["performance"]["automation"] = json!([{"target": "x.drive_db", "smooth_ms": 0,
+            "points": [{"beat": 0, "value": 36, "curve": "hold"}, {"beat": 1.5, "value": 0}]}]);
+        let x = render(&p).left;
+        let peak =
+            |from: usize, to: usize| x[from..to].iter().fold(0.0, |a: f32, x| a.max(x.abs()));
+        let (jump, after) = (peak(35_000, 40_000), peak(48_000, 60_000));
+
+        assert!(jump < 1.05 * after, "{circuit}: {jump} against {after}");
+    }
+}
+
+#[test]
 fn extreme_settings_stay_finite_and_under_the_ceiling() {
     // Every number of every module at both ends, on a loud source.
     use autosynth::registry::{Holds, Moves, Scope, Signal};
