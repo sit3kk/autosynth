@@ -23,10 +23,12 @@ A value is made in this order: the parameter, or its macro; automation in its pl
 ## Locks
 `autosynth variants PATCH DIR --vary WHAT --lock WHAT` keeps what it locks: a path (`filt.cutoff_hz`, `macro.Decay`, `notes[0].degree`, `voice.glide_ms`, `bpm`), all of a node (`filt.*`), or a group:
 
-- `notes`: the notes, the key and the length. `rhythm`: the length, the tempo, and where notes start, how long they are held and which slide.
+- `notes`: the notes, the key, the length and `loop`. `rhythm`: the length, `loop`, the tempo, and where notes start, how long they are held and which slide.
 - `envelopes`: every `adsr` and `points` of `voice_nodes`. `macros`: where they stand. `automation`: all lanes.
 
-A lock holds a setting by whatever way it would be set: its own path, a macro that maps it, automation of it or of that macro, the key for a note written as a `degree`, or a parameter used in its place (`every` for `rate_hz`). Modulation is not held, as it belongs to its source: to keep the sweep that `fenv` adds to `filt.cutoff_hz`, lock `fenv.*` too.
+A lock holds a setting by whatever way it would be set: its own path, a macro that maps it, automation of it or of that macro, the key for a note written as a `degree`, or a parameter used in its place (`every` for `rate_hz`). Modulation is not held, as it belongs to its source: to keep the sweep that `fenv` adds to `filt.cutoff_hz`, lock `fenv.*` too. A lock on a `duck`, or on its `on`, holds `triggers` when `on` is `triggers`.
+
+`x.*` is all of `x`: a node, `voice`, `key`, `notes`, `notes[0]` or `automation`. A lock that names nothing in the patch is refused.
 
 `--vary macro.Decay` with a lock on something that `Decay` maps is refused, and the message names both: leaving out what was asked for by name would hide it. `macro.*`, the default, and `node.*` ask for whatever is free, so they leave such macros and parameters out. All of a macro is left out, not only its map to the locked parameter, because a macro has one position for all its maps.
 
