@@ -246,7 +246,7 @@ pub(super) fn limiter() -> ModuleDef {
         inputs: vec![PortDef::audio("in", "what is limited")],
         params: vec![
             ParamDef::linear("gain_db", (0.0, 36.0), 0.0, "dB", "level before the limiter: more is louder"),
-            ParamDef::linear("ceiling_db", (-24.0, 0.0), -4.0, "dB", "the highest sample; between the samples a tone passes it by up to 0.4 dB, noise by up to 1.2 (2 at `oversample` 1); the performance's `gain_db` comes after it").fixed(),
+            ParamDef::linear("ceiling_db", (-24.0, 0.0), -4.0, "dB", "the highest sample; between the samples, at 48 kHz, a tone passes it by up to 0.4 dB, noise by up to 1.2 (2 at `oversample` 1); the performance's `gain_db` comes after it").fixed(),
             ParamDef::log("release_ms", (5.0, 1000.0), 100.0, "ms", "how fast it lets go; short is louder and bends low notes"),
             ParamDef::linear("lookahead_ms", (3.0, 10.0), 5.0, "ms", "how long before a peak it turns down; the sound still starts on time").fixed(),
         ],
