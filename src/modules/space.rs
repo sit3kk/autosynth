@@ -281,7 +281,7 @@ const KIND: [Kind; 3] = [
     },
     Kind {
         lines: (17.0, 107.0),
-        spread: &[23.0, 13.0],
+        spread: &[23.0, 14.5],
         early: 1.0,
     },
     Kind {

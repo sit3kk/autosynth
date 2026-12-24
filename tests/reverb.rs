@@ -9,9 +9,11 @@ use serde_json::{json, Value};
 use std::f64::consts::{PI, TAU};
 
 const RATE: f64 = 48_000.0;
+/// The frame of the output with the click.
+const CLICK: usize = 240;
 const KINDS: [&str; 3] = ["hall", "room", "plate"];
 
-/// A click after 10 ms, noise or a sine, on either side or both.
+/// A click after 5 ms, at an engine rate of 96 kHz, noise or a sine, on either side or both.
 struct Test {
     kind: usize,
     hz: f64,
@@ -97,7 +99,7 @@ fn clicks(params: &Value, seconds: u32) -> Vec<Vec<f32>> {
         .iter()
         .flat_map(|side| {
             let o = wet(json!({"side": side}), params.clone(), seconds);
-            [o.left[480..].to_vec(), o.right[480..].to_vec()]
+            [&o.left, &o.right].map(|x| x[CLICK..].to_vec())
         })
         .collect()
 }
@@ -437,7 +439,12 @@ fn a_part_of_the_reverb_is_the_same_as_in_the_whole() {
     ] {
         for kind in KINDS {
             let mut p = patch(
-                json!({"kind": "noise", "seconds": 1}),
+                // The bass rings longest, so it is what a short run-up would lose.
+                if bass > 1.0 {
+                    json!({"kind": "sine", "hz": 80, "seconds": 1})
+                } else {
+                    json!({"kind": "noise", "seconds": 1})
+                },
                 json!({"character": kind, "decay_s": decay_s, "bass": bass, "treble": 1, "motion": 1}),
                 4,
             );
@@ -482,4 +489,52 @@ fn the_seed_moves_the_tail_and_nothing_else() {
     };
     assert!(at(1, 0.5) == at(1, 0.5) && at(1, 0.5) != at(2, 0.5));
     assert!(at(1, 0.0) == at(2, 0.0));
+}
+
+#[test]
+fn each_character_is_a_room_of_its_own() {
+    let all = KINDS.map(|kind| clicks(&json!({"character": kind}), 2).concat());
+    for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+        let [x, y] = [a, b].map(|k| band(&all[k], 20.0, 20_000.0));
+        let xy: f64 = x.iter().zip(&y).map(|(x, y)| x * y).sum();
+        let c = xy / (power(&x) * power(&y)).sqrt();
+        println!("{} and {}: {c:.2}", KINDS[a], KINDS[b]);
+        assert!(c.abs() < 0.3, "{} and {}: {c:.2}", KINDS[a], KINDS[b]);
+    }
+}
+
+#[test]
+fn a_hall_and_a_room_begin_with_reflections_of_their_own() {
+    for (kind, least) in [("hall", 0.0), ("room", 4.5)] {
+        let all = clicks(&json!({"character": kind}), 2);
+        let level = |from: usize, to: usize| {
+            let part = all.iter().flat_map(|x| &x[48 * from..48 * to]);
+            let sum: f64 = part.map(|x| f64::from(*x).powi(2)).sum();
+            10.0 * (sum / (to - from) as f64).log10()
+        };
+        let first = level(0, 8) - level(60, 120);
+        println!("{kind}: {first:+.1} dB over the tail");
+        assert!(first > least, "{kind}: {first:+.1} dB over the tail");
+    }
+}
+
+#[test]
+fn the_low_cut_takes_the_lows_out_of_the_room_alone() {
+    let at = |lowcut: f64| {
+        let o = wet(
+            json!({"kind": "noise", "seconds": 2}),
+            json!({"lowcut_hz": lowcut}),
+            2,
+        );
+        [(50.0, 100.0), (4000.0, 8000.0)]
+            .map(|(lo, hi)| 10.0 * power(&band(&o.left, lo, hi)).log10())
+    };
+    let ([low, high], [low_cut, high_cut]) = (at(10.0), at(1000.0));
+    println!("{:.1} {:.1}", low - low_cut, high - high_cut);
+    assert!(low - low_cut > 18.0, "lows fall by {:.1} dB", low - low_cut);
+    assert!(
+        (high - high_cut).abs() < 0.5,
+        "highs fall by {:.1} dB",
+        high - high_cut
+    );
 }

@@ -2,7 +2,8 @@
 
 ## Known issues
 
-- [ ] `reverb`: the decay is up to 9 % off in the lows below 0.5 s, and up to 10 % short in the highs at a sample rate of 22.05 kHz
+- [ ] `reverb`: a band that is to decay in under 0.5 s can ring too long: by up to 14 % from 0.25 s, 20 % at 0.2 s, half and more at 0.1 s, and to 3.5 times its length at 0.03 s. A `treble` of 0.1 also shortens the band two octaves below `damping_hz`, by up to 41 % with a `decay_s` of 0.3
+- [ ] `reverb`: at 22.05 kHz with `oversample` 1, a decay above 7 kHz is up to 22 % short at 2 s and 44 % at 12 s with a `size` of 0.2; above 8.5 kHz 42 % and 77 %. With `oversample` 2 it is within 2 %
 - [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
 - [ ] `drive`: a jump of `bias` from -1 to 1 without smoothing thumps, worst at a `drive_db` of 0: a peak up to 2.3 times the steady one on `diode`, 1.5 on `tube` and 3.7 on `fold`
 - [ ] `drive`: `tube`, and every shape with a `bias`, moves its rest with the level, so a note starts and ends with a thump. On `tube` at 24 dB it is 0.2 of the peak at the start, 0.14 after a release of 30 ms, 0.03 after 400 ms and up to 0.48 after a dead stop. An `amp` after the drive hides the one at the end
