@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 520" role="img" aria-labelledby="t"><title id="t">Inside the engine: a patch is checked and becomes a plan. The voice graph runs for each note, the voices are summed, the shared graph runs on the sum, and a WAV file with measurements comes out.</title><g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Inter,Helvetica,Arial,sans-serif">
+<rect x="1" y="1" width="270" height="88" rx="14" fill="#12263f" stroke="#58a6ff" stroke-width="1.5"/>
+<text x="21" y="37" font-size="22" font-weight="650" fill="#f0f6fc" text-anchor="start" >Patch</text>
+<text x="21" y="64" font-size="17" font-weight="400" fill="#b1bac4" text-anchor="start" >instrument, performance</text>
+<rect x="305" y="1" width="270" height="88" rx="14" fill="#12263f" stroke="#58a6ff" stroke-width="1.5"/>
+<text x="325" y="37" font-size="22" font-weight="650" fill="#f0f6fc" text-anchor="start" >Check</text>
+<text x="325" y="64" font-size="17" font-weight="400" fill="#b1bac4" text-anchor="start" >a wrong field is named</text>
+<rect x="609" y="1" width="270" height="88" rx="14" fill="#12263f" stroke="#58a6ff" stroke-width="1.5"/>
+<text x="629" y="37" font-size="22" font-weight="650" fill="#f0f6fc" text-anchor="start" >Plan</text>
+<text x="629" y="64" font-size="17" font-weight="400" fill="#b1bac4" text-anchor="start" >modules in working order</text>
+<path d="M277 45H298m-7-7 7 7-7 7" fill="none" stroke="#7d8590" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M581 45H602m-7-7 7 7-7 7" fill="none" stroke="#7d8590" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M744 96v14a12 12 0 0 1-12 12H308a12 12 0 0 0-12 12v7m-7-7 7 7 7-7" fill="none" stroke="#7d8590" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="13" y="162" width="562" height="214" rx="14" fill="#271c40" stroke="#bc8cff" stroke-width="1.5" opacity="0.45"/>
+<rect x="7" y="156" width="562" height="214" rx="14" fill="#271c40" stroke="#bc8cff" stroke-width="1.5" opacity="0.7"/>
+<rect x="1" y="150" width="562" height="214" rx="14" fill="#271c40" stroke="#bc8cff" stroke-width="1.5"/>
+<text x="21" y="183" font-size="22" font-weight="650" fill="#f0f6fc" text-anchor="start" >Voice graph</text>
+<text x="160" y="183" font-size="17" font-weight="400" fill="#b1bac4" text-anchor="start" >runs for each note</text>
+<rect x="21" y="206" width="130" height="46" rx="9" fill="#0d1117" stroke="#bc8cff" stroke-width="1.5"/>
+<text x="86.0" y="235" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">osc</text>
+<rect x="217" y="206" width="130" height="46" rx="9" fill="#0d1117" stroke="#bc8cff" stroke-width="1.5"/>
+<text x="282.0" y="235" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">filter</text>
+<rect x="413" y="206" width="130" height="46" rx="9" fill="#0d1117" stroke="#bc8cff" stroke-width="1.5"/>
+<text x="478.0" y="235" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">amp</text>
+<path d="M157 229H210m-7-7 7 7-7 7" fill="none" stroke="#bc8cff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M353 229H406m-7-7 7 7-7 7" fill="none" stroke="#bc8cff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="21" y="300" width="130" height="46" rx="23" fill="#0d1117" stroke="#bc8cff" stroke-width="1.5"/>
+<text x="86.0" y="329" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">lfo</text>
+<path d="M86 294v-33m-6 6 6-6 6 6" fill="none" stroke="#bc8cff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<text x="98" y="283" font-size="16" font-weight="400" fill="#b1bac4" text-anchor="start" >pitch</text>
+<rect x="217" y="300" width="130" height="46" rx="23" fill="#0d1117" stroke="#bc8cff" stroke-width="1.5"/>
+<text x="282.0" y="329" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">adsr</text>
+<path d="M282 294v-33m-6 6 6-6 6 6" fill="none" stroke="#bc8cff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<text x="294" y="283" font-size="16" font-weight="400" fill="#b1bac4" text-anchor="start" >cutoff</text>
+<rect x="413" y="300" width="130" height="46" rx="23" fill="#0d1117" stroke="#bc8cff" stroke-width="1.5"/>
+<text x="478.0" y="329" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">adsr</text>
+<path d="M478 294v-33m-6 6 6-6 6 6" fill="none" stroke="#bc8cff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<text x="490" y="283" font-size="16" font-weight="400" fill="#b1bac4" text-anchor="start" >gain</text>
+<path d="M549 229H641m-7-7 7 7-7 7" fill="none" stroke="#bc8cff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="649" y="185" width="230" height="88" rx="14" fill="#271c40" stroke="#bc8cff" stroke-width="1.5"/>
+<text x="669" y="221" font-size="22" font-weight="650" fill="#f0f6fc" text-anchor="start" >Sum</text>
+<text x="669" y="248" font-size="17" font-weight="400" fill="#b1bac4" text-anchor="start" >all voices, or a bus</text>
+<path d="M764 280v96a12 12 0 0 1-12 12H308a12 12 0 0 0-12 12v7m-7-7 7 7 7-7" fill="none" stroke="#7d8590" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="1" y="415" width="562" height="104" rx="14" fill="#35200f" stroke="#f0883e" stroke-width="1.5"/>
+<text x="21" y="446" font-size="22" font-weight="650" fill="#f0f6fc" text-anchor="start" >Shared graph</text>
+<text x="176" y="446" font-size="17" font-weight="400" fill="#b1bac4" text-anchor="start" >runs once, on the sums</text>
+<rect x="21" y="461" width="130" height="46" rx="9" fill="#0d1117" stroke="#f0883e" stroke-width="1.5"/>
+<text x="86.0" y="490" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">delay</text>
+<rect x="217" y="461" width="130" height="46" rx="9" fill="#0d1117" stroke="#f0883e" stroke-width="1.5"/>
+<text x="282.0" y="490" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">reverb</text>
+<rect x="413" y="461" width="130" height="46" rx="9" fill="#0d1117" stroke="#f0883e" stroke-width="1.5"/>
+<text x="478.0" y="490" font-size="18" font-weight="600" fill="#f0f6fc" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">limiter</text>
+<path d="M157 484H210m-7-7 7 7-7 7" fill="none" stroke="#f0883e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M353 484H406m-7-7 7 7-7 7" fill="none" stroke="#f0883e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M570 467H641m-7-7 7 7-7 7" fill="none" stroke="#7d8590" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="649" y="415" width="230" height="104" rx="14" fill="#12301c" stroke="#3fb950" stroke-width="1.5"/>
+<text x="669" y="451" font-size="22" font-weight="650" fill="#f0f6fc" text-anchor="start" >Sound</text>
+<text x="669" y="478" font-size="17" font-weight="400" fill="#b1bac4" text-anchor="start" >WAV file,</text>
+<text x="669" y="502" font-size="17" font-weight="400" fill="#b1bac4" text-anchor="start" >measurements, notices</text>
+</g></svg>

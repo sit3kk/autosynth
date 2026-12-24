@@ -10,6 +10,11 @@ Modular synthesizer for programs and AI agents. An instrument is a JSON graph of
 $ autosynth render dub_stab stab.wav --set macro.Brightness=0.9
 ```
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.svg">
+  <img src="docs/img/how-it-works-light.svg" alt="A JSON patch with modules and notes feeds the voices, the voices feed the effects, and a WAV file with measurements comes out. You or an AI agent change the patch and render again." width="100%">
+</picture>
+
 Early development: the API, the patch format and the sound can still change.
 
 ## Modules
@@ -102,6 +107,7 @@ claude plugin install autosynth@autosynth
 | | |
 |---|---|
 | [Patch format](docs/format.md) | Instrument, performance, modulation, automation |
+| [Architecture](docs/architecture.md) | From a patch to a sound, and which file does what |
 | [Custom module](tests/custom_module.rs) | Add a module from outside the crate |
 | [Roadmap](docs/roadmap.md) | Known issues and what is next |
 
