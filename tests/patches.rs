@@ -92,7 +92,13 @@ fn a_macro_of_a_preset_is_heard_or_says_why_not() {
     });
     assert_eq!(
         silent,
-        ["acid Brightness", "pulse_bass Brightness", "riser Rise"]
+        [
+            "acid Brightness",
+            "pulse_bass Brightness",
+            "rotor_organ Rotor",
+            "vowel_lead Vowel",
+            "riser Rise"
+        ]
     );
 }
 

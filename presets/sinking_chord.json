@@ -1,0 +1,94 @@
+{
+  "about": "a chord stab that sinks: the light of the strike closes while a dark layer swells behind it",
+  "instrument": {
+    "format": 1,
+    "name": "Sinking chord",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {"id": "saw", "type": "osc", "params": {"wave": "saw", "phase_mode": "random"}},
+      {"id": "tri", "type": "osc", "params": {"wave": "triangle"}},
+      {"id": "fall", "type": "adsr", "params": {"attack_ms": 2, "sustain": 0, "release_ms": 500}},
+      {"id": "rise", "type": "adsr", "params": {"decay_ms": 2000, "sustain": 0.6, "release_ms": 600}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 2, "decay_ms": 1500, "sustain": 0.4, "release_ms": 450}},
+      {"id": "filt", "type": "svf", "inputs": {"in": "saw"}, "params": {"slope": "12", "resonance": 0.3}},
+      {"id": "top", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"velocity": 0.6, "level_db": 4}},
+      {"id": "deep", "type": "amp", "inputs": {"in": "tri", "gain": "rise"}, "params": {"velocity": 0.6}},
+      {"id": "out", "type": "amp", "inputs": {"in": ["top", "deep"]}, "params": {"velocity": 0}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "voices"},
+        "params": {"time_beats": 0.75, "feedback": 0.5, "highcut_hz": 3000, "lowcut_hz": 200, "ping_pong": true}
+      },
+      {"id": "room", "type": "reverb", "inputs": {"in": "echo"}, "params": {"decay_s": 2, "damping_hz": 4000}},
+      {"id": "wd", "type": "width", "inputs": {"in": "room"}, "params": {"width": 1, "mono_below_hz": 160}},
+      {"id": "eq", "type": "eq", "inputs": {"in": "wd"}, "params": {"lowcut_hz": 60}}
+    ],
+    "out": "eq",
+    "modulation": [{"from": "fall", "to": "filt.cutoff_hz", "amount": 3.4, "via": "note.velocity"}],
+    "macros": [
+      {
+        "name": "Sink",
+        "help": "how slowly the light goes and the dark layer comes",
+        "default": 0.5,
+        "maps": [
+          {"to": "fall.decay_ms", "min": 200, "max": 2400, "curve": 1.6},
+          {"to": "rise.attack_ms", "min": 80, "max": 1100}
+        ]
+      },
+      {
+        "name": "Deep",
+        "help": "how much of the dark layer",
+        "default": 0.5,
+        "maps": [
+          {"to": "deep.level_db", "min": -20, "max": 3, "curve": 0.6},
+          {"to": "out.level_db", "min": -14.5, "max": -17.5}
+        ]
+      },
+      {
+        "name": "Light",
+        "help": "dark to open",
+        "default": 0.4,
+        "maps": [{"to": "filt.cutoff_hz", "min": 420, "max": 1600}, {"to": "filt.key_track", "min": 0.5, "max": 0}]
+      },
+      {
+        "name": "Echo",
+        "help": "a small room to deep echoes",
+        "default": 0.45,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.42}, {"to": "room.mix", "min": 0.08, "max": 0.3}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 108,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.6, "note": "E3", "velocity": 0.95},
+      {"bar": 0, "beat": 0, "length_beats": 1.6, "note": "G3", "velocity": 0.95},
+      {"bar": 0, "beat": 0, "length_beats": 1.6, "note": "B3", "velocity": 0.95},
+      {"bar": 0, "beat": 0, "length_beats": 1.6, "note": "D4", "velocity": 0.95},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.6, "note": "E3", "velocity": 0.6},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.6, "note": "G3", "velocity": 0.6},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.6, "note": "B3", "velocity": 0.6},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.6, "note": "D4", "velocity": 0.6},
+      {"bar": 1, "beat": 0.75, "length_beats": 1.5, "note": "C3", "velocity": 0.85},
+      {"bar": 1, "beat": 0.75, "length_beats": 1.5, "note": "G3", "velocity": 0.85},
+      {"bar": 1, "beat": 0.75, "length_beats": 1.5, "note": "B3", "velocity": 0.85},
+      {"bar": 1, "beat": 0.75, "length_beats": 1.5, "note": "E4", "velocity": 0.85},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.5, "note": "D3", "velocity": 0.65},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.5, "note": "F#3", "velocity": 0.65},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.5, "note": "A3", "velocity": 0.65},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.5, "note": "E4", "velocity": 0.65},
+      {"bar": 2, "beat": 0, "length_beats": 3, "note": "E3", "velocity": 1},
+      {"bar": 2, "beat": 0, "length_beats": 3, "note": "G3", "velocity": 1},
+      {"bar": 2, "beat": 0, "length_beats": 3, "note": "B3", "velocity": 1},
+      {"bar": 2, "beat": 0, "length_beats": 3, "note": "D4", "velocity": 1},
+      {"bar": 2, "beat": 0, "length_beats": 3, "note": "F#4", "velocity": 1}
+    ],
+    "gain_db": -0.5
+  }
+}

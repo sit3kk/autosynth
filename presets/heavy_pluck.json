@@ -21,6 +21,7 @@
       {"id": "core", "type": "osc", "params": {"wave": "triangle"}},
       {"id": "sub", "type": "osc", "params": {"wave": "sine", "ratio": 0.5}},
       {"id": "env", "type": "adsr", "params": {"sustain": 0.3, "release_ms": 240}},
+      {"id": "lean", "type": "points", "params": {"points": [{"at": 0, "value": 1}]}},
       {"id": "senv", "type": "adsr", "params": {"attack_ms": 12, "decay_ms": 2000, "sustain": 0.3, "release_ms": 200}},
       {
         "id": "body",
@@ -47,14 +48,18 @@
     "modulation": [
       {"from": "snap", "to": "wood.cutoff_hz", "amount": 1.3, "via": "note.velocity"},
       {"from": "note.velocity", "to": "weight.level_db", "amount": 10},
-      {"from": "note.key", "to": "weight.level_db", "amount": 4}
+      {"from": "note.key", "to": "weight.level_db", "amount": 5, "via": "lean"}
     ],
     "macros": [
       {
         "name": "Weight",
         "help": "how much a hard touch adds the octave below",
         "default": 0.5,
-        "maps": [{"to": "weight.level_db", "min": -36, "max": -11}, {"to": "out.level_db", "min": -9.6, "max": -11}]
+        "maps": [
+          {"to": "weight.level_db", "min": -36, "max": -11},
+          {"to": "out.level_db", "min": -9.6, "max": -11},
+          {"to": "lean.scale", "min": 0.91, "max": 0.03, "curve": 3}
+        ]
       },
       {
         "name": "Wire",
