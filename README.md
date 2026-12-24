@@ -73,6 +73,30 @@ autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 
 `check` reports each error with the path of the wrong field. The same patch gives the same samples on the same build and machine.
 
+## Use with an MCP client
+
+`autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. After the install above, add it to the client's configuration:
+
+```json
+{"mcpServers": {"autosynth": {"command": "autosynth", "args": ["mcp", "--out", "/home/me/sounds"]}}}
+```
+
+| Tool | |
+|---|---|
+| `list_modules` | Modules and presets, a line each |
+| `describe` | One module, one preset, or the patch format |
+| `check_patch` | Issues with their paths, or notices and the cost |
+| `render_patch` | A new WAV file and its measurements |
+
+It writes only into the folder of `--out`, `autosynth-out` in the working directory without it, and never replaces a file. Patches come in the call or as the name of a preset; it reads no files.
+
+For Claude Code, a plugin adds the server and a [skill](plugins/autosynth/skills/write-patch/SKILL.md) on writing patches. It writes to `autosynth-out` in the project.
+
+```bash
+claude plugin marketplace add sit3kk/autosynth
+claude plugin install autosynth@autosynth
+```
+
 ## Documentation
 
 | | |

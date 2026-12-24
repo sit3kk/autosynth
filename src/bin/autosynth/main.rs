@@ -1,6 +1,8 @@
 //! The command line of the library: what there is, is a patch right, render
 //! it, vary it, time it. Reads patches, writes WAV files, prints JSON.
 
+mod mcp;
+
 use autosynth::measure::{measure, Sound};
 use autosynth::variant::{Explore, Patch};
 use autosynth::{presets, wav, Options, Registry, Rejected, Rendered};
@@ -17,6 +19,7 @@ autosynth check PATCH          is it right? prints it with every default filled 
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
 autosynth bench [--runs N]     times a short part, 16 bars, a heavy patch and a series of variants
+autosynth mcp [--out DIR]      an MCP server on stdin and stdout; writes only into DIR (autosynth-out)
 
 PATCH is a JSON file {\"instrument\": ..., \"performance\": ...}, or the name of
 a preset, which plays its example. VALUE is JSON, or else text.";
@@ -101,10 +104,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let x = p.plan(&r).and_then(|p| p.render(&o)).map_err(said)?;
             let took = t.elapsed().as_secs_f64();
             write(out, &x)?;
-            show(
-                &json!({"file": out, "seconds_to_render": took, "report": x.report,
-                "measures": measure(&sound(&x))}),
-            )
+            show(&told(out, took, &x))
         }
         "variants" => {
             let (free, flags) =
@@ -156,6 +156,13 @@ fn run(args: &[String]) -> Result<(), String> {
             let (_, flags) = split(rest, &["--runs"])?;
             let runs = flags.first().map_or(Ok(5), |f| number(f.1))?;
             bench(&r, runs)
+        }
+        "mcp" => {
+            let (free, flags) = split(rest, &["--out"])?;
+            if let Some(x) = free.first() {
+                return Err(format!("mcp takes no {x}"));
+            }
+            mcp::serve(flags.last().map(|f| f.1))
         }
         "help" | "--help" | "-h" => {
             println!("{HELP}");
@@ -223,6 +230,12 @@ fn sound(x: &Rendered) -> Sound<'_> {
         left: &x.left,
         right: &x.right,
     }
+}
+
+/// What a render says of itself.
+fn told(file: &str, took: f64, x: &Rendered) -> Value {
+    json!({"file": file, "seconds_to_render": took, "report": x.report,
+        "measures": measure(&sound(x))})
 }
 
 fn write(file: &str, x: &Rendered) -> Result<(), String> {

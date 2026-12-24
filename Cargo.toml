@@ -16,7 +16,7 @@ name = "autosynth"
 
 [[bin]]
 name = "autosynth"
-path = "src/bin/autosynth.rs"
+path = "src/bin/autosynth/main.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

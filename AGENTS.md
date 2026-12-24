@@ -11,7 +11,8 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/patch.rs`, `src/compile.rs` | Patch data, and the checks that turn it into a plan |
 | `src/schedule.rs`, `src/render.rs` | Notes to voices, voices to samples |
 | `src/variant.rs`, `src/measure.rs` | Variants of a patch, measures of a sound |
-| `src/bin/autosynth.rs` | Command line |
+| `src/bin/autosynth/` | Command line, and the MCP server over the same calls |
+| `plugins/`, `.claude-plugin/` | Plugin: the server, and a skill on writing patches |
 | `presets/` | Instruments, JSON only |
 
 ## Where to look
@@ -22,6 +23,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - Presets, repeatability, variants, measures: `tests/patches.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
 - A module added from outside the crate: `tests/custom_module.rs`
+- MCP server, and the patches of the skill: `tests/mcp.rs`
 
 ## Commands
 
@@ -45,7 +47,7 @@ cargo run --release -- render acid out.wav
 | Change | Also |
 |---|---|
 | A module | A test in `tests/dsp.rs`, the table in `README.md` for a new one |
-| A patch field | `docs/format.md`, a case in `tests/refusals.rs` |
+| A patch field | `docs/format.md`, a case in `tests/refusals.rs`, `plugins/autosynth/skills/write-patch/SKILL.md` if it speaks of it |
 | A preset | The list in `src/presets.rs` for a new one |
 | A known issue | Remove it from `docs/roadmap.md` |
 | Anything a user notices | One line in `CHANGELOG.md` |

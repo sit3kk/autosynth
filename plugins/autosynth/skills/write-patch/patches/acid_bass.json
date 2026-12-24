@@ -1,0 +1,43 @@
+{
+  "instrument": {
+    "voice": {"mode": "mono", "legato": true, "glide": "slide", "glide_ms": 60},
+    "voice_nodes": [
+      {"id": "osc", "type": "osc", "params": {"wave": "saw"}},
+      {"id": "sweep", "type": "adsr", "params": {"attack_ms": 1, "decay_ms": 220, "sustain": 0}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 2, "decay_ms": 600, "sustain": 0.6, "release_ms": 20}},
+      {"id": "filt", "type": "ladder", "inputs": {"in": "osc"}, "params": {"bass_keep": 0.5, "drive_db": 6}},
+      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": -9}}
+    ],
+    "voice_out": "vca",
+    "modulation": [
+      {"from": "sweep", "to": "filt.cutoff_hz", "amount": 2.5},
+      {"from": "note.accent", "to": "filt.cutoff_hz", "amount": 1},
+      {"from": "note.accent", "to": "vca.level_db", "amount": 3}
+    ],
+    "macros": [
+      {"name": "Brightness", "default": 0.35, "maps": [{"to": "filt.cutoff_hz", "min": 120, "max": 2000}]},
+      {"name": "Squeal", "default": 0.6, "maps": [{"to": "filt.resonance", "min": 0.1, "max": 0.9}]}
+    ]
+  },
+  "performance": {
+    "bars": 2, "bpm": 134, "key": {"root": "A", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.15, "degree": 1, "octave": 1, "accent": 1},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.3, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.2, "degree": 8, "octave": 1, "slide": true},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.15, "degree": 3, "octave": 1, "accent": 1},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.15, "degree": 1, "octave": 1},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.15, "degree": 7, "octave": 1, "accent": 1},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.15, "degree": 1, "octave": 1},
+      {"bar": 1, "beat": 0, "length_beats": 0.15, "degree": 1, "octave": 1, "accent": 1},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.15, "degree": 1, "octave": 1},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.3, "degree": 5, "octave": 1},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.2, "degree": 4, "octave": 1, "slide": true},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.15, "degree": 3, "octave": 1, "accent": 1},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.15, "degree": 1, "octave": 1}
+    ],
+    "automation": [
+      {"target": "macro.Brightness", "points": [{"beat": 0, "value": 0.25}, {"beat": 6, "value": 0.7}, {"beat": 8, "value": 0.25}]}
+    ]
+  }
+}
