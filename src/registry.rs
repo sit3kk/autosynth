@@ -292,7 +292,7 @@ impl Reach<'_> {
     }
 
     /// The lowest and the highest value a number can reach with everything
-    /// that moves it; its whole range when audio does.
+    /// that moves it.
     pub fn bounds(&self, id: &str) -> (f64, f64) {
         self.bounds[self.at(id)]
     }
