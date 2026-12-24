@@ -9,7 +9,7 @@
 - `voice`: `{"mode": "poly" | "mono", "polyphony": 8, "legato": false, "glide_ms": 0, "glide": "overlap" | "always" | "slide"}`. In `mono`, a note that begins while the last is held overlaps it; `legato` then keeps the envelopes running.
 - `modulation`: `[{"from", "to": "node.param", "amount", "via"}]`. `from` is a control node (`adsr`, `points`, `lfo`) or `note.velocity`, `note.accent`, `note.key`, `note.random`, `note.gate`. `amount` is what a source at 1 adds: octaves where the catalog says `modulate_in: octaves`, else the parameter's own unit. `via` is a second control that scales the route. Several routes on one parameter add up.
 - `macros`: `[{"name", "help", "default", "maps": [{"to": "node.param", "min", "max", "curve"}]}]`: one knob from 0 to 1 over several parameters. `max` below `min` turns a parameter the other way; `curve` is a power. A macro sets its parameters: a value of their own is not heard.
-- `tail`: `ring` (over the seam of a loop; faded at the end of a one-shot) or `cut`. `guard`: `soft` (bends peaks above -3 dBFS to stay under -1) or `off`. `oversample`: 1, 2 or 4 for everything; `drive` and `ladder` oversample by themselves.
+- `tail`: `ring` (over the seam of a loop; faded at the end of a one-shot) or `cut`. `guard`: `soft` (bends peaks above -3 dBFS to stay under -1) or `off`. `oversample`: 1, 2 or 4 for everything; `drive`, `ladder` and `svf` oversample by themselves.
 
 A value is made in this order: the parameter, or its macro; automation in its place; plus modulation; held to the parameter's range.
 

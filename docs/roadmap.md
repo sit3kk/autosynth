@@ -6,6 +6,7 @@
 - [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
 - [ ] `ladder`: aliases at −70 dBc with resonance 0.8, `bass_keep` and 24 dB of drive on a 7 kHz note
 - [ ] `ladder`: a filter after one that sings is cut without ringing out
+- [ ] `svf`: with 24 dB of drive on a 7 kHz note, aliases at −41 dBc with `highpass`, slope 24, resonance 0.8 and the cutoff at 20 kHz; at −60 dBc with `notch`, slope 24 and the cutoff at 7 kHz
 - [ ] `osc`: phase modulation of a saw aliases
 
 ## Planned
@@ -13,7 +14,7 @@
 | Stage | Done when |
 | --- | --- |
 | Audio test bench | Finds every issue in `tests/regressions.rs`, under 60 s |
-| Nonlinear state-variable filter, comb | Aliases under −80 dBc |
+| Tube, tape and diode distortion, tone | Aliases under −80 dBc |
 | Sync, through-zero FM, audio-rate modulation, better unison | Pitch within 0.1 cent, aliases under −70 dBc |
 | Wavetable import, morphing and warps | 1 LU between frames |
 | Modulated reverb, ensemble, phaser, multiband dynamics | Decay time within 5 % in three bands |

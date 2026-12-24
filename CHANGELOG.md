@@ -6,3 +6,4 @@
 - Fixed unison balance, filter resonance above 0.89, early releases, reverb predelay in stereo, chorus and wavetable levels, DC from `drive.bias`, and filters cut off while they ring. Patches that use them sound different.
 - `drive` aliases far less: over 80 dB under a 7 kHz note at 24 dB, at a sample rate of 44.1 kHz or more. Hard folds of high notes get quieter, as the partials that came back as aliases are gone. It costs more.
 - `ladder` saturates in every stage, has a `circuit` (`transistor` or `diode`), sings in tune up to 10 kHz and aliases far less. Hard drive no longer makes it much quieter: most sounds get louder, by up to 14 dB at 36 dB with the cutoff far above the note. It sounds different and costs more. `Grit` of `acid` and `pulse_bass` stays under the guard.
+- New filters: `svf`, which saturates and keeps its lows, and `comb`, a tuned echo that rings like a string or a tube.
