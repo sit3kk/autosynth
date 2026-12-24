@@ -108,6 +108,17 @@ impl Module for Svf {
     }
 }
 
+/// How long it rings: until 60 dB down; infinite when it can sing by itself.
+fn svf_ring(r: &Reach) -> f64 {
+    let k = sing(r.bounds("resonance").1);
+    if k > 0.0 {
+        let stages = 1 + r.choice("slope");
+        stages as f64 * SIXTY_DB / (0.5 * k * TAU * lowest(r, "cutoff_hz"))
+    } else {
+        f64::INFINITY
+    }
+}
+
 pub(super) fn svf() -> ModuleDef {
     ModuleDef {
         id: "svf",
@@ -147,15 +158,8 @@ pub(super) fn svf() -> ModuleDef {
             ),
         ],
         channels: like_input,
-        ends: Ends::After(|r| {
-            let k = sing(r.bounds("resonance").1);
-            if k > 0.0 {
-                SIXTY_DB / (0.5 * k * TAU * lowest(r, "cutoff_hz"))
-            } else {
-                f64::INFINITY
-            }
-        }),
-        settles: |_| 0.3,
+        ends: Ends::After(svf_ring),
+        settles: |r| Some(svf_ring(r)).filter(|t| t.is_finite()).unwrap_or(0.0).max(0.3),
         cost: |r| {
             let stages = 1 + r.choice("slope");
             10.0 + ((20 + 10 * stages) * Oversampler::factor(r.rate) * like_input(r)) as f64
@@ -204,7 +208,8 @@ impl Module for Comb {
             let late = ((1.0 - a) * s).atan2(1.0 - (1.0 - a) * c) / w;
             let to = (self.rate / hz - late).max(2.0);
             let from = self.length.replace(to).unwrap_or(to);
-            // Between what keeps noise as loud and what keeps its own note so.
+            // Between what keeps noise as loud and what keeps its own note so;
+            // on the way in, so that a ring does not swell when feedback falls.
             let level = (1.0 - g * g).sqrt() * ((1.0 - g.abs()) / (1.0 + g.abs())).powf(0.25);
             let m = io.params[mix].at(j);
             for (ch, (line, low)) in self.s.iter_mut().enumerate() {
@@ -215,14 +220,21 @@ impl Module for Comb {
                     // What was pushed last is one sample old already.
                     let back = line.read(from + (to - from) * part - 1.0);
                     *low = rest(*low + a * (back - *low));
-                    let y = x[j] + g * *low;
+                    let y = level * x[j] + g * *low;
                     line.push(y);
-                    o[j] = x[j] + (level * y - x[j]) * m;
+                    o[j] = x[j] + (y - x[j]) * m;
                 }
             }
             i = end;
         }
     }
+}
+
+/// How long it rings: until 60 dB down.
+fn comb_ring(r: &Reach) -> f64 {
+    let (low, high) = r.bounds("feedback");
+    let hz = lowest(r, "tune_hz").max(LOWEST_COMB);
+    3.0 / (hz * -low.abs().max(high.abs()).max(1e-3).log10())
 }
 
 pub(super) fn comb() -> ModuleDef {
@@ -259,17 +271,13 @@ pub(super) fn comb() -> ModuleDef {
                 (0.0, 1.0),
                 1.0,
                 "",
-                "how far the pitch follows the note, against C4; 1 with `tune_hz` 261.63 plays in tune",
+                "how far the pitch follows the note, against C4; 1 with `tune_hz` 261.63 plays in tune in a voice",
             ),
             ParamDef::linear("mix", (0.0, 1.0), 1.0, "", "clean to filtered"),
         ],
         channels: like_input,
-        ends: Ends::After(|r| {
-            let (low, high) = r.bounds("feedback");
-            let hz = lowest(r, "tune_hz").max(LOWEST_COMB);
-            3.0 / (hz * -low.abs().max(high.abs()).max(1e-3).log10())
-        }),
-        settles: |_| 0.5,
+        ends: Ends::After(comb_ring),
+        settles: |r| 1.2 * comb_ring(r) + 0.1,
         cost: |r| 14.0 + 12.0 * like_input(r) as f64,
         make: |s| {
             let line = Delay::new((s.rate / LOWEST_COMB) as usize + 2);

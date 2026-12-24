@@ -299,6 +299,110 @@ fn a_driven_filter_keeps_its_level() {
 }
 
 #[test]
+fn the_clean_part_of_a_drive_ignores_its_drive() {
+    let mut p = tone(
+        json!({"wave": "sine"}),
+        json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A2"}]),
+    );
+    let i = &mut p["instrument"];
+    i["guard"] = json!("off");
+    i["voice_nodes"].as_array_mut().unwrap().insert(
+        1,
+        json!(
+        {"id": "x", "type": "drive", "inputs": {"in": "osc"}, "params": {"drive_db": 0, "mix": 0}}),
+    );
+    i["voice_nodes"][3]["inputs"]["in"] = json!("x");
+    let still = render(&p);
+    p["performance"]["automation"] = json!([{"target": "x.drive_db", "smooth_ms": 0, "points": [
+        {"beat": 0, "value": 48, "curve": "hold"}, {"beat": 1.1, "value": 0, "curve": "hold"},
+        {"beat": 1.6, "value": 48, "curve": "hold"}, {"beat": 2.2, "value": 0}]}]);
+    let moved = render(&p);
+    let off = still
+        .left
+        .iter()
+        .zip(&moved.left)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f32::max);
+
+    assert!(off < 1e-5, "{off}");
+}
+
+#[test]
+fn a_fall_of_the_feedback_does_not_burst() {
+    for to in [0.5, 0.0, -0.99] {
+        let mut p = tone(
+            json!({"wave": "sine"}),
+            json!([{"bar": 0, "beat": 0, "length_beats": 3, "note": "A2"}]),
+        );
+        let i = &mut p["instrument"];
+        i["guard"] = json!("off");
+        i["voice_nodes"].as_array_mut().unwrap().insert(
+            1,
+            json!({"id": "x", "type": "comb", "inputs": {"in": "osc"}}),
+        );
+        i["voice_nodes"][3]["inputs"]["in"] = json!("x");
+        p["performance"]["automation"] = json!([{"target": "x.feedback", "points": [
+            {"beat": 0, "value": 0.99, "curve": "hold"}, {"beat": 2, "value": to}]}]);
+        let x = render(&p).left;
+        let peak = |x: &[f32]| x.iter().fold(0.0, |a: f32, x| a.max(x.abs()));
+        let (before, moved) = (peak(&x[40_000..47_000]), peak(&x[47_000..70_000]));
+        assert!(moved < 1.1 * before, "to {to}: {moved} after {before}");
+    }
+}
+
+#[test]
+fn each_mode_of_the_filter_passes_what_it_says() {
+    // A sine of A4; the corner moves instead.
+    let level = |mode: &str, corner: f64| {
+        let node = json!({"type": "svf",
+            "params": {"mode": mode, "cutoff_hz": corner, "resonance": 0}});
+        at_hz(&through("sine", "A4", 1, node), 48_000, 440.0)
+    };
+    // The curve of the input takes its part of a full sine, whatever the mode.
+    let open = level("lowpass", 20_000.0);
+    for (mode, under, over) in [
+        ("lowpass", 0.0, -24.0),
+        ("highpass", -24.0, 0.0),
+        ("bandpass", -12.0, -12.0),
+        ("notch", 0.0, 0.0),
+    ] {
+        for (corner, want) in [(1760.0, under), (440.0, -3.0), (110.0, over)] {
+            let got = level(mode, corner) - open;
+            let fits = if mode == "notch" && want < 0.0 {
+                got < -20.0
+            } else {
+                (got - want).abs() < 2.5
+            };
+            assert!(fits, "{mode}, corner {corner} Hz: {got:.1} dB");
+        }
+    }
+}
+
+#[test]
+fn a_filter_rings_out_after_a_short_note() {
+    for node in [
+        json!({"type": "svf", "params": {"cutoff_hz": 100, "resonance": 0.95}}),
+        json!({"type": "comb", "params": {"feedback": 0.95}}),
+    ] {
+        let mut p = tone(
+            json!({}),
+            json!([{"bar": 0, "beat": 0, "length_beats": 0.05, "note": "A2"}]),
+        );
+        let mut x = node.clone();
+        x["id"] = json!("x");
+        x["inputs"] = json!({"in": "vca"});
+        p["instrument"]["voice_nodes"][1]["params"]["release_ms"] = json!(1);
+        let i = &mut p["instrument"];
+        i["voice_nodes"].as_array_mut().unwrap().push(x);
+        i["voice_out"] = json!("x");
+        let x = render(&p).left;
+        let peak = |x: &[f32]| x.iter().fold(0.0, |a: f32, x| a.max(x.abs()));
+        let (top, later) = (peak(&x), peak(&x[9_600..12_000]));
+        assert!(later > 0.1 * top, "{node}: {later} under {top}");
+    }
+}
+
+#[test]
 fn a_jump_of_the_drive_does_not_thump() {
     for (id, key, choice) in BENT {
         let mut p = tone(
@@ -315,7 +419,7 @@ fn a_jump_of_the_drive_does_not_thump() {
         i["voice_nodes"][1]["params"][key] = json!(choice);
         i["voice_nodes"][3]["inputs"]["in"] = json!("x");
         p["performance"]["automation"] = json!([{"target": "x.drive_db", "smooth_ms": 0,
-            "points": [{"beat": 0, "value": 36, "curve": "hold"}, {"beat": 1.5, "value": 0}]}]);
+            "points": [{"beat": 0, "value": 36, "curve": "hold"}, {"beat": 1.5045, "value": 0}]}]);
         let x = render(&p).left;
         let peak =
             |from: usize, to: usize| x[from..to].iter().fold(0.0, |a: f32, x| a.max(x.abs()));
@@ -501,6 +605,30 @@ fn a_part_is_the_same_samples_as_in_the_whole() {
             assert!(worst < 2e-3, "{id} from {from}: {worst}");
         }
     }
+}
+
+#[test]
+fn a_comb_in_the_shared_graph_starts_a_part_with_its_ring() {
+    let mut p = tone(
+        json!({}),
+        json!([{"bar": 0, "beat": 0, "length_beats": 2, "note": "A2"}]),
+    );
+    p["instrument"]["guard"] = json!("off");
+    p["instrument"]["shared_nodes"] = json!([{"id": "c", "type": "comb",
+        "inputs": {"in": "voices"}, "params": {"tune_hz": 55, "feedback": 0.95}}]);
+    p["instrument"]["out"] = json!("c");
+    let whole = render(&p).left;
+    let options = Options {
+        window: Some((2.5, 1.0)),
+        ..Options::default()
+    };
+    let part = render_with(&p, &options).left;
+    let peak = whole.iter().fold(0.0, |a: f32, x| a.max(x.abs()));
+    let off = part
+        .iter()
+        .zip(&whole[60_000..])
+        .fold(0.0, |a: f32, (x, y)| a.max((x - y).abs()));
+    assert!(off < 2e-3 * peak, "{off} under {peak}");
 }
 
 #[test]

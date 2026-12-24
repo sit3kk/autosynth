@@ -6,7 +6,7 @@
 - [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
 - [ ] `ladder`: aliases at −70 dBc with resonance 0.8, `bass_keep` and 24 dB of drive on a 7 kHz note
 - [ ] `ladder`: a filter after one that sings is cut without ringing out
-- [ ] `svf`: aliases at −62 dBc with `bandpass`, resonance 0.8, the cutoff at 20 kHz and 24 dB of drive on a 7 kHz note
+- [ ] `svf`: with 24 dB of drive on a 7 kHz note, aliases at −41 dBc with `highpass`, slope 24, resonance 0.8 and the cutoff at 20 kHz; at −60 dBc with `notch`, slope 24 and the cutoff at 7 kHz
 - [ ] `osc`: phase modulation of a saw aliases
 
 ## Planned
