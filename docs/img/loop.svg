@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 488" role="img" aria-labelledby="title desc">
 <title id="title">autosynth: JSON in, sound and its numbers out</title>
-<desc id="desc">A loop. A JSON patch goes into autosynth, which plays voices play the notes and then shared effects. A WAV file and measurements come out. You or an AI agent read the result, change the patch and render again. The example is the preset dub_stab with the macro Brightness turned from 0.35 to 0.9: measured brightness goes from 499 to 712 Hz, loudness -26.4 LUFS.</desc>
+<desc id="desc">A loop. A JSON patch goes into autosynth, where voices play the notes and go through shared effects. A WAV file and measurements come out. You or an AI agent read the result, change the patch and render again. The example is the preset dub_stab with the macro Brightness turned from 0.35 to 0.9: measured brightness goes from 499 to 712 Hz, loudness -26.4 LUFS.</desc>
 <style>
   text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 17px; fill: #b9bdbd }
   .title { font-size: 32px; font-weight: 650; letter-spacing: -.7px; fill: #ecedee }
