@@ -165,6 +165,8 @@ struct Ladder {
     diode: bool,
     rate: f64,
     s: Vec<(Oversampler, Rungs)>,
+    /// The make-up gain a block ago.
+    down: f64,
 }
 
 /// The four capacitors of one channel.
@@ -210,6 +212,11 @@ fn bend(v: f64) -> f64 {
 }
 
 impl Rungs {
+    fn scale(&mut self, by: f64) {
+        self.s.iter_mut().for_each(|s| *s *= by);
+        self.v[1..].iter_mut().for_each(|v| *v *= by);
+    }
+
     /// One sample. `g` is the prewarped corner, `k` the feedback. Every rung
     /// bends, and the loop is solved without a delay for the bends of the
     /// sample before.
@@ -286,6 +293,14 @@ impl Module for Ladder {
             let up = d * (1.0 + io.params[bass].at(j) * k * 0.6);
             // A sine at half scale keeps about its level.
             let down = bend(0.5) / (d * bend(0.5 * d));
+            if down != self.down {
+                // The rungs keep what is heard of them, not their voltage:
+                // else a jump of the drive is a jump of the level.
+                for (_, s) in &mut self.s {
+                    s.scale(self.down / down);
+                }
+                self.down = down;
+            }
             for (ch, (over, s)) in self.s.iter_mut().enumerate() {
                 let x = io.ports[0].ch(ch);
                 let o = io.out.ch_mut(ch);
@@ -364,6 +379,7 @@ pub(super) fn ladder() -> ModuleDef {
                 diode: s.choice("circuit") == 1,
                 rate: s.rate,
                 s: vec![(Oversampler::new(s.rate), Rungs::default()); s.channels],
+                down: 1.0,
             })
         },
         ..ModuleDef::blank()

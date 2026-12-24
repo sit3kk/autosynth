@@ -56,7 +56,10 @@
         "name": "Grit",
         "help": "drive into the filter",
         "default": 0.3,
-        "maps": [{"to": "filt.drive_db", "min": 0, "max": 24}]
+        "maps": [
+          {"to": "filt.drive_db", "min": 0, "max": 24},
+          {"to": "vca.level_db", "min": -3.2, "max": -8.2}
+        ]
       },
       {
         "name": "Kick room",

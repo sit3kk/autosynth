@@ -54,7 +54,10 @@
         "name": "Grit",
         "help": "drive into the filter",
         "default": 0.3,
-        "maps": [{"to": "filt.drive_db", "min": 0, "max": 24}]
+        "maps": [
+          {"to": "filt.drive_db", "min": 0, "max": 24},
+          {"to": "vca.level_db", "min": -3.1, "max": -12.1}
+        ]
       }
     ]
   },
