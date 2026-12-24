@@ -36,6 +36,7 @@ pub(crate) fn all() -> Vec<ModuleDef> {
         shapers::drive(),
         shapers::ring(),
         dynamics::compressor(),
+        dynamics::multiband(),
         dynamics::limiter(),
         dynamics::duck(),
         space::chorus(),

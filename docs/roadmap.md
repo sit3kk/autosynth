@@ -25,7 +25,7 @@
 | Better unison | Level steady over voices and detune |
 | Audio-rate modulation of any parameter | Aliases under −70 dBc |
 | Wavetable import, morphing and warps | 1 LU between frames |
-| Ensemble, phaser, multiband dynamics | Bands add up to the input within 0.1 dB |
+| Ensemble, phaser | Open |
 | 12 reference instruments | Blind listening test |
 | Sampler, granular, additive and spectral sources | Pitch within 0.1 cent |
 | Macro sensitivity and search towards a target | Half the distance in 64 previews |
