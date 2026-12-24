@@ -4,14 +4,48 @@ use crate::registry::*;
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI, SQRT_2, TAU};
 use std::sync::OnceLock;
 
+const HALF_ROOT_3: f64 = 0.866_025_403_784_438_6;
+const FRAC_1_SQRT_3: f64 = 0.577_350_269_189_625_8;
+
 struct Chorus {
     lines: [Delay; 2],
     p: [usize; 4],
     step: Option<f64>,
     turns: Option<Turns>,
     phase: f64,
+    /// Cycles a sample of the fast movement; an ensemble has one.
+    fast: Option<f64>,
     rate: f64,
     stereo_in: bool,
+}
+
+/// The fast movement of an ensemble in Hz, and its part of the depth. The
+/// Roland RS-202 runs 0.66 and 6.25 Hz over three lines a third of a cycle
+/// apart (F. Anwander, "Roland String Choruses"). The part is chosen: at a
+/// `rate_hz` of 0.67 both movements bend the pitch alike.
+const FAST: (f64, f64) = (6.0, 0.1);
+
+impl Chorus {
+    /// Three readings a side, a third of a cycle apart in both movements; the
+    /// right side stands half a step between those of the left.
+    #[inline]
+    fn ensemble(&self, fast: f64, base: f64, depth: f64) -> [f64; 2] {
+        // No reading catches up with the input.
+        let base = base.max(depth + 3.0);
+        let (s, c) = (TAU * self.phase).sin_cos();
+        let (fs, fc) = (TAU * fast).sin_cos();
+        let (s, c) = (
+            depth * (s + (fs - s) * FAST.1),
+            depth * (c + (fc - c) * FAST.1),
+        );
+        // The sine and cosine of 0, 1/3 and 2/3 of a cycle, less 1/2 on the right.
+        const THIRDS: [(f64, f64); 3] = [(0.0, 1.0), (HALF_ROOT_3, -0.5), (-HALF_ROOT_3, -0.5)];
+        [1.0, -1.0].map(|side| {
+            let line = &self.lines[usize::from(side < 0.0)];
+            let tap = |(a, b): (f64, f64)| line.read_fine(base + side * (s * b + c * a));
+            THIRDS.map(tap).iter().sum()
+        })
+    }
 }
 
 impl Module for Chorus {
@@ -33,13 +67,22 @@ impl Module for Chorus {
             let tap = |line: &Delay, p: f64| {
                 line.read((base + dep * (TAU * (self.phase + p)).sin()).max(1.0))
             };
-            // Two readings a side, a quarter of a cycle between the sides.
-            // They add up in step at depth 0 and like noise when far apart; the
+            // A pair has two readings a side, a quarter of a cycle between
+            // the sides. They add up in step at depth 0 and like noise when far apart; the
             // curve between holds pink noise at its level.
             let far = io.params[depth].at(i);
-            let gain = 0.5 + (FRAC_1_SQRT_2 - 0.5) * (far / (far + 1.0)).sqrt();
-            let wl = gain * (tap(&self.lines[0], 0.0) + tap(&self.lines[0], 0.5));
-            let wr = gain * (tap(&self.lines[1], 0.25) + tap(&self.lines[1], 0.75));
+            let far = |half: f64| (far / (far + half)).sqrt();
+            let [wl, wr] = if let Some(step) = self.fast {
+                let fast = ((io.frame + i as i64) as f64 * step).rem_euclid(1.0);
+                let gain = 1.0 / 3.0 + (FRAC_1_SQRT_3 - 1.0 / 3.0) * far(4.0);
+                self.ensemble(fast, base, dep).map(|w| gain * w)
+            } else {
+                let gain = 0.5 + (FRAC_1_SQRT_2 - 0.5) * far(1.0);
+                [
+                    gain * (tap(&self.lines[0], 0.0) + tap(&self.lines[0], 0.5)),
+                    gain * (tap(&self.lines[1], 0.25) + tap(&self.lines[1], 0.75)),
+                ]
+            };
             let m = io.params[mix].at(i);
             io.out.l[i] = blend(l, wl, m);
             io.out.r[i] = blend(r, wr, m);
@@ -78,22 +121,31 @@ pub(super) fn chorus() -> ModuleDef {
                 "how late the copies are",
             ),
             ParamDef::linear("mix", (0.0, 1.0), 0.4, "", "dry to wet"),
+            ParamDef::choice(
+                "character",
+                &["pair", "ensemble"],
+                "pair",
+                "`pair`: two copies a side; `ensemble`: a string machine, three a side that also tremble at 6 Hz by a tenth of the depth",
+            ),
         ],
         channels: |_| 2,
         ends: Ends::After(|_| 0.05),
         settles: |_| 0.06,
         turns: |_| Some("rate_hz"),
-        cost: |_| 75.0,
+        cost: |r| [75.0, 105.0][r.choice("character")],
         make: |s| {
             let line = || Delay::new((0.06 * s.rate) as usize);
             let hz = s.number("rate_hz");
+            // A whole number of cycles in a loop.
+            let step = |hz: f64| match s.loop_frames {
+                Some(l) => (hz * l / s.rate).round().max(1.0) / l,
+                None => hz / s.rate,
+            };
             Box::new(Chorus {
                 lines: [line(), line()],
                 p: ["rate_hz", "depth_ms", "delay_ms", "mix"].map(|p| s.param(p)),
-                step: (!s.moves("rate_hz")).then(|| match s.loop_frames {
-                    Some(l) => (hz * l / s.rate).round().max(1.0) / l,
-                    None => hz / s.rate,
-                }),
+                step: (!s.moves("rate_hz")).then(|| step(hz)),
+                fast: (s.choice("character") == 1).then(|| step(FAST.0)),
                 turns: s.turns.cloned(),
                 phase: 0.0,
                 rate: s.rate,
