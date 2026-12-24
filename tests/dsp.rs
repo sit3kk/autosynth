@@ -160,6 +160,321 @@ fn high_notes_do_not_alias() {
     assert!(top - worst > 70.0, "{:.1} dB", top - worst);
 }
 
+/// A note of an osc that a second one drives through `port`.
+fn driven(osc: Value, port: &str, by: Value, note: &str) -> Value {
+    let notes = json!([{"bar": 0, "beat": 0, "length_beats": 3.6, "note": note}]);
+    let mut p = tone(osc, notes);
+    let i = &mut p["instrument"];
+    i["guard"] = json!("off");
+    i["voice_nodes"][0]["inputs"][port] = json!("by");
+    let by = json!({"id": "by", "type": "osc", "params": by});
+    i["voice_nodes"].as_array_mut().unwrap().insert(0, by);
+    p
+}
+
+/// The partials of a note over its length but the ends.
+fn osc_partials(p: &Value, rate: u32, f0: f64) -> Vec<f64> {
+    let o = Options {
+        rate,
+        ..Options::default()
+    };
+    let x = render_with(p, &o).left;
+    let n = rate as usize;
+    let x = &x[n * 3 / 10..n * 17 / 10];
+    (1..8).map(|k| at_hz(x, rate, f0 * f64::from(k))).collect()
+}
+
+#[test]
+fn clean_phase_modulation_has_the_partials_of_the_plain_one() {
+    for (note, f0) in [("A4", 440.0), ("A6", 1760.0)] {
+        for rate in [48_000, 96_000] {
+            for ratio in [1, 2] {
+                let of = |clean: bool| {
+                    let osc = json!({"wave": "sine", "clean": clean, "pm_depth": 2});
+                    let by = json!({"wave": "sine", "ratio": ratio});
+                    osc_partials(&driven(osc, "pm", by, note), rate, f0)
+                };
+                for (k, (a, b)) in of(false).iter().zip(of(true)).enumerate() {
+                    let said = format!("{note} {rate} {ratio}, partial {}: {a:.2}, {b:.2}", k + 1);
+                    assert!((a - b).abs() < 0.05 || a.max(b) < -100.0, "{said}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn clean_phase_modulation_keeps_in_step_after_a_jump_of_the_pitch() {
+    let of = |clean: bool| {
+        let osc = json!({"wave": "sine", "clean": clean, "pm_depth": 2});
+        let mut p = driven(osc, "pm", json!({"wave": "sine", "ratio": 2}), "A6");
+        let points = json!([{"beat": 0, "value": -36, "curve": "hold"}, {"beat": 0.4, "value": 0}]);
+        p["performance"]["automation"] = json!([
+            {"target": "osc.tune_st", "smooth_ms": 0, "points": points},
+            {"target": "by.tune_st", "smooth_ms": 0, "points": points}]);
+        osc_partials(&p, 48_000, 1760.0)
+    };
+    for (k, (a, b)) in of(false).iter().zip(of(true)).enumerate().step_by(2) {
+        let said = format!("partial {}: {a:.2}, {b:.2}", k + 1);
+        assert!((a - b).abs() < 0.05, "{said}");
+    }
+}
+
+#[test]
+fn linear_fm_has_the_partials_of_the_ideal_one() {
+    use std::f64::consts::TAU;
+    for (ratio, depth) in [(1.0, 2.0), (2.0, 2.0), (1.0, 5.0)] {
+        let ideal: Vec<f64> = (1..8)
+            .map(|k| {
+                let (mut re, mut im) = (0.0, 0.0);
+                for i in 0..4096 {
+                    let t = TAU * f64::from(i) / 4096.0;
+                    let y = (t + depth / ratio * (1.0 - (ratio * t).cos())).sin();
+                    re += y * (f64::from(k) * t).cos() / 2048.0;
+                    im += y * (f64::from(k) * t).sin() / 2048.0;
+                }
+                // The amp of the note takes 12 dB.
+                20.0 * f64::hypot(re, im).max(1e-9).log10() - 12.0
+            })
+            .collect();
+        for (note, f0) in [("A4", 440.0), ("A6", 1760.0)] {
+            for rate in [48_000, 96_000] {
+                let osc = json!({"wave": "sine", "fm_depth": depth});
+                let p = driven(osc, "fm", json!({"wave": "sine", "ratio": ratio}), note);
+                for (k, (a, b)) in osc_partials(&p, rate, f0).iter().zip(&ideal).enumerate() {
+                    let said = format!("{note} {rate} {ratio}, partial {}: {a:.2}, {b:.2}", k + 1);
+                    assert!((a - b).abs() < 0.2 || a.max(*b) < -100.0, "{said}");
+                }
+            }
+        }
+    }
+}
+
+/// How far the difference of an osc and one with next to no sync is under it.
+fn beside_the_plain(osc: Value, note: Value) -> f64 {
+    let of = |sync: f64| {
+        let mut p = tone(osc.clone(), json!([note]));
+        p["instrument"]["guard"] = json!("off");
+        p["instrument"]["voice_nodes"][0]["params"]["sync_st"] = json!(sync);
+        let r = render(&p);
+        [r.left, r.right].concat()
+    };
+    let (a, b) = (of(0.0), of(1e-5));
+    let off: Vec<f32> = a.iter().zip(&b).map(|(a, b)| a - b).collect();
+    rms_db(&a) - rms_db(&off)
+}
+
+#[test]
+fn a_synced_osc_is_in_step_with_a_plain_one() {
+    let note = |beat: f64| json!({"bar": 0, "beat": beat, "length_beats": 2.5, "note": "A6"});
+    for osc in [
+        json!({"wave": "sine", "phase": 0.3}),
+        json!({"wave": "sine", "phase": 0.3, "phase_mode": "free"}),
+        json!({"wave": "sine", "unison": 5, "detune_cents": 30, "spread": 0.7}),
+        json!({"wave": "triangle", "unison": 4, "detune_cents": 9, "phase_mode": "free"}),
+    ] {
+        let under = beside_the_plain(osc.clone(), note(0.63));
+        assert!(under > 40.0, "{osc}: {under:.1} dB");
+    }
+}
+
+#[test]
+fn feedback_makes_the_same_partials_with_sync() {
+    let second = |sync: f64, feedback: f64| {
+        let osc = json!({"wave": "sine", "feedback": feedback, "sync_st": sync});
+        let x = render(&tone(osc, a4())).left;
+        at_hz(&x[14_400..72_000], 48_000, 880.0) - at_hz(&x[14_400..72_000], 48_000, 440.0)
+    };
+    for feedback in [0.5, 1.0] {
+        let (plain, synced) = (second(0.0, feedback), second(1e-5, feedback));
+        assert!((plain - synced).abs() < 0.5, "{plain:.2}, {synced:.2}");
+    }
+}
+
+#[test]
+fn sync_and_fm_depth_move_within_a_block() {
+    // Read once in 32 samples, they would leave sidebands around 1500 Hz.
+    for (param, by) in [("sync_st", 6.0), ("fm_depth", 1.0)] {
+        let mut p = driven(json!({"wave": "sine", param: 8}), "fm", json!({}), "A4");
+        if param == "sync_st" {
+            p["instrument"]["voice_nodes"][1]["inputs"] = json!({});
+        }
+        p["instrument"]["oversample"] = json!(1);
+        let lfo = json!({"id": "wob", "type": "lfo", "params": {"rate_hz": 27.5}});
+        p["instrument"]["voice_nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(lfo);
+        p["instrument"]["modulation"] =
+            json!([{"from": "wob", "to": format!("osc.{param}"), "amount": by}]);
+        let under = off_harmonic(&render(&p).left[14_400..80_000], 48_000, 27.5);
+        assert!(under > 80.0, "{param}: {under:.1} dB");
+    }
+}
+
+#[test]
+fn sync_and_modulation_do_not_alias() {
+    // Whole ratios: every partial that belongs is a multiple of the note. A depth
+    // of just 1 would halt the phase on the very edge of a pulse.
+    for (note, f0) in [("A2", 110.0), ("A4", 440.0), ("A6", 1760.0)] {
+        let check = |osc: Value, port: &str, ratio: u32| {
+            let said = format!("{note}, {osc}, {port} at {ratio}");
+            let mut p = driven(osc, port, json!({"wave": "sine", "ratio": ratio}), note);
+            p["instrument"]["oversample"] = json!(1);
+            let under = off_harmonic(&render(&p).left[14_400..80_000], 48_000, f0);
+            assert!(under > 70.0, "{said}: {under:.1} dB");
+        };
+        for wave in ["sine", "triangle", "saw", "pulse"] {
+            for sync in [0.01, 7.0, 19.3, 31.0] {
+                check(json!({"wave": wave, "sync_st": sync}), "pm", 1);
+            }
+            for ratio in [1, 3] {
+                for depth in [1.1, 4.0, 12.0] {
+                    let pm = json!({"wave": wave, "clean": true, "pm_depth": depth});
+                    check(pm, "pm", ratio);
+                }
+                for depth in [0.5, 2.0, 6.0] {
+                    check(json!({"wave": wave, "fm_depth": depth}), "fm", ratio);
+                }
+                let both = json!({"wave": wave, "fm_depth": 2, "sync_st": 19.3});
+                check(both, "fm", ratio);
+            }
+        }
+        // Far past where the wave would alias at the higher rate itself.
+        for wave in ["sine", "triangle", "saw", "pulse"] {
+            for sync in [0.0, 19.3, 31.0, 45.0, 60.0] {
+                let far = json!({"wave": wave, "fm_depth": 16, "sync_st": sync});
+                check(far, "fm", 3);
+            }
+        }
+    }
+}
+
+#[test]
+fn sync_and_fm_keep_the_pitch() {
+    for rate in [22_050, 48_000, 96_000] {
+        for (note, hz) in [("A1", 55.0), ("A3", 220.0), ("A5", 880.0), ("A7", 3520.0)] {
+            let check = |osc: Value| {
+                let said = format!("{note} at {rate}, {osc}");
+                let p = driven(osc, "fm", json!({"wave": "sine", "ratio": 2}), note);
+                let o = Options {
+                    rate,
+                    ..Options::default()
+                };
+                let r = rate as usize;
+                let x = &render_with(&p, &o).left[r * 3 / 10..r * 17 / 10];
+                assert!(at_hz(x, rate, hz) > -60.0, "{said}: no such partial");
+                let off = off_pitch(x, rate, hz);
+                assert!(off.abs() < 0.1, "{said}: {off:.3} cents");
+            };
+            for wave in ["sine", "saw"] {
+                check(json!({"wave": wave, "sync_st": 7}));
+                for depth in [0.0, 0.5, 2.0, 8.0] {
+                    check(json!({"wave": wave, "fm_depth": depth}));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_osc_without_sync_or_fm_is_as_it_was() {
+    let plain = |more: Value| {
+        let mut osc = json!({"wave": "saw", "pm_depth": 3, "unison": 3});
+        osc.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let mut p = driven(osc, "pm", json!({"wave": "sine", "ratio": 2}), "A3");
+        p["instrument"]["voice_nodes"][1]["inputs"]["fm"] = json!("by");
+        render(&p).left
+    };
+    let x = plain(json!({}));
+    assert_eq!(
+        x,
+        plain(json!({"clean": false, "fm_depth": 0, "sync_st": 0}))
+    );
+    // Rendered before there were any.
+    for (i, was) in [
+        (5000, -0.03021813),
+        (20011, 0.02233888),
+        (40022, 0.1535447),
+        (61033, 0.0320187),
+        (80044, -0.1126675),
+    ] {
+        assert!((x[i] - was).abs() < 1e-5, "{i}: {} for {was}", x[i]);
+    }
+    assert_ne!(x, plain(json!({"clean": true})));
+}
+
+#[test]
+fn the_clean_osc_is_as_loud_as_the_plain_one() {
+    for wave in ["sine", "triangle", "saw", "pulse"] {
+        let level = |clean: bool| {
+            let osc = json!({"wave": wave, "width": 0.3, "clean": clean});
+            let p = driven(osc, "pm", json!({}), "A3");
+            rms_db(&render(&p).left[14_400..80_000])
+        };
+        let off = level(true) - level(false);
+        assert!(off.abs() < 0.05, "{wave}: {off:+.3} dB");
+    }
+}
+
+#[test]
+fn a_jump_of_sync_or_fm_does_not_click() {
+    let steepest = |x: &[f32]| {
+        x.windows(2)
+            .fold(0.0, |a: f32, w| a.max((w[1] - w[0]).abs()))
+    };
+    // The phase goes on through a jump of the depth, here at a peak of the
+    // modulator: no step is steeper than those of the deep part.
+    for wave in ["sine", "triangle"] {
+        let mut p = driven(json!({"wave": wave}), "fm", json!({"wave": "sine"}), "A2");
+        p["performance"]["automation"] = json!([{"target": "osc.fm_depth", "smooth_ms": 0,
+            "points": [{"beat": 0, "value": 0, "curve": "hold"}, {"beat": 1.005, "value": 6, "curve": "hold"},
+                {"beat": 2.005, "value": 0}]}]);
+        let x = render(&p).left;
+        let steady = steepest(&x[30_000..45_000]);
+        for at in [24_000, 48_000] {
+            let jump = steepest(&x[at - 300..at + 600]);
+            assert!(jump < 1.05 * steady, "{wave}: {jump} against {steady}");
+        }
+    }
+    // A saw that is swept against its sync never leaves its own height.
+    let mut p = driven(json!({"wave": "saw"}), "fm", json!({}), "A2");
+    p["performance"]["automation"] = json!([{"target": "osc.sync_st", "smooth_ms": 0,
+        "points": [{"beat": 0, "value": 0, "curve": "hold"}, {"beat": 1, "value": 48}, {"beat": 1.5, "value": 0}]}]);
+    let x = render(&p).left;
+    let height = steepest(&x[10_000..23_000]);
+    let swept = steepest(&x[23_000..60_000]);
+    assert!(swept < 1.05 * height, "{swept} against {height}");
+}
+
+#[test]
+fn sync_and_fm_stay_finite_and_a_part_is_the_whole() {
+    for wave in ["sine", "triangle", "saw", "pulse"] {
+        for (pitch, note) in [(-60, "A0"), (60, "A7")] {
+            let osc = json!({"wave": wave, "clean": true, "fm_depth": 16, "pm_depth": 24, "sync_st": 60,
+                "tune_st": pitch, "feedback": 2, "unison": 2, "spread": 1, "phase_mode": "free"});
+            let mut p = driven(osc, "fm", json!({"wave": "saw", "ratio": 3}), note);
+            p["instrument"]["voice_nodes"][1]["inputs"]["pm"] = json!("by");
+            for rate in [22_050, 48_000, 96_000] {
+                let mut o = Options {
+                    rate,
+                    ..Options::default()
+                };
+                let whole = render_with(&p, &o);
+                let all = whole.left.iter().chain(&whole.right);
+                assert!(all.clone().all(|x| x.abs() < 4.0), "{wave} {note} {rate}");
+                o.window = Some((1.0, 1.0));
+                let part = render_with(&p, &o);
+                let from = rate as usize / 2;
+                assert_eq!(part.left, whole.left[from..from + part.left.len()]);
+                assert_eq!(part.right, whole.right[from..from + part.right.len()]);
+            }
+        }
+    }
+}
+
 /// osc -> node -> amp, one note for 0.75 s.
 fn through(wave: &str, note: &str, over: u32, node: Value) -> Vec<f32> {
     let mut p = tone(
@@ -728,6 +1043,10 @@ fn no_dc_and_mono_stays_mono() {
         assert!(mean.abs() < 1e-3, "{wave}: {mean}");
         assert!(o.report.mono && o.left == o.right);
     }
+    let fm = json!({"wave": "saw", "fm_depth": 2, "sync_st": 7});
+    let x = &render(&driven(fm, "fm", json!({"wave": "sine"}), "A4")).left[24_000..72_000];
+    let mean = x.iter().map(|x| f64::from(*x)).sum::<f64>() / x.len() as f64;
+    assert!(mean.abs() < 1e-3, "sync and fm: {mean}");
     let mut p = tone(json!({"wave": "saw"}), a4());
     p["instrument"]["voice_nodes"].as_array_mut().unwrap().push(json!(
         {"id": "d", "type": "drive", "inputs": {"in": "vca"}, "params": {"shape": "uneven", "drive_db": 20, "bias": 0.6}}));

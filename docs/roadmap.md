@@ -9,14 +9,19 @@
 - [ ] `ladder`: aliases at −70 dBc with resonance 0.8, `bass_keep` and 24 dB of drive on a 7 kHz note
 - [ ] `ladder`: a filter after one that sings is cut without ringing out
 - [ ] `svf`: with 24 dB of drive on a 7 kHz note, aliases at −41 dBc with `highpass`, slope 24, resonance 0.8 and the cutoff at 20 kHz; at −60 dBc with `notch`, slope 24 and the cutoff at 7 kHz
-- [ ] `osc`: phase modulation of a saw aliases
+- [ ] `osc`: phase modulation of a triangle, saw or pulse aliases unless `clean` is on
+- [ ] `osc`: with `clean`, a 1760 Hz note with a `pm_depth` of 24 from 5280 Hz aliases at up to −62 dBc, and a sine with a `sync_st` of 45 or more at up to −54 dBc; a sine with a `sync_st` of 60 already does at −65 dBc with a `pm_depth` of 4. `oversample` does not help
+- [ ] `osc`: a `pm_depth` of 1 from its own pitch halts the phase on the edge of a pulse with a `width` of 0.5: aliases at −70 dBc at 110 Hz
+- [ ] `osc`: `fm` and `clean` come out about 5 samples late at 48 kHz, 4 at 96 kHz, against a plain `osc` beside them, and as the modulator of another: a stack of three sines with `clean` differs from a plain one by 2 dB at 440 Hz and 10 dB at 1760 Hz
+- [ ] `osc`: an `fm_depth` of 16 over `sync_st` aliases at up to −64 dBc at 44.1 kHz and −56 dBc at 22.05 kHz
 
 ## Planned
 
 | Stage | Done when |
 | --- | --- |
 | Audio test bench | Finds every issue in `tests/regressions.rs`, under 60 s |
-| Sync, through-zero FM, audio-rate modulation, better unison | Pitch within 0.1 cent, aliases under −70 dBc |
+| Better unison | Level steady over voices and detune |
+| Audio-rate modulation of any parameter | Aliases under −70 dBc |
 | Wavetable import, morphing and warps | 1 LU between frames |
 | Modulated reverb, ensemble, phaser, multiband dynamics | Decay time within 5 % in three bands |
 | 12 reference instruments | Blind listening test |

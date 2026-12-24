@@ -1,4 +1,4 @@
-use crate::dsp::{bank, classic, hermite, random_at, Wave, BANKS};
+use crate::dsp::{bank, classic, hermite, random_at, OnePole, Oversampler, Wave, BANKS};
 use crate::registry::*;
 use std::f64::consts::TAU;
 
@@ -179,6 +179,32 @@ impl Copies {
         }
     }
 
+    /// The cycles a sample of copy `k` for each Hz of the pitch.
+    fn step(&self, k: usize, io: &Io) -> f64 {
+        let c = &self.copies[k];
+        let drift = io.params[self.drift].at(0);
+        let mut cents = if self.copies.len() == 1 {
+            0.0
+        } else {
+            c.at * io.params[self.detune].at(0)
+        };
+        if drift > 0.0 {
+            // A new aim every 0.4 s, reached smoothly.
+            let t = io.age as f64 / self.rate / 0.4;
+            let i = t.floor();
+            let f = t - i;
+            let f = f * f * (3.0 - 2.0 * f);
+            let a = random_at(c.key ^ 0xD21F7, i as i64);
+            let b = random_at(c.key ^ 0xD21F7, i as i64 + 1);
+            cents += drift * (a + (b - a) * f);
+        }
+        if cents == 0.0 {
+            1.0 / self.rate
+        } else {
+            (cents / 1200.0).exp2() / self.rate
+        }
+    }
+
     /// Runs every copy: `wave(phase, level)` gives a sample.
     fn run(
         &mut self,
@@ -188,26 +214,9 @@ impl Copies {
         mut wave: impl FnMut(f64, f64, usize) -> f64,
     ) {
         *io.out = Buf::ZERO;
-        let detune = io.params[self.detune].at(0);
-        let drift = io.params[self.drift].at(0);
-        let one = self.copies.len() == 1;
-        for c in &mut self.copies {
-            let mut cents = if one { 0.0 } else { c.at * detune };
-            if drift > 0.0 {
-                // A new aim every 0.4 s, reached smoothly.
-                let t = io.age as f64 / self.rate / 0.4;
-                let i = t.floor();
-                let f = t - i;
-                let f = f * f * (3.0 - 2.0 * f);
-                let a = random_at(c.key ^ 0xD21F7, i as i64);
-                let b = random_at(c.key ^ 0xD21F7, i as i64 + 1);
-                cents += drift * (a + (b - a) * f);
-            }
-            let m = if cents == 0.0 {
-                1.0
-            } else {
-                (cents / 1200.0).exp2()
-            } / self.rate;
+        for k in 0..self.copies.len() {
+            let m = self.step(k, io);
+            let c = &mut self.copies[k];
             if self.free && !self.started {
                 c.phase = (c.phase + io.frame as f64 * hz[0] * m).rem_euclid(1.0);
             }
@@ -230,6 +239,412 @@ impl Copies {
     }
 }
 
+/// Samples of a block at the higher rate, with the three before it.
+const FINE: usize = BLOCK * Oversampler::MOST + 3;
+/// The highest pitch in cycles a sample of the higher rate.
+const FASTEST: f64 = 0.125;
+/// The highest that FM takes the frequency to, on the same scale: above it the
+/// wave would alias at the higher rate itself.
+const WIDEST: f64 = 0.15;
+/// Half the jump of a saw as high as the one of the tables, which peaks at 1
+/// with its overshoot: pi / 2 over the sine integral of pi.
+const SAW: f64 = 0.848_18;
+
+/// One copy of the oscillator that takes sync and FM.
+struct Line {
+    /// The phase of the last four samples of the higher rate, sync left out.
+    phase: [f64; 4],
+    /// The cycle that restarts it, and its last step.
+    master: (f64, f64),
+    /// How far the cycle is moved to be in step, in cycles.
+    moved: f64,
+    /// The phase at the last restart.
+    zero: f64,
+    /// The last output of a sine, for its feedback.
+    last: f64,
+    /// The output of the two samples before, this one and the next.
+    y: [f64; 4],
+}
+
+/// The curve through four points between the middle two: value, slope, and how
+/// fast that changes.
+#[inline]
+fn curve(t: f64, p: &[f64; 4]) -> (f64, f64, f64) {
+    let c1 = 0.5 * (p[2] - p[0]);
+    let c2 = p[0] - 2.5 * p[1] + 2.0 * p[2] - 0.5 * p[3];
+    let c3 = 0.5 * (p[3] - p[0]) + 1.5 * (p[1] - p[2]);
+    (
+        ((c3 * t + c2) * t + c1) * t + p[1],
+        (3.0 * c3 * t + 2.0 * c2) * t + c1,
+        6.0 * c3 * t + 2.0 * c2,
+    )
+}
+
+impl Line {
+    /// A jump by `h` at `t` from the last sample to this one, drawn as the
+    /// integral of a cubic B-spline.
+    fn jump(&mut self, t: f64, h: f64) {
+        let far = |w: f64| w.powi(4) / 24.0;
+        let near = |w: f64| (0.25 + w + w * w * (1.5 + w - 0.75 * w * w)) / 6.0;
+        let d = 1.0 - t;
+        self.y[0] += h * far(d);
+        self.y[1] += h * near(d);
+        self.y[2] -= h * near(t);
+        self.y[3] -= h * far(t);
+    }
+
+    /// The same for a slope that changes by `h` a sample.
+    fn corner(&mut self, t: f64, h: f64) {
+        let far = |w: f64| w.powi(5) / 120.0;
+        let near =
+            |w: f64| (0.05 + w * (0.25 + w * (0.5 + w * (0.5 + w * (0.25 - 0.15 * w))))) / 6.0;
+        let d = 1.0 - t;
+        self.y[0] += h * far(d);
+        self.y[1] += h * near(d);
+        self.y[2] += h * near(t);
+        self.y[3] += h * far(t);
+    }
+
+    /// The same for a bend that changes by `h` a sample a sample.
+    fn bow(&mut self, t: f64, h: f64) {
+        let far = |w: f64| w.powi(6) / 720.0;
+        let near = |w: f64| {
+            let high = 1.0 / 6.0 + w * (0.125 + w * (0.05 - 0.025 * w));
+            (1.0 / 120.0 + w * (0.05 + w * (0.125 + w * high))) / 6.0
+        };
+        let d = 1.0 - t;
+        self.y[0] += h * far(d);
+        self.y[1] += h * near(d);
+        self.y[2] -= h * near(t);
+        self.y[3] -= h * far(t);
+        // The spline lifts a bow by a sixth of its bend.
+        self.jump(t, -h / 6.0);
+    }
+
+    /// The wave `kind` at the last of the middle two points of its phase `p`;
+    /// `restart` is the time of a sync between them. A pulse is a saw (2) less another (3).
+    #[inline]
+    fn wave(&mut self, kind: usize, p: &[f64; 4], restart: Option<f64>) -> f64 {
+        // Value, slope and bend a cycle.
+        let read = |x: f64| {
+            if kind == 0 {
+                let (s, c) = (TAU * x).sin_cos();
+                return (s, TAU * c, -TAU * TAU * s);
+            }
+            let up = |x: f64| x - x.floor();
+            if kind == 1 {
+                let x = up(x + 0.25);
+                let slope = if x < 0.5 { 4.0 } else { -4.0 };
+                (1.0 - 4.0 * (x - 0.5).abs(), slope, 0.0)
+            } else {
+                let size = if kind == 3 { -SAW } else { SAW };
+                (size * (2.0 * up(x) - 1.0), 2.0 * size, 0.0)
+            }
+        };
+        let (mut from, mut zero, mut a) = (0.0, self.zero, p[1] - self.zero);
+        if let Some(t) = restart {
+            let (now, speed, more) = curve(t, p);
+            self.edges(kind, p, zero, (0.0, t), (a, now - zero));
+            let end = read(now - zero);
+            (from, zero) = (t, curve(t, &self.phase).0);
+            a = now - zero;
+            let start = read(a);
+            self.jump(t, start.0 - end.0);
+            let turn = start.1 - end.1;
+            self.corner(t, turn * speed);
+            self.bow(t, turn * more + (start.2 - end.2) * speed * speed);
+        }
+        let b = p[2] - zero;
+        self.edges(kind, p, zero, (from, 1.0), (a, b));
+        read(b).0
+    }
+
+    /// Rounds the edges of a wave that goes from `a` to `b` between two times.
+    #[inline]
+    fn edges(
+        &mut self,
+        kind: usize,
+        p: &[f64; 4],
+        zero: f64,
+        span: (f64, f64),
+        (a, b): (f64, f64),
+    ) {
+        if kind == 1 {
+            // Corners at a quarter and at three quarters, the first the top.
+            let half = |x: f64| 2.0 * x + 0.5;
+            let ends = (half(a), half(b));
+            self.passes(&p.map(half), 2.0 * zero, span, ends, |l, t, k, _| {
+                let (_, speed, more) = curve(t, p);
+                let turn = if k.rem_euclid(2.0) == 1.0 { -8.0 } else { 8.0 };
+                l.corner(t, turn * speed.abs());
+                l.bow(t, turn * more * speed.signum());
+            });
+        } else if kind > 1 {
+            let h = if kind == 3 { 2.0 * SAW } else { -2.0 * SAW };
+            self.passes(p, zero, span, (a, b), |l, t, _, dir| l.jump(t, h * dir));
+        }
+    }
+
+    /// Calls `f` with the time, the number and the direction of every whole
+    /// number that the phase `p`, counted from `zero`, passes on its way
+    /// between two times.
+    #[inline]
+    fn passes(
+        &mut self,
+        p: &[f64; 4],
+        zero: f64,
+        (from, to): (f64, f64),
+        (a, b): (f64, f64),
+        mut f: impl FnMut(&mut Self, f64, f64, f64),
+    ) {
+        let (early, late) = (p[2] - p[0], p[3] - p[1]);
+        if early * late < 0.0 {
+            // It turns round: what it passes twice counts too.
+            let mut t = early / (early - late);
+            for _ in 0..2 {
+                t -= 2.0 * curve(t, p).1 / (late - early);
+            }
+            if from < t && t < to {
+                let top = curve(t, p).0 - zero;
+                self.passes_one_way(p, zero, (from, t), (a, top), 6, &mut f);
+                self.passes_one_way(p, zero, (t, to), (top, b), 6, &mut f);
+                return;
+            }
+        }
+        self.passes_one_way(p, zero, (from, to), (a, b), 2, &mut f);
+    }
+
+    #[inline]
+    fn passes_one_way(
+        &mut self,
+        p: &[f64; 4],
+        zero: f64,
+        (from, to): (f64, f64),
+        (a, b): (f64, f64),
+        steps: usize,
+        f: &mut impl FnMut(&mut Self, f64, f64, f64),
+    ) {
+        let (low, high) = (a.floor(), b.floor());
+        // More in one sample is far over what can be heard.
+        if low == high || (low - high).abs() > 8.0 {
+            return;
+        }
+        let up = high > low;
+        let (mut k, dir) = if up { (low + 1.0, 1.0) } else { (low, -1.0) };
+        for _ in 0..(high - low).abs() as usize {
+            let mut t = (from + (to - from) * (k - a) / (b - a)).clamp(from, to);
+            for _ in 0..steps {
+                let (y, slope, _) = curve(t, p);
+                if slope.abs() > 1e-9 {
+                    t = (t - (y - zero - k) / slope).clamp(from, to);
+                }
+            }
+            f(self, t, k, dir);
+            k += dir;
+        }
+    }
+}
+
+/// Whether an osc with these inputs and highest settings is an [`Edges`].
+fn needs_edges(inputs: &[usize], fm_depth: f64, sync: f64, clean: bool) -> bool {
+    sync > 0.0 || inputs[1] > 0 && fm_depth > 0.0 || inputs[0] > 0 && clean
+}
+
+/// The oscillator for sync, FM and clean phase modulation: it runs at a
+/// multiple of the engine's rate and rounds every jump and corner where it
+/// falls between two samples.
+struct Edges {
+    lines: Vec<Line>,
+    /// How far the phase is bent, and with the width of a pulse on top.
+    bent: Box<[[f64; FINE]; 2]>,
+    fm: Box<[f64; FINE]>,
+    ups: [Option<Oversampler>; 2],
+    down: Vec<Oversampler>,
+    dc: Vec<OnePole>,
+    factor: usize,
+    width: Option<f64>,
+    sync: Option<usize>,
+    depth: usize,
+    /// How many samples the cycles run ahead: as late as what bends them, or
+    /// else early enough to come out on time.
+    ahead: f64,
+}
+
+impl Edges {
+    /// `None` when the plain oscillator does.
+    fn new(s: &Setup) -> Option<Self> {
+        let (depth, sync) = (s.highest("fm_depth"), s.highest("sync_st"));
+        if !needs_edges(s.inputs, depth, sync, s.switch("clean")) {
+            return None;
+        }
+        let (pm, fm) = (s.inputs[0] > 0, s.inputs[1] > 0);
+        let over = Oversampler::new(s.rate);
+        let (up, down) = over.lag();
+        let fine = 1.0 / Oversampler::factor(s.rate) as f64;
+        let ahead = if pm || fm {
+            -up - fine
+        } else {
+            down + 2.0 * fine
+        };
+        Some(Edges {
+            lines: Vec::new(),
+            bent: Box::new([[0.0; FINE]; 2]),
+            fm: Box::new([0.0; FINE]),
+            ups: [pm.then(|| over.clone()), fm.then(|| over.clone())],
+            down: vec![over; s.channels],
+            dc: vec![OnePole::default(); s.channels],
+            factor: Oversampler::factor(s.rate),
+            width: None,
+            sync: (sync > 0.0).then(|| s.param("sync_st")),
+            depth: s.param("fm_depth"),
+            ahead,
+        })
+    }
+
+    /// Brings what bends the phase and the pitch to the higher rate.
+    fn inputs(&mut self, io: &Io, pm: &[f64; BLOCK], width: Option<usize>) {
+        let f = self.factor;
+        let [bent, wide] = &mut *self.bent;
+        if let Some(up) = &mut self.ups[0] {
+            for (i, x) in pm.iter().enumerate().take(io.n) {
+                bent[3 + i * f..][..f].copy_from_slice(&up.up(*x)[..f]);
+            }
+        }
+        if let Some(up) = &mut self.ups[1] {
+            for i in 0..io.n {
+                let x = io.ports[1].l[i] * io.params[self.depth].at(i);
+                self.fm[1 + i * f..][..f].copy_from_slice(&up.up(x)[..f]);
+            }
+        }
+        if let Some(width) = width {
+            let mut last = self.width.unwrap_or_else(|| {
+                wide[..3].fill(io.params[width].at(0));
+                io.params[width].at(0)
+            });
+            for i in 0..io.n {
+                let to = io.params[width].at(i);
+                for k in 0..f {
+                    let w = last + (to - last) * (k + 1) as f64 / f as f64;
+                    wide[3 + i * f + k] = bent[3 + i * f + k] + w;
+                }
+                last = to;
+            }
+            self.width = Some(last);
+        }
+    }
+
+    fn run(&mut self, io: &mut Io, hz: &[f64; BLOCK], copies: &Copies, wave: usize, fb: usize) {
+        let f = self.factor;
+        let fine = io.n * f;
+        let sync = self.sync.map(|p| &io.params[p]);
+        let ratio = |i: usize| sync.map_or(1.0, |t| (t.at(i) / 12.0).exp2());
+        let moving = sync.is_some_and(|t| t.moving());
+        let feedback = &io.params[fb];
+        let depth = &io.params[self.depth];
+        let catch_up = 200.0 / copies.rate;
+        if self.lines.is_empty() {
+            for (k, c) in copies.copies.iter().enumerate() {
+                let far = if copies.free {
+                    io.frame as f64 * hz[0] * copies.step(k, io)
+                } else {
+                    0.0
+                };
+                let moved = self.ahead * hz[0] * copies.step(k, io);
+                let at = (c.phase + far).rem_euclid(1.0) + moved;
+                let at = if at < 1.0 { at } else { at.fract() };
+                self.lines.push(Line {
+                    phase: [at * ratio(0); 4],
+                    master: (at, 0.0),
+                    moved,
+                    zero: 0.0,
+                    last: 0.0,
+                    y: [0.0; 4],
+                });
+            }
+        }
+        let mut out = [[0.0; FINE]; 2];
+        for (k, (line, c)) in self.lines.iter_mut().zip(&copies.copies).enumerate() {
+            let m = copies.step(k, io) / f as f64;
+            let pan = if self.down.len() == 2 {
+                [c.pan.0 * copies.gain, c.pan.1 * copies.gain]
+            } else {
+                [copies.gain, 0.0]
+            };
+            let mut r = ratio(0);
+            for (i, hz) in hz.iter().enumerate().take(io.n) {
+                if moving {
+                    r = ratio(i);
+                }
+                let step = (hz * m).min(FASTEST);
+                let own = (step * r).min(FASTEST);
+                let depth = depth.at(i);
+                let room = (WIDEST / own - 1.0).max(0.0);
+                let held = if depth > room { room / depth } else { 1.0 };
+                // A new pitch moves the cycle in about 5 ms, not at once.
+                let late = (self.ahead * step * f as f64 - line.moved) * catch_up;
+                let late = late.max(-0.5 * step * f as f64);
+                line.moved += late;
+                let step = step + late / f as f64;
+                let slip = late * r / f as f64;
+                let fb = if wave == 0 { feedback.at(i) / TAU } else { 0.0 };
+                let whole = line.phase[3].floor();
+                line.phase.iter_mut().for_each(|p| *p -= whole);
+                for j in i * f..(i + 1) * f {
+                    let [_, a, b, c] = line.phase;
+                    line.phase = [
+                        a,
+                        b,
+                        c,
+                        c + own + slip + own * held * 0.5 * (self.fm[j] + self.fm[j + 1]),
+                    ];
+                    let step = std::mem::replace(&mut line.master.1, step);
+                    let restart = if sync.is_some() {
+                        let was = line.master.0;
+                        line.master.0 = was + step;
+                        (line.master.0 >= 1.0).then(|| {
+                            line.master.0 -= 1.0;
+                            ((1.0 - was) / step).clamp(0.0, 1.0)
+                        })
+                    } else {
+                        None
+                    };
+                    let own_bend = fb * line.last;
+                    let p = std::array::from_fn(|i| line.phase[i] + self.bent[0][j + i] + own_bend);
+                    let mut y = line.wave(wave, &p, restart);
+                    if wave == 0 {
+                        line.last = 0.5 * (line.last + y);
+                    } else if wave == 3 {
+                        let p = std::array::from_fn(|i| line.phase[i] + self.bent[1][j + i]);
+                        y += line.wave(2, &p, restart);
+                    }
+                    if let Some(t) = restart {
+                        line.zero = curve(t, &line.phase).0;
+                    }
+                    line.y[2] += y;
+                    let y = line.y[0];
+                    line.y = [line.y[1], line.y[2], line.y[3], 0.0];
+                    out[0][j] += y * pan[0];
+                    out[1][j] += y * pan[1];
+                }
+            }
+        }
+        for b in &mut *self.bent {
+            b.copy_within(fine..fine + 3, 0);
+        }
+        self.fm[0] = self.fm[fine];
+        // A sound that is started again, or bent by itself, has an offset.
+        let dc = OnePole::coef(5.0, copies.rate);
+        for (c, down) in self.down.iter_mut().enumerate() {
+            for i in 0..io.n {
+                let mut b = [0.0; Oversampler::MOST];
+                b[..f].copy_from_slice(&out[c][i * f..][..f]);
+                let y = down.down(b);
+                io.out.ch_mut(c)[i] = y - self.dc[c].lp(y, dc);
+            }
+        }
+    }
+}
+
 struct Osc {
     pitch: Pitch,
     copies: Copies,
@@ -240,6 +655,7 @@ struct Osc {
     last: [f64; 9],
     pm: bool,
     stereo: bool,
+    edges: Option<Edges>,
 }
 
 impl Module for Osc {
@@ -251,6 +667,11 @@ impl Module for Osc {
             for (i, p) in pm.iter_mut().enumerate().take(io.n) {
                 *p = io.ports[0].l[i] * io.params[self.depth].at(i) / TAU;
             }
+        }
+        if let Some(e) = &mut self.edges {
+            e.inputs(io, &pm, (self.wave == 3).then_some(self.width));
+            e.run(io, &hz, &self.copies, self.wave, self.feedback);
+            return;
         }
         let bend = |p: f64, i: usize| {
             let x = p + pm[i];
@@ -323,21 +744,53 @@ pub(super) fn osc() -> ModuleDef {
             "radians",
             "a sine bent by itself: towards a saw, then noise",
         ),
+        ParamDef::switch(
+            "clean",
+            false,
+            "phase modulation through `pm` without aliases, at a higher cost; always so with `fm` or `sync_st`",
+        ),
+        ParamDef::linear(
+            "fm_depth",
+            (0.0, 16.0),
+            0.0,
+            "",
+            "how far a source at full level on `fm` moves the frequency, in times the pitch; above 1 it runs backwards too; held where a full-level source would push the wave past about 55 kHz, lower at rates under 48 kHz, so a quieter source is held early",
+        ),
+        ParamDef::linear(
+            "sync_st",
+            (0.0, 60.0),
+            0.0,
+            "semitones",
+            "hard sync: the wave runs this far above the note and starts again with each of its cycles; `fm` then moves the wave, not the note",
+        ),
     ]);
     params.extend(phase_params());
     params.extend(unison_params());
     ModuleDef {
         id: "osc",
         group: "source",
-        summary: "oscillator: sine, triangle, saw, pulse with PWM; FM through pm; unison",
+        summary: "oscillator: sine, triangle, saw, pulse with PWM; FM through pm or fm; hard sync; unison",
         inputs: vec![
             PortDef::audio("pm", "bends the phase: connect another osc for FM")
                 .optional()
                 .one_channel(),
+            PortDef::audio(
+                "fm",
+                "moves the frequency, linear and through zero; the pitch holds when its mean is 0",
+            )
+            .optional()
+            .one_channel(),
         ],
         params,
         channels: stereo,
         cost: |r| {
+            let (depth, sync) = (r.bounds("fm_depth").1, r.bounds("sync_st").1);
+            if needs_edges(r.inputs, depth, sync, r.switch("clean")) {
+                let one = [28.0, 22.0, 16.0, 36.0][r.choice("wave")];
+                let ways = stereo(r) + r.inputs.iter().filter(|c| **c > 0).count();
+                let fine = 8.0 * ways as f64 + one * r.bounds("unison").1;
+                return 10.0 + fine * Oversampler::factor(r.rate) as f64;
+            }
             let one = [16.0, 11.0, 11.0, 19.0][r.choice("wave")];
             10.0 + one * r.bounds("unison").1
         },
@@ -352,6 +805,7 @@ pub(super) fn osc() -> ModuleDef {
                 last: [0.0; 9],
                 pm: s.inputs[0] > 0,
                 stereo: s.channels == 2,
+                edges: Edges::new(s),
             })
         },
         ..ModuleDef::blank()

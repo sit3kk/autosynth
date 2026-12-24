@@ -190,6 +190,29 @@ impl Oversampler {
     /// rate in order.
     #[inline]
     pub fn run(&mut self, x: f64, mut f: impl FnMut(f64) -> f64) -> f64 {
+        let mut b = self.up(x);
+        for v in &mut b[..1 << self.up.len()] {
+            *v = f(*v);
+        }
+        self.down(b)
+    }
+
+    /// How many samples of the lower rate `up` and `down` are late, at low
+    /// frequencies.
+    pub fn lag(&self) -> (f64, f64) {
+        let (mut up, mut down, mut size) = (0.0, 0.0, 1.0);
+        for s in &self.up {
+            let all: f64 = s.a[..s.n].iter().map(|a| (1.0 - a) / (1.0 + a)).sum();
+            up += (0.5 * all + 0.25) * size;
+            down += (0.5 * all - 0.25) * size;
+            size *= 0.5;
+        }
+        (up, down)
+    }
+
+    /// One sample as those of the higher rate; the first `factor` are used.
+    #[inline]
+    pub fn up(&mut self, x: f64) -> [f64; Self::MOST] {
         let mut b = [0.0; Self::MOST];
         b[0] = x;
         let mut n = 1;
@@ -203,9 +226,13 @@ impl Oversampler {
             }
             n *= 2;
         }
-        for v in &mut b[..n] {
-            *v = f(*v);
-        }
+        b
+    }
+
+    /// The samples of the higher rate as one.
+    #[inline]
+    pub fn down(&mut self, mut b: [f64; Self::MOST]) -> f64 {
+        let mut n = 1 << self.down.len();
         for s in self.down.iter_mut().rev() {
             n /= 2;
             for i in 0..n {
