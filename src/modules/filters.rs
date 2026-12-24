@@ -10,6 +10,30 @@ const LADDER_FEEDBACK: f64 = 1.0375;
 /// Time constants in a fall of 60 dB.
 pub(super) const SIXTY_DB: f64 = 6.907_755_278_982_137;
 
+/// A cutoff that audio moves, for a filter that runs in an [`Oversampler`]:
+/// at its rate, and as late as the sound that goes through it.
+#[derive(Default)]
+pub(super) struct Sweep(Option<(f64, Oversampler)>);
+
+impl Sweep {
+    /// The cutoff in Hz for each sample of the higher rate.
+    pub(super) fn run(&mut self, hz: f64, rate: f64) -> [f64; Oversampler::MOST] {
+        let x = hz.log2();
+        // From where it starts, not from 0.
+        let (first, over) = self.0.get_or_insert_with(|| (x, Oversampler::new(rate)));
+        over.up(x - *first)
+            .map(|y| (y + *first).exp2().min(0.45 * rate))
+    }
+}
+
+pub(super) fn sweep_cost(r: &Reach) -> f64 {
+    if r.audio("cutoff_hz") {
+        36.0 * Oversampler::factor(r.rate) as f64
+    } else {
+        0.0
+    }
+}
+
 struct Filter {
     mode: usize,
     steep: bool,
@@ -75,9 +99,10 @@ impl Module for Filter {
             &io.params[self.resonance],
             io.params[self.track].at(0),
         );
+        let hold = if c.audio() { 1 } else { HOLD };
         let mut i = 0;
         while i < io.n {
-            let end = (i + HOLD).min(io.n);
+            let end = (i + hold).min(io.n);
             let g = prewarp(tracked(c.at(end - 1), t, io.note.hz[end - 1]), self.rate);
             let k = damping(q.at(end - 1));
             for ch in 0..self.channels {
@@ -121,7 +146,7 @@ pub(super) fn filter() -> ModuleDef {
                 "what passes",
             ),
             ParamDef::choice("slope", &["12", "24"], "12", "dB an octave"),
-            ParamDef::log("cutoff_hz", (20.0, 20000.0), 2000.0, "Hz", "the corner"),
+            ParamDef::log("cutoff_hz", (20.0, 20000.0), 2000.0, "Hz", "the corner").audio_rate(),
             ParamDef::linear(
                 "resonance",
                 (0.0, 1.0),
@@ -142,7 +167,8 @@ pub(super) fn filter() -> ModuleDef {
         settles: |_| 0.3,
         cost: |r| {
             let stages = 1.0 + r.choice("slope") as f64;
-            6.0 + 6.0 * stages * like_input(r) as f64
+            let audio = if r.audio("cutoff_hz") { 13.0 } else { 0.0 };
+            6.0 + 6.0 * stages * like_input(r) as f64 + audio
         },
         make: |s| {
             Box::new(Filter {
@@ -167,6 +193,7 @@ struct Ladder {
     s: Vec<(Oversampler, Rungs)>,
     /// The make-up gain a block ago.
     down: f64,
+    sweep: Sweep,
 }
 
 /// The four capacitors of one channel.
@@ -270,17 +297,27 @@ impl Module for Ladder {
         let track = io.params[track].at(0);
         let rate = self.rate * Oversampler::factor(self.rate) as f64;
         let c = if self.diode { &DIODE } else { &TRANSISTOR };
+        let audio = io.params[cutoff].audio();
+        let hold = if audio { 1 } else { HOLD };
         let mut i = 0;
         while i < io.n {
-            let end = (i + HOLD).min(io.n);
+            let end = (i + hold).min(io.n);
             let j = end - 1;
             let hz = tracked(io.params[cutoff].at(j), track, io.note.hz[j]);
             let hz = hz.min(0.45 * self.rate);
-            let w = TAU * hz / rate;
             let q = LADDER_FEEDBACK * io.params[resonance].at(j);
-            let sharp = 1.0 + c.late.0 * w + c.loud * (q - 1.0).max(0.0);
-            let g = prewarp(hz, rate) * c.corner * sharp;
-            let k = c.feedback * q / (1.0 + c.late.1 * w);
+            let tuned = |hz: f64| {
+                let w = TAU * hz / rate;
+                let sharp = 1.0 + c.late.0 * w + c.loud * (q - 1.0).max(0.0);
+                let g = prewarp(hz, rate) * c.corner * sharp;
+                (g, c.feedback * q / (1.0 + c.late.1 * w))
+            };
+            let (g, k) = tuned(hz);
+            let tuned = if audio {
+                self.sweep.run(hz, self.rate).map(tuned)
+            } else {
+                [(g, k); Oversampler::MOST]
+            };
             let d = db(io.params[drive].at(j));
             // Resonance thins the lows of a ladder; this gives them back.
             let up = d * (1.0 + io.params[bass].at(j) * k * 0.6);
@@ -298,10 +335,18 @@ impl Module for Ladder {
                 let x = io.ports[0].ch(ch);
                 let o = io.out.ch_mut(ch);
                 for j in i..end {
+                    let mut tuned = tuned.iter();
+                    let mut next = || *tuned.next().expect("one for each sample");
                     o[j] = if self.diode {
-                        over.run(x[j], |x| down * s.tick::<true>(up * x, g, k))
+                        over.run(x[j], |x| {
+                            let (g, k) = next();
+                            down * s.tick::<true>(up * x, g, k)
+                        })
                     } else {
-                        over.run(x[j], |x| down * s.tick::<false>(up * x, g, k))
+                        over.run(x[j], |x| {
+                            let (g, k) = next();
+                            down * s.tick::<false>(up * x, g, k)
+                        })
                     };
                 }
             }
@@ -325,7 +370,7 @@ pub(super) fn ladder() -> ModuleDef {
                 "transistor",
                 "transistor is round and full; diode is rubbery and brighter under the corner's peak, with thinner lows",
             ),
-            ParamDef::log("cutoff_hz", (20.0, 20000.0), 800.0, "Hz", "the corner"),
+            ParamDef::log("cutoff_hz", (20.0, 20000.0), 800.0, "Hz", "the corner").audio_rate(),
             ParamDef::linear(
                 "resonance",
                 (0.0, 1.0),
@@ -358,7 +403,9 @@ pub(super) fn ladder() -> ModuleDef {
         channels: like_input,
         ends: Ends::After(ladder_ring),
         settles: |_| 0.3,
-        cost: |r| 10.0 + (108 * Oversampler::factor(r.rate) * like_input(r)) as f64,
+        cost: |r| {
+            10.0 + (108 * Oversampler::factor(r.rate) * like_input(r)) as f64 + sweep_cost(r)
+        },
         make: |s| {
             Box::new(Ladder {
                 p: [
@@ -373,6 +420,7 @@ pub(super) fn ladder() -> ModuleDef {
                 rate: s.rate,
                 s: vec![(Oversampler::new(s.rate), Rungs::default()); s.channels],
                 down: 1.0,
+                sweep: Sweep::default(),
             })
         },
         ..ModuleDef::blank()
@@ -475,5 +523,20 @@ pub(super) fn eq() -> ModuleDef {
             })
         },
         ..ModuleDef::blank()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sweep_starts_where_the_cutoff_is() {
+        for rate in [22_050.0, 48_000.0, 192_000.0] {
+            let mut s = Sweep::default();
+            for hz in s.run(1000.0, rate) {
+                assert!((hz - 1000.0).abs() < 1e-6, "{rate}: {hz}");
+            }
+        }
     }
 }

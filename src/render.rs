@@ -15,7 +15,7 @@ use crate::registry::{Buf, Io, Module, NoteNow, Setup, Track, Turns, BLOCK, TICK
 use crate::schedule::{schedule, NoteOn, Schedule, VoicePlan, What};
 use serde::Serialize;
 
-/// Samples between two values of a moving parameter.
+/// Samples between two values of a moving parameter that no audio moves.
 const STEP: usize = 4;
 /// The longest the shared graph is run up before the first frame.
 const LONGEST_SETTLE: f64 = 30.0;
@@ -1012,6 +1012,7 @@ fn first_track(p: &Option<ParamPlan>) -> Track {
     Track {
         v: [v; BLOCK],
         moving,
+        audio: p.as_ref().is_some_and(|p| p.audio),
     }
 }
 
@@ -1110,8 +1111,9 @@ impl Graph {
                     p.last = value(0);
                 }
                 let mut i = 0;
+                let hop = if t.audio { 1 } else { STEP };
                 while i < n {
-                    let end = (i + STEP).min(n);
+                    let end = (i + hop).min(n);
                     let v = value(end - 1);
                     let step = (v - p.last) / (end - i) as f64;
                     for (j, x) in t.v[i..end].iter_mut().enumerate() {
