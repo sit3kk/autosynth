@@ -204,6 +204,23 @@ fn clean_phase_modulation_has_the_partials_of_the_plain_one() {
 }
 
 #[test]
+fn clean_phase_modulation_keeps_in_step_after_a_jump_of_the_pitch() {
+    let of = |clean: bool| {
+        let osc = json!({"wave": "sine", "clean": clean, "pm_depth": 2});
+        let mut p = driven(osc, "pm", json!({"wave": "sine", "ratio": 2}), "A6");
+        let points = json!([{"beat": 0, "value": -36, "curve": "hold"}, {"beat": 0.4, "value": 0}]);
+        p["performance"]["automation"] = json!([
+            {"target": "osc.tune_st", "smooth_ms": 0, "points": points},
+            {"target": "by.tune_st", "smooth_ms": 0, "points": points}]);
+        partials(&p, 48_000, 1760.0)
+    };
+    for (k, (a, b)) in of(false).iter().zip(of(true)).enumerate().step_by(2) {
+        let said = format!("partial {}: {a:.2}, {b:.2}", k + 1);
+        assert!((a - b).abs() < 0.05, "{said}");
+    }
+}
+
+#[test]
 fn linear_fm_has_the_partials_of_the_ideal_one() {
     use std::f64::consts::TAU;
     for (ratio, depth) in [(1.0, 2.0), (2.0, 2.0), (1.0, 5.0)] {
@@ -282,6 +299,7 @@ fn sync_and_fm_depth_move_within_a_block() {
         if param == "sync_st" {
             p["instrument"]["voice_nodes"][1]["inputs"] = json!({});
         }
+        p["instrument"]["oversample"] = json!(1);
         let lfo = json!({"id": "wob", "type": "lfo", "params": {"rate_hz": 27.5}});
         p["instrument"]["voice_nodes"]
             .as_array_mut()
@@ -290,7 +308,7 @@ fn sync_and_fm_depth_move_within_a_block() {
         p["instrument"]["modulation"] =
             json!([{"from": "wob", "to": format!("osc.{param}"), "amount": by}]);
         let under = off_harmonic(&render(&p).left[14_400..80_000], 48_000, 27.5);
-        assert!(under > 55.0, "{param}: {under:.1} dB");
+        assert!(under > 80.0, "{param}: {under:.1} dB");
     }
 }
 
