@@ -173,7 +173,7 @@ fn driven(osc: Value, port: &str, by: Value, note: &str) -> Value {
 }
 
 /// The partials of a note over its length but the ends.
-fn partials(p: &Value, rate: u32, f0: f64) -> Vec<f64> {
+fn osc_partials(p: &Value, rate: u32, f0: f64) -> Vec<f64> {
     let o = Options {
         rate,
         ..Options::default()
@@ -192,7 +192,7 @@ fn clean_phase_modulation_has_the_partials_of_the_plain_one() {
                 let of = |clean: bool| {
                     let osc = json!({"wave": "sine", "clean": clean, "pm_depth": 2});
                     let by = json!({"wave": "sine", "ratio": ratio});
-                    partials(&driven(osc, "pm", by, note), rate, f0)
+                    osc_partials(&driven(osc, "pm", by, note), rate, f0)
                 };
                 for (k, (a, b)) in of(false).iter().zip(of(true)).enumerate() {
                     let said = format!("{note} {rate} {ratio}, partial {}: {a:.2}, {b:.2}", k + 1);
@@ -212,7 +212,7 @@ fn clean_phase_modulation_keeps_in_step_after_a_jump_of_the_pitch() {
         p["performance"]["automation"] = json!([
             {"target": "osc.tune_st", "smooth_ms": 0, "points": points},
             {"target": "by.tune_st", "smooth_ms": 0, "points": points}]);
-        partials(&p, 48_000, 1760.0)
+        osc_partials(&p, 48_000, 1760.0)
     };
     for (k, (a, b)) in of(false).iter().zip(of(true)).enumerate().step_by(2) {
         let said = format!("partial {}: {a:.2}, {b:.2}", k + 1);
@@ -241,7 +241,7 @@ fn linear_fm_has_the_partials_of_the_ideal_one() {
             for rate in [48_000, 96_000] {
                 let osc = json!({"wave": "sine", "fm_depth": depth});
                 let p = driven(osc, "fm", json!({"wave": "sine", "ratio": ratio}), note);
-                for (k, (a, b)) in partials(&p, rate, f0).iter().zip(&ideal).enumerate() {
+                for (k, (a, b)) in osc_partials(&p, rate, f0).iter().zip(&ideal).enumerate() {
                     let said = format!("{note} {rate} {ratio}, partial {}: {a:.2}, {b:.2}", k + 1);
                     assert!((a - b).abs() < 0.2 || a.max(*b) < -100.0, "{said}");
                 }
