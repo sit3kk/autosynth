@@ -17,6 +17,8 @@ pub mod limits {
     pub const VOICE_NODES: usize = 24;
     /// Nodes of the shared graph.
     pub const SHARED_NODES: usize = 16;
+    /// Buses beside `voice_out`.
+    pub const VOICE_BUSES: usize = 4;
     /// Sources summed into one input.
     pub const INPUTS_PER_PORT: usize = 8;
     /// Modulation routes.
@@ -72,6 +74,10 @@ pub struct Instrument {
     pub voice_nodes: Vec<Node>,
     /// The voice node whose audio is the voice.
     pub voice_out: String,
+    /// More outputs of the voice, each a name and a voice node; the shared
+    /// graph reads the sum over the voices as `voices.<name>`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub voice_buses: BTreeMap<String, String>,
     /// The graph after the sum of the voices, which it reads as `voices`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_nodes: Vec<Node>,
@@ -213,8 +219,8 @@ pub struct Sources(pub Vec<Source>);
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
-    /// A node id, `voices` in the shared graph, or `note.<name>` for a
-    /// control port of the voice graph.
+    /// A node id, `voices` or `voices.<bus>` in the shared graph, or
+    /// `note.<name>` for a control port of the voice graph.
     pub from: String,
     /// Its level.
     #[serde(default, skip_serializing_if = "is_zero")]

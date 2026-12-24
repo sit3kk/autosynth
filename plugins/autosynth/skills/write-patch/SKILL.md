@@ -34,6 +34,8 @@ These pass the check; the first two give a notice:
 - A macro that the performance automates is set. The automation wins; change its points, or take the lane out.
 - The `adsr` is not connected. It shapes the level only through the `gain` input of an `amp`: `"inputs": {"in": "filt", "gain": "env"}`.
 - `shared_nodes` without `out`: the effects are not heard. `out` names the last one.
+- An effect on `voices` that should leave the sub or the strike dry. Give that part an output of its own, `"voice_buses": {"sub": "sub_vca"}`, take it out of `voice_out`, and add `voices.sub` after the effect: `"inputs": {"in": ["room", "voices.sub"]}` of a shared `amp`.
+- A bus without an envelope. It ends every voice 5 ms after its note, the other outputs too; put an `amp` with an `adsr` before it.
 - `bar` or `beat` counted from 1. Both start at 0, so the phrase comes late, and is refused only when it runs past the end.
 - Chords at a `level_db` that suits one note. Voices add up; start near -18 for chords and -9 for a mono line.
 
@@ -41,7 +43,7 @@ These are refused:
 
 - `amount` of a route in Hz. For a parameter with `modulate_in: octaves` it is octaves, -12 to 12.
 - `degree` without `key` in the performance, or `degree` and `note` together. `note` is a name such as `F#2`, not a number.
-- An effect of scope `shared` among `voice_nodes`, or a shared node that reads a voice node. The first effect reads `voices`.
+- An effect of scope `shared` among `voice_nodes`, or a shared node that reads a voice node. The first effect reads `voices`, or a bus as `voices.<name>`.
 - An oscillator as the source of a `modulation`. Use `lfo`, `adsr`, `points` or `note.*`.
 
 ## Complete patches
