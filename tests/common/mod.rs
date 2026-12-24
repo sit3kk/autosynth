@@ -77,3 +77,51 @@ pub fn cents(a: f64, b: f64) -> f64 {
 pub fn first_over(x: &[f32], level: f32) -> usize {
     x.iter().position(|x| x.abs() > level).unwrap_or(usize::MAX)
 }
+
+/// How far the loudest thing that is no multiple of `f0` lies under the
+/// loudest that is, in dB, up to 20 kHz or 0.45 of the rate.
+pub fn off_harmonic(x: &[f32], rate: u32, f0: f64) -> f64 {
+    let n = 1usize << x.len().ilog2();
+    let mut re: Vec<f64> = (0..n)
+        .map(|i| {
+            let t = std::f64::consts::TAU * i as f64 / n as f64;
+            let w =
+                0.35875 - 0.48829 * t.cos() + 0.14128 * (2.0 * t).cos() - 0.01168 * (3.0 * t).cos();
+            f64::from(x[i]) * w
+        })
+        .collect();
+    let mut im = vec![0.0; n];
+    autosynth::dsp::fft(&mut re, &mut im, false);
+    let bin = f64::from(rate) / n as f64;
+    let (mut on, mut off) = (1e-30f64, 1e-30f64);
+    for k in 0..(20_000f64.min(0.45 * f64::from(rate)) / bin) as usize {
+        let p = re[k].powi(2) + im[k].powi(2);
+        let hz = k as f64 * bin;
+        if (hz - (hz / f0).round() * f0).abs() > 6.0 * bin {
+            off = off.max(p);
+        } else {
+            on = on.max(p);
+        }
+    }
+    10.0 * (on / off).log10()
+}
+
+/// How far a sound that holds a partial near `hz` is from it, in cents: the
+/// turn of its phase between the first and the last third.
+pub fn off_pitch(x: &[f32], rate: u32, hz: f64) -> f64 {
+    let n = x.len() / 3;
+    let turn = |from: usize| {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, x) in x[from..from + n].iter().enumerate() {
+            let w = 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / n as f64).cos();
+            let p = (hz * (from + i) as f64 / f64::from(rate)).fract();
+            let (s, c) = (std::f64::consts::TAU * p).sin_cos();
+            re += f64::from(*x) * w * c;
+            im -= f64::from(*x) * w * s;
+        }
+        im.atan2(re) / std::f64::consts::TAU
+    };
+    let d = turn(2 * n) - turn(0);
+    let d = (d - d.round()) * f64::from(rate) / (2 * n) as f64;
+    cents(hz + d, hz)
+}
