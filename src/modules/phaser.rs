@@ -196,7 +196,7 @@ pub(super) fn phaser() -> ModuleDef {
                 (0.0, 10.0),
                 0.3,
                 "Hz",
-                "speed of the sweep; in a loop, the nearest that fits it; 0 stands still at `center_hz`, for an envelope or `lfo` to move",
+                "speed of the sweep; in a loop, the nearest that fits it; 0 stands still at `center_hz`, for an envelope or `lfo` to move; one that moves to 0 stops the sweep where it is",
             ),
             ParamDef::log(
                 "center_hz",
@@ -233,7 +233,7 @@ pub(super) fn phaser() -> ModuleDef {
         ends: Ends::After(ring),
         settles: |r| 1.2 * ring(r) + 0.05,
         turns: |_| Some("rate_hz"),
-        cost: |r| (channels(r) * (15 + 6 * pairs(r.choice("stages")))) as f64,
+        cost: |r| (channels(r) * (28 + 6 * pairs(r.choice("stages")))) as f64,
         make: |s| {
             let hz = s.number("rate_hz");
             let pairs = pairs(s.choice("stages"));

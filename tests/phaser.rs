@@ -8,7 +8,7 @@ use common::{at_hz, first_over, rms_db};
 use serde_json::{json, Value};
 use std::f64::consts::{PI, TAU};
 
-/// An impulse, a sine at 1 kHz or white noise.
+/// An impulse, a sine at 1 kHz, white noise or a square at 110 Hz.
 fn source() -> ModuleDef {
     struct Source(usize, f64);
     impl Module for Source {
@@ -18,7 +18,8 @@ fn source() -> ModuleDef {
                 io.out.l[i] = match self.0 {
                     0 => f64::from(u8::from(t == 0)),
                     1 => (TAU * (1000.0 * t as f64 / self.1).fract()).sin(),
-                    _ => random_at(7, t),
+                    2 => random_at(7, t),
+                    _ => 1.0f64.copysign(0.5 - (110.0 * t as f64 / self.1).fract()),
                 };
             }
         }
@@ -28,7 +29,7 @@ fn source() -> ModuleDef {
         scope: Scope::Voice,
         params: vec![ParamDef::choice(
             "kind",
-            &["impulse", "sine", "noise"],
+            &["impulse", "sine", "noise", "square"],
             "impulse",
             "",
         )],
@@ -137,31 +138,41 @@ fn its_notches_are_those_of_the_analogue_chain() {
     assert!(off < 0.12, "{off}");
 }
 
+/// Nothing builds up, but on a low tone a jump without smoothing thumps.
 #[test]
 fn it_holds_while_everything_jumps() {
-    for stages in ["4", "12"] {
-        let mut p = patch("noise", json!({"stages": stages, "feedback": 0.95}));
-        let lanes = [
-            ("rate_hz", 0.0, 10.0),
-            ("center_hz", 20.0, 20_000.0),
-            ("depth_oct", 0.0, 4.0),
-            ("feedback", 0.0, 0.95),
-            ("mix", 0.0, 1.0),
-        ];
-        let lanes = lanes.iter().enumerate().map(|(k, (id, lo, hi))| {
-            let points: Vec<Value> = (0..200)
-                .map(|i| {
-                    let up = random_at(k as u64, i) > 0.0;
-                    json!({"beat": 0.02 * i as f64, "value": if up { hi } else { lo }, "curve": "hold"})
-                })
-                .collect();
-            json!({"target": format!("ph.{id}"), "points": points, "smooth_ms": 0})
-        });
-        p["performance"]["automation"] = lanes.collect();
-        let x = render(&p, &at_rate(48_000)).left;
-        let peak = x.iter().fold(0.0f32, |a, x| a.max(x.abs()));
-        println!("{stages}: peak {peak}");
-        assert!(peak.is_finite() && peak < 4.0, "{stages}: {peak}");
+    let lanes = [
+        ("rate_hz", 0.0, 10.0),
+        ("center_hz", 20.0, 20_000.0),
+        ("depth_oct", 0.0, 4.0),
+        ("feedback", 0.0, 0.95),
+        ("mix", 0.0, 1.0),
+    ];
+    for (kind, smooth, most) in [("noise", 0, 4.0), ("square", 0, 15.0), ("square", 5, 6.0)] {
+        for (stages, rate) in [("4", 48_000), ("12", 48_000), ("4", 96_000), ("12", 96_000)] {
+            let mut worst = 0.0f32;
+            for seed in 0..8 {
+                let mut p = patch(kind, json!({"stages": stages, "feedback": 0.95}));
+                let lanes = lanes.iter().enumerate().map(|(k, (id, lo, hi))| {
+                    let points: Vec<Value> = (0..200)
+                        .map(|i| {
+                            let up = random_at(8 * seed + k as u64, i) > 0.0;
+                            json!({"beat": 0.02 * i as f64, "value": if up { hi } else { lo }, "curve": "hold"})
+                        })
+                        .collect();
+                    json!({"target": format!("ph.{id}"), "points": points, "smooth_ms": smooth})
+                });
+                p["performance"]["automation"] = lanes.collect();
+                let x = render(&p, &at_rate(rate)).left;
+                assert!(x.iter().all(|x| x.is_finite()));
+                worst = x.iter().fold(worst, |a, x| a.max(x.abs()));
+            }
+            println!("{kind}, {smooth} ms, {stages} stages, {rate} Hz: peak {worst}");
+            assert!(
+                worst < most,
+                "{kind}, {smooth} ms, {stages}, {rate}: {worst}"
+            );
+        }
     }
 }
 
@@ -279,6 +290,63 @@ fn it_rings_as_long_in_a_voice_as_after_it() {
     let ring: Vec<(f64, f64)> = parts.take_while(|(a, _)| *a > loud - 60.0).collect();
     println!("{} parts, the last {:?}", ring.len(), ring.last());
     assert!(ring.len() > 5 && ring.iter().all(|(a, b)| (a - b).abs() < 0.5));
+}
+
+/// The right side is where the left will be that part of a turn later.
+#[test]
+fn the_right_side_is_ahead_by_the_spread() {
+    for spread in [0.1, 0.25, 0.5] {
+        // The notches pass a tone in the same order, `spread` of a second apart.
+        let p = patch(
+            "sine",
+            json!({"rate_hz": 1, "center_hz": 1000, "feedback": 0, "spread": spread}),
+        );
+        let x = render(&p, &at_rate(48_000));
+        let late = (48_000.0 * spread) as usize;
+        let level = |x: &[f32]| x.chunks_exact(480).map(rms_db).collect::<Vec<_>>();
+        let left = level(&x.left[4800 + late..62_400 + late]);
+        let right = level(&x.right[4800..62_400]);
+        let off = left.iter().zip(&right).map(|(a, b)| {
+            // What is left in a notch says nothing.
+            if a.max(*b) < -30.0 {
+                0.0
+            } else {
+                (a - b).abs()
+            }
+        });
+        let off = off.fold(0.0, f64::max);
+        println!("{spread}: {off:.3} dB");
+        assert!(off < 0.5, "{spread}: {off}");
+    }
+}
+
+/// The loop is four seconds: 0.3 Hz is held at a quarter, 0.9 Hz at one.
+#[test]
+fn in_a_loop_the_sweep_is_a_whole_number_of_turns() {
+    let at = |rate: f64, looped: bool| {
+        let mut p = patch("sine", json!({"rate_hz": rate, "feedback": 0}));
+        p["performance"]["loop"] = json!(looped);
+        p["performance"]["notes"][0]["length_beats"] = json!(8);
+        render(&p, &at_rate(48_000)).left
+    };
+    for (asked, held) in [(0.3, 0.25), (0.9, 1.0), (0.01, 0.25)] {
+        assert!(at(asked, true) == at(held, true), "{asked}");
+        assert!(at(asked, false) != at(held, false), "{asked}");
+    }
+}
+
+#[test]
+fn a_depth_or_spread_that_a_rate_of_nothing_leaves_unheard_gives_a_notice() {
+    let notices = |rate: f64| {
+        let p = patch(
+            "noise",
+            json!({"rate_hz": rate, "depth_oct": 2, "spread": 0.25}),
+        );
+        let n = render(&p, &at_rate(48_000)).report.notices;
+        let n = n.iter().filter(|n| n.contains("`rate_hz` is 0"));
+        n.count()
+    };
+    assert_eq!((notices(0.0), notices(0.3)), (2, 0));
 }
 
 #[test]

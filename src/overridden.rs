@@ -111,6 +111,10 @@ impl NodePlan<'_> {
                 return Some(o);
             }
         }
+        if self.def.id == "phaser" && matches!(param, "depth_oct" | "spread") {
+            let still = self.highest("rate_hz") <= 0.0 && self.highest(param) > 0.0;
+            return over("`rate_hz` is 0", "set `rate_hz`").filter(|_| still);
+        }
         let by = replaced_by(self.def.id, param)?;
         if self.lowest(by) <= 0.0 {
             None
