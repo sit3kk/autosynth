@@ -6,6 +6,7 @@ use crate::registry::ModuleDef;
 mod analogue;
 mod dynamics;
 mod filters;
+mod formant;
 mod mixing;
 mod motion;
 mod oscillators;
@@ -32,6 +33,7 @@ pub(crate) fn all() -> Vec<ModuleDef> {
         filters::ladder(),
         analogue::svf(),
         analogue::comb(),
+        formant::formant(),
         filters::eq(),
         shapers::drive(),
         shapers::ring(),
