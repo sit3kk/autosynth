@@ -1,9 +1,9 @@
 //! Settings that are written in a patch and change nothing, because something
-//! else takes their place.
+//! else takes their place or an input they need is not connected.
 
 use crate::compile::{NodePlan, Plan};
 use crate::patch::{Voice, VoiceMode};
-use crate::registry::{Holds, Setting};
+use crate::registry::{Holds, ParamDef, Setting};
 use serde_json::{json, Value};
 
 /// What takes the place of a setting, and what to change instead.
@@ -31,7 +31,33 @@ pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
     }
 }
 
+/// The input without which a parameter does nothing.
+fn needs_input(kind: &str, param: &str) -> Option<&'static str> {
+    match (kind, param) {
+        ("osc", "pm_depth" | "clean") => Some("pm"),
+        ("osc", "fm_depth") => Some("fm"),
+        _ => None,
+    }
+}
+
+/// Whether a value is the default of a parameter.
+fn is_default(p: &ParamDef, v: &Value) -> bool {
+    match &p.holds {
+        Holds::Number { default, .. } => v.as_f64() == Some(*default),
+        Holds::Choice { default, .. } => v.as_str() == Some(default),
+        Holds::Switch { default } => v.as_bool() == Some(*default),
+        _ => false,
+    }
+}
+
 impl NodePlan<'_> {
+    /// The input that a parameter needs, when nothing is connected to it.
+    fn missing(&self, param: &str) -> Option<&'static str> {
+        let port = needs_input(self.def.id, param)?;
+        let k = self.def.inputs.iter().position(|p| p.id == port)?;
+        self.inputs[k].is_empty().then_some(port)
+    }
+
     fn lowest(&self, param: &str) -> f64 {
         let k = self.def.params.iter().position(|p| p.id == param);
         k.map_or(0.0, |k| match self.settings[k] {
@@ -41,8 +67,15 @@ impl NodePlan<'_> {
         })
     }
 
-    /// Another parameter of the same module that is used in place of this one.
+    /// Why the module does not read this parameter: an input that is not
+    /// connected, or another parameter in its place.
     fn unread(&self, param: &str) -> Option<Over> {
+        if let Some(port) = self.missing(param) {
+            return over(
+                format!("nothing is connected to `{port}`"),
+                format!("connect an audio node to `{port}`"),
+            );
+        }
         let by = replaced_by(self.def.id, param)?;
         if self.lowest(by) <= 0.0 {
             None
@@ -142,7 +175,16 @@ impl Plan<'_> {
             (&ins.shared_nodes, "shared_nodes"),
         ] {
             for (i, n) in list.iter().enumerate() {
+                let plan = self.node(&n.id);
                 for (param, v) in &n.params {
+                    // At its default it asks nothing of an input.
+                    let rests = plan.is_some_and(|p| {
+                        let mut all = p.def.params.iter();
+                        p.missing(param).is_some() && all.any(|d| d.id == param && is_default(d, v))
+                    });
+                    if rests {
+                        continue;
+                    }
                     let path = format!("instrument.{name}[{i}].params.{param}");
                     let o = self.param_over(&n.id, param);
                     say(path, &v.to_string(), o);
@@ -231,12 +273,7 @@ impl Plan<'_> {
             return;
         };
         for p in n.def.params.iter().filter(|p| params.contains(&p.id)) {
-            let same = |v: &Value| match &p.holds {
-                Holds::Number { default, .. } => v.as_f64() == Some(*default),
-                Holds::Choice { default, .. } => v.as_str() == Some(default),
-                _ => false,
-            };
-            if let Some(v) = list[i].params.get(p.id).filter(|v| !same(v)) {
+            if let Some(v) = list[i].params.get(p.id).filter(|v| !is_default(p, v)) {
                 say(
                     format!("instrument.shared_nodes[{i}].params.{}", p.id),
                     &v.to_string(),

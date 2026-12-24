@@ -246,6 +246,58 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         &[("instrument.voice.polyphony: 3 ", "mode is mono")],
     );
 
+    // An input that is not connected.
+    let osc = json!({"pm_depth": 2, "clean": true, "fm_depth": 3});
+    let mut p = tone(osc, a4());
+    p["instrument"]["macros"] = json!([{"name": "Bend", "default": 0.5, "maps": [{"to": "osc.pm_depth", "min": 0, "max": 4}]}]);
+    p["instrument"]["modulation"] = json!([{"from": "env", "to": "osc.fm_depth", "amount": 2}]);
+    p["performance"]["macros"] = json!({"Bend": 0.7});
+    p["performance"]["automation"] = lane("osc.fm_depth", 1.0, 4.0);
+    let of = |p: &str| format!("/instrument/voice_nodes/0/params/{p}");
+    let own = ["pm_depth", "clean", "fm_depth"].map(of);
+    let mut without: Vec<&str> = own.iter().map(String::as_str).collect();
+    without.extend([
+        "/instrument/macros",
+        "/instrument/modulation",
+        "/performance/macros",
+        "/performance/automation",
+    ]);
+    says(
+        unheard(&p, &without),
+        &[
+            ("instrument.voice_nodes[0].params.clean: true ", "`pm`"),
+            ("instrument.voice_nodes[0].params.fm_depth: 3 ", "`fm`"),
+            ("instrument.voice_nodes[0].params.pm_depth: 2 ", "`pm`"),
+            ("instrument.macros[0].maps[0]: ", "`pm`"),
+            ("instrument.modulation[0]: ", "`fm`"),
+            ("performance.macros.Bend: 0.7 ", "`pm`"),
+            ("performance.automation[0]: ", "`fm`"),
+        ],
+    );
+    // Off is what they are without the input.
+    let off = json!({"pm_depth": 0, "clean": false, "fm_depth": 0});
+    says(unheard(&tone(off, a4()), &without[..3]), &[]);
+    // Each input is for its own.
+    for (port, said) in [("pm", &["fm_depth"][..]), ("fm", &["clean", "pm_depth"])] {
+        let mut p = tone(json!({"pm_depth": 2, "clean": true, "fm_depth": 3}), a4());
+        p["instrument"]["voice_nodes"][0]["inputs"] = json!({port: "by"});
+        let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+        nodes.push(json!({"id": "by", "type": "osc", "params": {"wave": "sine"}}));
+        let without: Vec<String> = said.iter().map(|p| of(p)).collect();
+        let without: Vec<&str> = without.iter().map(String::as_str).collect();
+        let want: Vec<(String, &str)> = said
+            .iter()
+            .map(|p| {
+                (
+                    format!("instrument.voice_nodes[0].params.{p}: "),
+                    "connected",
+                )
+            })
+            .collect();
+        let want: Vec<(&str, &str)> = want.iter().map(|(p, w)| (p.as_str(), *w)).collect();
+        says(unheard(&p, &without), &want);
+    }
+
     // An automated macro that is not set stays so when written out in full.
     let mut p = tone(json!({}), a4());
     p["instrument"]["macros"] = json!([{"name": "Level", "default": 0.5, "maps": [{"to": "vca.level_db", "min": -30, "max": -6}]}]);
@@ -621,6 +673,8 @@ fn a_lock_holds_whatever_would_move_it() {
         ("seed", json!({"seed": 4})),
         ("voice", json!({"voice.glide_ms": 5})),
         ("voice.glide_ms", json!({"voice.glide_ms": 5})),
+        ("voice.glide_ms", json!({"voice.mode": "poly"})),
+        ("voice.polyphony", json!({"voice.mode": "poly"})),
         ("automation[0]", json!({"automation": []})),
     ] {
         try_all(
@@ -630,6 +684,10 @@ fn a_lock_holds_whatever_would_move_it() {
             &[json!({"voice.legato": false, "gain_db": -3})][usize::from(lock == "voice")..],
         );
     }
+    // Only the first of two breaks the lock, so only it is charged.
+    let set = json!({"macro.Decay": 0.9, "macro.Squeal": 0.9});
+    try_all(&base, "envelopes", &[(set, decay)], &[]);
+
     // One parameter in place of another.
     let mut p = tone(json!({}), a4());
     p["instrument"]["shared_nodes"] = json!([{"id": "echo", "type": "delay", "inputs": {"in": "voices"}, "params": {"time_beats": 0}}]);
