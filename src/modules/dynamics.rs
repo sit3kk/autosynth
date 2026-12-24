@@ -189,7 +189,7 @@ impl Module for Multiband {
                     .min(limit.at(i))
                     .min((now - FLOOR).max(0.0));
                 let want = raise - down.at(i) * knee(over);
-                h.gain += (want - h.gain) * attack[b];
+                h.gain = rest(h.gain + (want - h.gain) * attack[b]);
                 let g = db(amount.at(i) * (h.gain + io.params[self.levels[b]].at(i)));
                 y[0] += x[0][b] * g;
                 y[1] += x[1][b] * g;
@@ -217,7 +217,7 @@ pub(super) fn multiband() -> ModuleDef {
         id: "multiband",
         group: "dynamics",
         scope: Scope::Shared,
-        summary: "pulls the low, the mid and the high band each towards one level, loud parts down and quiet ones up, both sides together; it turns the phase round the crossovers, so a dry path beside it cancels there",
+        summary: "pulls the low, the mid and the high band each towards one level, loud parts down and quiet ones up, both sides together; it turns the phase round the crossovers, so a dry path beside it cancels there. After a gap the raised gain lands on the next attack: put a `limiter` after it",
         inputs: vec![PortDef::audio("in", "what is compressed")],
         params: vec![
             ParamDef::linear("amount", (0.0, 1.0), 1.0, "", "scales every gain below, in dB; at 0 for the whole render the input passes untouched, at 0 on the way elsewhere only its phase is turned"),
@@ -550,5 +550,55 @@ pub(super) fn duck() -> ModuleDef {
             })
         },
         ..ModuleDef::blank()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bands_come_to_rest() {
+        // Silence after a loud start, and DC, which leaves two bands empty.
+        for (after, low) in [(0.0, 0.0), (0.5, 0.5)] {
+            let mut m = Multiband {
+                p: [0, 1, 2, 3, 4, 5],
+                levels: [6; 3],
+                g: [120.0, 2500.0].map(|hz| prewarp(hz, 48_000.0)),
+                rate: 48_000.0,
+                bands: Default::default(),
+                followers: Default::default(),
+                channels: 1,
+            };
+            let params = [1.0, -24.0, 0.5, 0.5, 18.0, 10.0, 0.0].map(|x| Track {
+                v: [x; BLOCK],
+                moving: false,
+            });
+            let note = NoteNow {
+                hz: [440.0; BLOCK],
+                gate: true,
+                on: None,
+                starts: false,
+                velocity: 1.0,
+                accent: 0.0,
+            };
+            // Four seconds; the slowest gain has a time constant of 2 ms.
+            for block in 0..6000 {
+                let (mut x, mut out) = (Buf::ZERO, Buf::ZERO);
+                x.l = [if block < 100 { 1.0 } else { after }; BLOCK];
+                m.run(&mut Io {
+                    n: BLOCK,
+                    frame: block * BLOCK as i64,
+                    age: block as u64 * BLOCK as u64,
+                    ports: &[x],
+                    params: &params,
+                    note: &note,
+                    out: &mut out,
+                });
+            }
+            let [a, b, c] = m.followers.map(|f| (f.peak, f.gain));
+            assert!((a.0 - low).abs() < 1e-9 && (a.1 == 0.0) == (low == 0.0));
+            assert_eq!([b, c], [(0.0, 0.0); 2], "after {after}");
+        }
     }
 }
