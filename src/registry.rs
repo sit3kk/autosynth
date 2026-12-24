@@ -1,7 +1,7 @@
 //! The registry of module types: the one definition that validation, the
 //! description an agent reads, the defaults and the DSP all come from.
 
-use crate::patch::{Curve, EnvPoint};
+use crate::patch::{limits, Curve, EnvPoint, Partial};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -54,6 +54,7 @@ impl Buf {
 pub struct Track {
     pub(crate) v: [f64; BLOCK],
     pub(crate) moving: bool,
+    pub(crate) audio: bool,
 }
 
 impl Track {
@@ -67,6 +68,12 @@ impl Track {
     /// computed once stays right.
     pub fn moving(&self) -> bool {
         self.moving
+    }
+
+    /// Whether audio moves it, so that every sample has to be read. Only on a
+    /// parameter made with [`ParamDef::audio_rate`].
+    pub fn audio(&self) -> bool {
+        self.audio
     }
 }
 
@@ -156,6 +163,8 @@ pub enum Setting {
     Switch(bool),
     /// Points of an envelope.
     Points(Vec<EnvPoint>),
+    /// A list of partials.
+    Partials(Vec<Partial>),
 }
 
 /// What a module is made from.
@@ -255,6 +264,14 @@ impl Setup<'_> {
             _ => panic!("{id} is not points"),
         }
     }
+
+    /// The list of partials.
+    pub fn partials(&self, id: &str) -> &[Partial] {
+        match &self.settings[self.param(id)] {
+            Setting::Partials(x) => x,
+            _ => panic!("{id} is not partials"),
+        }
+    }
 }
 
 /// The settings a definition's own rules read: how long a module sounds, how
@@ -263,6 +280,7 @@ pub struct Reach<'a> {
     pub(crate) def: &'a ModuleDef,
     pub(crate) settings: &'a [Setting],
     pub(crate) bounds: &'a [(f64, f64)],
+    pub(crate) audio: &'a [bool],
     /// Seconds of one beat.
     pub beat: f64,
     /// Channels of each input port.
@@ -289,6 +307,11 @@ impl Reach<'_> {
         self.bounds[self.at(id)]
     }
 
+    /// Whether audio moves a number.
+    pub fn audio(&self, id: &str) -> bool {
+        self.audio[self.at(id)]
+    }
+
     /// The index of a choice's option.
     pub fn choice(&self, id: &str) -> usize {
         match self.settings[self.at(id)] {
@@ -306,6 +329,14 @@ impl Reach<'_> {
     pub fn points(&self, id: &str) -> &[EnvPoint] {
         match &self.settings[self.at(id)] {
             Setting::Points(x) => x,
+            _ => &[],
+        }
+    }
+
+    /// The list of partials.
+    pub fn partials(&self, id: &str) -> &[Partial] {
+        match &self.settings[self.at(id)] {
+            Setting::Partials(x) => x,
             _ => &[],
         }
     }
@@ -446,6 +477,8 @@ pub enum Holds {
         /// The `at` and `value` of the default points.
         default: &'static [(f64, f64)],
     },
+    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`.
+    Partials,
 }
 
 /// One parameter of a module type.
@@ -457,6 +490,9 @@ pub struct ParamDef {
     pub holds: Holds,
     /// How it can move.
     pub moves: Moves,
+    /// Whether audio of the voice can move it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub audio_rate: bool,
     /// What it does.
     pub help: &'static str,
 }
@@ -480,6 +516,7 @@ const fn number(
             whole: false,
         },
         moves: Moves::Always,
+        audio_rate: false,
         help,
     }
 }
@@ -525,6 +562,7 @@ impl ParamDef {
                 whole: true,
             },
             moves: Moves::Fixed,
+            audio_rate: false,
             help,
         }
     }
@@ -540,6 +578,7 @@ impl ParamDef {
             id,
             holds: Holds::Choice { options, default },
             moves: Moves::Fixed,
+            audio_rate: false,
             help,
         }
     }
@@ -550,6 +589,7 @@ impl ParamDef {
             id,
             holds: Holds::Switch { default },
             moves: Moves::Fixed,
+            audio_rate: false,
             help,
         }
     }
@@ -557,6 +597,14 @@ impl ParamDef {
     /// The same parameter, read when a voice starts.
     pub const fn per_note(mut self) -> Self {
         self.moves = Moves::PerNote;
+        self
+    }
+
+    /// The same parameter, open to audio of the voice as a source; not for a
+    /// module that is [`Scope::Shared`]. The module then reads every sample of
+    /// it when [`Track::audio`] says so.
+    pub const fn audio_rate(mut self) -> Self {
+        self.audio_rate = true;
         self
     }
 
@@ -707,8 +755,18 @@ impl ModuleDef {
                             .collect();
                         o.insert("default".into(), json!(d));
                     }
+                    Holds::Partials => {
+                        o.insert(
+                            "partials".into(),
+                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "most": limits::PARTIALS}),
+                        );
+                        o.insert("default".into(), json!([]));
+                    }
                 }
                 o.insert("moves".into(), json!(p.moves));
+                if p.audio_rate {
+                    o.insert("audio_rate".into(), json!(true));
+                }
                 o.insert("help".into(), json!(p.help));
                 Value::Object(o)
             })
@@ -774,13 +832,27 @@ impl Registry {
                         && (*scale == Scale::Linear || *min > 0.0)
                 }
                 Holds::Choice { options, default } => options.contains(default),
-                Holds::Switch { .. } => true,
+                Holds::Switch { .. } | Holds::Partials => true,
                 Holds::Points { min, max, default } => {
                     !default.is_empty() && default.iter().all(|(_, v)| (min..=max).contains(&v))
                 }
             };
             if !good {
                 return fail(format!("the range or default of {} is wrong", p.id));
+            }
+            if p.audio_rate
+                && !(p.moves == Moves::Always && matches!(p.holds, Holds::Number { .. }))
+            {
+                return fail(format!(
+                    "audio cannot move {}, which does not always move",
+                    p.id
+                ));
+            }
+            if p.audio_rate && d.scope == Scope::Shared {
+                return fail(format!(
+                    "audio cannot move {}, as the module stands after the voices",
+                    p.id
+                ));
             }
         }
         for (i, p) in d.inputs.iter().enumerate() {

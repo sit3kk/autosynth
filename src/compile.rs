@@ -12,7 +12,7 @@
 //! 5. the sum is held inside the parameter's range.
 
 use crate::issue::{closest, Issues, Rejected};
-use crate::patch::{limits, midi_hz, pitch, EnvPoint, Instrument, Node, Performance};
+use crate::patch::{limits, midi_hz, pitch, EnvPoint, Instrument, Node, Partial, Performance};
 use crate::registry::{
     valid_id, Ends, Holds, ModuleDef, Moves, Reach, Registry, Scale, Scope, Setting, Signal, BLOCK,
 };
@@ -86,6 +86,8 @@ pub(crate) struct ParamPlan {
     pub min: f64,
     pub max: f64,
     pub per_note: bool,
+    /// Whether audio is among the sources of `mods`.
+    pub audio: bool,
 }
 
 impl ParamPlan {
@@ -105,6 +107,8 @@ pub(crate) struct NodePlan<'r> {
     pub channels: usize,
     /// Which parameters move.
     pub moving: Vec<bool>,
+    /// Which of them audio moves.
+    pub audio: Vec<bool>,
 }
 
 impl NodePlan<'_> {
@@ -113,6 +117,7 @@ impl NodePlan<'_> {
             def: self.def,
             settings: &self.settings,
             bounds: &self.bounds,
+            audio: &self.audio,
             beat,
             inputs: &self.in_channels,
             note_hz: midi_hz(60.0),
@@ -231,7 +236,7 @@ impl<'r> Plan<'r> {
         }
 
         connect(&mut is, &ins.voice_buses, &mut nodes);
-        let lanes = targets(&mut is, ins, perf, &mut nodes);
+        let lanes = targets(&mut is, reg, ins, perf, &mut nodes);
         std::mem::take(&mut is).finish()?;
 
         let order = order(&nodes).map_err(|at| {
@@ -431,6 +436,21 @@ impl<'r> Plan<'r> {
                     );
                 }
             }
+            for (def, p) in n.def.params.iter().zip(&n.params) {
+                for m in p.iter().flat_map(|p| &p.mods) {
+                    let Src::Node(k) = m.from else { continue };
+                    if channels[k] > 1 {
+                        let (from, to) = (&nodes[k].node.id, format!("{}.{}", n.node.id, def.id));
+                        let routes = &self.instrument.modulation;
+                        let i = routes.iter().position(|r| r.from == *from && r.to == to);
+                        is.allowed(
+                            format!("instrument.modulation[{}].from", i.unwrap_or(0)),
+                            format!("\"{from}\" is stereo, and a modulation is mono"),
+                            "a mono source, or a to_mono in between",
+                        );
+                    }
+                }
+            }
             let bounds: Vec<(f64, f64)> = n
                 .params
                 .iter()
@@ -459,6 +479,10 @@ impl<'r> Plan<'r> {
                 .iter()
                 .map(|p| p.as_ref().is_some_and(ParamPlan::moves))
                 .collect();
+            let audio = params
+                .iter()
+                .map(|p| p.as_ref().is_some_and(|p| p.audio))
+                .collect();
             let mut plan = NodePlan {
                 id: n.node.id.clone(),
                 def: n.def,
@@ -473,6 +497,7 @@ impl<'r> Plan<'r> {
                 in_channels,
                 channels: 1,
                 moving,
+                audio,
             };
             if n.def.output == Signal::Audio {
                 plan.channels = (n.def.channels)(&plan.reach(beat)).clamp(1, 2);
@@ -503,7 +528,8 @@ impl<'r> Plan<'r> {
             }
         };
         for m in &p.mods {
-            // Controls stay within -1 to 1, the key within five octaves.
+            // Controls stay within -1 to 1, audio about so, the key within
+            // five octaves.
             let reach = m.amount.abs() * if m.from == Src::Note(2) { 5.0 } else { 1.0 };
             lo -= reach;
             hi += reach;
@@ -646,6 +672,7 @@ fn default_of(h: &Holds) -> Value {
             .iter()
             .map(|(a, v)| json!({"at": a, "value": v}))
             .collect(),
+        Holds::Partials => json!([]),
     }
 }
 
@@ -969,6 +996,7 @@ fn read_param(
                 min: *min,
                 max: *max,
                 per_note: moves == Moves::PerNote,
+                audio: false,
             };
             (Setting::Number(x), Some(plan))
         }
@@ -1011,6 +1039,42 @@ fn read_param(
                 }
             }
             (Setting::Points(x), None)
+        }
+        Holds::Partials => {
+            let mut x = Vec::new();
+            if let Some(v) = given {
+                match crate::patch::from_value::<Vec<Partial>>(&at, v) {
+                    Ok(p) => {
+                        check_partials(is, &at, &p);
+                        x = p;
+                    }
+                    Err(e) => is.0.extend(e.issues),
+                }
+            }
+            (Setting::Partials(x), None)
+        }
+    }
+}
+
+fn check_partials(is: &mut Issues, at: &str, p: &[Partial]) {
+    if p.len() > limits::PARTIALS {
+        is.allowed(
+            at,
+            format!("{} partials", p.len()),
+            format!("up to {}", limits::PARTIALS),
+        );
+        return;
+    }
+    for (i, x) in p.iter().enumerate() {
+        let decay = x.decay_s.map(|t| ("decay_s", t, Partial::DECAY_S));
+        for (field, v, (min, max)) in [
+            ("ratio", x.ratio, Partial::RATIO),
+            ("level_db", x.level_db, Partial::LEVEL_DB),
+        ]
+        .into_iter()
+        .chain(decay)
+        {
+            is.range(format!("{at}[{i}].{field}"), v, min, max);
         }
     }
 }
@@ -1243,6 +1307,7 @@ fn target(
 /// Macros, automation and modulation, in that order.
 fn targets(
     is: &mut Issues,
+    reg: &Registry,
     ins: &Instrument,
     perf: &Performance,
     nodes: &mut [Named],
@@ -1419,6 +1484,10 @@ fn targets(
         let Some((n, p)) = target(is, &format!("{at}.to"), &r.to, nodes, Some("modulation")) else {
             continue;
         };
+        let place = |s: usize| match s.checked_sub(NOTE) {
+            Some(k) => Src::Note(k),
+            None => Src::Node(s),
+        };
         let read = |is: &mut Issues, field: &str, name: &str| match resolve(
             name,
             nodes,
@@ -1426,14 +1495,21 @@ fn targets(
             nodes[n].shared,
             Signal::Control,
         ) {
-            Ok(s) if s >= NOTE => Some(Src::Note(s - NOTE)),
-            Ok(s) => Some(Src::Node(s)),
+            Ok(s) => Some(place(s)),
             Err((m, a)) => {
                 is.allowed(format!("{at}.{field}"), m, a);
                 None
             }
         };
-        let from = read(is, "from", &r.from);
+        let from = match mod_source(reg, &r.from, nodes, &ins.voice_buses, (n, p)) {
+            Ok(s) => Some(s),
+            Err((m, a)) => {
+                is.allowed(format!("{at}.from"), m, a);
+                None
+            }
+        };
+        let audio = from.is_some_and(|s| s < VOICES && nodes[s].def.output == Signal::Audio);
+        let from = from.map(place);
         let via = match &r.via {
             Some(v) => match read(is, "via", v) {
                 Some(v) => Some(Some(v)),
@@ -1454,6 +1530,7 @@ fn targets(
                 via,
                 amount: r.amount,
             });
+            plan.audio |= audio;
         }
     }
     // The order of the routes does not change the sum.
@@ -1477,6 +1554,47 @@ fn targets(
         });
     }
     lanes
+}
+
+/// The source of a modulation: a control, or audio of the voice where the
+/// parameter takes it.
+fn mod_source(
+    reg: &Registry,
+    name: &str,
+    nodes: &[Named],
+    buses: &BTreeMap<String, String>,
+    (n, p): (usize, usize),
+) -> Result<usize, (String, String)> {
+    let to = &nodes[n];
+    let open = !to.shared && to.def.params[p].audio_rate;
+    let (why, controls) = match resolve(name, nodes, buses, to.shared, Signal::Control) {
+        Ok(s) => return Ok(s),
+        Err(e) => e,
+    };
+    let audio = |n: &&Named| n.def.output == Signal::Audio;
+    if nodes.iter().filter(audio).any(|n| n.node.id == name) {
+        if open {
+            return resolve(name, nodes, buses, false, Signal::Audio);
+        }
+        let all = reg.all().iter().filter(|d| d.scope != Scope::Shared);
+        let open: Vec<String> = all
+            .flat_map(|d| d.params.iter().map(move |p| (d.id, p)))
+            .filter(|(_, p)| p.audio_rate)
+            .map(|(d, p)| format!("{} of {d}", p.id))
+            .collect();
+        let why = format!("{why}; in a voice, audio can move {}", open.join(", "));
+        return Err((why, controls));
+    }
+    let mut allowed = vec![controls];
+    if open {
+        let of_voice = nodes.iter().filter(audio).filter(|n| !n.shared);
+        allowed.extend(
+            of_voice
+                .map(|n| n.node.id.clone())
+                .filter(|id| *id != to.node.id),
+        );
+    }
+    Err((why, allowed.join(", ")))
 }
 
 fn nodes_key(_: usize) -> (usize, usize) {

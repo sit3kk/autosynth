@@ -573,6 +573,7 @@ mod tests {
             let params = [1.0, -24.0, 0.5, 0.5, 18.0, 10.0, 0.0].map(|x| Track {
                 v: [x; BLOCK],
                 moving: false,
+                audio: false,
             });
             let note = NoteNow {
                 hz: [440.0; BLOCK],

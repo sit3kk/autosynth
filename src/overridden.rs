@@ -2,7 +2,7 @@
 //! else takes their place or an input they need is not connected.
 
 use crate::compile::{NodePlan, Plan};
-use crate::patch::{Voice, VoiceMode};
+use crate::patch::{Partial, Voice, VoiceMode};
 use crate::registry::{Holds, ParamDef, Setting};
 use serde_json::{json, Value};
 
@@ -25,7 +25,8 @@ pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
     match (kind, param) {
         ("lfo", "rate_hz") => Some("every"),
         ("delay", "time_ms") => Some("time_beats"),
-        ("osc" | "wavetable" | "grains", "ratio") => Some("fixed_hz"),
+        ("osc" | "wavetable" | "grains" | "additive", "ratio") => Some("fixed_hz"),
+        ("additive", "count") => Some("partials"),
         ("duck", "every_beats" | "offset_beats") => Some("on"),
         _ => None,
     }
@@ -63,6 +64,7 @@ impl NodePlan<'_> {
         k.map_or(0.0, |k| match self.settings[k] {
             Setting::Number(_) => self.bounds[k].0,
             Setting::Choice(i) => i as f64,
+            Setting::Partials(ref x) => x.len() as f64,
             _ => 0.0,
         })
     }
@@ -70,6 +72,29 @@ impl NodePlan<'_> {
     fn highest(&self, param: &str) -> f64 {
         let k = self.def.params.iter().position(|p| p.id == param);
         k.map_or(0.0, |k| self.bounds[k].1)
+    }
+
+    /// Why no partial of an `additive` follows this parameter.
+    fn no_partial_reads(&self, param: &str) -> Option<Over> {
+        let listed = self.def.params.iter().zip(&self.settings);
+        let own = listed.into_iter().any(|(_, s)| match s {
+            Setting::Partials(x) => !x.is_empty() && x.iter().all(|p| p.decay_s.is_some()),
+            _ => false,
+        });
+        match param {
+            "decay_s" | "damping" if own => over(
+                "every one of `partials` has a `decay_s` of its own",
+                "change those, or take one out",
+            ),
+            "damping" if Partial::holds(self.lowest("decay_s")) => over(
+                "`decay_s` is at its top, where the partials hold",
+                "lower `decay_s`",
+            ),
+            "motion_hz" if self.highest("motion_db") <= 0.0 => {
+                over("`motion_db` is 0", "raise `motion_db`")
+            }
+            _ => None,
+        }
     }
 
     /// Why the module does not read this parameter: an input that is not
@@ -81,9 +106,16 @@ impl NodePlan<'_> {
                 format!("connect an audio node to `{port}`"),
             );
         }
+        if self.def.id == "additive" {
+            if let Some(o) = self.no_partial_reads(param) {
+                return Some(o);
+            }
+        }
         let by = replaced_by(self.def.id, param)?;
         if self.lowest(by) <= 0.0 {
             None
+        } else if by == "partials" {
+            over("`partials` lists them", "change `partials`, or take it out")
         } else if by == "on" {
             over(
                 "`on` is triggers, which replace it",

@@ -34,6 +34,46 @@ fn wrong(change: impl Fn(&mut Value), path: &str, word: &str) {
 }
 
 #[test]
+fn audio_moves_a_cutoff_of_a_voice_and_nothing_else() {
+    let route = |p: &mut Value, from: &str, to: &str, via: Option<&str>| {
+        let i = &mut p["instrument"];
+        let nodes = i["voice_nodes"].as_array_mut().unwrap();
+        nodes.push(json!({"id": "f", "type": "svf", "inputs": {"in": "osc"}}));
+        nodes.push(json!({"id": "wide", "type": "noise", "params": {"stereo": true}}));
+        i["shared_nodes"] = json!([{"id": "s", "type": "svf", "inputs": {"in": "voices"}}]);
+        i["out"] = json!("s");
+        i["modulation"] = json!([
+            {"from": "env", "to": "f.cutoff_hz", "amount": 1},
+            {"from": from, "to": to, "amount": 1}
+        ]);
+        if let Some(v) = via {
+            i["modulation"][1]["via"] = json!(v);
+        }
+    };
+    let from = "instrument.modulation[1].from";
+    for (source, to, word) in [
+        ("osc", "f.resonance", "cutoff_hz of svf"),
+        ("osc", "s.cutoff_hz", "in a voice"),
+        ("s", "f.cutoff_hz", "runs after the voices"),
+        ("wide", "f.cutoff_hz", "to_mono"),
+        ("ocs", "f.cutoff_hz", "osc"),
+    ] {
+        wrong(|p| route(p, source, to, None), from, word);
+    }
+    wrong(
+        |p| route(p, "osc", "f.cutoff_hz", Some("osc")),
+        "instrument.modulation[1].via",
+        "not a control signal",
+    );
+    let mut p = tone(json!({}), a4());
+    route(&mut p, "f", "f.cutoff_hz", None);
+    assert!(refused(&p)[0].1.contains("form a loop"));
+    let mut p = tone(json!({}), a4());
+    route(&mut p, "osc", "f.cutoff_hz", Some("env"));
+    try_render(&p, &Options::default()).unwrap();
+}
+
+#[test]
 fn every_kind_of_mistake_names_its_place() {
     let v = |i: usize| format!("instrument.voice_nodes[{i}]");
     wrong(
@@ -215,6 +255,45 @@ fn every_kind_of_mistake_names_its_place() {
         "performance.automation[0].points[1].beat",
         "",
     );
+}
+
+#[test]
+fn a_wrong_partial_names_its_place() {
+    let with = |partials: Value| {
+        move |p: &mut Value| {
+            p["instrument"]["voice_nodes"][0] =
+                json!({"id": "osc", "type": "additive", "params": {"partials": partials}});
+        }
+    };
+    let at = "instrument.voice_nodes[0].params.partials";
+    for (partials, path, word) in [
+        (
+            json!([{"ratio": 1}, {"ratio": 0}]),
+            "[1].ratio",
+            "0.01 to 256",
+        ),
+        (
+            json!([{"ratio": 1, "level_db": 3}]),
+            "[0].level_db",
+            "-96 to 0",
+        ),
+        (
+            json!([{"ratio": 1, "decay_s": 0}]),
+            "[0].decay_s",
+            "0.01 to 100",
+        ),
+        (json!([{"level_db": -3}]), "[0].ratio", "missing"),
+        (json!([{"ratio": 1, "level": -3}]), "[0].level", "level_db"),
+        (json!(vec![json!({"ratio": 1}); 65]), "", "up to 64"),
+        (json!("saw"), "", "saw"),
+    ] {
+        wrong(with(partials), &format!("{at}{path}"), word);
+    }
+    let count = |p: &mut Value| {
+        p["instrument"]["voice_nodes"][0] =
+            json!({"id": "osc", "type": "additive", "params": {"count": 65}});
+    };
+    wrong(count, "instrument.voice_nodes[0].params.count", "1 to 64");
 }
 
 #[test]

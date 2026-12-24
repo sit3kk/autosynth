@@ -3,6 +3,7 @@
 
 use crate::registry::ModuleDef;
 
+mod additive;
 mod analogue;
 mod dynamics;
 mod filters;
@@ -19,6 +20,7 @@ pub(crate) fn all() -> Vec<ModuleDef> {
     vec![
         oscillators::osc(),
         oscillators::wavetable(),
+        additive::additive(),
         oscillators::noise(),
         oscillators::grains(),
         struck::pluck(),

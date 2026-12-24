@@ -969,7 +969,7 @@ fn extreme_settings_stay_finite_and_under_the_ceiling() {
                         });
                     }
                     Holds::Switch { .. } => params[p.id] = json!(high),
-                    Holds::Points { .. } => {}
+                    Holds::Points { .. } | Holds::Partials => {}
                 }
                 let _ = Moves::Fixed;
             }
@@ -1033,6 +1033,146 @@ fn a_singing_filter_stays_bounded_while_its_corner_flies() {
     let o = render(&p);
     let peak = o.report.peak_before_guard_dbfs.unwrap();
     assert!(peak.is_finite() && peak < 6.0, "{peak}");
+}
+
+/// A 440 Hz sine through a filter at 1 kHz, its cutoff moved by `by`.
+fn swept(kind: &str, params: Value, by: Value, amount: f64) -> Value {
+    let mut p = tone(json!({"wave": "sine"}), a4());
+    let i = &mut p["instrument"];
+    i["guard"] = json!("off");
+    let nodes = i["voice_nodes"].as_array_mut().unwrap();
+    let mut f = json!({"id": "f", "type": kind, "inputs": {"in": "osc"}, "params": params});
+    f["params"]["cutoff_hz"] = json!(1000);
+    nodes[2]["inputs"]["in"] = json!("f");
+    nodes.extend([f, by]);
+    i["modulation"] = json!([{"from": "by", "to": "f.cutoff_hz", "amount": amount}]);
+    p
+}
+
+fn sine_at(hz: f64) -> Value {
+    json!({"id": "by", "type": "osc", "params": {"wave": "sine", "fixed_hz": hz}})
+}
+
+#[test]
+fn a_cutoff_moved_by_audio_does_not_alias_and_sounds_alike_at_every_rate() {
+    let hard = json!({"resonance": 0.8, "drive_db": 12});
+    for (kind, params, within) in [
+        ("svf", json!({}), 0.1),
+        ("svf", hard.clone(), 0.1),
+        ("ladder", json!({}), 0.1),
+        ("ladder", json!({"circuit": "diode"}), 0.3),
+        ("ladder", hard, 0.3),
+        ("filter", json!({}), 0.8),
+    ] {
+        for by in [1320.0, 3080.0] {
+            let p = swept(kind, params.clone(), sine_at(by), 2.0);
+            let heard = |rate: u32| {
+                let o = Options {
+                    rate,
+                    ..Options::default()
+                };
+                let x = render_with(&p, &o).left;
+                x[rate as usize / 4..rate as usize * 5 / 4].to_vec()
+            };
+            let best = heard(96_000);
+            // The strongest five sidebands under 8 kHz.
+            let mut bands: Vec<(f64, f64)> = (-7..=7)
+                .filter(|k| *k != 0)
+                .map(|k| (440.0 + by * f64::from(k)).abs())
+                .filter(|hz| *hz < 8000.0)
+                .map(|hz| (hz, at_hz(&best, 96_000, hz)))
+                .collect();
+            bands.sort_by(|a, b| b.1.total_cmp(&a.1));
+            bands.truncate(5);
+            assert!(bands[0].1 > -45.0, "{kind} {by}: {bands:?}");
+            for rate in [22_050, 44_100, 48_000] {
+                let x = heard(rate);
+                for (hz, want) in &bands {
+                    let off = at_hz(&x, rate, *hz) - want;
+                    assert!(
+                        off.abs() < within,
+                        "{kind} {params} {by} at {rate}: {hz} Hz off by {off:.2} dB"
+                    );
+                }
+                let clean = off_harmonic(&x, rate, 440.0);
+                assert!(
+                    rate == 22_050 || clean > 90.0,
+                    "{kind} {params} {by} at {rate}: {clean:.1}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn via_scales_audio_on_a_cutoff() {
+    for kind in ["filter", "svf", "ladder"] {
+        let at = |amount: f64, accent: Option<f64>| {
+            let mut p = swept(kind, json!({}), sine_at(1320.0), amount);
+            if let Some(a) = accent {
+                p["instrument"]["modulation"][0]["via"] = json!("note.accent");
+                p["performance"]["notes"][0]["accent"] = json!(a);
+            }
+            render(&p).left
+        };
+        assert!(at(2.0, Some(1.0)) == at(2.0, None), "{kind}");
+        assert!(at(2.0, Some(0.5)) == at(1.0, None), "{kind}");
+        let mut still = swept(kind, json!({}), sine_at(1320.0), 2.0);
+        still["instrument"]["modulation"] = json!([]);
+        let still = render(&still).left;
+        let off = at(2.0, Some(0.0));
+        let most = off.iter().zip(&still).map(|(a, b)| (a - b).abs());
+        assert!(most.fold(0.0, f32::max) < 1e-5, "{kind}");
+    }
+}
+
+#[test]
+fn noise_on_a_cutoff_stays_finite_and_bounded() {
+    for (kind, params, most) in [
+        ("filter", json!({"resonance": 1}), 12.0),
+        ("svf", json!({"resonance": 1, "drive_db": 36}), 0.0),
+        ("svf", json!({"resonance": 1, "slope": "24"}), 0.0),
+        ("ladder", json!({"resonance": 1, "drive_db": 36}), 0.0),
+        ("ladder", json!({"resonance": 1, "circuit": "diode"}), 0.0),
+    ] {
+        for color in ["white", "brown"] {
+            let by = json!({"id": "by", "type": "noise", "params": {"color": color}});
+            for amount in [12.0, -12.0] {
+                let mut p = swept(kind, params.clone(), by.clone(), amount);
+                p["instrument"]["voice_nodes"][0]["params"]["wave"] = json!("saw");
+                for rate in [22_050, 48_000] {
+                    let o = Options {
+                        rate,
+                        ..Options::default()
+                    };
+                    let peak = render_with(&p, &o).report.peak_before_guard_dbfs.unwrap();
+                    assert!(peak < most, "{kind} {params} {color} at {rate}: {peak:.1}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn audio_on_a_cutoff_counts_in_the_cost() {
+    for (kind, least) in [("filter", 10.0), ("svf", 100.0), ("ladder", 100.0)] {
+        // The same nodes in both, and the amplifier ends the voice.
+        let cost = |from: &str| {
+            let mut p = swept(kind, json!({}), sine_at(1320.0), 1.0);
+            let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+            nodes[3]["inputs"]["in"] = json!(["osc", "by"]);
+            nodes.push(json!({"id": "slow", "type": "lfo"}));
+            let depth = json!({"from": "slow", "to": "osc.fine_cents", "amount": 1});
+            let route = json!({"from": from, "to": "f.cutoff_hz", "amount": 1});
+            p["instrument"]["modulation"] = json!([depth, route]);
+            render(&p).report.cost
+        };
+        let (with, without) = (cost("by"), cost("slow"));
+        assert_eq!(with.frames, without.frames);
+        let more = with.estimated_seconds - without.estimated_seconds;
+        let ns = more * 1e9 / with.frames as f64;
+        assert!(ns > least, "{kind}: {ns:.1} ns a sample");
+    }
 }
 
 #[test]
