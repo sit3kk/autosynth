@@ -266,15 +266,17 @@ struct Line {
     y: [f64; 4],
 }
 
-/// The curve through four points between the middle two: value and slope.
+/// The curve through four points between the middle two: value, slope, and how
+/// fast that changes.
 #[inline]
-fn curve(t: f64, p: &[f64; 4]) -> (f64, f64) {
+fn curve(t: f64, p: &[f64; 4]) -> (f64, f64, f64) {
     let c1 = 0.5 * (p[2] - p[0]);
     let c2 = p[0] - 2.5 * p[1] + 2.0 * p[2] - 0.5 * p[3];
     let c3 = 0.5 * (p[3] - p[0]) + 1.5 * (p[1] - p[2]);
     (
         ((c3 * t + c2) * t + c1) * t + p[1],
         (3.0 * c3 * t + 2.0 * c2) * t + c1,
+        6.0 * c3 * t + 2.0 * c2,
     )
 }
 
@@ -303,36 +305,54 @@ impl Line {
         self.y[3] += h * far(t);
     }
 
+    /// The same for a bend that changes by `h` a sample a sample.
+    fn bow(&mut self, t: f64, h: f64) {
+        let far = |w: f64| w.powi(6) / 720.0;
+        let near = |w: f64| {
+            let high = 1.0 / 6.0 + w * (0.125 + w * (0.05 - 0.025 * w));
+            (1.0 / 120.0 + w * (0.05 + w * (0.125 + w * high))) / 6.0
+        };
+        let d = 1.0 - t;
+        self.y[0] += h * far(d);
+        self.y[1] += h * near(d);
+        self.y[2] -= h * near(t);
+        self.y[3] -= h * far(t);
+        // The spline lifts a bow by a sixth of its bend.
+        self.jump(t, -h / 6.0);
+    }
+
     /// The wave `kind` at the last of the middle two points of its phase `p`;
     /// `restart` is the time of a sync between them. A pulse is a saw (2) less another (3).
     #[inline]
     fn wave(&mut self, kind: usize, p: &[f64; 4], restart: Option<f64>) -> f64 {
-        // Value, and slope a cycle.
+        // Value, slope and bend a cycle.
         let read = |x: f64| {
             if kind == 0 {
                 let (s, c) = (TAU * x).sin_cos();
-                return (s, TAU * c);
+                return (s, TAU * c, -TAU * TAU * s);
             }
             let up = |x: f64| x - x.floor();
             if kind == 1 {
                 let x = up(x + 0.25);
                 let slope = if x < 0.5 { 4.0 } else { -4.0 };
-                (1.0 - 4.0 * (x - 0.5).abs(), slope)
+                (1.0 - 4.0 * (x - 0.5).abs(), slope, 0.0)
             } else {
                 let size = if kind == 3 { -SAW } else { SAW };
-                (size * (2.0 * up(x) - 1.0), 2.0 * size)
+                (size * (2.0 * up(x) - 1.0), 2.0 * size, 0.0)
             }
         };
         let (mut from, mut zero, mut a) = (0.0, self.zero, p[1] - self.zero);
         if let Some(t) = restart {
-            let (now, speed) = curve(t, p);
+            let (now, speed, more) = curve(t, p);
             self.edges(kind, p, zero, (0.0, t), (a, now - zero));
             let end = read(now - zero);
             (from, zero) = (t, curve(t, &self.phase).0);
             a = now - zero;
             let start = read(a);
             self.jump(t, start.0 - end.0);
-            self.corner(t, (start.1 - end.1) * speed);
+            let turn = start.1 - end.1;
+            self.corner(t, turn * speed);
+            self.bow(t, turn * more + (start.2 - end.2) * speed * speed);
         }
         let b = p[2] - zero;
         self.edges(kind, p, zero, (from, 1.0), (a, b));
@@ -354,8 +374,10 @@ impl Line {
             let half = |x: f64| 2.0 * x + 0.5;
             let ends = (half(a), half(b));
             self.passes(&p.map(half), 2.0 * zero, span, ends, |l, t, k, _| {
-                let h = 8.0 * curve(t, p).1.abs();
-                l.corner(t, if k.rem_euclid(2.0) == 1.0 { -h } else { h });
+                let (_, speed, more) = curve(t, p);
+                let turn = if k.rem_euclid(2.0) == 1.0 { -8.0 } else { 8.0 };
+                l.corner(t, turn * speed.abs());
+                l.bow(t, turn * more * speed.signum());
             });
         } else if kind > 1 {
             let h = if kind == 3 { 2.0 * SAW } else { -2.0 * SAW };
@@ -412,7 +434,7 @@ impl Line {
         for _ in 0..(high - low).abs() as usize {
             let mut t = (from + (to - from) * (k - a) / (b - a)).clamp(from, to);
             for _ in 0..steps {
-                let (y, slope) = curve(t, p);
+                let (y, slope, _) = curve(t, p);
                 if slope.abs() > 1e-9 {
                     t = (t - (y - zero - k) / slope).clamp(from, to);
                 }
