@@ -432,7 +432,7 @@ pub(super) fn additive() -> ModuleDef {
             (0.0, 1.0),
             0.3,
             "",
-            "how much faster the high partials die, as in `resonator`",
+            "how much faster the high partials die",
         ),
         ParamDef::linear(
             "motion_db",
