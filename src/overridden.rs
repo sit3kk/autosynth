@@ -1,0 +1,245 @@
+//! Settings that are written in a patch and change nothing, because something
+//! else takes their place.
+
+use crate::compile::{NodePlan, Plan};
+use crate::patch::{Voice, VoiceMode};
+use crate::registry::{Holds, Setting};
+use serde_json::{json, Value};
+
+/// What takes the place of a setting, and what to change instead.
+pub(crate) struct Over {
+    why: String,
+    instead: String,
+}
+
+fn over(why: impl Into<String>, instead: impl Into<String>) -> Option<Over> {
+    Some(Over {
+        why: why.into(),
+        instead: instead.into(),
+    })
+}
+
+impl NodePlan<'_> {
+    fn lowest(&self, param: &str) -> f64 {
+        let k = self.def.params.iter().position(|p| p.id == param);
+        k.map_or(0.0, |k| match self.settings[k] {
+            Setting::Number(_) => self.bounds[k].0,
+            Setting::Choice(i) => i as f64,
+            _ => 0.0,
+        })
+    }
+
+    /// Another parameter of the same module that is used in place of this one.
+    fn unread(&self, param: &str) -> Option<Over> {
+        let by = match (self.def.id, param) {
+            ("lfo", "rate_hz") => "every",
+            ("delay", "time_ms") => "time_beats",
+            ("osc" | "wavetable" | "grains", "ratio") => "fixed_hz",
+            ("duck", "every_beats" | "offset_beats") if self.lowest("on") > 0.0 => {
+                return over(
+                    "`on` is triggers, which replace it",
+                    "change performance.triggers, or set `on` to beats",
+                );
+            }
+            _ => return None,
+        };
+        if self.lowest(by) > 0.0 {
+            over(
+                format!("`{by}` is above 0 and replaces it"),
+                format!("change `{by}`, or set it to 0"),
+            )
+        } else {
+            None
+        }
+    }
+}
+
+impl Plan<'_> {
+    fn lane_over(&self, target: &str) -> Option<Over> {
+        let lanes = &self.performance.automation;
+        let i = lanes.iter().position(|l| l.target == target)?;
+        over(
+            format!("the automation of {target} replaces it"),
+            format!("change performance.automation[{i}], or take it out"),
+        )
+    }
+
+    fn node(&self, id: &str) -> Option<&NodePlan<'_>> {
+        self.voice
+            .iter()
+            .chain(&self.globals)
+            .chain(&self.shared)
+            .find(|n| n.id == id)
+    }
+
+    /// What replaces a macro's map to `node.param`.
+    fn map_over(&self, to: &str) -> Option<Over> {
+        let (id, param) = to.split_once('.')?;
+        let unread = self.node(id).and_then(|n| n.unread(param));
+        unread.or_else(|| self.lane_over(to))
+    }
+
+    /// What replaces a parameter's own value.
+    pub(crate) fn param_over(&self, id: &str, param: &str) -> Option<Over> {
+        let to = format!("{id}.{param}");
+        self.map_over(&to).or_else(|| {
+            let macros = &self.instrument.macros;
+            let m = macros.iter().find(|m| m.maps.iter().any(|x| x.to == to))?;
+            let name = format!("macro.{}", m.name);
+            let lane = self.performance.automation.iter();
+            let turn = match lane.into_iter().position(|l| l.target == name) {
+                Some(i) => format!("change performance.automation[{i}]"),
+                None => format!("set {name}"),
+            };
+            over(
+                format!("the macro {} sets it", m.name),
+                format!("{turn}, or change the min and max of its map"),
+            )
+        })
+    }
+
+    /// What replaces all that a macro sets.
+    fn maps_over(&self, name: &str) -> Option<Over> {
+        let m = self.instrument.macros.iter().find(|m| m.name == name)?;
+        let all: Option<Vec<Over>> = m.maps.iter().map(|x| self.map_over(&x.to)).collect();
+        let first = all?.into_iter().next()?;
+        let to: Vec<&str> = m.maps.iter().map(|x| x.to.as_str()).collect();
+        over(
+            format!(
+                "it sets {}, where something else is used ({})",
+                to.join(", "),
+                first.why
+            ),
+            first.instead,
+        )
+    }
+
+    /// What replaces where a macro stands.
+    pub(crate) fn macro_over(&self, name: &str) -> Option<Over> {
+        self.lane_over(&format!("macro.{name}"))
+            .or_else(|| self.maps_over(name))
+    }
+
+    /// A notice for every setting that was written and is not heard. A field
+    /// that was left out was not asked for and gives none.
+    pub(crate) fn overridden(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut say = |path: String, what: &str, o: Option<Over>| {
+            if let Some(Over { why, instead }) = o {
+                out.push(format!("{path}: {what} is not heard: {why}; {instead}"));
+            }
+        };
+        let (ins, perf) = (&self.instrument, &self.performance);
+
+        for (list, name) in [
+            (&ins.voice_nodes, "voice_nodes"),
+            (&ins.shared_nodes, "shared_nodes"),
+        ] {
+            for (i, n) in list.iter().enumerate() {
+                for (param, v) in &n.params {
+                    let path = format!("instrument.{name}[{i}].params.{param}");
+                    let o = self.param_over(&n.id, param);
+                    say(path, &v.to_string(), o);
+                }
+            }
+        }
+        for n in &self.globals {
+            self.without_notes(n, "lfo", &["start", "fade_in_ms"], &mut say);
+        }
+        for n in &self.shared {
+            self.without_notes(n, "amp", &["velocity"], &mut say);
+        }
+
+        // These are always written out, so only what differs was asked for.
+        let (v, d) = (&ins.voice, Voice::default());
+        let mono = v.mode == VoiceMode::Mono;
+        for (field, is, was, read) in [
+            ("polyphony", json!(v.polyphony), json!(d.polyphony), !mono),
+            ("legato", json!(v.legato), json!(d.legato), mono),
+            ("glide_ms", json!(v.glide_ms), json!(d.glide_ms), mono),
+            ("glide", json!(v.glide), json!(d.glide), mono),
+        ] {
+            if !read && is != was {
+                let (now, other) = if mono {
+                    ("mono", "poly")
+                } else {
+                    ("poly", "mono")
+                };
+                let o = over(
+                    format!("voice.mode is {now}"),
+                    format!("set voice.mode to {other}"),
+                );
+                say(format!("instrument.voice.{field}"), &is.to_string(), o);
+            }
+        }
+
+        for (i, m) in ins.macros.iter().enumerate() {
+            for (k, x) in m.maps.iter().enumerate() {
+                let path = format!("instrument.macros[{i}].maps[{k}]");
+                say(path, &format!("the map to {}", x.to), self.map_over(&x.to));
+            }
+        }
+        for (i, r) in ins.modulation.iter().enumerate() {
+            let o =
+                r.to.split_once('.')
+                    .and_then(|(id, param)| self.node(id)?.unread(param));
+            say(
+                format!("instrument.modulation[{i}]"),
+                &format!("the route to {}", r.to),
+                o,
+            );
+        }
+        for (name, x) in &perf.macros {
+            let path = format!("performance.macros.{name}");
+            say(path, &x.to_string(), self.macro_over(name));
+        }
+        for (i, l) in perf.automation.iter().enumerate() {
+            let o = match l.target.strip_prefix("macro.") {
+                Some(name) => self.maps_over(name),
+                None => {
+                    (l.target.split_once('.')).and_then(|(id, param)| self.node(id)?.unread(param))
+                }
+            };
+            say(
+                format!("performance.automation[{i}]"),
+                &format!("the lane of {}", l.target),
+                o,
+            );
+        }
+        out
+    }
+
+    /// Settings that only a voice reads, of a shared node of type `kind`.
+    fn without_notes(
+        &self,
+        n: &NodePlan,
+        kind: &str,
+        params: &[&str],
+        say: &mut impl FnMut(String, &str, Option<Over>),
+    ) {
+        if n.def.id != kind {
+            return;
+        }
+        let list = &self.instrument.shared_nodes;
+        let Some(i) = list.iter().position(|x| x.id == n.id) else {
+            return;
+        };
+        for p in n.def.params.iter().filter(|p| params.contains(&p.id)) {
+            let same = |v: &Value| match &p.holds {
+                Holds::Number { default, .. } => v.as_f64() == Some(*default),
+                Holds::Choice { default, .. } => v.as_str() == Some(default),
+                _ => false,
+            };
+            if let Some(v) = list[i].params.get(p.id).filter(|v| !same(v)) {
+                say(
+                    format!("instrument.shared_nodes[{i}].params.{}", p.id),
+                    &v.to_string(),
+                    over(
+                        "the shared graph has no note to read it with",
+                        "put the node in voice_nodes",
+                    ),
+                );
+            }
+        }
+    }
+}

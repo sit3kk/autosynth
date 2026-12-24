@@ -7,7 +7,7 @@
 Modular synthesizer for programs and AI agents. An instrument is a JSON graph of modules, rendered offline to audio.
 
 ```text
-$ autosynth render acid acid.wav --set macro.Brightness=0.8
+$ autosynth render acid acid.wav --set macro.Decay=0.8
 ```
 
 Early development: the API, the patch format and the sound can still change.
@@ -71,7 +71,7 @@ autosynth render patch.json out.wav
 autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 ```
 
-`check` reports each error with the path of the wrong field. The same patch gives the same samples on the same build and machine.
+`check` reports each error with the path of the wrong field, and a notice for a setting that something else in the patch replaces. The same patch gives the same samples on the same build and machine.
 
 ## Use with an MCP client
 

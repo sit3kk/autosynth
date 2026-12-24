@@ -78,6 +78,176 @@ fn every_preset_plays_leaves_headroom_and_has_macros_that_do_something() {
 }
 
 #[test]
+fn a_macro_of_a_preset_is_heard_or_says_why_not() {
+    let r = Registry::standard();
+    let silent: Vec<String> = std::thread::scope(|s| {
+        let all: Vec<_> = PRESETS
+            .iter()
+            .map(|p| {
+                let r = &r;
+                s.spawn(move || masked(r, p))
+            })
+            .collect();
+        all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    assert_eq!(
+        silent,
+        ["acid Brightness", "pulse_bass Brightness", "riser Rise"]
+    );
+}
+
+/// The macros of a preset that change nothing as it plays its example; each
+/// must have its notice, and no other.
+fn masked(r: &Registry, p: &autosynth::presets::Preset) -> Vec<String> {
+    let w = Options {
+        window: Some((0.0, 1.0)),
+        ..Options::default()
+    };
+    let patch = p.patch().unwrap();
+    let plan = patch.plan(r).unwrap();
+    assert!(plan.notices().is_empty(), "{}: {:?}", p.id, plan.notices());
+    let base = plan.render(&w).unwrap();
+    let mut out = Vec::new();
+    for m in &patch.instrument.macros {
+        let to = if m.default > 0.5 { 0.0 } else { 1.0 };
+        let set = json!({format!("macro.{}", m.name): to});
+        let v = patch.with(set.as_object().unwrap(), &[]).unwrap().0;
+        let o = v.plan(r).unwrap().render(&w).unwrap();
+        let same = o.left == base.left && o.right == base.right;
+        let at = format!("performance.macros.{}: {to} is not heard", m.name);
+        let told = o.report.notices.iter().any(|n| n.starts_with(&at));
+        assert_eq!(same, told, "{} {}: {:?}", p.id, m.name, o.report.notices);
+        if told {
+            out.push(format!("{} {}", p.id, m.name));
+        }
+    }
+    out
+}
+
+/// What a patch says is not heard. It must give the same samples when the
+/// settings in `without` are left out.
+fn unheard(v: &Value, without: &[&str]) -> Vec<String> {
+    let r = Registry::standard();
+    let plan = Patch::from_json(v).unwrap().plan(&r).unwrap();
+    let mut less = v.clone();
+    for at in without {
+        let (to, field) = at.rsplit_once('/').unwrap();
+        let o = less.pointer_mut(to).unwrap();
+        o.as_object_mut().unwrap().remove(field).expect(at);
+    }
+    let (a, b) = (render(v), render(&less));
+    assert!(a.left == b.left && a.right == b.right, "{without:?}");
+    // Written out in full it says the same and no more.
+    let (i, p) = plan.normalized();
+    let full = Patch::from_json(&json!({"instrument": i, "performance": p})).unwrap();
+    assert_eq!(full.plan(&r).unwrap().notices(), plan.notices());
+    let heard = |n: &&String| n.contains("is not heard:");
+    plan.notices().iter().filter(heard).cloned().collect()
+}
+
+#[test]
+fn a_setting_that_something_else_replaces_gives_a_notice() {
+    let says = |got: Vec<String>, want: &[(&str, &str)]| {
+        assert_eq!(got.len(), want.len(), "{got:#?}");
+        for (n, (path, word)) in got.iter().zip(want) {
+            assert!(n.starts_with(path) && n.contains(word), "{n}");
+        }
+    };
+    let vca = "/instrument/voice_nodes/2/params/level_db";
+    let mut p = tone(json!({}), a4());
+    p["instrument"]["macros"] = json!([{"name": "Level", "default": 0.5, "maps": [{"to": "vca.level_db", "min": -30, "max": -6}]}]);
+    let vca_is = "instrument.voice_nodes[2].params.level_db: -12 ";
+    says(unheard(&p, &[vca]), &[(vca_is, "set macro.Level")]);
+    let mut left_out = p.clone();
+    let params = &mut left_out["instrument"]["voice_nodes"][2]["params"];
+    params.as_object_mut().unwrap().remove("level_db");
+    says(unheard(&left_out, &[]), &[]);
+
+    // A lane of the macro, then one of the parameter itself.
+    let lane = |to: &str, a: f64, b: f64| json!([{"target": to, "points": [{"beat": 0, "value": a}, {"beat": 4, "value": b}]}]);
+    p["performance"]["macros"] = json!({"Level": 0.5});
+    let mut q = p.clone();
+    q["performance"]["automation"] = lane("macro.Level", 0.2, 0.9);
+    let stands = "/performance/macros/Level";
+    says(
+        unheard(&q, &[vca, stands]),
+        &[
+            (vca_is, "change performance.automation[0]"),
+            (
+                "performance.macros.Level: 0.5 ",
+                "automation of macro.Level",
+            ),
+        ],
+    );
+    q["performance"]["automation"] = lane("vca.level_db", -30.0, -6.0);
+    says(
+        unheard(&q, &[vca, stands, "/instrument/macros"]),
+        &[
+            (vca_is, "the automation of vca.level_db"),
+            ("instrument.macros[0].maps[0]: ", "automation[0]"),
+            ("performance.macros.Level: 0.5 ", "vca.level_db"),
+        ],
+    );
+
+    // One parameter in place of another.
+    let mut p = tone(json!({"fixed_hz": 300, "ratio": 2}), a4());
+    p["instrument"]["voice_nodes"][2]["params"]["pan"] = json!(0.1);
+    let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+    nodes.push(json!({"id": "slow", "type": "lfo", "params": {"every": 2, "rate_hz": 3}}));
+    p["instrument"]["shared_nodes"] = json!([
+        {"id": "echo", "type": "delay", "inputs": {"in": "voices"}, "params": {"time_ms": 90}},
+        {"id": "dip", "type": "duck", "inputs": {"in": "echo"},
+            "params": {"on": "triggers", "every_beats": 2, "offset_beats": 1}},
+        {"id": "wave", "type": "lfo", "params": {"every": 4, "start": "note", "fade_in_ms": 500}},
+        {"id": "end", "type": "amp", "inputs": {"in": "dip"}, "params": {"velocity": 0.2}}]);
+    p["instrument"]["out"] = json!("end");
+    p["instrument"]["modulation"] = json!([
+        {"from": "slow", "to": "vca.pan", "amount": 0.5},
+        {"from": "wave", "to": "end.pan", "amount": 0.5},
+        {"from": "note.velocity", "to": "slow.rate_hz", "amount": 1}]);
+    p["instrument"]["voice"] = json!({"legato": true, "glide_ms": 80, "glide": "always"});
+    p["performance"]["triggers"] = json!([1, 3]);
+    let of = |i: usize, p: &str| format!("/instrument/shared_nodes/{i}/params/{p}");
+    let shared = [
+        of(0, "time_ms"),
+        of(1, "every_beats"),
+        of(1, "offset_beats"),
+        of(2, "start"),
+        of(2, "fade_in_ms"),
+        of(3, "velocity"),
+    ];
+    let mut without = vec![
+        "/instrument/voice_nodes/0/params/ratio",
+        "/instrument/voice_nodes/3/params/rate_hz",
+        "/instrument/voice",
+    ];
+    without.extend(shared.iter().map(String::as_str));
+    says(
+        unheard(&p, &without),
+        &[
+            ("instrument.voice_nodes[0].params.ratio", "`fixed_hz`"),
+            ("instrument.voice_nodes[3].params.rate_hz", "`every`"),
+            ("instrument.shared_nodes[0].params.time_ms", "`time_beats`"),
+            ("instrument.shared_nodes[1].params.every_beats", "triggers"),
+            ("instrument.shared_nodes[1].params.offset_beats", "triggers"),
+            ("instrument.shared_nodes[2].params.start", "no note"),
+            ("instrument.shared_nodes[2].params.fade_in_ms", "no note"),
+            ("instrument.shared_nodes[3].params.velocity", "no note"),
+            ("instrument.voice.legato", "mode is poly"),
+            ("instrument.voice.glide_ms", "mode is poly"),
+            ("instrument.voice.glide", "mode is poly"),
+            ("instrument.modulation[2]", "`every`"),
+        ],
+    );
+    let mut p = tone(json!({}), a4());
+    p["instrument"]["voice"] = json!({"mode": "mono", "polyphony": 3});
+    says(
+        unheard(&p, &["/instrument/voice/polyphony"]),
+        &[("instrument.voice.polyphony: 3 ", "mode is mono")],
+    );
+}
+
+#[test]
 fn the_same_patch_gives_the_same_bytes_alone_or_in_a_crowd() {
     let r = Registry::standard();
     let patch = autosynth::presets::get("grain_texture")

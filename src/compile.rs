@@ -241,6 +241,8 @@ impl<'r> Plan<'r> {
         };
         plan.place(&mut is, nodes, &order);
         std::mem::take(&mut is).finish()?;
+        let overridden = plan.overridden();
+        plan.notices.extend(overridden);
         Ok(plan)
     }
 
@@ -458,7 +460,8 @@ impl<'r> Plan<'r> {
         60.0 / self.performance.bpm
     }
 
-    /// The patch with every default written out: what will be played.
+    /// The patch with every default written out: what will be played. A
+    /// default that something else replaces is left out.
     pub fn normalized(&self) -> (Value, Value) {
         let mut ins = self.instrument.clone();
         let filled: BTreeMap<&str, &NodePlan> = self
@@ -473,8 +476,11 @@ impl<'r> Plan<'r> {
                 n.version = Some(p.def.version);
                 let mut all = Map::new();
                 for d in &p.def.params {
-                    let v = n.params.get(d.id).cloned();
-                    all.insert(d.id.into(), v.unwrap_or_else(|| default_of(&d.holds)));
+                    if let Some(v) = n.params.get(d.id) {
+                        all.insert(d.id.into(), v.clone());
+                    } else if self.param_over(&n.id, d.id).is_none() {
+                        all.insert(d.id.into(), default_of(&d.holds));
+                    }
                 }
                 n.params = all;
             }
@@ -482,6 +488,9 @@ impl<'r> Plan<'r> {
         let mut perf = self.performance.clone();
         perf.looped = Some(perf.is_loop());
         for m in &ins.macros {
+            if self.macro_over(&m.name).is_some() {
+                continue;
+            }
             perf.macros.entry(m.name.clone()).or_insert(m.default);
         }
         (json!(ins), json!(perf))

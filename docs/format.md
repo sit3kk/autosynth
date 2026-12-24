@@ -11,7 +11,7 @@
 - `macros`: `[{"name", "help", "default", "maps": [{"to": "node.param", "min", "max", "curve"}]}]`: one knob from 0 to 1 over several parameters. `max` below `min` turns a parameter the other way; `curve` is a power. A macro sets its parameters: a value of their own is not heard.
 - `tail`: `ring` (over the seam of a loop; faded at the end of a one-shot) or `cut`. `guard`: `soft` (bends peaks above -3 dBFS to stay under -1) or `off`. `oversample`: 1, 2 or 4 for everything; `drive`, `ladder`, `svf`, and `osc` with `sync_st`, `fm` or `clean`, oversample by themselves.
 
-A value is made in this order: the parameter, or its macro; automation in its place; plus modulation; held to the parameter's range.
+A value is made in this order: the parameter, or its macro; automation in its place; plus modulation; held to the parameter's range. A setting that is written and replaced, such as a macro that the performance automates, gives a notice that names what replaces it.
 
 ## performance
 - `bars` (of 4 beats) or `beats`; `bpm`; `key` `{"root": "A", "mode": "minor"}`, needed by `degree`; `seed`; `gain_db` (-60 to 0). `bars` makes a loop and `beats` a one-shot, unless `loop` says otherwise.

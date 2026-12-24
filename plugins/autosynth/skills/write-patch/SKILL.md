@@ -28,9 +28,10 @@ They are figures, not a verdict: you cannot hear the sound, so say what you meas
 
 ## Common mistakes
 
-These pass the check:
+These pass the check; the first two give a notice:
 
 - A parameter that a macro maps gets a value of its own. The macro wins; set `macro.Name`, or change the map's `min` and `max`.
+- A macro that the performance automates is set. The automation wins; change its points, or take the lane out.
 - The `adsr` is not connected. It shapes the level only through the `gain` input of an `amp`: `"inputs": {"in": "filt", "gain": "env"}`.
 - `shared_nodes` without `out`: the effects are not heard. `out` names the last one.
 - `bar` or `beat` counted from 1. Both start at 0, so the phrase comes late, and is refused only when it runs past the end.
