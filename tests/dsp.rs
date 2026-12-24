@@ -1154,6 +1154,28 @@ fn noise_on_a_cutoff_stays_finite_and_bounded() {
 }
 
 #[test]
+fn audio_on_a_cutoff_counts_in_the_cost() {
+    for (kind, least) in [("filter", 10.0), ("svf", 100.0), ("ladder", 100.0)] {
+        // The same nodes in both, and the amplifier ends the voice.
+        let cost = |from: &str| {
+            let mut p = swept(kind, json!({}), sine_at(1320.0), 1.0);
+            let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+            nodes[3]["inputs"]["in"] = json!(["osc", "by"]);
+            nodes.push(json!({"id": "slow", "type": "lfo"}));
+            let depth = json!({"from": "slow", "to": "osc.fine_cents", "amount": 1});
+            let route = json!({"from": from, "to": "f.cutoff_hz", "amount": 1});
+            p["instrument"]["modulation"] = json!([depth, route]);
+            render(&p).report.cost
+        };
+        let (with, without) = (cost("by"), cost("slow"));
+        assert_eq!(with.frames, without.frames);
+        let more = with.estimated_seconds - without.estimated_seconds;
+        let ns = more * 1e9 / with.frames as f64;
+        assert!(ns > least, "{kind}: {ns:.1} ns a sample");
+    }
+}
+
+#[test]
 fn no_dc_and_mono_stays_mono() {
     for wave in ["saw", "pulse"] {
         let o = render(&tone(json!({"wave": wave, "width": 0.2}), a4()));

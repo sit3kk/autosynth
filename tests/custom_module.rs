@@ -100,3 +100,27 @@ fn a_new_module_is_described_checked_varied_and_heard() {
     assert_eq!(e.issues[0].path, "instrument.voice_nodes[3].type");
     let _ = Buf::ZERO;
 }
+
+#[test]
+fn audio_rate_is_for_a_number_that_moves_in_a_voice() {
+    let with = |scope: Scope, p: ParamDef| {
+        let d = ModuleDef {
+            scope,
+            params: vec![p.audio_rate()],
+            ..crush()
+        };
+        Registry::standard().register(d)
+    };
+    let every = || crush().params[0].clone();
+    for scope in [Scope::Voice, Scope::Both] {
+        with(scope, every()).unwrap();
+    }
+    for (scope, p, why) in [
+        (Scope::Shared, every(), "after the voices"),
+        (Scope::Voice, every().fixed(), "does not always move"),
+        (Scope::Voice, every().per_note(), "does not always move"),
+    ] {
+        let e = with(scope, p).unwrap_err();
+        assert!(e.contains("every") && e.contains(why), "{e}");
+    }
+}

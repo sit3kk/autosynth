@@ -600,8 +600,9 @@ impl ParamDef {
         self
     }
 
-    /// The same parameter, open to audio of the voice as a source. The module
-    /// then reads every sample of it when [`Track::audio`] says so.
+    /// The same parameter, open to audio of the voice as a source; not for a
+    /// module that is [`Scope::Shared`]. The module then reads every sample of
+    /// it when [`Track::audio`] says so.
     pub const fn audio_rate(mut self) -> Self {
         self.audio_rate = true;
         self
@@ -844,6 +845,12 @@ impl Registry {
             {
                 return fail(format!(
                     "audio cannot move {}, which does not always move",
+                    p.id
+                ));
+            }
+            if p.audio_rate && d.scope == Scope::Shared {
+                return fail(format!(
+                    "audio cannot move {}, as the module stands after the voices",
                     p.id
                 ));
             }
