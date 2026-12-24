@@ -19,6 +19,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 ## Where to look
 
 - Pitch, aliasing, clicks, DC: `tests/dsp.rs`
+- Decay, density, balance and motion of the reverb: `tests/reverb.rs`
 - Voices, glide, envelopes: `tests/voices.rs`
 - Error messages and limits: `tests/refusals.rs`
 - Presets, repeatability, variants, measures: `tests/patches.rs`
