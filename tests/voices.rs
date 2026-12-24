@@ -330,3 +330,139 @@ fn a_fade_from_the_note_is_the_same_in_poly() {
     let at = |i: usize| f64::from(x[STARTS[1] + i]);
     assert!((at(0) - 1.0).abs() < 1e-6 && (at(960) - 1.1).abs() < 1e-6);
 }
+
+/// The largest difference between what a note that starts at a beat hears of
+/// an `lfo` and what one from the start hears, while both are held.
+fn apart(lfo: &Value, more: &Value, beat: f64, part: Option<(f64, f64)>) -> f64 {
+    let play = |beat: f64, window| {
+        let note = json!([{"bar": 0, "beat": beat, "length_beats": 3.9 - beat, "note": "A3"}]);
+        let o = Options {
+            window,
+            ..Options::default()
+        };
+        movement(json!({}), lfo, &note, more.clone(), &o)
+    };
+    let (first, late) = (play(0.0, None), play(beat, part));
+    // 24,000 frames a beat.
+    let from = part.map_or(0, |p| (p.0 * 24_000.0).round() as usize);
+    let pairs = first[from..].iter().zip(&late).enumerate();
+    let held = (beat * 24_000.0).round() as usize..93_000;
+    pairs
+        .filter(|(i, _)| held.contains(&(i + from)))
+        .map(|(_, (a, b))| f64::from(a - b).abs())
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn every_note_hears_the_same_lfo_when_its_rate_moves() {
+    let sweep = json!([{"beat": 0, "value": 0.7}, {"beat": 1, "value": 9, "curve": "smooth"}, {"beat": 3, "value": 2}]);
+    let jumps = json!([{"beat": 0, "value": 0.01, "curve": "hold"}, {"beat": 0.7, "value": 40, "curve": "hold"}, {"beat": 2, "value": 3}]);
+    for shape in ["sine", "triangle", "smooth_random"] {
+        for (points, smooth, most) in [(&sweep, 5, 1e-3), (&jumps, 0, 0.02)] {
+            for looped in [false, true] {
+                let more = json!({"loop": looped, "automation": [{"target": "vib.rate_hz", "points": points, "smooth_ms": smooth}]});
+                let lfo = json!({"shape": shape});
+                for beat in [0.3, 0.7001, 1.030125, 2.5] {
+                    for part in [None, Some((beat + 0.2, 1.0))] {
+                        let d = apart(&lfo, &more, beat, part);
+                        assert!(d < most, "{shape} {looped} {beat} {part:?}: {d}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A loop of one bar in which every note is heard for a beat after its end.
+fn round(lfo: Value, instrument: Value, performance: Value) -> Vec<f32> {
+    let mut r = Registry::standard();
+    r.register(ModuleDef {
+        ends: Ends::At(|_, held| held + 0.5),
+        ..probe()
+    })
+    .unwrap();
+    let mut v = json!({
+        "instrument": {
+            "voice_nodes": [
+                {"id": "vib", "type": "lfo", "params": lfo},
+                {"id": "out", "type": "probe", "inputs": {"in": "vib"}}
+            ],
+            "voice_out": "out", "oversample": 1, "guard": "off"
+        },
+        "performance": {"bars": 1, "bpm": 120, "gain_db": 0}
+    });
+    for (k, more) in [("instrument", instrument), ("performance", performance)] {
+        let part = v[k].as_object_mut().unwrap();
+        part.extend(more.as_object().unwrap().clone());
+    }
+    let plan = Patch::from_json(&v).unwrap().plan(&r).unwrap();
+    plan.render(&Options::default()).unwrap().left
+}
+
+#[test]
+fn an_lfo_whose_rate_moves_is_the_same_over_the_seam_of_a_loop() {
+    let lanes = json!([{"target": "vib.rate_hz", "points": [{"beat": 0, "value": 1}, {"beat": 4, "value": 5.3}]}]);
+    let play = |notes: Value| {
+        round(
+            json!({}),
+            json!({}),
+            json!({"notes": notes, "automation": lanes}),
+        )
+    };
+    let first = play(json!([{"bar": 0, "beat": 0, "length_beats": 2.9, "note": "A3"}]));
+    let over = play(json!([{"bar": 0, "beat": 3, "length_beats": 1, "note": "A3"}]));
+    for i in (0..23_000).chain(73_000..93_000) {
+        assert!((first[i] - over[i]).abs() < 1e-3, "{i}");
+    }
+    // A mono line that never pauses is one voice that runs round twice.
+    let slid = json!([
+        {"bar": 0, "beat": 0.5, "length_beats": 2, "note": "A3", "slide": true},
+        {"bar": 0, "beat": 2.5, "length_beats": 1.5, "note": "E4", "slide": true}
+    ]);
+    let mono = json!({"mode": "mono", "legato": true});
+    let more = json!({"loop": true, "automation": lanes});
+    let line = movement(mono, &json!({}), &slid, more, &Options::default());
+    for i in 1_000..93_000 {
+        assert!((first[i] - line[i]).abs() < 1e-3, "{i}");
+    }
+}
+
+#[test]
+fn a_note_that_moves_the_rate_of_an_lfo_leaves_from_where_the_song_is() {
+    let by = json!({"modulation": [{"from": "note.velocity", "to": "vib.rate_hz", "amount": 1}]});
+    let notes = json!({"notes": [{"bar": 0, "beat": 2.75, "length_beats": 1.25, "velocity": 0.5, "note": "A3"}]});
+    // 1.375 s at 2 Hz before the note; its own rate from there, over the seam
+    // too.
+    for (start, before) in [("song", 2.75), ("note", 0.0)] {
+        let x = round(
+            json!({"rate_hz": 2, "start": start}),
+            by.clone(),
+            notes.clone(),
+        );
+        for i in 0..53_000 {
+            let t = i as f64 / 48_000.0;
+            let want = (std::f64::consts::TAU * (before + 8f64.sqrt() * t)).sin();
+            let got = f64::from(x[(66_000 + i) % 96_000]);
+            assert!((got - want).abs() < 1e-3, "{start} {i}: {got} {want}");
+        }
+    }
+}
+
+#[test]
+fn an_lfo_moved_by_a_macro_and_a_shared_lfo_is_the_same_for_every_note() {
+    let by = json!({
+        "shared_nodes": [{"id": "slow", "type": "lfo", "params": {"every": 2}}],
+        "macros": [{"name": "Rate", "default": 0, "maps": [{"to": "vib.rate_hz", "min": 1, "max": 6, "curve": 2}]}],
+        "modulation": [{"from": "slow", "to": "vib.rate_hz", "amount": 1}]
+    });
+    let play = |beat: f64| {
+        let note = json!([{"bar": 0, "beat": beat, "length_beats": 3.9 - beat, "note": "A3"}]);
+        let lane = json!([{"target": "macro.Rate", "points": [{"beat": 0, "value": 0}, {"beat": 4, "value": 1}]}]);
+        let more = json!({"notes": note, "automation": lane});
+        round(json!({}), by.clone(), more)
+    };
+    let (first, late) = (play(0.0), play(1.7));
+    for i in 40_800..93_000 {
+        assert!((first[i] - late[i]).abs() < 1e-3, "{i}");
+    }
+}

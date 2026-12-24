@@ -129,6 +129,13 @@ impl NodePlan<'_> {
         (blocks - 1e-6).ceil().max(0.0) as i64 * BLOCK as i64
     }
 
+    /// The moving rate whose cycles are counted from the start.
+    pub fn turns(&self, beat: f64) -> Option<&ParamPlan> {
+        let reach = self.reach(beat);
+        let p = self.params[reach.at((self.def.turns)(&reach)?)].as_ref();
+        p.filter(|p| p.moves())
+    }
+
     /// Nanoseconds a sample, moving parameters included.
     pub fn cost(&self, beat: f64, rate: f64) -> f64 {
         let mut reach = self.reach(beat);

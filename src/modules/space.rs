@@ -8,6 +8,7 @@ struct Chorus {
     lines: [Delay; 2],
     p: [usize; 4],
     step: Option<f64>,
+    turns: Option<Turns>,
     phase: f64,
     rate: f64,
     stereo_in: bool,
@@ -19,7 +20,11 @@ impl Module for Chorus {
         if let Some(s) = self.step {
             self.phase = (io.frame as f64 * s).rem_euclid(1.0);
         }
+        let set = self.turns.as_ref().and_then(|t| t.set(io));
         for i in 0..io.n {
+            if let Some((_, phase)) = set.filter(|s| s.0 == i) {
+                self.phase = phase;
+            }
             let l = io.ports[0].l[i];
             let r = if self.stereo_in { io.ports[0].r[i] } else { l };
             self.lines[0].push(l);
@@ -78,6 +83,7 @@ pub(super) fn chorus() -> ModuleDef {
         channels: |_| 2,
         ends: Ends::After(|_| 0.05),
         settles: |_| 0.06,
+        turns: |_| Some("rate_hz"),
         cost: |_| 75.0,
         make: |s| {
             let line = || Delay::new((0.06 * s.rate) as usize);
@@ -89,6 +95,7 @@ pub(super) fn chorus() -> ModuleDef {
                     Some(l) => (hz * l / s.rate).round().max(1.0) / l,
                     None => hz / s.rate,
                 }),
+                turns: s.turns.cloned(),
                 phase: 0.0,
                 rate: s.rate,
                 stereo_in: s.inputs[0] == 2,
