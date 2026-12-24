@@ -137,6 +137,8 @@ pub struct Setup<'a> {
     pub song_random: u64,
     /// The oversampling factor.
     pub oversample: f64,
+    /// Frames the output is late by, from [`ModuleDef::latency`].
+    pub latency: usize,
     /// Whether it runs once for each voice.
     pub per_voice: bool,
     /// Channels of each input port, in the definition's order; 0 when nothing
@@ -227,7 +229,8 @@ pub struct Reach<'a> {
     pub inputs: &'a [usize],
     /// The pitch of the note, where the end of a voice is asked for; else C4.
     pub note_hz: f64,
-    /// The engine's rate, where the cost is asked for; else 48 kHz.
+    /// The engine's rate, where the cost or the latency is asked for; else
+    /// 48 kHz.
     pub rate: f64,
 }
 
@@ -565,6 +568,11 @@ pub struct ModuleDef {
     pub ends: Ends,
     /// For the shared graph: how many seconds it takes to forget its past.
     pub settles: fn(&Reach) -> f64,
+    /// For the shared graph: how many seconds its output is late, rounded to
+    /// frames. What runs beside it waits, what follows it is moved with its
+    /// input, and the file starts on time. The graph of a voice does not make
+    /// up for it.
+    pub latency: fn(&Reach) -> f64,
     /// Its cost in nanoseconds a sample at the engine's rate, measured on one
     /// machine; used for limits, not promises.
     pub cost: fn(&Reach) -> f64,
@@ -599,6 +607,7 @@ impl ModuleDef {
             channels: |_| 1,
             ends: Ends::Never,
             settles: |_| 0.0,
+            latency: |_| 0.0,
             cost: |_| 10.0,
             notice: |_, _| None,
             make: |_| Box::new(Silent),

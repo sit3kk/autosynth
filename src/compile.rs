@@ -120,6 +120,13 @@ impl NodePlan<'_> {
         }
     }
 
+    /// Frames its output is late by at an engine rate.
+    pub fn latency(&self, beat: f64, rate: f64) -> i64 {
+        let mut reach = self.reach(beat);
+        reach.rate = rate;
+        ((self.def.latency)(&reach) * rate).round().max(0.0) as i64
+    }
+
     /// Nanoseconds a sample, moving parameters included.
     pub fn cost(&self, beat: f64, rate: f64) -> f64 {
         let mut reach = self.reach(beat);

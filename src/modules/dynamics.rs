@@ -1,6 +1,7 @@
 use super::like_input;
-use crate::dsp::db;
+use crate::dsp::{db, decimator};
 use crate::registry::*;
+use std::collections::VecDeque;
 
 struct Compressor {
     p: [usize; 6],
@@ -93,6 +94,198 @@ pub(super) fn compressor() -> ModuleDef {
                 rate: s.rate,
                 down: 0.0,
                 channels: s.channels,
+            })
+        },
+        ..ModuleDef::blank()
+    }
+}
+
+/// Points between two samples of the output at which a peak is looked for.
+const FINE: usize = 4;
+/// Samples of the output that the filter of [`decimator`] looks ahead.
+const HALF: usize = 32;
+
+/// The last samples of a signal in one piece, the oldest first.
+struct Recent {
+    x: Vec<f64>,
+    len: usize,
+    at: usize,
+}
+
+impl Recent {
+    fn new(len: usize, fill: f64) -> Self {
+        Recent {
+            x: vec![fill; 2 * len],
+            len,
+            at: 0,
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, x: f64) {
+        self.x[self.at] = x;
+        self.x[self.at + self.len] = x;
+        self.at = (self.at + 1) % self.len;
+    }
+
+    #[inline]
+    fn all(&self) -> &[f64] {
+        &self.x[self.at..self.at + self.len]
+    }
+}
+
+/// The mean of the last samples.
+struct Mean {
+    last: Recent,
+    sum: f64,
+}
+
+impl Mean {
+    fn new(len: usize) -> Self {
+        Mean {
+            last: Recent::new(len, 1.0),
+            sum: len as f64,
+        }
+    }
+
+    #[inline]
+    fn tick(&mut self, x: f64) -> f64 {
+        self.sum += x - self.last.all()[0];
+        self.last.push(x);
+        self.sum / self.last.len as f64
+    }
+}
+
+#[inline]
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    let mut s = [0.0; 8];
+    let (a8, b8) = (a.chunks_exact(8), b.chunks_exact(8));
+    let rest: f64 = (a8.remainder().iter().zip(b8.remainder()))
+        .map(|(x, y)| x * y)
+        .sum();
+    for (x, y) in a8.zip(b8) {
+        for k in 0..8 {
+            s[k] += x[k] * y[k];
+        }
+    }
+    s.iter().sum::<f64>() + rest
+}
+
+struct Limiter {
+    gain: usize,
+    release: usize,
+    ceiling: f64,
+    rate: f64,
+    channels: usize,
+    /// Whether its samples are those of the file.
+    plain: bool,
+    /// The filter that makes the file, at the points a peak is looked for.
+    points: Vec<Vec<f64>>,
+    /// Frames from the newest sample back to the middle of that filter.
+    half: usize,
+    x: [Recent; 2],
+    /// The gain each sample asks for, up to the middle of the filter.
+    want: Recent,
+    /// The lowest of `want`: frames and gains, both rising.
+    low: VecDeque<(u64, f64)>,
+    now: u64,
+    held: f64,
+    means: [Mean; 2],
+}
+
+impl Module for Limiter {
+    fn run(&mut self, io: &mut Io) {
+        let release = io.params[self.release].at(io.n - 1);
+        let back = 1.0 - (-1.0 / (release * 0.001 * self.rate)).exp();
+        let window = 2 * self.half + 1;
+        let span = self.want.len as u64;
+        for i in 0..io.n {
+            let gain = db(io.params[self.gain].at(i));
+            let mut peak = 0.0f64;
+            for c in 0..self.channels {
+                self.x[c].push(io.ports[0].ch(c)[i] * gain);
+                let x = self.x[c].all();
+                let x = &x[x.len() - window..];
+                if self.plain {
+                    peak = peak.max(x[self.half].abs());
+                }
+                for p in &self.points {
+                    peak = peak.max(dot(x, p).abs());
+                }
+            }
+            let want = self.ceiling / peak.max(self.ceiling);
+            self.want.push(want);
+            while self.low.back().is_some_and(|l| l.1 >= want) {
+                self.low.pop_back();
+            }
+            self.low.push_back((self.now, want));
+            if self.low[0].0 + span <= self.now {
+                self.low.pop_front();
+            }
+            self.now += 1;
+            let low = self.low[0].1;
+            self.held = low.min(self.held + (low - self.held) * back);
+            // Together the means are as long as `want`, so none of what they
+            // hold is over what the sample that leaves now asks for.
+            let [a, b] = &mut self.means;
+            let g = b.tick(a.tick(self.held)).min(self.want.all()[0]);
+            for (c, x) in self.x.iter().enumerate().take(self.channels) {
+                io.out.ch_mut(c)[i] = x.all()[0] * g;
+            }
+        }
+    }
+}
+
+pub(super) fn limiter() -> ModuleDef {
+    ModuleDef {
+        id: "limiter",
+        group: "dynamics",
+        scope: Scope::Shared,
+        summary: "keeps the peaks of the file under a ceiling, turned down before they come, both sides together; with `guard` at `soft`, which bends peaks over -3 dBFS, keep the ceiling under that",
+        inputs: vec![PortDef::audio("in", "what is limited")],
+        params: vec![
+            ParamDef::linear("gain_db", (0.0, 36.0), 0.0, "dB", "level before the limiter: more is louder"),
+            ParamDef::linear("ceiling_db", (-24.0, 0.0), -4.0, "dB", "the highest peak, also between the samples; the performance's `gain_db` comes after it").fixed(),
+            ParamDef::log("release_ms", (5.0, 1000.0), 100.0, "ms", "how fast it lets go; short is louder and bends low notes"),
+            ParamDef::linear("lookahead_ms", (3.0, 10.0), 5.0, "ms", "how long before a peak it turns down; the sound still starts on time").fixed(),
+        ],
+        channels: like_input,
+        ends: Ends::After(|_| 0.0),
+        settles: |r| 0.014 * r.bounds("release_ms").1 + 0.02,
+        latency: |r| 0.001 * r.bounds("lookahead_ms").0,
+        cost: |r| 10.0 + 70.0 * like_input(r) as f64,
+        make: |s| {
+            let over = s.oversample as usize;
+            let half = HALF * over;
+            let step = FINE / over;
+            let taps = decimator(FINE);
+            let points = (0..step)
+                // Without oversampling the first point is the sample itself.
+                .skip(usize::from(over == 1))
+                .map(|q| {
+                    (0..=2 * half)
+                        .map(|j| taps.get(q + (2 * half - j) * step))
+                        .map(|t| t.map_or(0.0, |t| t * step as f64))
+                        .collect()
+                })
+                .collect();
+            let span = s.latency - half + 1;
+            let a = span.div_ceil(2);
+            Box::new(Limiter {
+                gain: s.param("gain_db"),
+                release: s.param("release_ms"),
+                ceiling: db(s.number("ceiling_db")),
+                rate: s.rate,
+                channels: s.channels,
+                plain: over == 1,
+                points,
+                half,
+                x: [(); 2].map(|()| Recent::new((s.latency + 1).max(2 * half + 1), 0.0)),
+                want: Recent::new(span, 1.0),
+                low: VecDeque::new(),
+                now: 0,
+                held: 1.0,
+                means: [Mean::new(a), Mean::new(span + 1 - a)],
             })
         },
         ..ModuleDef::blank()
