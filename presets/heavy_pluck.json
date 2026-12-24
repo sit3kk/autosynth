@@ -1,0 +1,106 @@
+{
+  "about": "a round plucked string; the harder it is played, the more of the octave below comes with it",
+  "instrument": {
+    "format": 1,
+    "name": "Heavy pluck",
+    "voice": {"polyphony": 12},
+    "voice_nodes": [
+      {"id": "w1", "type": "pluck", "params": {"pick": 0.3, "brightness": 0.45}},
+      {
+        "id": "w2",
+        "type": "pluck",
+        "params": {"decay_s": 2.2, "pick": 0.24, "brightness": 0.45, "hardness": 0.4, "fine_cents": 4}
+      },
+      {
+        "id": "wood",
+        "type": "filter",
+        "inputs": {"in": ["w1", {"from": "w2", "gain_db": -2}]},
+        "params": {"key_track": 0.5}
+      },
+      {"id": "snap", "type": "adsr", "params": {"attack_ms": 0.5, "decay_ms": 90, "sustain": 0, "release_ms": 80}},
+      {"id": "core", "type": "osc", "params": {"wave": "triangle"}},
+      {"id": "sub", "type": "osc", "params": {"wave": "sine", "ratio": 0.5}},
+      {"id": "env", "type": "adsr", "params": {"sustain": 0.3, "release_ms": 240}},
+      {"id": "senv", "type": "adsr", "params": {"attack_ms": 12, "decay_ms": 2000, "sustain": 0.3, "release_ms": 200}},
+      {
+        "id": "body",
+        "type": "amp",
+        "inputs": {"in": "core", "gain": "env"},
+        "params": {"velocity": 0.8, "level_db": -3}
+      },
+      {"id": "weight", "type": "amp", "inputs": {"in": "sub", "gain": "senv"}},
+      {"id": "out", "type": "amp", "inputs": {"in": ["wood", "body", "weight"]}, "params": {"velocity": 0.3}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "dbl",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"mix": 0.16, "rate_hz": 0.5, "depth_ms": 2.5}
+      },
+      {"id": "echo", "type": "delay", "inputs": {"in": "dbl"}, "params": {"feedback": 0.3, "ping_pong": true}},
+      {"id": "room", "type": "reverb", "inputs": {"in": "echo"}, "params": {"decay_s": 1.5, "damping_hz": 4500}},
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}}
+    ],
+    "out": "eq",
+    "modulation": [
+      {"from": "snap", "to": "wood.cutoff_hz", "amount": 1.3, "via": "note.velocity"},
+      {"from": "note.velocity", "to": "weight.level_db", "amount": 10},
+      {"from": "note.key", "to": "weight.level_db", "amount": 4}
+    ],
+    "macros": [
+      {
+        "name": "Weight",
+        "help": "how much a hard touch adds the octave below",
+        "default": 0.5,
+        "maps": [{"to": "weight.level_db", "min": -36, "max": -11}, {"to": "out.level_db", "min": -9.6, "max": -11}]
+      },
+      {
+        "name": "Wire",
+        "help": "soft to bright",
+        "default": 0.4,
+        "maps": [{"to": "wood.cutoff_hz", "min": 450, "max": 2600}, {"to": "w1.hardness", "min": 0.2, "max": 0.75}]
+      },
+      {
+        "name": "Length",
+        "help": "short to long",
+        "default": 0.5,
+        "maps": [{"to": "env.decay_ms", "min": 1200, "max": 5000}, {"to": "w1.decay_s", "min": 1, "max": 4}]
+      },
+      {
+        "name": "Space",
+        "help": "dry to far",
+        "default": 0.4,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.28}, {"to": "room.mix", "min": 0.02, "max": 0.28}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 96,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.7, "note": "G3", "velocity": 0.95},
+      {"bar": 0, "beat": 0.77, "length_beats": 0.4, "note": "D4", "velocity": 0.4},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.7, "note": "A#3", "velocity": 0.6},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.9, "note": "F4", "velocity": 0.9},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.4, "note": "D4", "velocity": 0.42},
+      {"bar": 1, "beat": 0, "length_beats": 1.1, "note": "D#3", "velocity": 1},
+      {"bar": 1, "beat": 0, "length_beats": 1.1, "note": "A#3", "velocity": 1},
+      {"bar": 1, "beat": 1.27, "length_beats": 0.4, "note": "G4", "velocity": 0.5},
+      {"bar": 1, "beat": 2, "length_beats": 0.7, "note": "F4", "velocity": 0.62},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.9, "note": "D4", "velocity": 0.88},
+      {"bar": 2, "beat": 0, "length_beats": 0.7, "note": "C3", "velocity": 0.96},
+      {"bar": 2, "beat": 0, "length_beats": 0.7, "note": "G3", "velocity": 0.96},
+      {"bar": 2, "beat": 0.77, "length_beats": 0.4, "note": "D#4", "velocity": 0.4},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.7, "note": "G4", "velocity": 0.65},
+      {"bar": 2, "beat": 2.25, "length_beats": 1.2, "note": "A#4", "velocity": 0.92},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.4, "note": "A4", "velocity": 0.45},
+      {"bar": 3, "beat": 0, "length_beats": 1.9, "note": "G2", "velocity": 1},
+      {"bar": 3, "beat": 0, "length_beats": 1.9, "note": "D3", "velocity": 1},
+      {"bar": 3, "beat": 0.04, "length_beats": 1.8, "note": "A#3", "velocity": 0.5},
+      {"bar": 3, "beat": 0.04, "length_beats": 1.8, "note": "F4", "velocity": 0.5}
+    ]
+  }
+}

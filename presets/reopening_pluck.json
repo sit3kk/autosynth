@@ -1,0 +1,106 @@
+{
+  "about": "a warm pluck whose filter opens again on a held note, about three quarters of a beat after the strike",
+  "instrument": {
+    "format": 1,
+    "name": "Reopening pluck",
+    "voice": {"polyphony": 12},
+    "voice_nodes": [
+      {"id": "tri", "type": "osc", "params": {"wave": "triangle"}},
+      {"id": "saw", "type": "osc", "params": {"phase": 0.5}},
+      {"id": "snap", "type": "adsr", "params": {"attack_ms": 0.5, "decay_ms": 170, "sustain": 0, "release_ms": 80}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1, "sustain": 0.3, "release_ms": 200}},
+      {
+        "id": "again",
+        "type": "points",
+        "params": {
+          "points": [
+            {"at": 0, "value": 0},
+            {"at": 0.62, "value": 0, "curve": "ease_in"},
+            {"at": 0.78, "value": 1, "curve": "ease_out"},
+            {"at": 1.45, "value": 0}
+          ]
+        }
+      },
+      {"id": "dark", "type": "svf", "inputs": {"in": "saw"}, "params": {"resonance": 0.12, "key_track": 0.5}},
+      {"id": "wire", "type": "pluck", "params": {"decay_s": 1.1, "pick": 0.2, "brightness": 0.5, "release_s": 0.1}},
+      {"id": "soft", "type": "filter", "inputs": {"in": "wire"}, "params": {"cutoff_hz": 2400, "key_track": 0.4}},
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {
+          "in": [{"from": "tri", "gain_db": -8}, {"from": "dark", "gain_db": 6}, {"from": "soft", "gain_db": -10}],
+          "gain": "env"
+        },
+        "params": {"velocity": 0.8}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "dbl",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"mix": 0.3, "rate_hz": 0.5, "depth_ms": 2.5}
+      },
+      {"id": "echo", "type": "delay", "inputs": {"in": "dbl"}, "params": {"feedback": 0.3, "ping_pong": true}},
+      {"id": "room", "type": "reverb", "inputs": {"in": "echo"}, "params": {"decay_s": 1.5, "damping_hz": 4500}},
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}}
+    ],
+    "out": "eq",
+    "modulation": [
+      {"from": "snap", "to": "dark.cutoff_hz", "amount": 2.2, "via": "note.velocity"},
+      {"from": "again", "to": "dark.cutoff_hz", "amount": 3.6}
+    ],
+    "macros": [
+      {
+        "name": "Breath",
+        "help": "how far a held note opens a second time",
+        "default": 0.5,
+        "maps": [{"to": "again.scale", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Wire",
+        "help": "soft to bright",
+        "default": 0.4,
+        "maps": [{"to": "dark.cutoff_hz", "min": 300, "max": 1300}, {"to": "wire.hardness", "min": 0.2, "max": 0.8}]
+      },
+      {
+        "name": "Length",
+        "help": "short to long",
+        "default": 0.5,
+        "maps": [{"to": "env.decay_ms", "min": 900, "max": 3800}, {"to": "out.level_db", "min": -12.8, "max": -13.8}]
+      },
+      {
+        "name": "Space",
+        "help": "dry to far",
+        "default": 0.4,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.28}, {"to": "room.mix", "min": 0.02, "max": 0.28}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 18,
+    "bpm": 102,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "A3", "velocity": 0.9},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.4, "note": "E4", "velocity": 0.5},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.4, "note": "G4", "velocity": 0.6},
+      {"bar": 0, "beat": 2.77, "length_beats": 1.1, "note": "D4", "velocity": 0.85},
+      {"bar": 1, "beat": 0, "length_beats": 1.4, "note": "F3", "velocity": 0.95},
+      {"bar": 1, "beat": 0, "length_beats": 1.4, "note": "C4", "velocity": 0.95},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.4, "note": "E4", "velocity": 0.45},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.4, "note": "A4", "velocity": 0.7},
+      {"bar": 1, "beat": 2.77, "length_beats": 1.1, "note": "G4", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "D3", "velocity": 0.92},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "A3", "velocity": 0.92},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.4, "note": "C4", "velocity": 0.5},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.4, "note": "F4", "velocity": 0.55},
+      {"bar": 2, "beat": 2.78, "length_beats": 1.1, "note": "E4", "velocity": 0.88},
+      {"bar": 3, "beat": 0, "length_beats": 1.9, "note": "A2", "velocity": 0.95},
+      {"bar": 3, "beat": 0, "length_beats": 1.9, "note": "E3", "velocity": 0.95},
+      {"bar": 3, "beat": 0.04, "length_beats": 1.8, "note": "C4", "velocity": 0.6},
+      {"bar": 3, "beat": 0.04, "length_beats": 1.8, "note": "G4", "velocity": 0.6}
+    ]
+  }
+}
