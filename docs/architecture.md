@@ -1,6 +1,11 @@
 # Architecture
 
-![Four steps from top to bottom: the notes and wiring of a JSON patch; voices that play the notes, here an osc, a filter and an amp; effects shared by all voices, here a delay and a reverb; a WAV file and its measurements. You or an AI agent read the result and change the patch.](img/patch_to_wav.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/engine-dark.svg">
+  <img src="img/engine-light.svg" alt="A patch, with its instrument and performance, is checked, a wrong field is named, and it becomes a plan with the modules in working order. The voice graph runs for each note: here an osc, a filter and an amp, with an lfo on the pitch, an adsr on the cutoff and an adsr on the gain. All voices are summed, or a bus of them. The shared graph runs once on the sums: here a delay, a reverb and a limiter. The sound is a WAV file with measurements and notices." width="100%">
+</picture>
+
+The modules in the picture are an example; a patch picks and wires its own.
 
 A patch is data. It is checked whole before any audio is made, and a wrong one is refused with the path of the field, the problem and, where there is a list or a range, what is allowed. What passes is a plan: names resolved, graphs in order, limits checked.
 
@@ -9,14 +14,6 @@ There are two graphs. The voice graph runs once for each note; in `mono`, a note
 A shared module that looks ahead, such as `limiter`, comes out late. Paths beside it wait, what follows it moves along, and the file starts on time.
 
 The library measures a sound and does not judge it. What to change next is up to whoever sent the patch.
-
-## One preset
-
-[`dub_stab`](../presets/dub_stab.json), every node and route of it. The parameters are left out, and with them the velocity, which also sets the level of `vca`.
-
-![In each voice two oscillators, a and b, run through the filters filt and body into the amp vca. The envelope fenv and the velocity of the note move the cutoff of filt; env opens vca. The voices are summed and go through the delay echo and the reverb room. Four macros set parameters: Width of a, Brightness of filt, Decay of both envelopes, Space of echo and room.](img/dub_stab.svg)
-
-Blue is audio, green is control. A macro sets a parameter; a modulation, here in octaves, is added to it.
 
 ## Where it is in the source
 
