@@ -37,20 +37,41 @@ fn swing(x: &[f32]) -> (f64, f64) {
     (parts.fold(0.0, f64::max), mean)
 }
 
+/// Up to 4 ms the six copies hold a saw at 110 Hz steady in mono; further out
+/// its fundamental, which then turns by more than a cycle, comes and goes.
 #[test]
-fn a_saw_keeps_its_level_in_mono() {
-    let mut worst = 0.0f64;
-    for (depth, rate) in [(1.0, 0.4), (2.0, 0.67), (3.0, 0.4), (15.0, 0.4)] {
-        for mix in [0.4, 1.0] {
-            let chorus =
-                json!({"character": "ensemble", "depth_ms": depth, "rate_hz": rate, "mix": mix});
-            let x = mono(&patch(json!({"wave": "saw"}), 42, chorus));
-            let (off, _) = swing(&x[24_000..984_000]);
-            println!("{depth} ms, {rate} Hz, mix {mix}: {off:.2} dB");
-            worst = worst.max(off);
+fn a_saw_in_mono_swings_only_when_the_copies_are_far_apart() {
+    let (mut near, mut far, mut mixed) = (0.0f64, 0.0f64, 0.0f64);
+    for depth in [1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 10.0, 12.0, 15.0] {
+        for rate in [0.2, 0.3, 0.4, 0.67, 1.0, 1.5] {
+            for mix in [0.4, 1.0] {
+                let chorus = json!({"character": "ensemble", "depth_ms": depth, "rate_hz": rate, "mix": mix});
+                let x = mono(&patch(json!({"wave": "saw"}), 42, chorus));
+                let (off, _) = swing(&x[24_000..984_000]);
+                println!("{depth} ms, {rate} Hz, mix {mix}: {off:.2} dB");
+                let most = match (depth <= 4.0, mix < 1.0) {
+                    (_, true) => &mut mixed,
+                    (true, _) => &mut near,
+                    _ => &mut far,
+                };
+                *most = most.max(off);
+            }
         }
     }
-    assert!(worst < 3.0, "{worst}");
+    println!("near {near:.2}, far {far:.2}, mix 0.4 {mixed:.2}");
+    assert!(
+        near < 3.0 && mixed < 3.0 && far < 6.0,
+        "{near} {far} {mixed}"
+    );
+}
+
+#[test]
+fn a_delay_shorter_than_the_depth_is_held_at_it() {
+    let at = |delay: f64| {
+        let chorus = json!({"character": "ensemble", "depth_ms": 15, "delay_ms": delay});
+        go(&patch(json!({"wave": "saw"}), 4, chorus))
+    };
+    assert!(at(1.0) == at(14.0) && at(14.0) != at(20.0));
 }
 
 #[test]

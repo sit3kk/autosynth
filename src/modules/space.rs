@@ -118,7 +118,7 @@ pub(super) fn chorus() -> ModuleDef {
                 (1.0, 40.0),
                 12.0,
                 "ms",
-                "how late the copies are",
+                "how late the copies are; an ensemble holds it at `depth_ms` or more",
             ),
             ParamDef::linear("mix", (0.0, 1.0), 0.4, "", "dry to wet"),
             ParamDef::choice(
@@ -132,7 +132,7 @@ pub(super) fn chorus() -> ModuleDef {
         ends: Ends::After(|_| 0.05),
         settles: |_| 0.06,
         turns: |_| Some("rate_hz"),
-        cost: |r| [75.0, 105.0][r.choice("character")],
+        cost: |r| [75.0, 120.0][r.choice("character")],
         make: |s| {
             let line = || Delay::new((0.06 * s.rate) as usize);
             let hz = s.number("rate_hz");
