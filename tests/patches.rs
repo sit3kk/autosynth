@@ -342,7 +342,48 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         .normalized();
     assert!(full.get("macros").is_none(), "{full}");
 
-    for kind in ["osc", "wavetable", "grains"] {
+    // What no partial of an `additive` follows.
+    let own = json!([{"ratio": 1, "decay_s": 2}, {"ratio": 3, "decay_s": 1}]);
+    for (params, param, word) in [
+        (
+            json!({"count": 8, "partials": [{"ratio": 1}]}),
+            "count: 8 ",
+            "`partials` lists them",
+        ),
+        (
+            json!({"damping": 0.5}),
+            "damping: 0.5 ",
+            "`decay_s` is at its top",
+        ),
+        (
+            json!({"decay_s": 2, "partials": own}),
+            "decay_s: 2 ",
+            "`decay_s` of its own",
+        ),
+        (json!({"motion_hz": 2}), "motion_hz: 2 ", "`motion_db` is 0"),
+    ] {
+        let mut p = tone(json!({}), a4());
+        p["instrument"]["voice_nodes"][0]["type"] = json!("additive");
+        p["instrument"]["voice_nodes"][0]["params"] = params;
+        let at = format!(
+            "/instrument/voice_nodes/0/params/{}",
+            param.split(':').next().unwrap()
+        );
+        let path = format!("instrument.voice_nodes[0].params.{param}");
+        says(unheard(&p, &[&at]), &[(&path, word)]);
+        let plan = Patch::from_json(&p).unwrap();
+        let (instrument, performance) = plan.plan(&Registry::standard()).unwrap().normalized();
+        let full = json!({"instrument": instrument, "performance": performance});
+        assert!(render(&full).left == render(&p).left, "{param}");
+    }
+    // Heard once each has what it needs.
+    let mut p = tone(json!({}), a4());
+    p["instrument"]["voice_nodes"][0]["type"] = json!("additive");
+    p["instrument"]["voice_nodes"][0]["params"] = json!({"count": 8, "decay_s": 2, "damping": 0.5,
+        "motion_db": 3, "motion_hz": 2});
+    says(unheard(&p, &[]), &[]);
+
+    for kind in ["osc", "wavetable", "grains", "additive"] {
         let mut p = tone(json!({}), a4());
         let own = "/instrument/voice_nodes/0/params/ratio";
         p["instrument"]["voice_nodes"][0]["type"] = json!(kind);

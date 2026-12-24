@@ -969,7 +969,7 @@ fn extreme_settings_stay_finite_and_under_the_ceiling() {
                         });
                     }
                     Holds::Switch { .. } => params[p.id] = json!(high),
-                    Holds::Points { .. } => {}
+                    Holds::Points { .. } | Holds::Partials => {}
                 }
                 let _ = Moves::Fixed;
             }

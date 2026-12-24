@@ -1,7 +1,7 @@
 //! The registry of module types: the one definition that validation, the
 //! description an agent reads, the defaults and the DSP all come from.
 
-use crate::patch::{Curve, EnvPoint};
+use crate::patch::{limits, Curve, EnvPoint, Partial};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -163,6 +163,8 @@ pub enum Setting {
     Switch(bool),
     /// Points of an envelope.
     Points(Vec<EnvPoint>),
+    /// A list of partials.
+    Partials(Vec<Partial>),
 }
 
 /// What a module is made from.
@@ -262,6 +264,14 @@ impl Setup<'_> {
             _ => panic!("{id} is not points"),
         }
     }
+
+    /// The list of partials.
+    pub fn partials(&self, id: &str) -> &[Partial] {
+        match &self.settings[self.param(id)] {
+            Setting::Partials(x) => x,
+            _ => panic!("{id} is not partials"),
+        }
+    }
 }
 
 /// The settings a definition's own rules read: how long a module sounds, how
@@ -319,6 +329,14 @@ impl Reach<'_> {
     pub fn points(&self, id: &str) -> &[EnvPoint] {
         match &self.settings[self.at(id)] {
             Setting::Points(x) => x,
+            _ => &[],
+        }
+    }
+
+    /// The list of partials.
+    pub fn partials(&self, id: &str) -> &[Partial] {
+        match &self.settings[self.at(id)] {
+            Setting::Partials(x) => x,
             _ => &[],
         }
     }
@@ -459,6 +477,8 @@ pub enum Holds {
         /// The `at` and `value` of the default points.
         default: &'static [(f64, f64)],
     },
+    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`.
+    Partials,
 }
 
 /// One parameter of a module type.
@@ -734,6 +754,13 @@ impl ModuleDef {
                             .collect();
                         o.insert("default".into(), json!(d));
                     }
+                    Holds::Partials => {
+                        o.insert(
+                            "partials".into(),
+                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "most": limits::PARTIALS}),
+                        );
+                        o.insert("default".into(), json!([]));
+                    }
                 }
                 o.insert("moves".into(), json!(p.moves));
                 if p.audio_rate {
@@ -804,7 +831,7 @@ impl Registry {
                         && (*scale == Scale::Linear || *min > 0.0)
                 }
                 Holds::Choice { options, default } => options.contains(default),
-                Holds::Switch { .. } => true,
+                Holds::Switch { .. } | Holds::Partials => true,
                 Holds::Points { min, max, default } => {
                     !default.is_empty() && default.iter().all(|(_, v)| (min..=max).contains(&v))
                 }
