@@ -10,8 +10,9 @@
 - [ ] `ladder`: a filter after one that sings is cut without ringing out
 - [ ] `svf`: with 24 dB of drive on a 7 kHz note, aliases at −41 dBc with `highpass`, slope 24, resonance 0.8 and the cutoff at 20 kHz; at −60 dBc with `notch`, slope 24 and the cutoff at 7 kHz
 - [ ] `osc`: phase modulation of a triangle, saw or pulse aliases unless `clean` is on
-- [ ] `osc`: a 1760 Hz triangle modulated at 5280 Hz aliases at −60 dBc with `clean` and a `pm_depth` of 24, and at −54 dBc with an `fm_depth` of 16, sync and `oversample` 1
-- [ ] `osc`: at `oversample` 1 a 1760 Hz saw, sine or pulse with `clean`, sync and an `fm_depth` of 16 from 5280 Hz aliases at −62 to −67 dBc
+- [ ] `osc`: with `clean`, a 1760 Hz note with a `pm_depth` of 24 from 5280 Hz aliases at up to −62 dBc, and a sine with a `sync_st` of 45 or more at up to −54 dBc; a sine with a `sync_st` of 60 already does at −65 dBc with a `pm_depth` of 4. `oversample` does not help
+- [ ] `osc`: a `pm_depth` of 1 from its own pitch halts the phase on the edge of a pulse with a `width` of 0.5: aliases at −70 dBc at 110 Hz
+- [ ] `osc`: `fm` and `clean` come out about 5 samples late at 48 kHz, 4 at 96 kHz, against a plain `osc` beside them
 
 ## Planned
 
