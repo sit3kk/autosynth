@@ -172,12 +172,15 @@ impl Bank {
             let width = read(2, i) * narrow;
             // Gone before the highest corner there is.
             let level = read(1, i) * (9.0 - 20.0 * hz / rate).clamp(0.0, 1.0);
-            let (g, k) = (prewarp(hz, rate), width / hz);
+            let g = prewarp(hz, rate);
+            // `width / hz`, warped with the corner: else it is narrower near
+            // half the rate, and rings on after `ring`.
+            let k = PI * width / rate * (1.0 + g * g) / g;
             b.g[i] = g;
             b.a[i] = 1.0 / (1.0 + g * (g + k));
-            // The partials of a saw fall as 1 / hz: this gives the levels of
-            // the table back.
-            b.gain[i] = level * hz * k;
+            // Makes up for the partials of a saw, which fall as 1 / hz. The
+            // levels are those of the table before the formants overlap.
+            b.gain[i] = level * width;
             power += level * level * width;
         }
         let level = (PI / (3.0 * LEVEL_HZ * power)).sqrt();
@@ -290,7 +293,7 @@ pub(super) fn formant() -> ModuleDef {
                 (0.0, 1.0),
                 0.5,
                 "",
-                "broad to narrow; over 0.5 the level hangs more on where the partials lie",
+                "broad to narrow; the level swings as formants pass the partials, more when narrow, and far more on high notes",
             ),
             ParamDef::linear("mix", (0.0, 1.0), 1.0, "", "clean to filtered"),
         ],

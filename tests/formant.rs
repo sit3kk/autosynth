@@ -42,6 +42,38 @@ const CENTRES: [[[f64; 5]; 5]; 4] = [
     ],
 ];
 
+/// Their levels in dB.
+const LEVELS: [[[f64; 5]; 5]; 4] = [
+    [
+        [0.0, -30.0, -16.0, -22.0, -28.0],
+        [0.0, -12.0, -9.0, -12.0, -18.0],
+        [0.0, -7.0, -9.0, -9.0, -20.0],
+        [0.0, -11.0, -21.0, -20.0, -40.0],
+        [0.0, -20.0, -32.0, -28.0, -36.0],
+    ],
+    [
+        [0.0, -15.0, -18.0, -20.0, -30.0],
+        [0.0, -14.0, -12.0, -14.0, -20.0],
+        [0.0, -6.0, -7.0, -8.0, -22.0],
+        [0.0, -10.0, -12.0, -12.0, -26.0],
+        [0.0, -20.0, -17.0, -14.0, -26.0],
+    ],
+    [
+        [0.0, -20.0, -30.0, -36.0, -60.0],
+        [0.0, -24.0, -30.0, -35.0, -60.0],
+        [0.0, -4.0, -20.0, -36.0, -60.0],
+        [0.0, -9.0, -16.0, -28.0, -55.0],
+        [0.0, -12.0, -30.0, -40.0, -64.0],
+    ],
+    [
+        [0.0, -12.0, -26.0, -26.0, -44.0],
+        [0.0, -20.0, -15.0, -40.0, -56.0],
+        [0.0, -6.0, -32.0, -20.0, -50.0],
+        [0.0, -11.0, -22.0, -22.0, -50.0],
+        [0.0, -16.0, -35.0, -40.0, -60.0],
+    ],
+];
+
 /// A sine, white noise or one impulse; the right
 /// side, if there is one, is half as loud and upside down.
 fn source() -> ModuleDef {
@@ -133,18 +165,24 @@ fn peak(x: &[f32]) -> f32 {
     x.iter().fold(0.0, |a, x| a.max(x.abs()))
 }
 
+const BINS: usize = 1 << 18;
+
+/// The size of the response at each bin of `BINS`, up to half the rate.
+fn response(params: Value, rate: u32) -> Vec<f64> {
+    let x = render(&patch(json!({"kind": "impulse"}), Some(params)), rate).left;
+    let mut re: Vec<f64> = x.iter().take(BINS).map(|x| f64::from(*x)).collect();
+    re.resize(BINS, 0.0);
+    let mut im = vec![0.0; BINS];
+    fft(&mut re, &mut im, false);
+    (0..BINS / 2).map(|k| re[k].hypot(im[k])).collect()
+}
+
 /// The peaks of the response in Hz.
 fn peaks(params: Value, rate: u32) -> Vec<f64> {
-    const N: usize = 1 << 18;
-    let x = render(&patch(json!({"kind": "impulse"}), Some(params)), rate).left;
-    let mut re: Vec<f64> = x.iter().take(N).map(|x| f64::from(*x)).collect();
-    re.resize(N, 0.0);
-    let mut im = vec![0.0; N];
-    fft(&mut re, &mut im, false);
-    let p: Vec<f64> = (0..N / 2).map(|k| re[k].hypot(im[k])).collect();
-    (1..N / 2 - 1)
+    let p = response(params, rate);
+    (1..p.len() - 1)
         .filter(|k| p[*k] > p[k - 1] && p[*k] >= p[k + 1])
-        .map(|k| k as f64 * f64::from(rate) / N as f64)
+        .map(|k| k as f64 * f64::from(rate) / BINS as f64)
         .collect()
 }
 
@@ -315,22 +353,40 @@ fn a_mix_of_0_is_the_input_and_the_sides_are_apart() {
     assert!(work(&one) < work(&both));
 }
 
-#[test]
-fn it_rings_out_in_a_voice() {
+/// One impulse in a voice, and the formants after it.
+fn ringing(params: Value) -> Value {
     let mut p = patch(json!({"kind": "impulse"}), None);
     p["instrument"]["voice_nodes"] = json!([
         {"id": "src", "type": "source", "params": {"kind": "impulse"}},
         {"id": "env", "type": "adsr", "params": {"attack_ms": 0.1, "release_ms": 1}},
         {"id": "vca", "type": "amp", "inputs": {"in": "src", "gain": "env"}},
-        {"id": "f", "type": "formant", "inputs": {"in": "vca"}, "params": {"sharpness": 1, "shift": 0.25}}
+        {"id": "f", "type": "formant", "inputs": {"in": "vca"}, "params": params}
     ]);
     p["instrument"]["voice_out"] = json!("f");
     p["performance"]["notes"][0]["length_beats"] = json!(0.02);
-    let x = sound(&p);
-    let last = x.iter().rposition(|x| *x != 0.0).unwrap();
-    let (top, end) = (peak(&x), peak(&x[last - 480..last]));
-    println!("{last}: {end:.1e} of {top:.1e}");
-    assert!(last > 9_600 && end < 0.002 * top, "{last}: {end} {top}");
+    p
+}
+
+#[test]
+fn it_rings_out_in_a_voice() {
+    for (rate, shift) in [(48_000, 0.25), (22_050, 1.0), (22_050, 3.0), (22_050, 4.0)] {
+        for voice in VOICES {
+            for vowel in [0.0, 0.5, 1.0] {
+                let params =
+                    json!({"voice": voice, "vowel": vowel, "sharpness": 1, "shift": shift});
+                let x = render(&ringing(params), rate).left;
+                let last = x.iter().rposition(|x| *x != 0.0).unwrap();
+                // The last 5 ms are a fade.
+                let ms = rate as usize / 1000;
+                let end = peak(&x[last - 10 * ms..last - 5 * ms]) / peak(&x);
+                println!("{rate} Hz, shift {shift}, {voice} {vowel}: {last}, {end:.1e}");
+                assert!(
+                    last > 30 * ms && end < 0.002,
+                    "{rate} {shift} {voice} {vowel}: {end}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -343,4 +399,41 @@ fn a_macro_and_automation_set_the_vowel() {
     p["performance"]["automation"] =
         json!([{"target": "macro.Mouth", "points": [{"beat": 0, "value": 1}]}]);
     assert!(sound(&p) == still(0.0));
+}
+
+#[test]
+fn the_formants_are_as_loud_as_in_the_table() {
+    // Narrow, so that they overlap least. Those under -40 dB lie on the
+    // slopes of the others.
+    for (voice, (vowels, levels)) in VOICES.iter().zip(CENTRES.iter().zip(LEVELS)) {
+        for (v, (centres, levels)) in vowels.iter().zip(levels).enumerate() {
+            let vowel = v as f64 / 4.0;
+            let p = response(
+                json!({"voice": voice, "vowel": vowel, "sharpness": 1}),
+                48_000,
+            );
+            // As a saw has it, whose partials fall as 1 / hz.
+            let at = |hz: f64| {
+                let bin = (hz * BINS as f64 / 48_000.0).round() as usize;
+                20.0 * (p[bin] / hz).log10()
+            };
+            for (hz, level) in centres.iter().zip(levels).filter(|(_, l)| *l > -40.0) {
+                let off = at(*hz) - at(centres[0]) - level;
+                println!("{voice} {vowel}, {hz} Hz: {off:.2} dB off {level}");
+                assert!(off.abs() < 2.0, "{voice} {vowel} {hz}: {off}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_formant_past_the_highest_corner_is_gone() {
+    for voice in VOICES {
+        let p = response(json!({"voice": voice, "vowel": 0, "shift": 4}), 22_050);
+        let (under, over) = p.split_at((0.46 * BINS as f64) as usize);
+        let top = |x: &[f64]| x.iter().fold(0.0, |a: f64, x| a.max(*x));
+        let part = top(over) / top(under);
+        println!("{voice}: {part:.4}");
+        assert!(part < 0.05, "{voice}: {part}");
+    }
 }
