@@ -387,6 +387,7 @@ pub(super) fn additive() -> ModuleDef {
         ParamDef {
             id: "partials",
             holds: Holds::Partials,
+            audio_rate: false,
             moves: Moves::Fixed,
             help: "up to 64 sines, each a `ratio` to the pitch, a `level_db` (0 is as loud as a sine `osc`) and, if it needs one, a `decay_s` of its own; left out, a row of harmonics",
         },
