@@ -3,7 +3,7 @@ use crate::registry::*;
 use std::f64::consts::TAU;
 
 /// The parameters every pitched source has.
-fn pitch_params() -> Vec<ParamDef> {
+pub(super) fn pitch_params() -> Vec<ParamDef> {
     vec![
         ParamDef::linear(
             "tune_st",
@@ -33,7 +33,7 @@ fn pitch_params() -> Vec<ParamDef> {
 }
 
 /// How far a phase starts: `phase_mode` and `phase`.
-fn phase_params() -> Vec<ParamDef> {
+pub(super) fn phase_params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("phase_mode", &["reset", "free", "random"], "reset", "a note starts at `phase`; where a free-running oscillator would be; or anywhere, by the seed"),
         ParamDef::linear("phase", (0.0, 1.0), 0.0, "cycles", "where a cycle starts").fixed(),
@@ -82,7 +82,7 @@ fn stereo(r: &Reach) -> usize {
 }
 
 /// Follows the pitch of a source.
-struct Pitch {
+pub(super) struct Pitch {
     tune: usize,
     fine: usize,
     ratio: usize,
@@ -90,7 +90,7 @@ struct Pitch {
 }
 
 impl Pitch {
-    fn new(s: &Setup) -> Self {
+    pub(super) fn new(s: &Setup) -> Self {
         Pitch {
             tune: s.param("tune_st"),
             fine: s.param("fine_cents"),
@@ -100,7 +100,7 @@ impl Pitch {
     }
 
     /// The frequency of every sample.
-    fn fill(&self, io: &Io, hz: &mut [f64; BLOCK]) {
+    pub(super) fn fill(&self, io: &Io, hz: &mut [f64; BLOCK]) {
         let (tune, fine) = (&io.params[self.tune], &io.params[self.fine]);
         let (ratio, fixed) = (io.params[self.ratio].at(0), io.params[self.fixed].at(0));
         let moving = tune.moving() || fine.moving();
