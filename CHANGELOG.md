@@ -17,3 +17,4 @@
 - `voice_buses`: up to 4 more outputs of a voice, read by shared nodes as `voices.<name>`, to keep a sub or a dry strike apart from the effects.
 - `limiter`: turns peaks down before they come and holds every sample under a ceiling. Between the samples, at 48 kHz, a tone passes it by up to 0.4 dB, white noise by up to 1.2 (2 at `oversample` 1). Its delay is taken out of the file, with paths beside it and what follows it kept in step. A module of your own says how late it is with `ModuleDef::latency`.
 - 6 new presets: `singing_bass`, `reopening_pluck`, `heavy_pluck`, `waking_keys`, `melting_bell` and `breathing_pad`.
+- `lfo` has `fade_from`: with `note`, every note of a `mono` line starts `fade_in_ms` again, tied and slid ones too, so a vibrato comes in late on each. The default, `voice`, is as before. A `fade_from` that makes no difference gives a notice. A module of your own reads the start of any note from `NoteNow::starts`.

@@ -587,7 +587,7 @@ impl Plan<'_> {
         let mut at = 0i64;
         while at < last {
             note.on = None;
-            let mut fresh = false;
+            note.starts = false;
             while next < v.events.len() && v.events[next].0 <= at {
                 match v.events[next].1 {
                     What::On(on) => {
@@ -606,7 +606,7 @@ impl Plan<'_> {
                             note.on = Some(at > 0);
                         }
                         now = on;
-                        fresh = true;
+                        note.starts = true;
                     }
                     What::Off => note.gate = false,
                 }
@@ -628,7 +628,7 @@ impl Plan<'_> {
             }
             let random = random_at(now.random, 7);
             let frame = v.start + at;
-            g.run(n, frame, at as u64, 1, &note, random, env, &[], fresh);
+            g.run(n, frame, at as u64, 1, &note, random, env, &[], note.starts);
             for (k, &tap) in self.taps.iter().enumerate() {
                 let out = &g.outs[tap];
                 let stereo = self.stereo(k);
@@ -759,6 +759,7 @@ fn held() -> NoteNow {
         hz: [midi_hz(60.0); BLOCK],
         gate: true,
         on: None,
+        starts: false,
         velocity: 1.0,
         accent: 0.0,
     }

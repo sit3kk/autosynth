@@ -67,6 +67,11 @@ impl NodePlan<'_> {
         })
     }
 
+    fn highest(&self, param: &str) -> f64 {
+        let k = self.def.params.iter().position(|p| p.id == param);
+        k.map_or(0.0, |k| self.bounds[k].1)
+    }
+
     /// Why the module does not read this parameter: an input that is not
     /// connected, or another parameter in its place.
     fn unread(&self, param: &str) -> Option<Over> {
@@ -118,8 +123,30 @@ impl Plan<'_> {
         unread.or_else(|| self.lane_over(to))
     }
 
+    /// Why the `fade_from` of an `lfo` in a voice makes no difference.
+    fn fade_from_over(&self, id: &str) -> Option<Over> {
+        let n = self.voice.iter().find(|n| n.id == id)?;
+        if n.def.id != "lfo" {
+            None
+        } else if self.instrument.voice.mode == VoiceMode::Poly {
+            over(
+                "voice.mode is poly, where every note has a voice of its own",
+                "set voice.mode to mono",
+            )
+        } else if n.highest("fade_in_ms") <= 0.0 {
+            over("`fade_in_ms` is 0", "set `fade_in_ms`")
+        } else {
+            None
+        }
+    }
+
     /// What replaces a parameter's own value.
     pub(crate) fn param_over(&self, id: &str, param: &str) -> Option<Over> {
+        if param == "fade_from" {
+            if let Some(o) = self.fade_from_over(id) {
+                return Some(o);
+            }
+        }
         let to = format!("{id}.{param}");
         self.map_over(&to).or_else(|| {
             let macros = &self.instrument.macros;
@@ -177,10 +204,12 @@ impl Plan<'_> {
             for (i, n) in list.iter().enumerate() {
                 let plan = self.node(&n.id);
                 for (param, v) in &n.params {
-                    // At its default it asks nothing of an input.
+                    // At its default it asks nothing of what it needs.
                     let rests = plan.is_some_and(|p| {
                         let mut all = p.def.params.iter();
-                        p.missing(param).is_some() && all.any(|d| d.id == param && is_default(d, v))
+                        (p.missing(param).is_some()
+                            || (p.def.id, param.as_str()) == ("lfo", "fade_from"))
+                            && all.any(|d| d.id == param && is_default(d, v))
                     });
                     if rests {
                         continue;
@@ -192,7 +221,7 @@ impl Plan<'_> {
             }
         }
         for n in &self.globals {
-            self.without_notes(n, "lfo", &["start", "fade_in_ms"], &mut say);
+            self.without_notes(n, "lfo", &["start", "fade_in_ms", "fade_from"], &mut say);
         }
         for n in &self.shared {
             self.without_notes(n, "amp", &["velocity"], &mut say);
