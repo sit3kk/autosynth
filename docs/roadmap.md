@@ -4,8 +4,8 @@
 
 - [ ] `reverb`: the tail is thin
 - [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
-- [ ] `drive`: a jump of `bias` from -1 to 1 thumps: a peak up to 1.4 times the steady one on `tube`, `diode` and `tape`, up to 2.8 times on the other shapes
-- [ ] `drive`: a sound that stops dead leaves a thump: on `tube` 0.11 to 0.31 of its peak at 12 to 48 dB; with `bias` at 1 on every shape, up to 0.8 on `fold`
+- [ ] `drive`: a jump of `bias` from -1 to 1 without smoothing thumps, worst at a `drive_db` of 0: a peak up to 2.3 times the steady one on `diode`, 1.5 on `tube` and 3.7 on `fold`
+- [ ] `drive`: `tube`, and every shape with a `bias`, moves its rest with the level, so a note starts and ends with a thump. On `tube` at 24 dB it is 0.2 of the peak at the start, 0.14 after a release of 30 ms, 0.03 after 400 ms and up to 0.48 after a dead stop. An `amp` after the drive hides the one at the end
 - [ ] `ladder`: aliases at −70 dBc with resonance 0.8, `bass_keep` and 24 dB of drive on a 7 kHz note
 - [ ] `ladder`: a filter after one that sings is cut without ringing out
 - [ ] `svf`: with 24 dB of drive on a 7 kHz note, aliases at −41 dBc with `highpass`, slope 24, resonance 0.8 and the cutoff at 20 kHz; at −60 dBc with `notch`, slope 24 and the cutoff at 7 kHz
