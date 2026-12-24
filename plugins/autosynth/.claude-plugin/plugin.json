@@ -1,0 +1,9 @@
+{
+  "name": "autosynth",
+  "description": "Write synthesizer patches as JSON, check them and render them to WAV files. Needs the autosynth program on PATH.",
+  "author": {"name": "sit3kk", "url": "https://github.com/sit3kk"},
+  "homepage": "https://github.com/sit3kk/autosynth",
+  "repository": "https://github.com/sit3kk/autosynth",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["audio", "synthesizer", "sound-design"]
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "autosynth": {
+      "command": "autosynth",
+      "args": ["mcp", "--out", "${CLAUDE_PROJECT_DIR}/autosynth-out"]
+    }
+  }
+}

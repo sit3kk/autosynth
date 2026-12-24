@@ -1,0 +1,35 @@
+{
+  "instrument": {
+    "voice": {"polyphony": 8},
+    "voice_nodes": [
+      {"id": "wide", "type": "osc", "params": {"wave": "saw", "unison": 3, "detune_cents": 14, "spread": 0.8, "phase_mode": "random"}},
+      {"id": "low", "type": "osc", "params": {"wave": "triangle", "tune_st": -12}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 900, "sustain": 0.8, "release_ms": 1500}},
+      {"id": "filt", "type": "svf", "inputs": {"in": ["wide", {"from": "low", "gain_db": -6}]}, "params": {"resonance": 0.15}},
+      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": -18}}
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {"id": "tide", "type": "lfo", "params": {"every": 16}},
+      {"id": "clear", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 110}},
+      {"id": "room", "type": "reverb", "inputs": {"in": "clear"}, "params": {"decay_s": 3.5}}
+    ],
+    "out": "room",
+    "modulation": [{"from": "tide", "to": "filt.cutoff_hz", "amount": 0.7}],
+    "macros": [
+      {"name": "Brightness", "default": 0.4, "maps": [{"to": "filt.cutoff_hz", "min": 250, "max": 5000}]},
+      {"name": "Space", "default": 0.4, "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]}
+    ]
+  },
+  "performance": {
+    "bars": 4, "bpm": 100, "key": {"root": "D", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 7.5, "degree": 1, "octave": 2},
+      {"bar": 0, "beat": 0, "length_beats": 7.5, "degree": 5, "octave": 2},
+      {"bar": 0, "beat": 0, "length_beats": 7.5, "degree": 3, "octave": 3},
+      {"bar": 2, "beat": 0, "length_beats": 7.5, "degree": 6, "octave": 1},
+      {"bar": 2, "beat": 0, "length_beats": 7.5, "degree": 3, "octave": 2},
+      {"bar": 2, "beat": 0, "length_beats": 7.5, "degree": 1, "octave": 3}
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "autosynth",
+  "description": "A synthesizer controlled by JSON patches",
+  "owner": {"name": "sit3kk", "url": "https://github.com/sit3kk"},
+  "plugins": [
+    {
+      "name": "autosynth",
+      "source": "./plugins/autosynth",
+      "description": "Write synthesizer patches as JSON, check them and render them to WAV files"
+    }
+  ]
+}
