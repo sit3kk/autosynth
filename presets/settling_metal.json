@@ -32,7 +32,7 @@
       {
         "id": "oct",
         "type": "osc",
-        "params": {"wave": "sine", "ratio": 2, "unison": 2, "detune_cents": 1.5, "spread": 0.8}
+        "params": {"wave": "sine", "ratio": 2, "unison": 2, "detune_cents": 0.6, "spread": 0.8}
       },
       {
         "id": "late",

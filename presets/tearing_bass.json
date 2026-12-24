@@ -60,19 +60,14 @@
       },
       {"id": "trim", "type": "eq", "inputs": {"in": "hall"}, "params": {"lowcut_hz": 150}},
       {
-        "id": "sum",
-        "type": "amp",
-        "inputs": {"in": ["voices", {"from": "trim", "gain_db": -4}]},
-        "params": {"level_db": -1.5}
-      },
-      {
         "id": "lim",
         "type": "limiter",
-        "inputs": {"in": "sum"},
-        "params": {"ceiling_db": -4, "lookahead_ms": 10, "release_ms": 250}
-      }
+        "inputs": {"in": {"from": "trim", "gain_db": -4}},
+        "params": {"ceiling_db": -6.5, "lookahead_ms": 10, "release_ms": 250}
+      },
+      {"id": "sum", "type": "amp", "inputs": {"in": ["voices", "lim"]}, "params": {"level_db": -1.5}}
     ],
-    "out": "lim",
+    "out": "sum",
     "modulation": [
       {"from": "rip", "to": "skin.feedback", "amount": 1.6},
       {"from": "rip", "to": "rag.pm_depth", "amount": 3.4}

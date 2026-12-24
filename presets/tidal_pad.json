@@ -69,9 +69,15 @@
         "params": {"width": 1.6, "mono_below_hz": 140}
       },
       {"id": "all", "type": "amp", "inputs": {"in": ["voices", "wd"]}, "params": {"level_db": -1}},
-      {"id": "eq", "type": "eq", "inputs": {"in": "all"}, "params": {"lowcut_hz": 45}}
+      {"id": "eq", "type": "eq", "inputs": {"in": "all"}, "params": {"lowcut_hz": 45}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -3.5, "release_ms": 250}
+      }
     ],
-    "out": "eq",
+    "out": "lim",
     "modulation": [
       {"from": "open", "to": "lid.cutoff_hz", "amount": 0.9},
       {"from": "sea", "to": "lid.cutoff_hz", "amount": 0.5},
@@ -82,7 +88,7 @@
     "macros": [
       {
         "name": "Tide",
-        "help": "still to restless",
+        "help": "how far brightness, distance and width drift; at 0 only a slow waver of the width is left",
         "default": 0.5,
         "maps": [
           {"to": "go.depth", "min": 0, "max": 1},

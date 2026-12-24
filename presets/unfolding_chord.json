@@ -1,5 +1,5 @@
 {
-  "about": "a struck chord on one key: root, fifth and double octave at once, the third late; minor, and major where a note has an accent of 1",
+  "about": "a struck chord on one key, for single notes: root, fifth and double octave at once, the third swelling in just after; minor, and major where a note has an accent of 1",
   "instrument": {
     "format": 1,
     "name": "Unfolding chord",
@@ -32,7 +32,7 @@
       {
         "id": "t1",
         "type": "osc",
-        "params": {"wave": "sine", "tune_st": 7, "unison": 2, "detune_cents": 1.2, "spread": 0.7}
+        "params": {"wave": "sine", "tune_st": 7, "unison": 2, "detune_cents": 0.6, "spread": 0.7}
       },
       {
         "id": "d1",
@@ -43,14 +43,14 @@
       {
         "id": "t2",
         "type": "osc",
-        "params": {"wave": "sine", "tune_st": 15, "unison": 2, "detune_cents": 1.2, "spread": 0.7}
+        "params": {"wave": "sine", "tune_st": 15, "unison": 2, "detune_cents": 0.6, "spread": 0.7}
       },
       {"id": "d2", "type": "adsr", "params": {"decay_ms": 3600, "release_ms": 240, "curve": 0.5}},
       {"id": "a2", "type": "amp", "inputs": {"in": "t2", "gain": "d2"}, "params": {"velocity": 0.8}},
       {
         "id": "t3",
         "type": "osc",
-        "params": {"wave": "sine", "tune_st": 24, "unison": 2, "detune_cents": 1.2, "spread": 0.7}
+        "params": {"wave": "sine", "tune_st": 24, "unison": 2, "detune_cents": 0.6, "spread": 0.7}
       },
       {
         "id": "d3",
@@ -109,7 +109,7 @@
     "macros": [
       {
         "name": "Tones",
-        "help": "the root alone to a full chord",
+        "help": "mostly the root to a full chord",
         "default": 0.55,
         "maps": [
           {"to": "a1.level_db", "min": -16, "max": -2},
