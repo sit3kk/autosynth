@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 488" role="img" aria-labelledby="title desc">
+<title id="title">autosynth: JSON in, sound and its numbers out</title>
+<desc id="desc">A loop. A JSON patch goes into autosynth, which plays voices play the notes and then shared effects. A WAV file and measurements come out. You or an AI agent read the result, change the patch and render again. The example is the preset dub_stab with the macro Brightness turned from 0.35 to 0.9: measured brightness goes from 499 to 712 Hz, loudness -26.4 LUFS.</desc>
+<style>
+  text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 17px; fill: #b9bdbd }
+  .title { font-size: 32px; font-weight: 650; letter-spacing: -.7px; fill: #ecedee }
+  .name { font-size: 23px; font-weight: 600; letter-spacing: -.2px; fill: #ecedee }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 16px; fill: #ecedee }
+  .ink { fill: #1e1f1f } .soft { fill: #555a5a } .new { fill: #c3e65a }
+  .lit { fill: #ecedee }
+  .mid { text-anchor: middle }
+  .loop { fill: none; stroke: #ecedee; stroke-width: 5; stroke-linejoin: round }
+  .audio { fill: none; stroke: #5fd9e6; stroke-width: 3 }
+  .node { fill: #1e1f1f; stroke: #5fd9e6; stroke-width: 2 }
+  .arrow { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif }
+  .small { display: none }
+  /* a phone shows the picture at less than half size: fewer words, larger */
+  @media (max-width: 600px) {
+    .wide { display: none } .small { display: inline }
+    .title { font-size: 42px }
+    .name { font-size: 29px }
+    text { font-size: 32px }
+    .mono { font-size: 36px }
+  }
+</style>
+<defs>
+  <marker id="l" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="20" markerHeight="20" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#ecedee"/></marker>
+  <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#5fd9e6"/></marker>
+  <marker id="n" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c3e65a"/></marker>
+</defs>
+<rect width="880" height="488" rx="12" fill="#1e1f1f"/>
+<text x="40" y="66" class="title">JSON in. Sound and its numbers out.</text>
+
+<!-- 1: the patch -->
+<text x="40" y="128" class="name">patch</text>
+<rect x="40" y="148" width="222" height="182" rx="10" fill="#ecedee"/>
+<g class="wide">
+  <text x="58" y="180" class="mono ink" font-weight="700">instrument</text>
+  <text x="58" y="204" class="mono soft">modules, wiring</text>
+  <text x="58" y="240" class="mono ink" font-weight="700">performance</text>
+  <text x="58" y="264" class="mono soft">notes, tempo</text>
+  <rect x="48" y="282" width="206" height="38" rx="6" fill="#1e1f1f"/>
+  <text x="57" y="307" class="mono new">Brightness 0.35<tspan class="arrow">→</tspan><tspan>0.9</tspan></text>
+</g>
+<g class="small"><text x="151" y="222" class="mono ink mid">{ JSON }</text><rect x="52" y="256" width="198" height="60" rx="8" fill="#1e1f1f"/><text x="151" y="297" class="new mid">Brightness</text></g>
+
+<!-- 2: the engine -->
+<text x="326" y="128" class="name">autosynth</text>
+<path fill="#232a2b" stroke="#5fd9e6" stroke-width="3.5" d="M325 196C329 158 360 146 398 148C436 150 462 157 496 152C536 146 566 150 572 184C578 214 570 240 571 268C573 308 554 331 514 332C478 333 458 326 420 329C380 332 344 332 330 304C319 280 321 230 325 196Z"/>
+<g class="wide">
+  <g fill="#232a2b" stroke="#5fd9e6" stroke-width="1.5"><rect x="346" y="180" width="212" height="52" rx="26" opacity=".35"/><rect x="342" y="175" width="212" height="52" rx="26" opacity=".65"/><rect x="338" y="170" width="212" height="52" rx="26" stroke-width="2"/></g>
+  <path class="audio" d="M380 196H510"/>
+  <rect class="node" x="345" y="180" width="52" height="32" rx="16"/><text class="mono mid" x="371" y="202">osc</text><rect class="node" x="406" y="180" width="76" height="32" rx="16"/><text class="mono mid" x="444" y="202">filter</text><rect class="node" x="491" y="180" width="52" height="32" rx="16"/><text class="mono mid" x="517" y="202">amp</text>
+  <text x="446" y="255" class="mid">voices play the notes</text>
+  <path class="audio" d="M446 264V278" marker-end="url(#a)"/>
+  <rect class="node" x="388" y="280" width="116" height="34" rx="17"/><text class="mono mid" x="446" y="303">effects</text>
+</g>
+<g class="small"><text x="446" y="218" class="mid lit">voices</text><path class="audio" d="M446 230V252" marker-end="url(#a)"/><text x="446" y="286" class="mid lit">effects</text></g>
+
+<!-- 3: what comes out -->
+<text x="626" y="128" class="name">WAV + numbers</text>
+<path class="audio" d="M628.5 188.3V211.7M633.5 196.9V203.1M638.4 193.1V206.9M643.4 197.5V202.5M648.4 152.0V248.0M653.4 191.9V208.1M658.3 181.3V218.7M663.3 196.4V203.6M668.3 183.1V216.9M673.3 197.1V202.9M678.3 193.4V206.6M683.2 198.0V202.0M688.2 164.4V235.6M693.2 175.7V224.3M698.2 186.8V213.2M703.1 191.0V209.0M708.1 189.5V210.5M713.1 158.8V241.2M718.1 180.5V219.5M723.0 184.9V215.1M728.0 192.5V207.5M733.0 188.3V211.7M738.0 192.6V207.4M743.0 193.8V206.2M747.9 196.3V203.7M752.9 157.1V242.9M757.9 179.7V220.3M762.9 183.7V216.3M767.8 191.1V208.9M772.8 184.6V215.4M777.8 192.5V207.5M782.8 192.2V207.8M787.7 196.1V203.9M792.7 193.8V206.2M797.7 161.3V238.7M802.7 188.2V211.8M807.7 184.8V215.2M812.6 194.9V205.1M817.6 157.2V242.8M822.6 159.7V240.3M827.6 186.8V213.2M832.5 186.7V213.3M837.5 195.1V204.9"/>
+<g class="wide">
+  <text x="626" y="284" class="mono new">brightness 499<tspan class="arrow">→</tspan><tspan>712 Hz</tspan></text>
+  <text x="626" y="310" class="mono">loudness −26.4 LUFS</text>
+</g>
+<text x="733" y="304" class="small new mid">499 → 712 Hz</text>
+
+<path class="loop" d="M262 238H302" marker-end="url(#l)"/><path class="loop" d="M579 238H604" marker-end="url(#l)"/>
+
+<!-- back -->
+<path class="loop" d="M733 334V402Q733 422 713 422H171Q151 422 151 402V352" marker-end="url(#l)"/>
+<rect x="290" y="392" width="312" height="60" rx="30" fill="#ecedee"/>
+<text x="446" y="430" class="name ink mid" style="fill:#1e1f1f">you or an AI agent</text>
+<text x="128" y="454" class="wide">change the patch</text>
+<text x="752" y="454" class="wide" text-anchor="end">read the result</text>
+</svg>

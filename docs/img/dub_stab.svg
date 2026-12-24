@@ -1,59 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 580" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 500" role="img" aria-labelledby="title desc">
 <title id="title">The graph of the preset dub_stab</title>
 <desc id="desc">In each voice two oscillators, a and b, run through the filters filt and body into the amp vca. The envelope fenv and the velocity of the note move the cutoff of filt; env opens vca. The voices are summed and go through the delay echo and the reverb room. Four macros set parameters: Width of a, Brightness of filt, Decay of both envelopes, Space of echo and room.</desc>
 <style>
-  text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 15px; fill: #b4b8b8 }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px }
-  .head { font-size: 28px; font-weight: 650; letter-spacing: -.6px; fill: #ecedee }
-  .name { font-size: 17px; font-weight: 600; fill: #ecedee }
-  .id { font-size: 15px; font-weight: 700; fill: #ecedee }
+  text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 17px; fill: #b9bdbd }
+  .title { font-size: 32px; font-weight: 650; letter-spacing: -.7px; fill: #ecedee }
+  .name { font-size: 23px; font-weight: 600; letter-spacing: -.2px; fill: #ecedee }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 16px; fill: #ecedee }
+  .ink { fill: #1e1f1f } .soft { fill: #555a5a } .new { fill: #c3e65a }
+  .lit { fill: #ecedee }
+  .mid { text-anchor: middle }
+  .loop { fill: none; stroke: #ecedee; stroke-width: 5; stroke-linejoin: round }
+  .audio { fill: none; stroke: #5fd9e6; stroke-width: 3 }
+  .node { fill: #1e1f1f; stroke: #5fd9e6; stroke-width: 2 }
+  .arrow { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif }
+  .small { display: none }
   .type { fill: #5fd9e6 }
-  .control { fill: #c3e65a }
-  .audio { fill: none; stroke: #5fd9e6; stroke-width: 2.5 }
-  .move { fill: none; stroke: #c3e65a; stroke-width: 1.5 }
-  .node { fill: #1d1f1f; stroke: #5fd9e6; stroke-width: 1.5 }
-  .knob { fill: #1d1f1f; stroke: #c3e65a; stroke-width: 1.5 }
-  .bar { stroke: #c3e65a; stroke-width: 4 }
+  .knob { fill: #1e1f1f; stroke: #c3e65a; stroke-width: 2 }
+  .move { fill: none; stroke: #c3e65a; stroke-width: 2 }
+  .bar { stroke: #c3e65a; stroke-width: 5 }
+  /* a phone shows the picture at less than half size: fewer words, larger */
+  @media (max-width: 600px) {
+    .wide { display: none } .small { display: inline }
+    .title { font-size: 42px }
+    .name { font-size: 31px }
+    .small { font-size: 31px }
+  }
 </style>
 <defs>
-  <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#5fd9e6"/></marker>
-  <marker id="c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c3e65a"/></marker>
+  <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#5fd9e6"/></marker>
+  <marker id="n" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c3e65a"/></marker>
 </defs>
-<rect width="880" height="580" fill="#1e1f1f"/>
-<text x="32" y="54" class="head">Inside dub_stab</text>
-<path d="M620 110.1V113.9M624 111V113M628 111V113M632 111V113M636 111V113M640 82V142M644 98.9V125.1M648 110.7V113.3M652 107.7V116.3M656 111V113M660 108.7V115.3M664 109.9V114.1M668 111V113M672 111V113M676 111V113M680 111V113M684 111V113M688 92.6V131.4M692 108.3V115.7M696 109.8V114.2M700 110.2V113.8M704 111V113M708 110.5V113.5M712 90.2V133.8M716 101.1V122.9M720 111V113M724 109.5V114.5M728 111V113M732 111V113M736 110V114M740 111V113M744 111V113M748 111V113M752 111V113M756 83.7V140.3M760 100.1V123.9M764 110.9V113.1M768 108.6V115.4M772 111V113M776 109.1V114.9M780 109.9V114.1M784 111V113M788 111V113M792 111V113M796 111V113M800 111V113M804 92.8V131.2M808 107.8V116.2M812 109.9V114.1M816 109.4V114.6M820 111V113M824 110.4V113.6M828 88.8V135.2M832 102.5V121.5M836 111V113M840 109.5V114.5M844 111V113M848 111V113" stroke="#5fd9e6" stroke-width="2.5"/>
-<text x="620" y="70">its example, out of the guard</text>
+<rect width="880" height="500" rx="12" fill="#1e1f1f"/>
+<text x="32" y="60" class="title">Inside dub_stab</text>
+<path class="audio" d="M620.5 104.0V120.0M625.5 109.7V114.3M630.5 107.4V116.6M635.5 110.1V113.9M640.5 82.0V142.0M645.5 102.0V122.0M650.5 98.5V125.5M655.5 105.6V118.4M660.5 100.5V123.5M665.5 105.7V118.3M670.5 107.1V116.9M675.5 107.2V116.8M680.5 109.3V114.7M685.5 89.1V134.9M690.5 98.5V125.5M695.5 103.1V120.9M700.5 106.3V117.7M705.5 105.5V118.5M710.5 85.8V138.2M715.5 94.7V129.3M720.5 102.2V121.8M725.5 103.7V120.3M730.5 108.6V115.4M735.5 103.7V120.3M740.5 109.8V114.2M745.5 107.7V116.3M750.5 110.3V113.7M755.5 84.1V139.9M760.5 100.5V123.5M765.5 100.3V123.7M770.5 107.0V117.0M775.5 101.2V122.8M780.5 106.5V117.5M785.5 106.6V117.4M790.5 108.6V115.4M795.5 107.7V116.3M800.5 89.1V134.9M805.5 99.8V124.2M810.5 102.0V122.0M815.5 105.6V118.4M820.5 105.2V118.8M825.5 86.0V138.0M830.5 95.9V128.1M835.5 102.4V121.6M840.5 103.9V120.1M845.5 108.5V115.5"/>
 
-<g fill="#1e1f1f" stroke="#5fd9e6" stroke-width="1.5">
-  <path transform="translate(10 10)" opacity=".3" d="M20 176C18 104 60 90 150 90C226 92 262 104 330 98C404 92 470 84 520 104C560 122 558 172 552 218C548 264 562 306 560 350C560 420 502 436 430 426C362 416 330 430 262 426C190 420 130 436 76 420C22 400 14 350 20 296C26 252 22 220 20 176Z"/>
-  <path transform="translate(5 5)" opacity=".6" d="M20 176C18 104 60 90 150 90C226 92 262 104 330 98C404 92 470 84 520 104C560 122 558 172 552 218C548 264 562 306 560 350C560 420 502 436 430 426C362 416 330 430 262 426C190 420 130 436 76 420C22 400 14 350 20 296C26 252 22 220 20 176Z"/>
-  <path fill="#232828" stroke-width="3" d="M20 176C18 104 60 90 150 90C226 92 262 104 330 98C404 92 470 84 520 104C560 122 558 172 552 218C548 264 562 306 560 350C560 420 502 436 430 426C362 416 330 430 262 426C190 420 130 436 76 420C22 400 14 350 20 296C26 252 22 220 20 176Z"/>
-</g>
-<text x="330" y="136" class="name">one voice of the chord</text>
+<g fill="#1e1f1f" stroke="#5fd9e6" stroke-width="2"><path transform="translate(12 12)" opacity=".3" d="M20 176C18 104 60 90 150 90C226 92 262 104 330 98C404 92 470 84 522 104C564 122 560 172 556 212C554 250 566 282 566 330C566 396 528 408 440 400C362 392 330 402 262 398C190 392 130 408 76 394C22 376 14 330 20 280C26 240 22 216 20 176Z"/><path transform="translate(6 6)" opacity=".6" d="M20 176C18 104 60 90 150 90C226 92 262 104 330 98C404 92 470 84 522 104C564 122 560 172 556 212C554 250 566 282 566 330C566 396 528 408 440 400C362 392 330 402 262 398C190 392 130 408 76 394C22 376 14 330 20 280C26 240 22 216 20 176Z"/><path fill="#232a2b" stroke-width="3.5" d="M20 176C18 104 60 90 150 90C226 92 262 104 330 98C404 92 470 84 522 104C564 122 560 172 556 212C554 250 566 282 566 330C566 396 528 408 440 400C362 392 330 402 262 398C190 392 130 408 76 394C22 376 14 330 20 280C26 240 22 216 20 176Z"/></g>
+<text x="346" y="140" class="wide lit">one voice of the chord</text><text x="346" y="150" class="small lit">one voice</text>
 
-<g class="audio">
-  <path d="M144 172C164 172 154 204 171 204" marker-end="url(#a)"/><path d="M144 268C164 268 154 236 171 236" marker-end="url(#a)"/>
-  <path d="M276 220H303" marker-end="url(#a)"/><path d="M408 220H435" marker-end="url(#a)"/><path d="M540 220H613" marker-end="url(#a)"/><path d="M718 220H743" marker-end="url(#a)"/><path d="M798 174V148" marker-end="url(#a)"/>
-</g>
-<g class="move">
-  <path d="M226 142V169" marker-end="url(#c)"/><path d="M308 330C308 296 262 310 262 272" marker-end="url(#c)"/><path d="M490 330V272" marker-end="url(#c)"/>
-  <path d="M94 462V330" marker-end="url(#c)"/><path d="M216 462V272" marker-end="url(#c)"/><path d="M440 462C440 416 308 446 308 402" marker-end="url(#c)"/><path d="M490 462V402" marker-end="url(#c)"/><path d="M668 462V272" marker-end="url(#c)"/><path d="M798 462V272" marker-end="url(#c)"/>
-</g>
-<rect x="168" y="116" width="118" height="26" rx="4" class="knob"/><text x="177" y="133" class="mono" style="fill:#ecedee">note.velocity</text>
-<rect x="44" y="126" width="100" height="92" rx="10" class="node"/><text x="54" y="147" class="mono id">b</text><text x="54" y="165" class="mono type">osc</text><text x="54" y="182" class="mono">pulse</text><text x="54" y="199" class="mono">−12 st</text>
-<rect x="44" y="232" width="100" height="92" rx="10" class="node"/><text x="54" y="253" class="mono id">a</text><text x="54" y="271" class="mono type">osc</text><text x="54" y="288" class="mono">saw</text><text x="54" y="305" class="mono">unison 2</text>
-<rect x="176" y="174" width="100" height="92" rx="10" class="node"/><text x="186" y="195" class="mono id">filt</text><text x="186" y="213" class="mono type">filter</text><text x="186" y="230" class="mono">24 dB/oct</text><text x="186" y="247" class="mono">res 0.42</text>
-<rect x="308" y="174" width="100" height="92" rx="10" class="node"/><text x="318" y="195" class="mono id">body</text><text x="318" y="213" class="mono type">filter</text><text x="318" y="230" class="mono">highpass</text><text x="318" y="247" class="mono">150 Hz</text>
-<rect x="440" y="174" width="100" height="92" rx="10" class="node"/><text x="450" y="195" class="mono id">vca</text><text x="450" y="213" class="mono type">amp</text><text x="450" y="230" class="mono">−16.4 dB</text>
-<rect x="618" y="174" width="100" height="92" rx="10" class="node"/><text x="628" y="195" class="mono id">echo</text><text x="628" y="213" class="mono type">delay</text><text x="628" y="230" class="mono">¾ beat</text><text x="628" y="247" class="mono">ping-pong</text>
-<rect x="748" y="174" width="100" height="92" rx="10" class="node"/><text x="758" y="195" class="mono id">room</text><text x="758" y="213" class="mono type">reverb</text><text x="758" y="230" class="mono">2.2 s</text>
-<rect x="258" y="330" width="100" height="66" rx="4" class="knob"/><text x="268" y="351" class="mono id">fenv</text><text x="268" y="369" class="mono type">adsr</text><text x="268" y="386" class="mono">rel 120 ms</text>
-<rect x="440" y="330" width="100" height="66" rx="4" class="knob"/><text x="450" y="351" class="mono id">env</text><text x="450" y="369" class="mono type">adsr</text><text x="450" y="386" class="mono">rel 160 ms</text>
-<text x="150" y="164" class="mono">−5 dB</text>
-<text x="232" y="160" class="mono control">+0.8 oct</text><text x="304" y="304" class="mono control">+2.2 oct</text><text x="498" y="304" class="mono control">gain</text>
-<text x="568" y="210" class="mono">voices</text>
-
-<path class="bar" d="M32 464H180M204 464H384M420 464H584M640 464H848"/>
-<text x="32" y="490" class="name control">Width</text><text x="204" y="490" class="name control">Brightness</text><text x="420" y="490" class="name control">Decay</text><text x="640" y="490" class="name control">Space</text>
-<g><text x="32" y="512" class="mono">a.detune_cents 0–28</text><text x="32" y="531" class="mono">a.spread 0–1</text><text x="204" y="512" class="mono">filt.cutoff_hz 180–3000</text><text x="420" y="512" class="mono">fenv.decay_ms 60–700</text><text x="420" y="531" class="mono">env.decay_ms 140–1200</text><text x="640" y="512" class="mono">echo.mix 0–0.55</text><text x="640" y="531" class="mono">echo.feedback 0.2–0.75</text><text x="640" y="550" class="mono">room.mix 0–0.3</text></g>
+<path class="audio" d="M144 181C160 181 148 211 160 211H171" marker-end="url(#a)"/><path class="audio" d="M144 267C160 267 148 235 160 235H171" marker-end="url(#a)"/><path class="audio" d="M276 223H303" marker-end="url(#a)"/><path class="audio" d="M408 223H435" marker-end="url(#a)"/><path class="audio" d="M540 223H613" marker-end="url(#a)"/><path class="audio" d="M718 223H743" marker-end="url(#a)"/><path class="audio" d="M798 192V152" marker-end="url(#a)"/>
+<path class="move" d="M226 146V187" marker-end="url(#n)"/><path class="move" d="M320 316C320 288 256 300 256 272V259" marker-end="url(#n)"/><path class="move" d="M490 316V259" marker-end="url(#n)"/><path class="move" d="M94 440V303" marker-end="url(#n)"/><path class="move" d="M206 440V259" marker-end="url(#n)"/><path class="move" d="M440 440C440 412 346 424 346 396V383" marker-end="url(#n)"/><path class="move" d="M490 440V383" marker-end="url(#n)"/><path class="move" d="M668 440V259" marker-end="url(#n)"/><path class="move" d="M798 440V259" marker-end="url(#n)"/>
+<rect class="knob" x="158" y="112" width="146" height="36" rx="4"/><text x="231" y="136" class="wide mono mid">note.velocity</text><text x="231" y="139" class="small lit mid" style="font-size:28px">velocity</text>
+<rect class="node" x="44" y="150" width="100" height="62" rx="10"/><g class="wide"><text x="94" y="177" class="mono mid" font-weight="700">b</text><text x="94" y="199" class="mono mid type">osc</text></g><text x="94" y="191" class="small lit mid">b</text>
+<rect class="node" x="44" y="236" width="100" height="62" rx="10"/><g class="wide"><text x="94" y="263" class="mono mid" font-weight="700">a</text><text x="94" y="285" class="mono mid type">osc</text></g><text x="94" y="277" class="small lit mid">a</text>
+<rect class="node" x="176" y="192" width="100" height="62" rx="10"/><g class="wide"><text x="226" y="219" class="mono mid" font-weight="700">filt</text><text x="226" y="241" class="mono mid type">filter</text></g><text x="226" y="233" class="small lit mid">filt</text>
+<rect class="node" x="308" y="192" width="100" height="62" rx="10"/><g class="wide"><text x="358" y="219" class="mono mid" font-weight="700">body</text><text x="358" y="241" class="mono mid type">filter</text></g><text x="358" y="233" class="small lit mid">body</text>
+<rect class="node" x="440" y="192" width="100" height="62" rx="10"/><g class="wide"><text x="490" y="219" class="mono mid" font-weight="700">vca</text><text x="490" y="241" class="mono mid type">amp</text></g><text x="490" y="233" class="small lit mid">vca</text>
+<rect class="node" x="618" y="192" width="100" height="62" rx="10"/><g class="wide"><text x="668" y="219" class="mono mid" font-weight="700">echo</text><text x="668" y="241" class="mono mid type">delay</text></g><text x="668" y="233" class="small lit mid">echo</text>
+<rect class="node" x="748" y="192" width="100" height="62" rx="10"/><g class="wide"><text x="798" y="219" class="mono mid" font-weight="700">room</text><text x="798" y="241" class="mono mid type">reverb</text></g><text x="798" y="233" class="small lit mid">room</text>
+<rect class="knob" x="296" y="316" width="100" height="62" rx="4"/><g class="wide"><text x="346" y="343" class="mono mid" font-weight="700">fenv</text><text x="346" y="365" class="mono mid new">adsr</text></g><text x="346" y="357" class="small lit mid">fenv</text>
+<rect class="knob" x="440" y="316" width="100" height="62" rx="4"/><g class="wide"><text x="490" y="343" class="mono mid" font-weight="700">env</text><text x="490" y="365" class="mono mid new">adsr</text></g><text x="490" y="357" class="small lit mid">env</text>
+<g class="wide"><text x="236" y="172" class="mono new">+0.8 oct</text><text x="330" y="300" class="mono new">+2.2 oct</text><text x="500" y="292" class="mono new">gain</text></g>
+<path class="bar" d="M32 442H180M204 442H384M420 442H584M640 442H848"/>
+<text x="32" y="475" class="name">Width</text><text x="204" y="475" class="name">Brightness</text><text x="420" y="475" class="name">Decay</text><text x="640" y="475" class="name">Space</text>
 </svg>

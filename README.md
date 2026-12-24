@@ -10,7 +10,7 @@ Modular synthesizer for programs and AI agents. An instrument is a JSON graph of
 $ autosynth render dub_stab stab.wav --set macro.Brightness=0.9
 ```
 
-<img src="docs/img/architecture.svg" alt="A JSON patch is checked, rendered through one graph of modules per note, shared effects and a guard, and comes out as a WAV file with a report and measurements. An agent or a person reads them, changes the patch and renders the next variant; locked settings stay." width="100%">
+<img src="docs/img/loop.svg" alt="A loop. A JSON patch, with its instrument and performance, goes into autosynth, where voices play the notes and go through shared effects. A WAV file and its numbers come out. You or an AI agent read the result and change the patch. Here the macro Brightness goes from 0.35 to 0.9: the measured brightness rises from 499 to 712 Hz, at a loudness of −26.4 LUFS." width="100%">
 
 Early development: the API, the patch format and the sound can still change.
 
