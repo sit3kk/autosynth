@@ -218,6 +218,58 @@ fn every_kind_of_mistake_names_its_place() {
 }
 
 #[test]
+fn a_wrong_bus_names_its_place() {
+    let bus = |name: &str, node: Value| {
+        let name = name.to_string();
+        move |p: &mut Value| p["instrument"]["voice_buses"] = json!({name.clone(): node.clone()})
+    };
+    let at = |name: &str| format!("instrument.voice_buses.{name}");
+    wrong(bus("sub", json!("nothing")), &at("sub"), "osc, vca");
+    wrong(bus("sub", json!("env")), &at("sub"), "audio");
+    wrong(bus("sub", json!(3)), &at("sub"), "string");
+    wrong(bus("Sub", json!("vca")), &at("Sub"), "lower-case");
+    wrong(bus("a.b", json!("vca")), &at("a.b"), "cannot name a bus");
+    wrong(
+        |p| {
+            p["instrument"]["voice_buses"] =
+                json!({"a": "osc", "b": "osc", "c": "osc", "d": "osc", "e": "osc"})
+        },
+        "instrument.voice_buses",
+        "at most 4",
+    );
+    let shared = |from: &str| {
+        let from = from.to_string();
+        move |p: &mut Value| {
+            p["instrument"]["voice_buses"] = json!({"strike": "osc"});
+            p["instrument"]["shared_nodes"] =
+                json!([{"id": "room", "type": "reverb", "inputs": {"in": from.clone()}}]);
+            p["instrument"]["out"] = json!("room");
+        }
+    };
+    let input = "instrument.shared_nodes[0].inputs.in";
+    wrong(shared("voices.strik"), input, "did you mean voices.strike?");
+    wrong(shared("voices."), input, "voices.strike");
+    wrong(shared("strike"), input, "voices.strike");
+    wrong(shared("osc"), input, "voice_buses");
+    wrong(
+        |p| {
+            p["instrument"]["voice_buses"] = json!({"strike": "osc"});
+            p["instrument"]["voice_nodes"][2]["inputs"]["in"] = json!("voices.strike");
+        },
+        "instrument.voice_nodes[2].inputs.in",
+        "only the shared graph",
+    );
+    wrong(
+        |p| {
+            p["instrument"]["voice_buses"] = json!({"strike": "osc"});
+            p["instrument"]["out"] = json!("voices.strike");
+        },
+        "instrument.out",
+        "shared node",
+    );
+}
+
+#[test]
 fn a_ring_of_nodes_is_named() {
     let mut p = tone(json!({}), a4());
     p["instrument"]["voice_nodes"][0]["inputs"] = json!({"pm": "vca"});
@@ -268,7 +320,11 @@ fn a_patch_past_the_limits_is_refused_before_it_costs_anything() {
 #[test]
 fn hostile_json_is_refused_and_never_panics() {
     let r = Registry::standard();
-    let base = tone(json!({}), a4());
+    let mut base = tone(json!({}), a4());
+    base["instrument"]["voice_buses"] = json!({"dry": "osc"});
+    base["instrument"]["shared_nodes"] =
+        json!([{"id": "sum", "type": "amp", "inputs": {"in": ["voices", "voices.dry"]}}]);
+    base["instrument"]["out"] = json!("sum");
     // Every value of the patch replaced by each of these in turn.
     let odd = [
         json!(null),

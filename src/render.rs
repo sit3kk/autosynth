@@ -1,5 +1,5 @@
-//! Renders a [`Plan`]: every voice over its whole life into a bus, the
-//! shared graph over the bus, then down to the output rate.
+//! Renders a [`Plan`]: every voice over its whole life into its buses, the
+//! shared graph over the buses, then down to the output rate.
 //!
 //! A loop is rendered as it sounds when it has been playing for a while: a
 //! tail that runs past the end is in the start already, and the shared
@@ -170,7 +170,9 @@ impl Plan<'_> {
 
     fn cost_of(&self, f: &Frames, s: &Schedule, bus: &Bus) -> Cost {
         let beat = self.beat();
-        let voice: f64 = self.voice.iter().map(|n| n.cost(beat, f.rate)).sum::<f64>() + 12.0;
+        // The first output is in the 12.
+        let more = 5.0 * self.taps.len().saturating_sub(1) as f64;
+        let voice: f64 = self.voice.iter().map(|n| n.cost(beat, f.rate)).sum::<f64>() + 12.0 + more;
         let shared: f64 = self
             .shared
             .iter()
@@ -195,7 +197,7 @@ impl Plan<'_> {
             voices: s.most,
             stolen_voices: s.stolen,
             estimated_seconds: ns * 1e-9,
-            memory_bytes: bus.len as u64 * 8
+            memory_bytes: (bus.len as usize * self.taps.len()) as u64 * 8
                 + tables as u64
                 + bus.shared_out as u64 * 8
                 + (f.to - f.from) as u64 * 8,
@@ -244,9 +246,14 @@ impl Plan<'_> {
         let s = schedule(self, f.rate, whole);
         let mut notices = self.notices.clone();
         if s.gate_ended {
-            notices.push(
-                "nothing in the voice graph ends a note: each is faded out in 5 ms when it is let go; put an amp with an adsr on its gain before voice_out to shape it".into(),
-            );
+            notices.push(if self.instrument.voice_buses.is_empty() {
+                "nothing in the voice graph ends a note: each is faded out in 5 ms when it is let go; put an amp with an adsr on its gain before voice_out to shape it".into()
+            } else {
+                format!(
+                    "nothing ends a note in {}: each voice is faded out in 5 ms on every bus when it is let go; put an amp with an adsr on its gain there to shape it",
+                    self.endless().join(", ")
+                )
+            });
         }
         if s.stolen > 0 {
             notices.push(format!(
@@ -267,8 +274,7 @@ impl Plan<'_> {
 
         // The voices.
         let mut bus = Bus::range(&f, self.settle(), self.shared.is_empty());
-        bus.data = vec![[0.0; 2]; bus.len as usize];
-        let stereo_bus = self.voice[self.voice_out].channels == 2;
+        bus.data = vec![vec![[0.0; 2]; bus.len as usize]; self.taps.len()];
         for v in &s.voices {
             if stop() {
                 return Ok(None);
@@ -281,6 +287,7 @@ impl Plan<'_> {
         let half = (taps.len() / 2) as i64;
         let (lo, hi) = (f.from * f.over - half, f.to * f.over + half);
         let mut mixed = Vec::new();
+        let mut dry = 0;
         let stereo = match self.out {
             Src::Node(k) => {
                 mixed = vec![[0.0f32; 2]; (hi - lo) as usize];
@@ -289,11 +296,15 @@ impl Plan<'_> {
                 }
                 self.shared[k].channels == 2
             }
-            _ => stereo_bus,
+            Src::Voices(k) => {
+                dry = k;
+                self.stereo(k)
+            }
+            _ => false,
         };
         let frame = |i: i64| -> [f32; 2] {
             if mixed.is_empty() {
-                bus.read(i)
+                bus.read(dry, i)
             } else {
                 mixed[(i - lo) as usize]
             }
@@ -367,6 +378,10 @@ impl Plan<'_> {
             left,
             right,
         }))
+    }
+
+    fn stereo(&self, tap: usize) -> bool {
+        self.voice[self.taps[tap]].channels == 2
     }
 
     /// Every lane as a value a tick.
@@ -519,17 +534,7 @@ impl Plan<'_> {
         let mut at = 0;
         while at < ticks {
             let n = BLOCK.min(ticks - at);
-            g.run(
-                n,
-                at as i64,
-                at as u64,
-                TICK,
-                &note,
-                0.0,
-                env,
-                None,
-                at == 0,
-            );
+            g.run(n, at as i64, at as u64, TICK, &note, 0.0, env, &[], at == 0);
             for (o, b) in out.iter_mut().zip(&g.outs) {
                 for (o, x) in o[at..at + n].iter_mut().zip(&b.l) {
                     *o = *x as f32;
@@ -605,25 +610,27 @@ impl Plan<'_> {
             }
             let random = random_at(now.random, 7);
             let frame = v.start + at;
-            g.run(n, frame, at as u64, 1, &note, random, env, None, fresh);
-            let out = &g.outs[self.voice_out];
-            let stereo = self.voice[self.voice_out].channels == 2;
-            for i in 0..n {
-                let p = at + i as i64;
-                if p < v.skip {
-                    continue;
+            g.run(n, frame, at as u64, 1, &note, random, env, &[], fresh);
+            for (k, &tap) in self.taps.iter().enumerate() {
+                let out = &g.outs[tap];
+                let stereo = self.stereo(k);
+                for i in 0..n {
+                    let p = at + i as i64;
+                    if p < v.skip {
+                        continue;
+                    }
+                    let mut w = 1.0;
+                    let left = v.end - p;
+                    if left <= v.fade {
+                        w = left as f64 / v.fade as f64;
+                    } else if v.skip > 0 && p - v.skip < v.fade {
+                        // The far side of the seam fades the way it came.
+                        w = (p - v.skip) as f64 / v.fade as f64;
+                    }
+                    let l = out.l[i] * w;
+                    let r = if stereo { out.r[i] * w } else { l };
+                    bus.add(k, v.start + p, [l as f32, r as f32]);
                 }
-                let mut w = 1.0;
-                let left = v.end - p;
-                if left <= v.fade {
-                    w = left as f64 / v.fade as f64;
-                } else if v.skip > 0 && p - v.skip < v.fade {
-                    // The far side of the seam fades the way it came.
-                    w = (p - v.skip) as f64 / v.fade as f64;
-                }
-                let l = out.l[i] * w;
-                let r = if stereo { out.r[i] * w } else { l };
-                bus.add(v.start + p, [l as f32, r as f32]);
             }
             at += n as i64;
         }
@@ -651,19 +658,22 @@ impl Plan<'_> {
         let note = held();
         let start = bus.shared_from;
         let hi = lo + mixed.len() as i64;
-        let stereo_bus = self.voice[self.voice_out].channels == 2;
         let mut at = start;
-        let mut voices = Buf::ZERO;
+        let mut voices: Vec<(Buf, bool)> = (0..self.taps.len())
+            .map(|k| (Buf::ZERO, self.stereo(k)))
+            .collect();
         while at < hi {
             if (at - start) % (BLOCK as i64 * 4096) == 0 && stop() {
                 return false;
             }
             let n = (BLOCK as i64).min(hi - at) as usize;
-            for i in 0..n {
-                let x = bus.read(at + i as i64);
-                voices.l[i] = f64::from(x[0]);
-                if stereo_bus {
-                    voices.r[i] = f64::from(x[1]);
+            for (k, (b, stereo)) in voices.iter_mut().enumerate() {
+                for i in 0..n {
+                    let x = bus.read(k, at + i as i64);
+                    b.l[i] = f64::from(x[0]);
+                    if *stereo {
+                        b.r[i] = f64::from(x[1]);
+                    }
                 }
             }
             g.run(
@@ -674,7 +684,7 @@ impl Plan<'_> {
                 &note,
                 0.0,
                 env,
-                Some((&voices, stereo_bus)),
+                &voices,
                 at == start,
             );
             let o = &g.outs[out];
@@ -715,9 +725,10 @@ fn held() -> NoteNow {
     }
 }
 
-/// The sum of the voices over the frames that are needed.
+/// The sums of the voices over the frames that are needed.
 struct Bus {
-    data: Vec<[f32; 2]>,
+    /// One for each of `Plan::taps`.
+    data: Vec<Vec<[f32; 2]>>,
     /// The first frame it holds.
     from: i64,
     len: i64,
@@ -785,9 +796,10 @@ impl Bus {
     }
 
     #[inline]
-    fn add(&mut self, frame: i64, x: [f32; 2]) {
+    fn add(&mut self, tap: usize, frame: i64, x: [f32; 2]) {
+        let data = &mut self.data[tap];
         let mut put = |i: i64| {
-            let o = &mut self.data[i as usize];
+            let o = &mut data[i as usize];
             o[0] += x[0];
             o[1] += x[1];
         };
@@ -808,7 +820,7 @@ impl Bus {
     }
 
     #[inline]
-    fn read(&self, frame: i64) -> [f32; 2] {
+    fn read(&self, tap: usize, frame: i64) -> [f32; 2] {
         let i = if self.all {
             let i = frame - self.from;
             if (0..self.len).contains(&i) {
@@ -819,7 +831,7 @@ impl Bus {
         } else {
             frame - self.from
         };
-        self.data.get(i as usize).copied().unwrap_or([0.0; 2])
+        self.data[tap].get(i as usize).copied().unwrap_or([0.0; 2])
     }
 }
 
@@ -915,7 +927,7 @@ impl Graph {
         note: &NoteNow,
         random: f64,
         env: &Env,
-        voices: Option<(&Buf, bool)>,
+        voices: &[(Buf, bool)],
         fresh: bool,
     ) {
         for k in 0..self.nodes.len() {
@@ -930,7 +942,7 @@ impl Graph {
                     Src::Note(2) => (note.hz[i] / 261.625_565_300_598_6).log2(),
                     Src::Note(3) => random,
                     Src::Note(_) => f64::from(u8::from(note.gate)),
-                    Src::Voices => 0.0,
+                    Src::Voices(_) => 0.0,
                 }
             };
             for (p, t) in node.params.iter_mut().zip(&mut node.values) {
@@ -985,7 +997,7 @@ impl Graph {
                 for (s, &(src, gain)) in from.iter().enumerate() {
                     let audio = match src {
                         Src::Node(j) => Some((&done[j], true)),
-                        Src::Voices => voices,
+                        Src::Voices(k) => voices.get(k).map(|(b, stereo)| (b, *stereo)),
                         _ => None,
                     };
                     match audio {

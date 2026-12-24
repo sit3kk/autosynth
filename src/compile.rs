@@ -33,8 +33,8 @@ pub(crate) const NOTE_SOURCES: &[&str] = &[
 pub(crate) enum Src {
     /// The node at this place of the same graph.
     Node(usize),
-    /// The sum of the voices.
-    Voices,
+    /// The sum over the voices of an output, by its place in `Plan::taps`.
+    Voices(usize),
     /// A shared control node, read by any graph.
     Global(usize),
     /// `note.*`, by its place in [`NOTE_SOURCES`].
@@ -154,7 +154,8 @@ pub struct Plan<'r> {
     pub(crate) performance: Performance,
     /// Voice nodes in the order they run.
     pub(crate) voice: Vec<NodePlan<'r>>,
-    pub(crate) voice_out: usize,
+    /// The voice nodes that are heard or read after the voices are summed.
+    pub(crate) taps: Vec<usize>,
     /// Shared control nodes in the order they run.
     pub(crate) globals: Vec<NodePlan<'r>>,
     /// Shared audio nodes in the order they run.
@@ -176,7 +177,8 @@ struct Named<'a, 'r> {
 }
 
 /// Sources while names are being resolved: nodes by their place in one list
-/// of both graphs, then the voices, then the note's.
+/// of both graphs, then the voices (`voice_out`, and after it the buses in
+/// the order of their names), then the note's.
 const VOICES: usize = 10_000;
 const NOTE: usize = 20_000;
 
@@ -212,7 +214,7 @@ impl<'r> Plan<'r> {
             unreachable!("a node that could not be read has its issue");
         }
 
-        connect(&mut is, &mut nodes);
+        connect(&mut is, &ins.voice_buses, &mut nodes);
         let lanes = targets(&mut is, ins, perf, &mut nodes);
         std::mem::take(&mut is).finish()?;
 
@@ -231,10 +233,10 @@ impl<'r> Plan<'r> {
             instrument: ins.clone(),
             performance: perf.clone(),
             voice: Vec::new(),
-            voice_out: 0,
+            taps: Vec::new(),
             globals: Vec::new(),
             shared: Vec::new(),
-            out: Src::Voices,
+            out: Src::Voices(0),
             lanes,
             notes,
             notices: Vec::new(),
@@ -251,23 +253,30 @@ impl<'r> Plan<'r> {
     fn place(&mut self, is: &mut Issues, nodes: Vec<Named<'_, 'r>>, order: &[usize]) {
         let beat = self.beat();
         let find = |id: &str| nodes.iter().position(|n| n.node.id == id);
-        let voice_out = find(&self.instrument.voice_out);
-        match voice_out {
-            Some(i) if !nodes[i].shared && nodes[i].def.output == Signal::Audio => {}
-            _ => {
-                let ids: Vec<&str> = nodes
-                    .iter()
-                    .filter(|n| !n.shared && n.def.output == Signal::Audio)
-                    .map(|n| n.node.id.as_str())
-                    .collect();
-                is.allowed(
-                    "instrument.voice_out",
-                    format!(
-                        "\"{}\" is not an audio node of voice_nodes",
-                        self.instrument.voice_out
-                    ),
-                    ids.join(", "),
-                );
+        let buses = &self.instrument.voice_buses;
+        let mut outputs = vec![("instrument.voice_out".into(), &self.instrument.voice_out)];
+        outputs.extend(
+            buses
+                .iter()
+                .map(|(name, id)| (format!("instrument.voice_buses.{name}"), id)),
+        );
+        // The node of each output of the voice.
+        let mut ends = Vec::with_capacity(outputs.len());
+        for (path, id) in outputs {
+            match find(id) {
+                Some(i) if !nodes[i].shared && nodes[i].def.output == Signal::Audio => ends.push(i),
+                _ => {
+                    let ids: Vec<&str> = nodes
+                        .iter()
+                        .filter(|n| !n.shared && n.def.output == Signal::Audio)
+                        .map(|n| n.node.id.as_str())
+                        .collect();
+                    is.allowed(
+                        path,
+                        format!("\"{id}\" is not an audio node of voice_nodes"),
+                        ids.join(", "),
+                    );
+                }
             }
         }
         let out = if self.instrument.out == "voices" {
@@ -287,10 +296,17 @@ impl<'r> Plan<'r> {
             );
             is.allowed(
                 "instrument.out",
-                format!(
-                    "\"{}\" is not an audio node of shared_nodes",
-                    self.instrument.out
-                ),
+                if self.instrument.out.starts_with("voices.") {
+                    format!(
+                        "\"{}\" reaches the output through a shared node that reads it",
+                        self.instrument.out
+                    )
+                } else {
+                    format!(
+                        "\"{}\" is not an audio node of shared_nodes",
+                        self.instrument.out
+                    )
+                },
                 ids.join(", "),
             );
         }
@@ -300,12 +316,28 @@ impl<'r> Plan<'r> {
 
         // What the outputs do not reach is a mistake worth a word.
         let mut used = vec![false; nodes.len()];
-        let mut todo: Vec<usize> = voice_out.into_iter().chain(out).collect();
+        let mut read = vec![false; ends.len()];
+        // Without buses the voice has one output, heard or not.
+        read[0] = out.is_none() || buses.is_empty();
+        let mut todo: Vec<usize> = out.into_iter().collect();
+        todo.extend(read[0].then_some(ends[0]));
         while let Some(i) = todo.pop() {
             if std::mem::replace(&mut used[i], true) {
                 continue;
             }
-            todo.extend(sources(&nodes[i]).filter(|&s| s < VOICES));
+            for s in sources(&nodes[i]).filter(|&s| s < NOTE) {
+                if s < VOICES {
+                    todo.push(s);
+                } else {
+                    read[s - VOICES] = true;
+                    todo.push(ends[s - VOICES]);
+                }
+            }
+        }
+        for (name, _) in buses.keys().zip(&read[1..]).filter(|(_, read)| !**read) {
+            self.notices.push(format!(
+                "instrument.voice_buses.{name}: nothing on the way to the output reads voices.{name}, so it is left out"
+            ));
         }
         for (n, used) in nodes.iter().zip(&used) {
             if !used {
@@ -331,11 +363,20 @@ impl<'r> Plan<'r> {
             at[i] = *c;
             *c += 1;
         }
+        // An output that is not read holds up no voice; two of one node are one.
+        let mut tap = vec![usize::MAX; ends.len()];
+        for (k, &i) in ends.iter().enumerate().filter(|(k, _)| read[*k]) {
+            let place = self.taps.iter().position(|&t| t == at[i]);
+            tap[k] = place.unwrap_or(self.taps.len());
+            if place.is_none() {
+                self.taps.push(at[i]);
+            }
+        }
         let src = |s: usize, of: &Named| -> Src {
             if s >= NOTE {
                 Src::Note(s - NOTE)
             } else if s >= VOICES {
-                Src::Voices
+                Src::Voices(tap[s - VOICES])
             } else if nodes[s].shared
                 && nodes[s].def.output == Signal::Control
                 && !(of.shared && of.def.output == Signal::Control)
@@ -357,8 +398,8 @@ impl<'r> Plan<'r> {
                 .map(|p| {
                     p.iter()
                         .map(|&(s, _)| match s {
-                            VOICES => voice_out.map_or(1, |v| channels[v]),
                             s if s < VOICES => channels[s],
+                            s if s < NOTE => channels[ends[s - VOICES]],
                             _ => 1,
                         })
                         .max()
@@ -429,10 +470,10 @@ impl<'r> Plan<'r> {
                 self.shared.push(plan);
             }
         }
-        self.voice_out = voice_out.map_or(0, |i| at[i]);
-        if let Some(i) = out {
-            self.out = Src::Node(at[i]);
-        }
+        self.out = match out {
+            Some(i) => Src::Node(at[i]),
+            None => Src::Voices(tap[0]),
+        };
     }
 
     /// The lowest and highest value a parameter can reach.
@@ -522,8 +563,22 @@ impl<'r> Plan<'r> {
         }
     }
 
-    /// The same, with or without what goes on by itself after its input.
+    /// The heard outputs that nothing ends.
+    pub(crate) fn endless(&self) -> Vec<&str> {
+        let ends = self.ends(1.0, 60, false);
+        let endless = self.taps.iter().filter(|&&k| ends[k].is_infinite());
+        endless.map(|&k| self.voice[k].id.as_str()).collect()
+    }
+
+    /// The same as `voice_life`, with or without what goes on by itself after
+    /// its input. The output that sounds longest counts.
     fn life(&self, held: f64, midi: i32, sings: bool) -> f64 {
+        let ends = self.ends(held, midi, sings);
+        self.taps.iter().map(|&k| ends[k]).fold(0.0, f64::max)
+    }
+
+    /// When each voice node has gone silent.
+    fn ends(&self, held: f64, midi: i32, sings: bool) -> Vec<f64> {
         let beat = self.beat();
         let mut ends = Vec::with_capacity(self.voice.len());
         for n in &self.voice {
@@ -556,7 +611,7 @@ impl<'r> Plan<'r> {
             };
             ends.push(e);
         }
-        ends[self.voice_out]
+        ends
     }
 }
 
@@ -607,10 +662,18 @@ fn check_head(is: &mut Issues, ins: &Instrument) {
     for (n, most, path) in [
         (ins.voice_nodes.len(), limits::VOICE_NODES, "voice_nodes"),
         (ins.shared_nodes.len(), limits::SHARED_NODES, "shared_nodes"),
+        (ins.voice_buses.len(), limits::VOICE_BUSES, "voice_buses"),
         (ins.modulation.len(), limits::MODULATIONS, "modulation"),
         (ins.macros.len(), limits::MACROS, "macros"),
     ] {
         too_many(is, &format!("instrument.{path}"), n, most);
+    }
+    for name in ins.voice_buses.keys().filter(|n| !valid_id(n)) {
+        is.allowed(
+            format!("instrument.voice_buses.{name}"),
+            format!("\"{name}\" cannot name a bus"),
+            "lower-case letters, digits and _, starting with a letter",
+        );
     }
     if ins.voice_nodes.is_empty() {
         is.add("instrument.voice_nodes", "a voice needs at least one node");
@@ -975,22 +1038,24 @@ fn check_points(
 fn resolve(
     name: &str,
     nodes: &[Named],
+    buses: &BTreeMap<String, String>,
     shared: bool,
     want: Signal,
 ) -> Result<usize, (String, String)> {
     let usable = || {
-        let mut ids: Vec<&str> = nodes
+        let mut ids: Vec<String> = nodes
             .iter()
             .filter(|n| {
                 n.def.output == want && (n.shared == shared || (!shared && want == Signal::Control))
             })
-            .map(|n| n.node.id.as_str())
+            .map(|n| n.node.id.clone())
             .collect();
         if want == Signal::Audio && shared {
-            ids.push("voices");
+            ids.push("voices".into());
+            ids.extend(buses.keys().map(|b| format!("voices.{b}")));
         }
         if want == Signal::Control && !shared {
-            ids.extend(NOTE_SOURCES);
+            ids.extend(NOTE_SOURCES.iter().map(|s| (*s).to_string()));
         }
         if ids.is_empty() {
             "none yet: add one".to_string()
@@ -1000,6 +1065,20 @@ fn resolve(
     };
     if name == "voices" && shared && want == Signal::Audio {
         return Ok(VOICES);
+    }
+    if let Some(bus) = name.strip_prefix("voices.") {
+        let problem = if !shared {
+            format!("\"{name}\" is the sum over the voices; only the shared graph reads it")
+        } else if want == Signal::Control {
+            format!("\"{name}\" is audio, not a control signal")
+        } else if let Some(k) = buses.keys().position(|b| b == bus) {
+            return Ok(VOICES + 1 + k);
+        } else {
+            let hint = closest(bus, buses.keys().map(String::as_str))
+                .map_or(String::new(), |c| format!("; did you mean voices.{c}?"));
+            format!("there is no bus \"{bus}\" in voice_buses{hint}")
+        };
+        return Err((problem, usable()));
     }
     if let Some(i) = NOTE_SOURCES.iter().position(|s| *s == name) {
         if shared {
@@ -1030,7 +1109,7 @@ fn resolve(
     if n.shared != shared && !(n.shared && want == Signal::Control) {
         return Err((
             if shared {
-                format!("\"{name}\" is in the voice graph; the shared graph reads the sum of the voices as voices")
+                format!("\"{name}\" is in the voice graph; the shared graph reads the sum of the voices as voices, and a node of voice_buses as voices.<bus>")
             } else {
                 format!("\"{name}\" is in the shared graph, which runs after the voices")
             },
@@ -1040,7 +1119,7 @@ fn resolve(
     Ok(i)
 }
 
-fn connect(is: &mut Issues, nodes: &mut [Named]) {
+fn connect(is: &mut Issues, buses: &BTreeMap<String, String>, nodes: &mut [Named]) {
     for i in 0..nodes.len() {
         let n = &nodes[i];
         let mut inputs = vec![Vec::new(); n.def.inputs.len()];
@@ -1068,7 +1147,7 @@ fn connect(is: &mut Issues, nodes: &mut [Named]) {
                     format!("{at}[{k}]")
                 };
                 is.range(format!("{at}.gain_db"), s.gain_db, -96.0, 24.0);
-                match resolve(&s.from, nodes, n.shared, n.def.inputs[p].signal) {
+                match resolve(&s.from, nodes, buses, n.shared, n.def.inputs[p].signal) {
                     Ok(x) => inputs[p].push((x, crate::dsp::db(s.gain_db))),
                     Err((m, a)) => is.allowed(at, m, a),
                 }
@@ -1325,6 +1404,7 @@ fn targets(
         let read = |is: &mut Issues, field: &str, name: &str| match resolve(
             name,
             nodes,
+            &ins.voice_buses,
             nodes[n].shared,
             Signal::Control,
         ) {
@@ -1363,7 +1443,7 @@ fn targets(
         Src::Node(k) => nodes_key(k),
         Src::Note(k) => (1, k),
         Src::Global(k) => (2, k),
-        Src::Voices => (3, 0),
+        Src::Voices(k) => (3, k),
     };
     let ids: Vec<String> = nodes.iter().map(|n| n.node.id.clone()).collect();
     for p in nodes.iter_mut().flat_map(|n| n.params.iter_mut()).flatten() {
