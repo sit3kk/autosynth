@@ -19,8 +19,7 @@
       {
         "id": "vca",
         "type": "amp",
-        "inputs": {"in": [{"from": "filt", "gain_db": 0}, {"from": "sub", "gain_db": -8}], "gain": "env"},
-        "params": {"level_db": -4.7}
+        "inputs": {"in": [{"from": "filt", "gain_db": 0}, {"from": "sub", "gain_db": -8}], "gain": "env"}
       }
     ],
     "voice_out": "vca",

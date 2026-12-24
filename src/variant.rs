@@ -8,11 +8,12 @@
 use crate::compile::Plan;
 use crate::dsp::{mix64, name_key, random_at};
 use crate::issue::{Issue, Issues, Rejected};
-use crate::patch::{from_value, Instrument, Performance};
-use crate::registry::{Holds, Registry, Scale};
+use crate::overridden::replaced_by;
+use crate::patch::{from_value, pitch, Instrument, Performance};
+use crate::registry::{Holds, ModuleDef, Registry, Scale};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The most variants of one search.
 pub const MOST: usize = 8;
@@ -44,7 +45,8 @@ pub struct Explore {
     /// How many, 1 to 8.
     pub count: usize,
     /// What may move: paths, `node.*`, or `macro.*`; every macro when left
-    /// out.
+    /// out. A `*` leaves out what is locked or moves what is locked; naming
+    /// it is an error.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vary: Vec<String>,
     /// How far from the base, above 0 to 1 (the whole range).
@@ -66,10 +68,10 @@ const GROUPS: &[&str] = &["notes", "rhythm", "envelopes", "macros", "automation"
 fn covers(lock: &str, path: &str, base: &Patch) -> bool {
     let head = path.split(['[', '.']).next().unwrap_or(path);
     match lock {
-        "notes" => matches!(head, "notes" | "key" | "bars" | "beats"),
+        "notes" => matches!(head, "notes" | "key" | "bars" | "beats" | "loop"),
         // The notes may change their pitch and level, not their places.
         "rhythm" => {
-            matches!(head, "bars" | "beats" | "bpm")
+            matches!(head, "bars" | "beats" | "loop" | "bpm")
                 || (head == "notes"
                     && !["note", "degree", "octave", "velocity", "accent"]
                         .iter()
@@ -84,9 +86,6 @@ fn covers(lock: &str, path: &str, base: &Patch) -> bool {
             .any(|n| n.id == head && matches!(n.kind.as_str(), "adsr" | "points")),
         _ => {
             lock == path
-                || lock
-                    .strip_suffix(".*")
-                    .is_some_and(|n| path.split_once('.').is_some_and(|(h, _)| h == n))
                 || path
                     .strip_prefix(lock)
                     .is_some_and(|r| r.starts_with(['.', '[']))
@@ -94,10 +93,45 @@ fn covers(lock: &str, path: &str, base: &Patch) -> bool {
     }
 }
 
-fn onsets(p: &Performance) -> Vec<(u32, u64, u64)> {
+/// `x.*` is all of `x`, as `x` is.
+fn whole(lock: &str) -> &str {
+    match lock {
+        "macro.*" => "macros",
+        _ => lock.strip_suffix(".*").unwrap_or(lock),
+    }
+}
+
+/// Whether a path leads to a field of the performance: to one that may be
+/// left out as well, but not past the end of a list.
+fn has_field(p: &Performance, path: &str) -> bool {
+    let all = json!({
+        "bars": 1, "beats": 4, "loop": true, "bpm": 120, "seed": 0, "gain_db": 0,
+        "key": {"root": "C", "mode": "major"},
+        "notes": [{"bar": 0, "beat": 0, "length_beats": 1, "degree": 1, "octave": 1, "note": "C4",
+            "velocity": 1, "accent": 0, "slide": false}],
+        "automation": [{"target": "", "smooth_ms": 5, "points": [{"beat": 0, "value": 0, "curve": ""}]}],
+        "triggers": [0],
+    });
+    let is = json!(p);
+    let (mut all, mut is) = (&all, Some(&is));
+    for s in steps(path).unwrap_or_else(|| vec![String::new()]) {
+        is = is.and_then(|v| walk(v, std::slice::from_ref(&s)));
+        let next = match all {
+            Value::Array(a) => is.and(a.first()),
+            _ => all.get(&s),
+        };
+        match next {
+            Some(v) => all = v,
+            None => return false,
+        }
+    }
+    true
+}
+
+fn places(p: &Performance) -> Value {
     p.notes
         .iter()
-        .map(|n| (n.bar, n.beat.to_bits(), n.length_beats.to_bits()))
+        .map(|n| json!([n.bar, n.beat, n.length_beats, n.slide]))
         .collect()
 }
 
@@ -160,7 +194,7 @@ impl Patch {
                 return n.params.get(param).cloned().unwrap_or(Value::Null);
             }
         }
-        let side = if path.starts_with("voice.") {
+        let side = if path == "voice" || path.starts_with("voice.") {
             json!(self.instrument)
         } else {
             json!(self.performance)
@@ -170,21 +204,151 @@ impl Patch {
             .unwrap_or(Value::Null)
     }
 
+    fn lane(&self, target: &str) -> Option<Value> {
+        let lanes = &self.performance.automation;
+        lanes.iter().find(|l| l.target == target).map(|l| json!(l))
+    }
+
+    /// What sets a macro: its automation, or where it stands.
+    fn macro_state(&self, name: &str) -> Value {
+        let path = format!("macro.{name}");
+        self.lane(&path).unwrap_or_else(|| self.get(&path))
+    }
+
+    /// What sets a parameter: its automation, its macro, or its own value.
+    fn param_state(&self, kind: &str, id: &str, param: &str) -> Value {
+        let path = format!("{id}.{param}");
+        let set = self.lane(&path).unwrap_or_else(|| {
+            self.macro_over(&path)
+                .map_or_else(|| self.get(&path), |m| self.macro_state(m))
+        });
+        match replaced_by(kind, param) {
+            Some(by) => json!([set, self.param_state(kind, id, by)]),
+            None => set,
+        }
+    }
+
+    /// The state of everything a lock keeps, by name.
+    fn held(&self, lock: &str) -> BTreeMap<String, Value> {
+        let lock = whole(lock);
+        let (i, p) = (&self.instrument, &self.performance);
+        let mut out = BTreeMap::new();
+        for n in i.voice_nodes.iter().chain(&i.shared_nodes) {
+            // Whatever can be set, by any of the ways.
+            let prefix = format!("{}.", n.id);
+            let maps = i.macros.iter().flat_map(|m| &m.maps).map(|m| &m.to);
+            let lanes = p.automation.iter().map(|l| &l.target);
+            let named = lock.strip_prefix(&prefix);
+            let params: BTreeSet<&str> = maps
+                .chain(lanes)
+                .filter_map(|to| to.strip_prefix(&prefix))
+                .chain(n.params.keys().map(String::as_str))
+                .chain(named)
+                .collect();
+            for param in params {
+                let path = format!("{prefix}{param}");
+                if covers(lock, &path, self) {
+                    out.insert(path, self.param_state(&n.kind, &n.id, param));
+                }
+            }
+            let on = format!("{prefix}on");
+            if n.kind == "duck" && covers(lock, &on, self) && self.get(&on) == "triggers" {
+                out.insert("triggers".into(), self.get("triggers"));
+            }
+        }
+        for m in &i.macros {
+            let path = format!("macro.{}", m.name);
+            if covers(lock, &path, self) {
+                out.insert(path, self.macro_state(&m.name));
+            }
+        }
+        let fields: &[&str] = match lock {
+            "notes" => &["notes", "key", "bars", "beats", "loop"],
+            "rhythm" => &["bars", "beats", "loop", "bpm"],
+            "envelopes" | "macros" => &[],
+            _ if !out.is_empty() => &[],
+            _ => &[lock],
+        };
+        for f in fields {
+            out.insert((*f).to_string(), self.get(f));
+        }
+        if lock == "rhythm" {
+            out.insert("the places of the notes".into(), places(p));
+        }
+        // The key moves a note that is written as a degree.
+        if let Some([head, k, field @ ..]) = steps(lock).as_deref() {
+            let pitched = field.is_empty() || field[0] == "degree" || field[0] == "octave";
+            let note = k.parse::<usize>().ok().and_then(|k| p.notes.get(k));
+            if let (true, true, Some(n)) = (head == "notes", pitched, note) {
+                let at = format!("the pitch of notes[{k}]");
+                out.insert(at, json!(pitch(n, p.key.as_ref()).ok()));
+            }
+        }
+        out
+    }
+
+    /// Why a change of `path` that leads to `after` touches a lock.
+    fn touches(&self, path: &str, after: &Patch, locks: &[String]) -> Option<String> {
+        if let Some(l) = locks.iter().find(|l| covers(whole(l), path, self)) {
+            return Some(format!("it is locked by `{l}`"));
+        }
+        locks.iter().find_map(|l| {
+            let (was, is) = (self.held(l), after.held(l));
+            let names: BTreeSet<&String> = was.keys().chain(is.keys()).collect();
+            let moved: Vec<&str> = names
+                .into_iter()
+                .filter(|n| was.get(*n) != is.get(*n))
+                .map(String::as_str)
+                .collect();
+            let who = path
+                .strip_prefix("macro.")
+                .map_or("it".into(), |m| format!("the macro {m}"));
+            (!moved.is_empty())
+                .then(|| format!("{who} moves {}, locked by `{l}`", moved.join(", ")))
+        })
+    }
+
+    /// Why a search must leave a macro or a parameter alone.
+    fn kept(&self, path: &str, locks: &[String]) -> Option<String> {
+        let mut after = self.clone();
+        if let Some(name) = path.strip_prefix("macro.") {
+            let to = if self.get(path) == json!(1.0) {
+                0.0
+            } else {
+                1.0
+            };
+            after.performance.macros.insert(name.into(), to);
+        } else if let Some((id, param)) = path.split_once('.') {
+            let i = &mut after.instrument;
+            for n in i.voice_nodes.iter_mut().chain(&mut i.shared_nodes) {
+                if n.id == id {
+                    n.params.insert(param.into(), json!("another"));
+                }
+            }
+        }
+        self.touches(path, &after, locks)
+    }
+
     /// The patch with settings changed, and the list of what differs. A lock
     /// is a path, `node.*`, or `notes`, `rhythm`, `envelopes`, `macros`,
-    /// `automation`; a change to what is locked is refused.
+    /// `automation`; a change that moves what is locked, by its own path or
+    /// through a macro, automation or the key, is refused.
     pub fn with(
         &self,
         set: &Map<String, Value>,
         locks: &[String],
     ) -> Result<(Patch, Vec<Change>), Rejected> {
         let mut is = Issues::default();
-        self.check_locks(locks, &mut is);
+        if !locks.is_empty() {
+            self.check_locks(&Registry::standard(), locks, &mut is);
+        }
         let mut out = self.clone();
         let mut perf = json!(self.performance);
         let mut inst = json!(self.instrument);
+        // One after the other, so that each lock is charged to what moves it.
+        let mut before = self.clone();
         for (path, value) in set {
-            if let Some(l) = locks.iter().find(|l| covers(l, path, self)) {
+            if let Some(l) = locks.iter().find(|l| covers(whole(l), path, self)) {
                 is.add(path.clone(), format!("it is locked by `{l}`"));
                 continue;
             }
@@ -196,12 +360,10 @@ impl Patch {
                 );
                 continue;
             }
-            if let Some(name) = path.strip_prefix("macro.") {
-                put(&mut perf, &format!("macros.{name}"), value.clone());
-                continue;
-            }
             let node = path.split_once('.').filter(|(n, _)| self.has_node(n));
-            if let Some((node, param)) = node {
+            let found = if let Some(name) = path.strip_prefix("macro.") {
+                put(&mut perf, &format!("macros.{name}"), value.clone())
+            } else if let Some((node, param)) = node {
                 for side in ["voice_nodes", "shared_nodes"] {
                     let list = inst.get_mut(side).and_then(Value::as_array_mut);
                     let list = list.into_iter().flatten();
@@ -209,32 +371,38 @@ impl Patch {
                         n["params"][param] = value.clone();
                     }
                 }
-                continue;
-            }
-            let side = if path.starts_with("voice.") {
-                &mut inst
+                true
+            } else if path.starts_with("voice.") {
+                put(&mut inst, path, value.clone())
             } else {
-                &mut perf
+                put(&mut perf, path, value.clone())
             };
-            if !put(side, path, value.clone()) {
+            if !found {
                 is.allowed(
                     path.clone(),
                     "there is no such setting",
                     "node.param, macro.Name, voice.field, or a field of the performance",
                 );
+            } else if !locks.is_empty() {
+                // What cannot be read is refused below.
+                let (Ok(performance), Ok(instrument)) =
+                    (from_value("", &perf), from_value("", &inst))
+                else {
+                    break;
+                };
+                let after = Patch {
+                    instrument,
+                    performance,
+                };
+                if let Some(why) = before.touches(path, &after, locks) {
+                    is.add(path.clone(), why);
+                }
+                before = after;
             }
         }
         is.finish()?;
         out.performance = from_value("", &perf)?;
         out.instrument = from_value("", &inst)?;
-        if locks.iter().any(|l| l == "rhythm")
-            && onsets(&out.performance) != onsets(&self.performance)
-        {
-            return Err(Rejected::one(
-                "notes",
-                "their places are locked by `rhythm`",
-            ));
-        }
         let changes = set
             .iter()
             .map(|(p, v)| Change {
@@ -247,20 +415,33 @@ impl Patch {
         Ok((out, changes))
     }
 
-    fn check_locks(&self, locks: &[String], is: &mut Issues) {
+    fn check_locks(&self, registry: &Registry, locks: &[String], is: &mut Issues) {
+        let i = &self.instrument;
+        let known = |l: &str| {
+            if GROUPS.contains(&l) || l == "macro.*" {
+                return true;
+            }
+            if let Some(name) = l.strip_prefix("macro.") {
+                return i.macros.iter().any(|m| m.name == name);
+            }
+            let path = whole(l);
+            let (head, param) = path.split_once('.').unwrap_or((path, ""));
+            let mut nodes = i.voice_nodes.iter().chain(&i.shared_nodes);
+            if let Some(n) = nodes.find(|n| n.id == head) {
+                // A module that is not in the registry is refused by the plan.
+                let has = |d: &ModuleDef| d.params.iter().any(|p| p.id == param);
+                return path == head || (path == l && registry.get(&n.kind).is_none_or(has));
+            }
+            if head == "voice" {
+                let fields = json!(i.voice);
+                return path == head || (path == l && fields.get(param).is_some());
+            }
+            // One value has nothing below it.
+            has_field(&self.performance, path)
+                && (path == l || !self.get(path).is_number() && !self.get(path).is_string())
+        };
         for l in locks {
-            let head = l.split(['[', '.']).next().unwrap_or(l);
-            let fields = [
-                "bpm", "key", "bars", "beats", "seed", "gain_db", "triggers", "loop",
-            ];
-            let known = GROUPS.contains(&l.as_str())
-                || self.has_node(head)
-                || matches!(head, "voice" | "notes")
-                || fields.contains(&head)
-                || l.strip_prefix("macro.").is_some_and(|m| {
-                    m == "*" || self.instrument.macros.iter().any(|x| x.name == m)
-                });
-            if !known {
+            if !known(l) {
                 is.allowed(
                     "locks",
                     format!("`{l}` names nothing in this patch"),
@@ -294,7 +475,7 @@ impl Patch {
                 "above 0 to 1",
             );
         }
-        self.check_locks(locks, &mut is);
+        self.check_locks(registry, locks, &mut is);
         is.finish()?;
         let axes = self.axes(registry, &e.vary, locks)?;
         let key = mix64(u64::from(e.seed) ^ name_key("explore"));
@@ -357,8 +538,9 @@ impl Patch {
         let all = vec!["macro.*".to_string()];
         let vary = if vary.is_empty() { &all } else { vary };
         for v in vary {
-            let before = paths.len();
+            let mut found = false;
             let one = !v.ends_with(".*");
+            let mut kept = None;
             if let Some(m) = v.strip_prefix("macro.") {
                 for x in self
                     .instrument
@@ -373,8 +555,12 @@ impl Patch {
                         .get(&x.name)
                         .copied()
                         .unwrap_or(x.default);
-                    if !locks.iter().any(|l| covers(l, &path, self)) {
-                        paths.insert(path.clone(), Axis::macro_(path, at));
+                    match self.kept(&path, locks) {
+                        Some(why) => kept = Some(why),
+                        None => {
+                            paths.insert(path.clone(), Axis::macro_(path, at));
+                            found = true;
+                        }
                     }
                 }
             } else if let Some((node, param)) = v.split_once('.') {
@@ -386,30 +572,39 @@ impl Patch {
                     };
                     for p in def.params.iter().filter(|p| param == "*" || p.id == param) {
                         let path = format!("{node}.{}", p.id);
-                        if self.macro_over(&path).is_some()
-                            || locks.iter().any(|l| covers(l, &path, self))
-                        {
+                        if self.macro_over(&path).is_some() {
+                            continue;
+                        }
+                        if let Some(why) = self.kept(&path, locks) {
+                            kept = Some(why);
                             continue;
                         }
                         if let Some(a) = Axis::param(path.clone(), &p.holds, n.params.get(p.id)) {
                             paths.insert(path, a);
+                            found = true;
                         }
                     }
                 }
             }
-            if paths.len() == before && one || paths.is_empty() {
-                let why = self.macro_over(v).map(|m| format!("the macro {m} sets it"));
+            if !found && (one || vary.len() == 1) {
+                let why = self
+                    .macro_over(v)
+                    .map(|m| format!("the macro {m} sets it"))
+                    .or(kept.filter(|_| one));
                 is.0.push(Issue {
                     path: "explore.vary".into(),
                     problem: format!(
                         "`{v}` leaves nothing to vary: {}",
                         why.unwrap_or_else(|| {
-                            "it is locked, or names no number or choice of this patch".into()
+                            "it is locked, moves what is locked, or names no number or choice of this patch".into()
                         })
                     ),
                     allowed: Some("node.param, node.*, macro.Name, macro.*".into()),
                 });
             }
+        }
+        if paths.is_empty() && is.0.is_empty() {
+            is.add("explore.vary", "all of it is locked, or names nothing");
         }
         is.finish()?;
         Ok(paths.into_values().collect())

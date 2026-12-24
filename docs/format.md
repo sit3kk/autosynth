@@ -11,7 +11,7 @@
 - `macros`: `[{"name", "help", "default", "maps": [{"to": "node.param", "min", "max", "curve"}]}]`: one knob from 0 to 1 over several parameters. `max` below `min` turns a parameter the other way; `curve` is a power. A macro sets its parameters: a value of their own is not heard.
 - `tail`: `ring` (over the seam of a loop; faded at the end of a one-shot) or `cut`. `guard`: `soft` (bends peaks above -3 dBFS to stay under -1) or `off`. `oversample`: 1, 2 or 4 for everything; `drive`, `ladder`, `svf`, and `osc` with `sync_st`, `fm` or `clean`, oversample by themselves.
 
-A value is made in this order: the parameter, or its macro; automation in its place; plus modulation; held to the parameter's range.
+A value is made in this order: the parameter, or its macro; automation in its place; plus modulation; held to the parameter's range. A setting that is written and replaced, such as a macro that the performance automates, gives a notice that names what replaces it.
 
 ## performance
 - `bars` (of 4 beats) or `beats`; `bpm`; `key` `{"root": "A", "mode": "minor"}`, needed by `degree`; `seed`; `gain_db` (-60 to 0). `bars` makes a loop and `beats` a one-shot, unless `loop` says otherwise.
@@ -19,6 +19,18 @@ A value is made in this order: the parameter, or its macro; automation in its pl
 - `macros`: `{"Brightness": 0.7}`: where they stand.
 - `automation`: `[{"target": "macro.Brightness" | "node.param", "points": [{"beat", "value", "curve"}], "smooth_ms": 5}]`. `beat` counts from the start of the performance. `curve` is the way to the next point: `linear`, `ease_in`, `ease_out`, `smooth`, `hold`. `smooth_ms: 0` keeps a jump sharp.
 - `triggers`: beats at which a `duck` with `on: triggers` dips, such as the kicks of another part.
+
+## Locks
+`autosynth variants PATCH DIR --vary WHAT --lock WHAT` keeps what it locks: a path (`filt.cutoff_hz`, `macro.Decay`, `notes[0].degree`, `voice.glide_ms`, `bpm`), all of a node (`filt.*`), or a group:
+
+- `notes`: the notes, the key, the length and `loop`. `rhythm`: the length, `loop`, the tempo, and where notes start, how long they are held and which slide.
+- `envelopes`: every `adsr` and `points` of `voice_nodes`. `macros`: where they stand. `automation`: all lanes.
+
+A lock holds a setting by whatever way it would be set: its own path, a macro that maps it, automation of it or of that macro, the key for a note written as a `degree`, or a parameter used in its place (`every` for `rate_hz`). Modulation is not held, as it belongs to its source: to keep the sweep that `fenv` adds to `filt.cutoff_hz`, lock `fenv.*` too. A lock on a `duck`, or on its `on`, holds `triggers` when `on` is `triggers`.
+
+`x.*` is all of `x`: a node, `voice`, `key`, `notes`, `notes[0]` or `automation`. A lock that names nothing in the patch is refused.
+
+`--vary macro.Decay` with a lock on something that `Decay` maps is refused, and the message names both: leaving out what was asked for by name would hide it. `macro.*`, the default, and `node.*` ask for whatever is free, so they leave such macros and parameters out. All of a macro is left out, not only its map to the locked parameter, because a macro has one position for all its maps.
 
 ## An example
 ```json

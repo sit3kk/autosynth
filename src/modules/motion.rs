@@ -295,7 +295,14 @@ struct Lfo {
     fade: f64,
     key: u64,
     rate: f64,
+    /// The time of a jump in samples, and as a part of the cycle.
+    edge_frames: f64,
     edge: f64,
+}
+
+/// The part of a cycle that a jump takes, both in samples.
+fn edge(frames: f64, cycle: f64) -> f64 {
+    (frames / cycle).clamp(1e-9, 0.45)
 }
 
 impl Lfo {
@@ -338,6 +345,11 @@ impl Module for Lfo {
             self.phase = io.frame as f64 * s;
         }
         for i in 0..io.n {
+            let step = self.step.unwrap_or_else(|| {
+                let step = io.params[self.rate_hz].at(i) / self.rate;
+                self.edge = edge(self.edge_frames, 1.0 / step);
+                step
+            });
             let mut x = self.shape(self.phase + self.start);
             if self.positive {
                 x = 0.5 * (x + 1.0);
@@ -346,9 +358,7 @@ impl Module for Lfo {
                 x *= ((io.age + i as u64) as f64 / self.fade).min(1.0);
             }
             io.out.l[i] = x * io.params[self.depth].at(i);
-            self.phase += self
-                .step
-                .unwrap_or_else(|| io.params[self.rate_hz].at(i) / self.rate);
+            self.phase += step;
         }
     }
 }
@@ -417,7 +427,7 @@ pub(super) fn lfo() -> ModuleDef {
             if still {
                 step = step.or(Some(hz / s.rate));
             }
-            let cycle = 1.0 / step.unwrap_or(hz.max(0.01) / s.rate);
+            let edge_frames = s.number("edge_ms") * 0.001 * s.rate;
             Box::new(Lfo {
                 shape: s.choice("shape"),
                 rate_hz: s.param("rate_hz"),
@@ -436,7 +446,9 @@ pub(super) fn lfo() -> ModuleDef {
                 // One movement for the whole song, or one for each note.
                 key: if song { s.song_random } else { s.random },
                 rate: s.rate,
-                edge: (s.number("edge_ms") * 0.001 * s.rate / cycle).clamp(1e-9, 0.45),
+                edge_frames,
+                // A rate that moves sets it at every sample.
+                edge: step.map_or(0.45, |step| edge(edge_frames, 1.0 / step)),
             })
         },
         ..ModuleDef::blank()

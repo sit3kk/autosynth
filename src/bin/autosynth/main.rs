@@ -15,7 +15,7 @@ const HELP: &str = "autosynth: an offline modular synthesiser driven by data
 autosynth format               how a patch is written
 autosynth modules [ID...]      the module types; with ids, all about those
 autosynth presets [ID]         the instruments that come with it; with an id, its JSON
-autosynth check PATCH          is it right? prints it with every default filled in
+autosynth check PATCH          is it right? prints it with the defaults that are heard filled in
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
 autosynth bench [--runs N]     times a short part, 16 bars, a heavy patch and a series of variants
@@ -147,7 +147,8 @@ fn run(args: &[String]) -> Result<(), String> {
                 std::fs::write(format!("{dir}/{}.json", k + 1), pretty(&text)?)
                     .map_err(|e| format!("{dir}: {e}"))?;
                 all.push(
-                    json!({"file": file, "changes": changes, "measures": measure(&sound(&x))}),
+                    json!({"file": file, "changes": changes, "notices": x.report.notices,
+                        "measures": measure(&sound(&x))}),
                 );
             }
             show(&json!(all))

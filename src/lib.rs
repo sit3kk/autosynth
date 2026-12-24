@@ -7,6 +7,7 @@ pub mod dsp;
 mod issue;
 pub mod measure;
 mod modules;
+mod overridden;
 pub mod patch;
 pub mod presets;
 pub mod registry;

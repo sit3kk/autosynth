@@ -7,7 +7,7 @@
       {
         "id": "a",
         "type": "osc",
-        "params": {"wave": "saw", "unison": 2, "spread": 0.5, "phase_mode": "random"}
+        "params": {"wave": "saw", "unison": 2, "phase_mode": "random"}
       },
       {
         "id": "b",
@@ -18,7 +18,7 @@
       {
         "id": "env",
         "type": "adsr",
-        "params": {"attack_ms": 1.5, "decay_ms": 320, "sustain": 0, "release_ms": 160}
+        "params": {"attack_ms": 1.5, "sustain": 0, "release_ms": 160}
       },
       {
         "id": "filt",

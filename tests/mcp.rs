@@ -133,13 +133,14 @@ impl Drop for Client {
     }
 }
 
-fn cli(at: &Path, args: &[&str]) {
+fn cli(at: &Path, args: &[&str]) -> Vec<u8> {
     let o = Command::new(BIN)
         .args(args)
         .current_dir(at)
         .output()
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    o.stdout
 }
 
 fn skill_patch(name: &str) -> Value {
@@ -328,6 +329,40 @@ fn a_render_is_the_command_lines_byte_for_byte() {
     );
     assert!(a.unwrap() == b.unwrap(), "the files differ");
     c.close();
+}
+
+#[test]
+fn every_way_in_says_that_a_setting_is_replaced() {
+    let d = folder("replaced");
+    let mut c = Client::ready(&d);
+    let given = json!({"preset": "acid", "set": {"macro.Brightness": 0.8}});
+    let told = |v: &Value| {
+        let n = v.as_array().unwrap();
+        assert_eq!(n.len(), 1, "{v}");
+        let n = n[0].as_str().unwrap();
+        assert!(n.starts_with("performance.macros.Brightness: 0.8 is not heard: the automation of macro.Brightness replaces it; "), "{n}");
+    };
+    told(&c.good("check_patch", given.clone())["notices"]);
+    let mut render = given;
+    render["file"] = json!("a.wav");
+    render["part"] = json!({"from_beat": 0, "beats": 1});
+    told(&c.good("render_patch", render)["report"]["notices"]);
+    c.close();
+
+    let read = |args: &[&str]| -> Value { serde_json::from_slice(&cli(&d, args)).unwrap() };
+    let set = ["--set", "macro.Brightness=0.8", "--part", "0,1"];
+    let out = read(&[&["render", "acid", "b.wav"][..], &set].concat());
+    told(&out["report"]["notices"]);
+    let mut p = read(&["check", "acid"]);
+    assert_eq!(p["notices"], json!([]));
+    p["performance"]["macros"]["Brightness"] = json!(0.8);
+    let p = json!({"instrument": p["instrument"], "performance": p["performance"]});
+    std::fs::write(d.join("p.json"), p.to_string()).unwrap();
+    told(&read(&["check", "p.json"])["notices"]);
+    let vary = ["--vary", "macro.Brightness", "--count", "1"];
+    let out = read(&[&["variants", "acid", "v"][..], &vary].concat());
+    let n = out[0]["notices"][0].as_str().unwrap();
+    assert!(n.contains("automation of macro.Brightness"), "{n}");
 }
 
 #[test]
