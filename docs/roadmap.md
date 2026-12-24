@@ -12,7 +12,8 @@
 - [ ] `osc`: phase modulation of a triangle, saw or pulse aliases unless `clean` is on
 - [ ] `osc`: with `clean`, a 1760 Hz note with a `pm_depth` of 24 from 5280 Hz aliases at up to −62 dBc, and a sine with a `sync_st` of 45 or more at up to −54 dBc; a sine with a `sync_st` of 60 already does at −65 dBc with a `pm_depth` of 4. `oversample` does not help
 - [ ] `osc`: a `pm_depth` of 1 from its own pitch halts the phase on the edge of a pulse with a `width` of 0.5: aliases at −70 dBc at 110 Hz
-- [ ] `osc`: `fm` and `clean` come out about 5 samples late at 48 kHz, 4 at 96 kHz, against a plain `osc` beside them
+- [ ] `osc`: `fm` and `clean` come out about 5 samples late at 48 kHz, 4 at 96 kHz, against a plain `osc` beside them, and as the modulator of another: a stack of three sines with `clean` differs from a plain one by 2 dB at 440 Hz and 10 dB at 1760 Hz
+- [ ] `osc`: an `fm_depth` of 16 over `sync_st` aliases at up to −64 dBc at 44.1 kHz and −56 dBc at 22.05 kHz
 
 ## Planned
 

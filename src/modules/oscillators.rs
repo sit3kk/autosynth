@@ -754,7 +754,7 @@ pub(super) fn osc() -> ModuleDef {
             (0.0, 16.0),
             0.0,
             "",
-            "how far a source at full level on `fm` moves the frequency, in times the pitch; above 1 it runs backwards too; held where the wave would pass about 55 kHz",
+            "how far a source at full level on `fm` moves the frequency, in times the pitch; above 1 it runs backwards too; held where a full-level source would push the wave past about 55 kHz, lower at rates under 48 kHz, so a quieter source is held early",
         ),
         ParamDef::linear(
             "sync_st",
