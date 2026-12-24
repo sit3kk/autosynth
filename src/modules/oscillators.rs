@@ -243,6 +243,9 @@ impl Copies {
 const FINE: usize = BLOCK * Oversampler::MOST + 3;
 /// The highest pitch in cycles a sample of the higher rate.
 const FASTEST: f64 = 0.125;
+/// The highest that FM takes the frequency to, on the same scale: above it the
+/// wave would alias at the higher rate itself.
+const WIDEST: f64 = 0.15;
 /// Half the jump of a saw as high as the one of the tables, which peaks at 1
 /// with its overshoot: pi / 2 over the sine integral of pi.
 const SAW: f64 = 0.848_18;
@@ -253,6 +256,8 @@ struct Line {
     phase: [f64; 4],
     /// The cycle that restarts it, and its last step.
     master: (f64, f64),
+    /// How far the cycle is moved to be in step, in cycles.
+    moved: f64,
     /// The phase at the last restart.
     zero: f64,
     /// The last output of a sine, for its feedback.
@@ -438,6 +443,9 @@ struct Edges {
     width: Option<f64>,
     sync: Option<usize>,
     depth: usize,
+    /// How many samples the cycles run ahead: as late as what bends them, or
+    /// else early enough to come out on time.
+    ahead: f64,
 }
 
 impl Edges {
@@ -449,6 +457,13 @@ impl Edges {
         }
         let (pm, fm) = (s.inputs[0] > 0, s.inputs[1] > 0);
         let over = Oversampler::new(s.rate);
+        let (up, down) = over.lag();
+        let fine = 1.0 / Oversampler::factor(s.rate) as f64;
+        let ahead = if pm || fm {
+            -up - fine
+        } else {
+            down + 2.0 * fine
+        };
         Some(Edges {
             lines: Vec::new(),
             bent: Box::new([[0.0; FINE]; 2]),
@@ -460,6 +475,7 @@ impl Edges {
             width: None,
             sync: (sync > 0.0).then(|| s.param("sync_st")),
             depth: s.param("fm_depth"),
+            ahead,
         })
     }
 
@@ -475,7 +491,7 @@ impl Edges {
         if let Some(up) = &mut self.ups[1] {
             for i in 0..io.n {
                 let x = io.ports[1].l[i] * io.params[self.depth].at(i);
-                self.fm[i * f..][..f].copy_from_slice(&up.up(x)[..f]);
+                self.fm[1 + i * f..][..f].copy_from_slice(&up.up(x)[..f]);
             }
         }
         if let Some(width) = width {
@@ -502,6 +518,8 @@ impl Edges {
         let ratio = |i: usize| sync.map_or(1.0, |t| (t.at(i) / 12.0).exp2());
         let moving = sync.is_some_and(|t| t.moving());
         let feedback = &io.params[fb];
+        let depth = &io.params[self.depth];
+        let catch_up = 200.0 / copies.rate;
         if self.lines.is_empty() {
             for (k, c) in copies.copies.iter().enumerate() {
                 let far = if copies.free {
@@ -509,10 +527,13 @@ impl Edges {
                 } else {
                     0.0
                 };
-                let at = (c.phase + far).rem_euclid(1.0);
+                let moved = self.ahead * hz[0] * copies.step(k, io);
+                let at = (c.phase + far).rem_euclid(1.0) + moved;
+                let at = if at < 1.0 { at } else { at.fract() };
                 self.lines.push(Line {
-                    phase: [(at * ratio(0)).fract(); 4],
+                    phase: [at * ratio(0); 4],
                     master: (at, 0.0),
+                    moved,
                     zero: 0.0,
                     last: 0.0,
                     y: [0.0; 4],
@@ -534,12 +555,26 @@ impl Edges {
                 }
                 let step = (hz * m).min(FASTEST);
                 let own = (step * r).min(FASTEST);
+                let depth = depth.at(i);
+                let room = (WIDEST / own - 1.0).max(0.0);
+                let held = if depth > room { room / depth } else { 1.0 };
+                // A new pitch moves the cycle in about 5 ms, not at once.
+                let late = (self.ahead * step * f as f64 - line.moved) * catch_up;
+                let late = late.max(-0.5 * step * f as f64);
+                line.moved += late;
+                let step = step + late / f as f64;
+                let slip = late * r / f as f64;
                 let fb = if wave == 0 { feedback.at(i) / TAU } else { 0.0 };
                 let whole = line.phase[3].floor();
                 line.phase.iter_mut().for_each(|p| *p -= whole);
                 for j in i * f..(i + 1) * f {
                     let [_, a, b, c] = line.phase;
-                    line.phase = [a, b, c, c + own * (1.0 + self.fm[j])];
+                    line.phase = [
+                        a,
+                        b,
+                        c,
+                        c + own + slip + own * held * 0.5 * (self.fm[j] + self.fm[j + 1]),
+                    ];
                     let step = std::mem::replace(&mut line.master.1, step);
                     let restart = if sync.is_some() {
                         let was = line.master.0;
@@ -574,6 +609,7 @@ impl Edges {
         for b in &mut *self.bent {
             b.copy_within(fine..fine + 3, 0);
         }
+        self.fm[0] = self.fm[fine];
         // A sound that is started again, or bent by itself, has an offset.
         let dc = OnePole::coef(5.0, copies.rate);
         for (c, down) in self.down.iter_mut().enumerate() {

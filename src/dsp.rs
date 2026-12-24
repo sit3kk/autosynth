@@ -197,6 +197,19 @@ impl Oversampler {
         self.down(b)
     }
 
+    /// How many samples of the lower rate `up` and `down` are late, at low
+    /// frequencies.
+    pub fn lag(&self) -> (f64, f64) {
+        let (mut up, mut down, mut size) = (0.0, 0.0, 1.0);
+        for s in &self.up {
+            let all: f64 = s.a[..s.n].iter().map(|a| (1.0 - a) / (1.0 + a)).sum();
+            up += (0.5 * all + 0.25) * size;
+            down += (0.5 * all - 0.25) * size;
+            size *= 0.5;
+        }
+        (up, down)
+    }
+
     /// One sample as those of the higher rate; the first `factor` are used.
     #[inline]
     pub fn up(&mut self, x: f64) -> [f64; Self::MOST] {
