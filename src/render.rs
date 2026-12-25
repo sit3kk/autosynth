@@ -22,6 +22,11 @@ const LONGEST_SETTLE: f64 = 30.0;
 /// The most estimated work of one render, in seconds of the machine the
 /// costs were measured on.
 pub const MOST_WORK: f64 = 60.0;
+/// The most bytes the modules of one render may hold by their own estimate
+/// ([`crate::registry::ModuleDef::memory`]). It leaves room for two of the
+/// longest responses at the highest rate. The other buffers are not in it:
+/// the limits on the frames and the buses bound those.
+pub const MOST_HELD: f64 = 512e6;
 
 /// How to render.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -202,12 +207,14 @@ impl Plan<'_> {
             .iter()
             .map(|n| n.cost(beat, f.rate) + 2.0)
             .sum();
+        let fixed = self.fixed(f, s);
         let turns = self.voice.iter().chain(&self.shared);
         let turns = turns.filter(|n| n.turns(beat).is_some()).count();
         let lanes = (self.lanes.len() * 20 + turns * 80) as f64;
         let sung: i64 = s.voices.iter().map(|v| bus.needed(v)).sum();
         let ticks = (f.total * f.over / TICK) as f64;
-        let ns = voice * sung as f64
+        let ns = fixed[0]
+            + voice * sung as f64
             + shared * bus.shared_frames as f64
             + (global + lanes) * ticks
             + 60.0 * ((f.to - f.from) * f.over) as f64;
@@ -219,9 +226,23 @@ impl Plan<'_> {
             estimated_seconds: ns * 1e-9,
             memory_bytes: (bus.len as usize * self.taps.len()) as u64 * 8
                 + tables as u64
+                + fixed[1] as u64
                 + bus.shared_out as u64 * 8
                 + (f.to - f.from) as u64 * 8,
         }
+    }
+
+    /// Nanoseconds to make the modules and the bytes they hold.
+    fn fixed(&self, f: &Frames, s: &Schedule) -> [f64; 2] {
+        let mut fixed = [0.0; 2];
+        for (nodes, times) in [(&self.voice, s.voices.len()), (&self.shared, 1)] {
+            for n in nodes {
+                for (all, x) in fixed.iter_mut().zip(n.fixed(self.beat(), f.rate)) {
+                    *all += x * times as f64;
+                }
+            }
+        }
+        fixed
     }
 
     /// What a render with these options would take, without rendering; an
@@ -237,6 +258,17 @@ impl Plan<'_> {
                 format!(
                     "the render is too heavy: about {:.1} s of work, over {most} s; lower oversample, polyphony, unison, the releases or the length",
                     c.estimated_seconds
+                ),
+            ));
+        }
+        let [_, held] = self.fixed(&f, &s);
+        if held > MOST_HELD {
+            return Err(Rejected::one(
+                "instrument",
+                format!(
+                    "the modules would hold about {:.0} MB, over {:.0} MB; lower oversample or the rate, take out a room, or make one smaller or its absorb higher",
+                    held * 1e-6,
+                    MOST_HELD * 1e-6
                 ),
             ));
         }

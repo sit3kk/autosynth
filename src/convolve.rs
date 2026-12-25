@@ -1,0 +1,290 @@
+//! Convolution with a long impulse response, without delay.
+
+use crate::registry::BLOCK;
+use std::f64::consts::TAU;
+
+/// How many times longer the parts of a stage are than those before.
+const GROWTH: usize = 8;
+
+/// A radix-2 transform with its turns kept. The spectrum stays in the order
+/// the passes leave it in, which a product does not mind.
+struct Fft {
+    /// For each half of a pass, from the shortest: cosines, then sines.
+    turns: Vec<[Vec<f64>; 2]>,
+}
+
+impl Fft {
+    fn new(n: usize) -> Self {
+        let turns = (1..n.ilog2()).map(|bit| {
+            let half = 1usize << bit;
+            let step = TAU / (2 * half) as f64;
+            [f64::cos, f64::sin].map(|f| (0..half).map(|k| f(step * k as f64)).collect())
+        });
+        Fft {
+            turns: turns.collect(),
+        }
+    }
+
+    fn forward(&self, re: &mut [f64], im: &mut [f64]) {
+        for [cos, sin] in self.turns.iter().rev() {
+            let half = cos.len();
+            for (re, im) in re
+                .chunks_exact_mut(2 * half)
+                .zip(im.chunks_exact_mut(2 * half))
+            {
+                let ((ar, br), (ai, bi)) = (re.split_at_mut(half), im.split_at_mut(half));
+                let a = ar.iter_mut().zip(ai);
+                let b = br.iter_mut().zip(bi);
+                for (((ar, ai), (br, bi)), (c, s)) in a.zip(b).zip(cos.iter().zip(sin)) {
+                    let (r, i) = (*ar - *br, *ai - *bi);
+                    *ar += *br;
+                    *ai += *bi;
+                    *br = r * c + i * s;
+                    *bi = i * c - r * s;
+                }
+            }
+        }
+        pairs(re);
+        pairs(im);
+    }
+
+    /// Leaves out the division by the length.
+    fn inverse(&self, re: &mut [f64], im: &mut [f64]) {
+        pairs(re);
+        pairs(im);
+        for [cos, sin] in &self.turns {
+            let half = cos.len();
+            for (re, im) in re
+                .chunks_exact_mut(2 * half)
+                .zip(im.chunks_exact_mut(2 * half))
+            {
+                let ((ar, br), (ai, bi)) = (re.split_at_mut(half), im.split_at_mut(half));
+                let a = ar.iter_mut().zip(ai);
+                let b = br.iter_mut().zip(bi);
+                for (((ar, ai), (br, bi)), (c, s)) in a.zip(b).zip(cos.iter().zip(sin)) {
+                    let (r, i) = (*br * c - *bi * s, *bi * c + *br * s);
+                    *br = *ar - r;
+                    *bi = *ai - i;
+                    *ar += r;
+                    *ai += i;
+                }
+            }
+        }
+    }
+}
+
+/// The pass over neighbours, which turns nothing.
+fn pairs(x: &mut [f64]) {
+    for x in x.chunks_exact_mut(2) {
+        (x[0], x[1]) = (x[0] + x[1], x[0] - x[1]);
+    }
+}
+
+/// Spectra one after another: real parts, then imaginary ones.
+type Spectra = [Vec<f32>; 2];
+
+/// One stretch of the response, in parts of one length.
+struct Stage {
+    size: usize,
+    fft: Fft,
+    parts: usize,
+    response: Spectra,
+    past: Spectra,
+    /// Whether a spectrum of `past` holds more than silence.
+    loud: Vec<bool>,
+    head: usize,
+    at: usize,
+    input: Vec<f64>,
+    /// What this stage adds from `at` on, left and right, and after it the
+    /// half that runs into the next part.
+    out: [Vec<f64>; 2],
+}
+
+impl Stage {
+    fn new(size: usize, h: [&[f64]; 2]) -> Self {
+        let (n, parts) = (2 * size, h[0].len().div_ceil(size));
+        let fft = Fft::new(n);
+        let mut response = [Vec::new(), Vec::new()];
+        for part in 0..parts {
+            // Both sides at once: the right one is the imaginary part.
+            let mut x = h.map(|h| {
+                let h = &h[part * size..h.len().min((part + 1) * size)];
+                let mut x: Vec<f64> = h.iter().map(|h| h / n as f64).collect();
+                x.resize(n, 0.0);
+                x
+            });
+            let [re, im] = &mut x;
+            fft.forward(re, im);
+            for (all, x) in response.iter_mut().zip(&x) {
+                all.extend(x.iter().map(|x| *x as f32));
+            }
+        }
+        Stage {
+            size,
+            fft,
+            parts,
+            response,
+            past: [(); 2].map(|_| vec![0.0; parts * n]),
+            loud: vec![false; parts],
+            head: 0,
+            at: 0,
+            input: vec![0.0; size],
+            out: [(); 2].map(|_| vec![0.0; n]),
+        }
+    }
+
+    /// Takes a full `input` in and moves `out` on by one part.
+    fn turn(&mut self) {
+        let (size, n) = (self.size, 2 * self.size);
+        self.at = 0;
+        self.head = (self.head + 1) % self.parts;
+        let head = self.head;
+        self.loud[head] = self.input.iter().any(|x| *x != 0.0);
+        if self.loud[head] {
+            let mut re = self.input.clone();
+            re.resize(n, 0.0);
+            let mut im = vec![0.0; n];
+            self.fft.forward(&mut re, &mut im);
+            for (past, x) in self.past.iter_mut().zip([re, im]) {
+                for (past, x) in past[head * n..].iter_mut().zip(x) {
+                    *past = x as f32;
+                }
+            }
+        }
+        for out in &mut self.out {
+            out.copy_within(size.., 0);
+            out[size..].fill(0.0);
+        }
+        if !self.loud.contains(&true) {
+            return;
+        }
+        let mut sum = [(); 2].map(|_| vec![0.0f32; n]);
+        let [re, im] = &mut sum;
+        for part in 0..self.parts {
+            let old = (head + self.parts - part) % self.parts;
+            if !self.loud[old] {
+                continue;
+            }
+            let [xr, xi] = [0, 1].map(|c| &self.past[c][old * n..][..n]);
+            let [hr, hi] = [0, 1].map(|c| &self.response[c][part * n..][..n]);
+            for (((re, im), (xr, xi)), (hr, hi)) in re
+                .iter_mut()
+                .zip(im.iter_mut())
+                .zip(xr.iter().zip(xi))
+                .zip(hr.iter().zip(hi))
+            {
+                *re += xr * hr - xi * hi;
+                *im += xr * hi + xi * hr;
+            }
+        }
+        let [mut re, mut im] = sum.map(|x| x.into_iter().map(f64::from).collect::<Vec<_>>());
+        self.fft.inverse(&mut re, &mut im);
+        for (out, x) in self.out.iter_mut().zip([re, im]) {
+            for (out, x) in out.iter_mut().zip(x) {
+                *out += x;
+            }
+        }
+    }
+}
+
+/// One input convolved with a left and a right response. The start of the
+/// response is done in parts of a block, the rest in ever longer ones, each
+/// ready by the time it is heard, so nothing comes late.
+pub struct Convolver {
+    stages: Vec<Stage>,
+    length: usize,
+    /// Samples until the last sound of the input has left.
+    left: usize,
+}
+
+/// Length of the parts and where they end in the response, for each stage.
+fn stages(length: usize) -> Vec<(usize, usize)> {
+    let mut all = Vec::new();
+    let mut size = BLOCK;
+    loop {
+        // Longer parts pay when there are at least two of them.
+        if length <= 2 * GROWTH * size {
+            all.push((size, length));
+            return all;
+        }
+        all.push((size, GROWTH * size));
+        size *= GROWTH;
+    }
+}
+
+impl Convolver {
+    /// From the left and the right response, equally long and not empty.
+    pub fn new(response: [&[f64]; 2]) -> Self {
+        let length = response[0].len();
+        assert!(length > 0 && response[1].len() == length);
+        let mut from = 0;
+        let stage = |(size, end)| {
+            let s = Stage::new(size, response.map(|h| &h[from..end]));
+            from = end;
+            s
+        };
+        Convolver {
+            stages: stages(length).into_iter().map(stage).collect(),
+            length,
+            left: 0,
+        }
+    }
+
+    /// One block; only the last may be shorter than [`BLOCK`]. After the
+    /// response to the last sample that is not 0, the output is exactly 0.
+    pub fn run(&mut self, x: &[f64], out: [&mut [f64]; 2]) {
+        let n = x.len();
+        let [l, r] = out;
+        l[..n].fill(0.0);
+        r[..n].fill(0.0);
+        for (k, s) in self.stages.iter_mut().enumerate() {
+            s.input[s.at..s.at + n].copy_from_slice(x);
+            if k == 0 {
+                s.input[n..].fill(0.0);
+                s.turn();
+            }
+            for (o, x) in [&mut *l, &mut *r].into_iter().zip(&s.out) {
+                for (o, x) in o.iter_mut().zip(&x[s.at..s.at + n]) {
+                    *o += x;
+                }
+            }
+            if k > 0 {
+                s.at += n;
+                if s.at == s.size {
+                    s.turn();
+                }
+            }
+        }
+        for i in 0..n {
+            if x[i] != 0.0 {
+                self.left = self.length;
+            }
+            if self.left == 0 {
+                l[i] = 0.0;
+                r[i] = 0.0;
+            }
+            self.left = self.left.saturating_sub(1);
+        }
+    }
+
+    /// Bytes held for a response of so many samples.
+    pub(crate) fn memory(length: usize) -> f64 {
+        32.0 * length as f64
+    }
+
+    /// Passes of a transform and products of spectra it takes for each sample
+    /// with a response of so many samples.
+    pub(crate) fn work(length: usize) -> (f64, f64) {
+        let mut from = 0;
+        stages(length)
+            .into_iter()
+            .fold((0.0, 0.0), |(passes, parts), (size, end)| {
+                let more = (end - from).div_ceil(size);
+                from = end;
+                (
+                    passes + 4.0 * f64::from(size.ilog2() + 1),
+                    parts + 2.0 * more as f64,
+                )
+            })
+    }
+}
