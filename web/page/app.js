@@ -38,7 +38,9 @@ function edit(change) {
   const patch = read();
   if (!patch) return;
   change(patch);
+  const { scrollTop, scrollLeft } = $("patch");
   $("patch").value = pretty(patch);
+  Object.assign($("patch"), { scrollTop, scrollLeft });
   $("copied").textContent = "";
 }
 
@@ -59,14 +61,18 @@ function showMacros(patch) {
   const key = JSON.stringify(rows.map(({ name, help, moved }) => [name, help, moved]));
   if (key !== shown) {
     shown = key;
-    const legend = $("macros").firstElementChild;
-    $("macros").replaceChildren(legend, ...rows.map(slider));
-    $("macros").hidden = !rows.length;
+    $("macros").replaceChildren(...rows.map(slider));
   }
   rows.forEach(({ value, moved }, k) => {
-    $(`macro-${k}`).value = value;
-    $(`value-${k}`).textContent = moved ? "moves" : value.toFixed(2);
+    fill($(`macro-${k}`), value);
+    $(`value-${k}`).textContent = moved ? "" : value.toFixed(2);
   });
+}
+
+/** Sets a slider and the part of its line that is lit. */
+function fill(input, value = input.value) {
+  input.value = value;
+  input.style.setProperty("--at", input.value);
 }
 
 function slider({ name, help, moved }, k) {
@@ -93,6 +99,7 @@ function slider({ name, help, moved }, k) {
   };
   input.oninput = () => {
     value.textContent = Number(input.value).toFixed(2);
+    fill(input);
     edit(set);
   };
   // The keys let go of a slider at every step.
@@ -136,7 +143,8 @@ function busy(on) {
 /** Renders the text. `wrong` is what to say of the link that led here. */
 async function update(wrong) {
   clearTimeout(soon);
-  showMacros(read());
+  const patch = read();
+  if (patch !== undefined) showMacros(patch);
   const name = $("preset").value;
   const start = performance.now();
   busy(true);
@@ -148,10 +156,11 @@ async function update(wrong) {
     const took = (performance.now() - start) / 1000;
     sound = { buffer: Player.buffer(x), wav: x.wav, seconds: x.seconds, name };
     busy(false);
-    const db = (v, unit) => (v === null ? "silent" : `${v.toFixed(1)} ${unit}`);
-    $("status").textContent =
-      `Rendered ${x.seconds.toFixed(1)} s of sound in ${took.toFixed(1)} s. ` +
-      `Loudness ${x.loudness_lufs === null ? "not measured" : db(x.loudness_lufs, "LUFS")}, peak ${db(x.peak_dbfs, "dBFS")}.`;
+    const fact = (id, v, unit, none) => ($(id).textContent = v === null ? none : `${v.toFixed(1)} ${unit}`);
+    fact("length", x.seconds, "s");
+    fact("loudness", x.loudness_lufs, "LUFS", "–");
+    fact("peak", x.peak_dbfs, "dBFS", "silent");
+    $("status").textContent = `Rendered in ${took.toFixed(1)} s`;
     $("notices").replaceChildren(
       ...x.notices.map((n) => Object.assign(document.createElement("li"), { textContent: n })),
     );
@@ -199,35 +208,53 @@ function move() {
   else frame = requestAnimationFrame(move);
 }
 
-/** The peaks of the sound over its time. */
+/** The peaks of the sound over its time, in bars. Without a sound the last one stays, dimmed. */
 function draw() {
   const canvas = $("wave");
+  canvas.classList.toggle("old", !sound);
+  if (!sound || !canvas.clientWidth) return;
   const width = (canvas.width = canvas.clientWidth * devicePixelRatio);
   const height = (canvas.height = canvas.clientHeight * devicePixelRatio);
-  if (!sound || !width) return;
   const g = canvas.getContext("2d");
-  g.fillStyle = getComputedStyle(canvas).color;
+  g.fillStyle = g.createLinearGradient(0, 0, width, 0);
+  ["#62d9e6", "#7fe0a4", "#b7d65c"].forEach((c, i) => g.fillStyle.addColorStop(i / 2, c));
   const sides = [sound.buffer.getChannelData(0), sound.buffer.getChannelData(1)];
-  const step = sides[0].length / width;
-  for (let x = 0; x < width; x++) {
-    let low = 0;
-    let high = 0;
+  const bars = Math.floor(canvas.clientWidth / 6);
+  const step = sides[0].length / bars;
+  const thick = 3 * devicePixelRatio;
+  for (let k = 0; k < bars; k++) {
+    let most = 0;
     for (const side of sides) {
-      for (let i = Math.floor(x * step); i < (x + 1) * step && i < side.length; i++) {
-        if (side[i] < low) low = side[i];
-        if (side[i] > high) high = side[i];
+      for (let i = Math.floor(k * step); i < (k + 1) * step && i < side.length; i++) {
+        most = Math.max(most, Math.abs(side[i]));
       }
     }
-    const top = ((1 - Math.min(high, 1)) * height) / 2;
-    const bottom = ((1 - Math.max(low, -1)) * height) / 2;
-    g.fillRect(x, top, 1, Math.max(bottom - top, 1));
+    const tall = Math.max(Math.min(most, 1) * height, thick);
+    g.fillRect((k * width) / bars, (height - tall) / 2, thick, tall);
   }
+}
+
+/** With a capital, for a text that stands alone. */
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+/** Room for the longest text about a preset, so that a choice moves nothing. */
+function reserve() {
+  const about = $("about");
+  const probe = Object.assign(document.createElement("p"), { className: "about" });
+  Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: `${about.clientWidth}px` });
+  about.after(probe);
+  const heights = all.map((p) => {
+    probe.textContent = p.about;
+    return probe.offsetHeight;
+  });
+  probe.remove();
+  about.style.minHeight = `${Math.max(0, ...heights)}px`;
 }
 
 function choose(wrong) {
   $("copied").textContent = "";
   const { about, patch } = all.find((p) => p.id === $("preset").value);
-  $("about").textContent = about.replaceAll("`", "");
+  $("about").textContent = capital(about.replaceAll("`", ""));
   $("patch").value = pretty(patch);
   newPreset = true;
   // What is there belongs to the preset before.
@@ -236,7 +263,7 @@ function choose(wrong) {
   sound = undefined;
   draw();
   showPlaying();
-  for (const id of ["preset", "render", "save", "link", "reset"]) $(id).disabled = false;
+  for (const id of ["preset", "previous", "next", "render", "save", "link", "reset"]) $(id).disabled = false;
   return update(wrong);
 }
 
@@ -288,7 +315,7 @@ async function follow() {
     if (patch) {
       all = [...all.filter((p) => p.id !== SHARED), { id: SHARED, about: "The patch of the link.", patch, hash }];
       if (!$("preset").namedItem(SHARED)) {
-        const option = new Option("from the link", SHARED);
+        const option = new Option("From the link", SHARED);
         option.id = SHARED;
         $("preset").prepend(option);
       }
@@ -306,7 +333,15 @@ function anew() {
   choose();
 }
 
+function step(by) {
+  const { options, selectedIndex } = $("preset");
+  $("preset").selectedIndex = (selectedIndex + by + options.length) % options.length;
+  anew();
+}
+
 player.onend = showPlaying;
+$("previous").onclick = () => step(-1);
+$("next").onclick = () => step(1);
 $("preset").onchange = anew;
 $("reset").onclick = anew;
 $("patch").oninput = () => ($("copied").textContent = "");
@@ -334,12 +369,15 @@ $("loop").onchange = () => (player.loop = $("loop").checked);
 $("wav").onclick = () => save(`${sound.name}.wav`, sound.wav, "audio/wav");
 $("link").onclick = copyLink;
 $("save").onclick = () => save(`${$("preset").value}.json`, $("patch").value, "application/json");
-new ResizeObserver(draw).observe($("wave"));
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+new ResizeObserver(() => {
+  draw();
+  reserve();
+}).observe($("wave"));
 
 try {
   all = await presets();
-  $("preset").append(...all.map(({ id }) => new Option(id.replaceAll("_", " "), id)));
+  reserve();
+  $("preset").append(...all.map(({ id }) => new Option(capital(id.replaceAll("_", " ")), id)));
   window.onhashchange = follow;
   await follow();
 } catch (e) {

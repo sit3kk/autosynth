@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <title>autosynth: a modular synthesizer in the browser</title>
 <meta name="description" content="Play and change synthesizer patches written as JSON. The sound is rendered in your browser.">
 <meta property="og:title" content="autosynth">
@@ -19,45 +19,66 @@
 <body>
 <header>
   <h1>autosynth</h1>
-  <p>A modular synthesizer. A sound is a JSON patch, rendered here in your browser.</p>
-  <nav><a href="blind.html">Blind test</a> <a href="https://github.com/sit3kk/autosynth">Source</a></nav>
+  <nav aria-label="Pages"><a href="./" aria-current="page">Synthesizer</a><a href="blind.html">Blind test</a><a href="https://github.com/sit3kk/autosynth">GitHub</a></nav>
 </header>
 <noscript><p class="note">This page renders sound with JavaScript and WebAssembly, and needs both.</p></noscript>
-<main class="columns">
-  <section aria-labelledby="sound-title">
-    <h2 id="sound-title">Sound</h2>
-    <div class="field">
-      <label for="preset">Preset</label>
-      <select id="preset" disabled></select>
-      <p id="about"></p>
+<main>
+  <section class="stage" aria-label="Sound">
+    <div class="title">
+      <div>
+        <p>A modular synthesizer. A sound is a JSON patch, rendered here in your browser.</p>
+        <select id="preset" aria-label="Preset" aria-describedby="about" disabled></select>
+      </div>
+      <p id="about" class="about"></p>
     </div>
 
-    <div class="wave" aria-hidden="true"><canvas id="wave"></canvas><div id="head" hidden></div></div>
-    <div class="row">
-      <button id="play" class="main" type="button" disabled>Play</button>
+    <div class="wave" aria-hidden="true"><canvas id="wave"></canvas><div class="track"><div id="head" hidden></div></div></div>
+
+    <div class="bar">
+      <div class="transport">
+        <button id="previous" class="round" type="button" aria-label="Previous preset" disabled>‹</button>
+        <button id="play" class="main" type="button" disabled>Play</button>
+        <button id="next" class="round" type="button" aria-label="Next preset" disabled>›</button>
+      </div>
       <label class="check"><input id="loop" type="checkbox"> Loop</label>
+      <dl class="facts">
+        <div><dt>Length</dt><dd id="length">–</dd></div>
+        <div><dt>Loudness</dt><dd id="loudness">–</dd></div>
+        <div><dt>Peak</dt><dd id="peak">–</dd></div>
+      </dl>
+      <button id="link" type="button" disabled>Copy a link</button>
       <button id="wav" type="button" disabled>Download WAV</button>
     </div>
-    <p class="row"><span id="status" role="status">Loading the engine</span> <span id="clock" aria-hidden="true"></span></p>
-    <div id="refusal" role="alert"></div>
-    <ul id="notices" aria-label="Notices"></ul>
-
-    <fieldset id="macros"><legend>Macros</legend></fieldset>
-    <button id="reset" type="button" disabled>Start the preset over</button>
+    <div class="says">
+      <p><span id="status" role="status">Loading the engine</span> <span id="clock" aria-hidden="true"></span></p>
+      <p id="copied" role="status"></p>
+    </div>
   </section>
 
-  <section aria-labelledby="patch-title">
-    <h2 id="patch-title"><label for="patch">Patch</label></h2>
+  <div class="columns">
+  <section class="panel" aria-labelledby="macros-title">
+    <div class="head">
+      <h2 id="macros-title">Macros</h2>
+      <button id="reset" type="button" disabled>Start over</button>
+    </div>
+    <div id="macros" role="group" aria-labelledby="macros-title"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="patch-title">
+    <div class="head">
+      <h2 id="patch-title"><label for="patch">Patch</label></h2>
+      <button id="save" type="button" disabled>Save the patch</button>
+    </div>
     <p id="patch-help">The sliders write into this text. Change anything and render it: what is wrong is refused, with its place. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
     <textarea id="patch" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     <div class="row">
       <button id="render" type="button" disabled>Render the text</button>
-      <button id="link" type="button" disabled>Copy a link</button>
-      <button id="save" type="button" disabled>Save the patch</button>
       <span class="hint">Ctrl or ⌘ + Enter renders</span>
     </div>
-    <p id="copied" class="hint" role="status"></p>
+    <div id="refusal" role="alert"></div>
+    <ul id="notices" aria-label="Notices"></ul>
   </section>
+  </div>
 </main>
 <footer><p>Made by <a href="https://autodeck.studio">autodeck.studio</a>, where your AI assistant mixes your own tracks.</p></footer>
 </body>
