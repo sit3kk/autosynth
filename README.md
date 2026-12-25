@@ -22,14 +22,14 @@ Early development: the API, the patch format and the sound can still change.
 | | |
 |---|---|
 | Sources | `osc` `wavetable` `additive` `noise` `grains` `pluck` `resonator` |
-| Filters | `filter` `ladder` `svf` `sallen_key` `comb` `formant` `eq` |
+| Filters | `filter` `ladder` `svf` `sallen_key` `comb` `formant` `eq` `body` |
 | Colour | `drive` `ring` |
 | Modulation | `adsr` `lfo` `points` |
 | Dynamics | `compressor` `multiband` `limiter` `duck` |
 | Space | `chorus` `phaser` `delay` `reverb` `room` |
 | Level | `amp` `width` `to_mono` |
 
-32 [presets](presets) with macros show how they fit together.
+33 [presets](presets) with macros show how they fit together.
 
 ## Install
 
