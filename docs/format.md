@@ -71,7 +71,7 @@ A `sampler` plays recordings. A patch only names them: whoever renders gives the
 - Drums: a zone for each key, `keys` and `root` the same, and `voice_out` the sampler itself: a hit plays to its end, at most 30 s after the note. Behind an `amp` with an `adsr` it is held and released.
 - `loop` counts frames of the file, `end` is the frame after the last; `crossfade` frames before `end` fade into those before `start`. It goes on through the release, so it needs an `amp` with an `adsr`.
 - Velocity only chooses the zone: for loudness, route it to the `amp`. The key chooses once, at the attack: a bend, a glide or a tied note moves the pitch of the recording that plays.
-- A start inside the sound, or on a loud first frame, fades in over 1 ms; a loud last frame fades out over 2 ms. Loop points inside the file are not read.
+- A recording starts as it was cut, so its attack stays; a start inside it (`start_ms`) fades in over 1 ms. A loud last frame fades out over 2 ms. Loop points inside the file are not read.
 
 ## Locks
 `autosynth variants PATCH DIR --vary WHAT --lock WHAT` keeps what it locks: a path (`filt.cutoff_hz`, `macro.Decay`, `notes[0].degree`, `voice.glide_ms`, `bpm`), all of a node (`filt.*`), or a group:
