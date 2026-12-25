@@ -563,6 +563,11 @@ pub struct Call {
 }
 
 impl Call {
+    /// Of the tool.
+    pub fn name(&self) -> &'static str {
+        self.tool.name()
+    }
+
     /// The answer; none when `stop` says that the client gave it up.
     pub fn run(&self, t: &mut Tools, stop: &dyn Fn() -> bool) -> Option<Value> {
         if stop() {

@@ -1,0 +1,27 @@
+[workspace]
+
+[package]
+name = "autosynth-remote"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "The MCP server of autosynth over HTTP, for a Cloudflare Worker"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+autosynth-audio = { path = ".." }
+rusty_mp3 = "1.8.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[lints.clippy]
+all = "warn"

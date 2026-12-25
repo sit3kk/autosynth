@@ -1,0 +1,69 @@
+# autosynth over HTTP
+
+The MCP server of `autosynth mcp` for a Cloudflare Worker, for clients that take the address of a server instead of a program. It has the same tools, from [`src/mcp.rs`](../src/mcp.rs). A render gives links to an MP3 and a WAV file, and a client that shows [MCP Apps](https://modelcontextprotocol.io/extensions/apps) gets a player.
+
+It is not hosted yet.
+
+## How it works
+
+`src/lib.rs` compiles the tools and an MP3 encoder to WebAssembly. `worker/` is the script around it, without dependencies:
+
+| File | |
+|---|---|
+| `server.js` | `POST /mcp`, and the sounds under `/s/` |
+| `engine.js` | One WebAssembly instance, used again for each call |
+| `budget.js` | Seconds of work of the whole server, in a Durable Object |
+
+The files go to an R2 bucket under a random name of 128 bits. Anyone with the link can open it. The link ends after 24 hours; a rule of the bucket removes the file.
+
+There is no sign-in and no session. A patch reaches no file and no address: the server has no recordings for a `sampler`, and a name is letters, digits, `.`, `_` and `-`.
+
+## Limits
+
+| | Here | Engine |
+|---|---|---|
+| Estimated work of a render | 8 s | 60 s |
+| Working buffers, estimated | 60 MB | the modules, 512 MB |
+| Length of a render | 30 s | |
+| Sample rate | 22.05, 24, 32, 44.1 or 48 kHz | 22.05 to 192 kHz |
+| A message | 512 KiB | |
+| Processor time of a request | 30 s | |
+| Renders and audits of an address | 30 a minute | |
+| Requests of an address | 300 a minute | |
+| Renders and audits of everyone | 30 minutes of work an hour, 2 hours a day | |
+
+When the work of the hour or the day is done, a render is refused with the time to come back. The other tools go on.
+
+The work of a call is held by its estimate before it starts and settled by the clock when it ends. A call that breaks down keeps what it held.
+
+## What is logged
+
+For each call: the tool, whether it was refused, its seconds and the bytes it made. No patch, no name, no address of a client. The logs of invocations, which Cloudflare would add, are off in `wrangler.toml`.
+
+## Test
+
+```bash
+rustup target add wasm32-unknown-unknown
+remote/build.sh
+cargo test --release --manifest-path remote/Cargo.toml
+node --test remote/tests/worker.test.mjs
+cd remote && npx wrangler@4.177.0 dev      # http://localhost:8787/mcp, with stand-ins for the bucket and the budget
+```
+
+## Deploy
+
+Needs the plan Workers Paid. In `remote/`:
+
+1. In the dashboard, under Billing, set a spending limit for Workers and an alert. The limit covers all Workers of the account and neither R2 nor Durable Objects.
+2. Create the bucket, and the rule that empties it:
+
+   ```bash
+   npx wrangler@4.177.0 login
+   npx wrangler@4.177.0 r2 bucket create autosynth-sounds
+   npx wrangler@4.177.0 r2 bucket lifecycle add autosynth-sounds day --expire-days 1
+   ```
+
+3. Set an address in `wrangler.toml`: `routes = [{ pattern = "autosynth.example.com", custom_domain = true }]`, or `workers_dev = true`.
+4. `npx wrangler@4.177.0 deploy`
+
+To stop it: `npx wrangler@4.177.0 delete`.

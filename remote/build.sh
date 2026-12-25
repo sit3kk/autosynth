@@ -1,0 +1,8 @@
+#!/bin/sh
+# Builds the WebAssembly into remote/dist. Needs the target wasm32-unknown-unknown.
+set -eu
+cd "$(dirname "$0")"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+cargo build --release --locked --target wasm32-unknown-unknown
+mkdir -p dist
+cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/autosynth_remote.wasm" dist/autosynth.wasm
