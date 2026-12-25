@@ -1,0 +1,127 @@
+{
+  "about": "a small choir in a stone room: each note starts on a closed u and opens towards an a over two beats, and no two singers have a head of the same size",
+  "instrument": {
+    "format": 1,
+    "name": "Opening choir",
+    "voice": {"polyphony": 10},
+    "voice_nodes": [
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 280, "decay_ms": 1500, "sustain": 0.85, "release_ms": 500}},
+      {
+        "id": "say",
+        "type": "points",
+        "params": {"unit": "beats", "points": [{"at": 0, "value": 0, "curve": "smooth"}, {"at": 2.2, "value": 1}]}
+      },
+      {"id": "air", "type": "noise", "params": {"color": "pink"}},
+      {"id": "vib", "type": "lfo", "params": {"rate_hz": 4.8, "fade_in_ms": 900, "start": "note", "depth": 0.09}},
+      {"id": "wander", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.5}},
+      {
+        "id": "cords",
+        "type": "osc",
+        "params": {
+          "wave": "pulse",
+          "width": 0.2,
+          "unison": 2,
+          "detune_cents": 9,
+          "spread": 0.6,
+          "drift_cents": 6,
+          "phase_mode": "random"
+        }
+      },
+      {"id": "soft", "type": "filter", "inputs": {"in": "cords"}, "params": {"key_track": 0.3}},
+      {"id": "breath", "type": "amp", "inputs": {"in": "air"}, "params": {"velocity": 0}},
+      {
+        "id": "mouth",
+        "type": "formant",
+        "inputs": {"in": ["soft", "breath"]},
+        "params": {"voice": "alto", "vowel": 0.95, "sharpness": 0.3}
+      },
+      {"id": "chest", "type": "osc", "params": {"wave": "sine"}},
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["mouth", {"from": "chest", "gain_db": -9}], "gain": "env"},
+        "params": {"velocity": 0.68, "level_db": -9}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "church",
+        "type": "room",
+        "inputs": {"in": "voices"},
+        "params": {
+          "width_m": 9,
+          "depth_m": 15,
+          "height_m": 7,
+          "absorb_low": 0.12,
+          "absorb_mid": 0.13,
+          "absorb_high": 0.4,
+          "source_x": 0.45,
+          "source_y": 0.8,
+          "listen_y": 0.25,
+          "spacing_m": 0.8,
+          "predelay_ms": 18
+        }
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "church"}, "params": {"lowcut_hz": 80, "high_db": -2}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -6.9}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 250}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "vib", "to": "cords.tune_st", "amount": 1},
+      {"from": "say", "to": "mouth.vowel", "amount": -0.42},
+      {"from": "wander", "to": "mouth.vowel", "amount": 0.05},
+      {"from": "note.random", "to": "mouth.shift", "amount": 0.18}
+    ],
+    "macros": [
+      {
+        "name": "Open",
+        "help": "hummed to wide open",
+        "default": 0.6,
+        "maps": [{"to": "say.scale", "min": 0, "max": 1}, {"to": "soft.cutoff_hz", "min": 1800, "max": 6500}]
+      },
+      {
+        "name": "Head",
+        "help": "large to small singers",
+        "default": 0.5,
+        "maps": [{"to": "mouth.shift", "min": 0.75, "max": 1.35}]
+      },
+      {
+        "name": "Breath",
+        "help": "a little to airy",
+        "default": 0.35,
+        "maps": [{"to": "breath.level_db", "min": -7, "max": 9}]
+      },
+      {
+        "name": "Far",
+        "help": "near to the end of the room",
+        "default": 0.45,
+        "maps": [{"to": "church.mix", "min": 0.08, "max": 0.5}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 19,
+    "bpm": 88,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 3.8, "note": "D3", "velocity": 0.7},
+      {"bar": 0, "beat": 0.03, "length_beats": 3.77, "note": "A3", "velocity": 0.64},
+      {"bar": 0, "beat": 0.06, "length_beats": 3.74, "note": "F4", "velocity": 0.64},
+      {"bar": 1, "beat": 0, "length_beats": 3.8, "note": "A#2", "velocity": 0.7},
+      {"bar": 1, "beat": 0.03, "length_beats": 3.77, "note": "F3", "velocity": 0.64},
+      {"bar": 1, "beat": 0.06, "length_beats": 3.74, "note": "D4", "velocity": 0.64},
+      {"bar": 1, "beat": 2, "length_beats": 1.8, "note": "G4", "velocity": 0.6},
+      {"bar": 2, "beat": 0, "length_beats": 3.8, "note": "G2", "velocity": 0.75},
+      {"bar": 2, "beat": 0.03, "length_beats": 3.77, "note": "D3", "velocity": 0.69},
+      {"bar": 2, "beat": 0.06, "length_beats": 3.74, "note": "A#3", "velocity": 0.69},
+      {"bar": 3, "beat": 0, "length_beats": 1.9, "note": "A2", "velocity": 0.7},
+      {"bar": 3, "beat": 0.03, "length_beats": 1.87, "note": "E3", "velocity": 0.64},
+      {"bar": 3, "beat": 0.06, "length_beats": 1.84, "note": "D4", "velocity": 0.64},
+      {"bar": 3, "beat": 2, "length_beats": 2.4, "note": "A2", "velocity": 0.75},
+      {"bar": 3, "beat": 2.03, "length_beats": 2.37, "note": "E3", "velocity": 0.69},
+      {"bar": 3, "beat": 2.06, "length_beats": 2.34, "note": "C#4", "velocity": 0.69}
+    ]
+  }
+}

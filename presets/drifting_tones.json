@@ -1,0 +1,130 @@
+{
+  "about": "a held chord that comes apart: each overtone rises and sinks by itself, so single tones step out of the sound and go back; specks of dust in a large room",
+  "instrument": {
+    "format": 1,
+    "name": "Drifting tones",
+    "voice": {"polyphony": 8},
+    "voice_nodes": [
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 700, "decay_ms": 3000, "sustain": 0.85, "release_ms": 1500, "curve": 0.5}
+      },
+      {"id": "tide", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.16}},
+      {
+        "id": "cloud",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -3},
+            {"ratio": 1.5, "level_db": -13},
+            {"ratio": 2, "level_db": -8},
+            {"ratio": 3, "level_db": -11},
+            {"ratio": 4, "level_db": -13},
+            {"ratio": 5, "level_db": -17},
+            {"ratio": 6, "level_db": -16},
+            {"ratio": 8, "level_db": -19},
+            {"ratio": 9, "level_db": -22},
+            {"ratio": 12, "level_db": -23},
+            {"ratio": 15, "level_db": -26},
+            {"ratio": 16, "level_db": -27}
+          ],
+          "phase_mode": "random"
+        }
+      },
+      {"id": "out", "type": "amp", "inputs": {"in": "cloud", "gain": "env"}, "params": {"velocity": 0.72}},
+      {"id": "grit", "type": "noise", "params": {"color": "dust", "density": 9, "stereo": true}},
+      {
+        "id": "gt",
+        "type": "filter",
+        "inputs": {"in": "grit"},
+        "params": {"mode": "bandpass", "cutoff_hz": 2600, "resonance": 0.55, "key_track": 0.5}
+      },
+      {"id": "spark", "type": "amp", "inputs": {"in": "gt", "gain": "env"}, "params": {"velocity": 0.6}},
+      {
+        "id": "all",
+        "type": "amp",
+        "inputs": {"in": ["out", {"from": "spark", "gain_db": 20}]},
+        "params": {"velocity": 0}
+      }
+    ],
+    "voice_out": "all",
+    "shared_nodes": [
+      {
+        "id": "dbl",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"mix": 0.35, "rate_hz": 0.45, "depth_ms": 5, "delay_ms": 18}
+      },
+      {
+        "id": "cave",
+        "type": "room",
+        "inputs": {"in": "dbl"},
+        "params": {
+          "width_m": 12,
+          "depth_m": 20,
+          "height_m": 7,
+          "absorb_low": 0.4,
+          "absorb_mid": 0.12,
+          "absorb_high": 0.35,
+          "source_x": 0.5,
+          "source_y": 0.75,
+          "listen_y": 0.25,
+          "spacing_m": 0.4,
+          "predelay_ms": 25
+        }
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "cave"}, "params": {"lowcut_hz": 70}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -11.5}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 300}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "tide", "to": "cloud.stretch", "amount": 0.015},
+      {"from": "tide", "to": "cloud.tilt_db", "amount": 2}
+    ],
+    "macros": [
+      {
+        "name": "Drift",
+        "help": "how far single tones step out",
+        "default": 0.55,
+        "maps": [
+          {"to": "cloud.motion_db", "min": 2, "max": 24},
+          {"to": "cloud.motion_hz", "min": 0.15, "max": 0.7},
+          {"to": "out.level_db", "min": -7, "max": -12}
+        ]
+      },
+      {
+        "name": "Apart",
+        "help": "in tune to loose",
+        "default": 0.35,
+        "maps": [{"to": "tide.depth", "min": 0, "max": 1}, {"to": "cloud.detune_cents", "min": 0, "max": 22}]
+      },
+      {
+        "name": "Dust",
+        "help": "none to many specks",
+        "default": 0.4,
+        "maps": [{"to": "spark.level_db", "min": -14, "max": 18}]
+      },
+      {
+        "name": "Far",
+        "help": "near to the far end",
+        "default": 0.45,
+        "maps": [{"to": "cave.mix", "min": 0.08, "max": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 12,
+    "bpm": 66,
+    "seed": 11,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 6.8, "note": "D3", "velocity": 0.8},
+      {"bar": 0, "beat": 1, "length_beats": 5.8, "note": "A3", "velocity": 0.6},
+      {"bar": 0, "beat": 2.5, "length_beats": 4.2, "note": "E4", "velocity": 0.6},
+      {"bar": 1, "beat": 2, "length_beats": 5, "note": "A#2", "velocity": 0.8},
+      {"bar": 1, "beat": 3, "length_beats": 4, "note": "F3", "velocity": 0.6},
+      {"bar": 2, "beat": 0.5, "length_beats": 2.6, "note": "C4", "velocity": 0.6}
+    ]
+  }
+}

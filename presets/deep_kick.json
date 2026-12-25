@@ -1,0 +1,116 @@
+{
+  "about": "a kick for four to the floor, tuned by its note: a fast drop with a short bend at the end of it, a dry low end, and a small room round the click alone",
+  "instrument": {
+    "format": 1,
+    "name": "Deep kick",
+    "voice": {"polyphony": 4},
+    "voice_nodes": [
+      {
+        "id": "fall",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 1, "curve": "ease_out"},
+            {"at": 14, "value": 0.42, "curve": "ease_out"},
+            {"at": 60, "value": 0.09, "curve": "ease_out"},
+            {"at": 150, "value": 0}
+          ]
+        }
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 0.8, "sustain": 0, "release_ms": 300, "hold_ms": 60, "curve": 0.5}
+      },
+      {"id": "tone", "type": "osc", "params": {"wave": "sine", "phase": 0.0}},
+      {"id": "push", "type": "drive", "inputs": {"in": "tone"}, "params": {"shape": "tape"}},
+      {"id": "body", "type": "amp", "inputs": {"in": "push", "gain": "env"}, "params": {"velocity": 0.7}},
+      {"id": "grit", "type": "noise", "params": {"color": "white"}},
+      {"id": "tenv", "type": "adsr", "params": {"attack_ms": 0.2, "decay_ms": 7, "sustain": 0, "release_ms": 6}},
+      {
+        "id": "tap",
+        "type": "filter",
+        "inputs": {"in": "grit"},
+        "params": {"mode": "bandpass", "cutoff_hz": 3400, "resonance": 0.15}
+      },
+      {"id": "click", "type": "amp", "inputs": {"in": "tap", "gain": "tenv"}, "params": {"velocity": 1}}
+    ],
+    "voice_out": "body",
+    "voice_buses": {"click": "click"},
+    "shared_nodes": [
+      {
+        "id": "booth",
+        "type": "room",
+        "inputs": {"in": "voices.click"},
+        "params": {
+          "width_m": 3.8,
+          "depth_m": 5,
+          "height_m": 2.6,
+          "absorb_low": 0.4,
+          "absorb_mid": 0.3,
+          "absorb_high": 0.35,
+          "mix": 0.45
+        }
+      },
+      {"id": "sum", "type": "amp", "inputs": {"in": ["voices", "booth"]}, "params": {"level_db": -4.3}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "sum"},
+        "params": {"ceiling_db": -4, "lookahead_ms": 10, "release_ms": 120}
+      }
+    ],
+    "out": "lim",
+    "modulation": [{"from": "fall", "to": "tone.tune_st", "amount": 44}],
+    "macros": [
+      {
+        "name": "Punch",
+        "help": "how far it drops",
+        "default": 0.6,
+        "maps": [{"to": "fall.scale", "min": 0.25, "max": 1}]
+      },
+      {
+        "name": "Length",
+        "help": "a thud to a long tail",
+        "default": 0.5,
+        "maps": [{"to": "env.decay_ms", "min": 180, "max": 1200, "curve": 1.5}]
+      },
+      {
+        "name": "Click",
+        "help": "soft to a hard beater",
+        "default": 0.45,
+        "maps": [{"to": "click.level_db", "min": -20, "max": 14}]
+      },
+      {"name": "Drive", "help": "clean to hot", "default": 0.3, "maps": [{"to": "push.drive_db", "min": 0, "max": 22}]}
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 128,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.45, "note": "G1", "velocity": 0.95},
+      {"bar": 0, "beat": 1, "length_beats": 0.45, "note": "G1", "velocity": 0.88},
+      {"bar": 0, "beat": 2, "length_beats": 0.45, "note": "G1", "velocity": 0.95},
+      {"bar": 0, "beat": 3, "length_beats": 0.45, "note": "G1", "velocity": 0.88},
+      {"bar": 0, "beat": 3.75, "length_beats": 0.2, "note": "G1", "velocity": 0.5},
+      {"bar": 1, "beat": 0, "length_beats": 0.45, "note": "G1", "velocity": 0.95},
+      {"bar": 1, "beat": 1, "length_beats": 0.45, "note": "G1", "velocity": 0.88},
+      {"bar": 1, "beat": 2, "length_beats": 0.45, "note": "G1", "velocity": 0.95},
+      {"bar": 1, "beat": 3, "length_beats": 0.45, "note": "G1", "velocity": 0.88},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.3, "note": "G1", "velocity": 0.6},
+      {"bar": 2, "beat": 0, "length_beats": 0.45, "note": "G1", "velocity": 0.95},
+      {"bar": 2, "beat": 1, "length_beats": 0.45, "note": "G1", "velocity": 0.88},
+      {"bar": 2, "beat": 2, "length_beats": 0.45, "note": "G1", "velocity": 0.95},
+      {"bar": 2, "beat": 3, "length_beats": 0.45, "note": "G1", "velocity": 0.88},
+      {"bar": 2, "beat": 3.75, "length_beats": 0.2, "note": "G1", "velocity": 0.5},
+      {"bar": 3, "beat": 0, "length_beats": 0.45, "note": "G1", "velocity": 0.95},
+      {"bar": 3, "beat": 1, "length_beats": 0.45, "note": "G1", "velocity": 0.88},
+      {"bar": 3, "beat": 2, "length_beats": 0.45, "note": "G1", "velocity": 0.95},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.3, "note": "G1", "velocity": 0.55},
+      {"bar": 3, "beat": 3, "length_beats": 0.45, "note": "G1", "velocity": 0.88},
+      {"bar": 3, "beat": 3.5, "length_beats": 0.3, "note": "G1", "velocity": 0.7}
+    ]
+  }
+}
