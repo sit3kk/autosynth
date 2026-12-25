@@ -6,7 +6,6 @@
   --text: #ecedef;
   --soft: #b9bcc1;
   --line: #85888d;
-  --faint: #ffffff1f;
   --glass: #ffffff12;
   --rim: inset 0 1px 0 #ffffff24, inset 0 0 0 1px #ffffff14;
   --bad: #ff9d8f;
@@ -84,7 +83,7 @@ button.main { background: linear-gradient(#fff, #ecedef); color: #0b0c0e; font-w
 button.main:hover:enabled { background: #fff; }
 button.main { min-width: 6rem; }
 button:disabled, select:disabled { opacity: 0.45; cursor: default; }
-input[type="checkbox"], input[type="range"] { accent-color: var(--text); }
+input[type="checkbox"] { accent-color: var(--text); }
 .check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.625rem; font-weight: 500; }
 .check input { width: 1.125rem; height: 1.125rem; }
 
@@ -92,6 +91,7 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--text); }
 .wave { position: relative; height: clamp(9rem, 22vw, 14rem); margin: 1.25rem 0 1.5rem; background: radial-gradient(closest-side, #62d9e617, #7fe0a40a 60%, transparent); }
 .wave canvas { display: block; width: 100%; height: 100%; }
 .wave canvas.old { opacity: 0.25; }
+.facts.old dd { opacity: 0.45; }
 .track { position: absolute; inset: 0; overflow: hidden; }
 #head { position: absolute; inset-block: 0; width: 2px; border-radius: 1px; background: #fff; }
 /* What is still to come is dimmed. */
@@ -127,13 +127,17 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--text); }
 .macro input:disabled { opacity: 0.45; cursor: default; }
 
 textarea, code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-textarea { width: 100%; height: 24rem; border-color: var(--faint); background: #151616; font-size: 1rem; line-height: 1.5; resize: vertical; tab-size: 2; }
+textarea { width: 100%; height: 24rem; background: #151616; font-size: 1rem; line-height: 1.5; resize: vertical; tab-size: 2; }
 
+/* There the backgrounds that draw a slider are not shown. */
+@media (forced-colors: active) {
+  .macro input, .macro input::-webkit-slider-thumb { appearance: auto; }
+}
 @media (min-width: 62rem) {
   .title { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   /* Room for the six macros a preset has at most. */
-  #macros { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, 7.25rem); }
+  #macros { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(7.25rem, auto)); }
   /* Under 16 px a phone zooms in on what is edited. */
   textarea { height: 19rem; font-size: 0.8125rem; }
 }
@@ -161,5 +165,5 @@ textarea { width: 100%; height: 24rem; border-color: var(--faint); background: #
   button, select, nav a { transition: background-color 0.16s; }
   /* A short render does not make them blink. */
   button:disabled { transition: opacity 0.2s 0.3s; }
-  .wave canvas.old { transition: opacity 0.2s 0.15s; }
+  .wave canvas.old, .facts.old dd { transition: opacity 0.2s 0.15s; }
 }

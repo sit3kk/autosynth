@@ -149,7 +149,7 @@ async function update(wrong) {
   const start = performance.now();
   busy(true);
   $("refusal").replaceChildren();
-  if (wrong) showIssues($("refusal"), wrong);
+  if (wrong) $("status").textContent = wrong;
   try {
     const x = await render($("patch").value);
     if (x.issues) return refused("The patch was refused", x.issues);
@@ -160,7 +160,7 @@ async function update(wrong) {
     fact("length", x.seconds, "s");
     fact("loudness", x.loudness_lufs, "LUFS", "–");
     fact("peak", x.peak_dbfs, "dBFS", "silent");
-    $("status").textContent = `Rendered in ${took.toFixed(1)} s`;
+    $("status").textContent = wrong ?? `Rendered in ${took.toFixed(1)} s`;
     $("notices").replaceChildren(
       ...x.notices.map((n) => Object.assign(document.createElement("li"), { textContent: n })),
     );
@@ -175,6 +175,7 @@ async function update(wrong) {
 }
 
 function refused(title, issues) {
+  if (!sound) for (const id of ["length", "loudness", "peak"]) $(id).textContent = "–";
   wanted = false;
   busy(false);
   $("status").textContent = sound ? "You still hear the last sound that rendered." : "There is no sound yet.";
@@ -211,7 +212,7 @@ function move() {
 /** The peaks of the sound over its time, in bars. Without a sound the last one stays, dimmed. */
 function draw() {
   const canvas = $("wave");
-  canvas.classList.toggle("old", !sound);
+  for (const x of [canvas, $("facts")]) x.classList.toggle("old", !sound);
   if (!sound || !canvas.clientWidth) return;
   const width = (canvas.width = canvas.clientWidth * devicePixelRatio);
   const height = (canvas.height = canvas.clientHeight * devicePixelRatio);
