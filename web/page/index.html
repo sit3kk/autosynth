@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<title>autosynth</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>autosynth</h1>
+  <p>A modular synthesizer. A sound is a JSON patch, rendered here in your browser.</p>
+  <nav><a href="blind.html">Blind test</a> <a href="https://github.com/sit3kk/autosynth">Source</a></nav>
+</header>
+<noscript><p class="note">This page renders sound with JavaScript and WebAssembly, and needs both.</p></noscript>
+<main class="columns">
+  <section aria-labelledby="sound-title">
+    <h2 id="sound-title">Sound</h2>
+    <div class="field">
+      <label for="preset">Preset</label>
+      <select id="preset" disabled></select>
+      <p id="about"></p>
+    </div>
+
+    <div class="wave" aria-hidden="true"><canvas id="wave"></canvas><div id="head" hidden></div></div>
+    <div class="row">
+      <button id="play" class="main" type="button" disabled>Play</button>
+      <label class="check"><input id="loop" type="checkbox"> Loop</label>
+      <button id="wav" type="button" disabled>Download WAV</button>
+    </div>
+    <p class="row"><span id="status" role="status">Loading the engine</span> <span id="clock" aria-hidden="true"></span></p>
+    <div id="refusal" role="alert"></div>
+    <ul id="notices" aria-label="Notices"></ul>
+
+    <fieldset id="macros"><legend>Macros</legend></fieldset>
+    <button id="reset" type="button" disabled>Start the preset over</button>
+  </section>
+
+  <section aria-labelledby="patch-title">
+    <h2 id="patch-title"><label for="patch">Patch</label></h2>
+    <p id="patch-help">The sliders write into this text. Change anything and render it: what is wrong is refused, with its place. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
+    <textarea id="patch" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+    <div class="row">
+      <button id="render" type="button" disabled>Render the text</button>
+      <button id="save" type="button" disabled>Save the patch</button>
+      <span class="hint">Ctrl or ⌘ + Enter renders</span>
+    </div>
+  </section>
+</main>
+</body>
+</html>
