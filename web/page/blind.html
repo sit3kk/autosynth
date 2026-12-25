@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<title>Blind test · autosynth</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="blind.js"></script>
+</head>
+<body>
+<header>
+  <h1>Blind test</h1>
+  <p>Compare two versions of a sound without knowing which is which.</p>
+  <nav><a href="index.html">Synthesizer</a> <a href="https://github.com/sit3kk/autosynth">Source</a></nav>
+</header>
+<noscript><p class="note">This page renders sound with JavaScript and WebAssembly, and needs both.</p></noscript>
+<main class="narrow">
+  <section id="setup" aria-labelledby="setup-title">
+    <h2 id="setup-title">What to compare</h2>
+    <p>The louder sound of each pair is turned down to the other. The order is random, and some pairs come twice. Nothing leaves this browser.</p>
+    <form id="files">
+      <h3>Audio files</h3>
+      <p>The same number in both fields; they are paired in the order of their names.</p>
+      <div class="field"><label for="one">Version one</label><input id="one" type="file" accept="audio/*" multiple required></div>
+      <div class="field"><label for="two">Version two</label><input id="two" type="file" accept="audio/*" multiple required></div>
+      <ol id="pairs" aria-label="Pairs"></ol>
+      <div class="field"><label for="question">Question</label><input id="question" type="text" maxlength="200"></div>
+      <button class="main">Start with the files</button>
+    </form>
+    <form id="list">
+      <h3>A list of patches</h3>
+      <p>A JSON file; each side is a patch or the name of a preset.</p>
+      <pre><code>{
+  "question": "Which is brighter?",
+  "pairs": [
+    {"name": "bass", "one": "acid", "two": {"instrument": …, "performance": …}}
+  ]
+}</code></pre>
+      <div class="field"><label for="patches">List</label><input id="patches" type="file" accept=".json,application/json" required></div>
+      <button class="main">Start with the list</button>
+    </form>
+  </section>
+
+  <section id="trial" aria-labelledby="trial-title" hidden>
+    <h2 id="trial-title" tabindex="-1"></h2>
+    <p id="asked"></p>
+    <div class="row" role="group" aria-label="Listen">
+      <button id="play-a" type="button" aria-pressed="false">Play A</button>
+      <button id="play-b" type="button" aria-pressed="false">Play B</button>
+      <button id="stop" type="button">Stop</button>
+    </div>
+    <p id="hint" class="hint">Hear both, then answer.</p>
+    <div class="row" role="group" aria-label="Your answer" id="answers">
+      <button type="button" value="A">A</button>
+      <button type="button" value="B">B</button>
+      <button type="button" value="none">No difference</button>
+    </div>
+  </section>
+
+  <section id="done" aria-labelledby="done-title" hidden>
+    <h2 id="done-title" tabindex="-1">Done</h2>
+    <div class="row">
+      <button id="save" class="main" type="button">Save the answers</button>
+      <button id="again" type="button">Discard them and start again</button>
+    </div>
+    <table>
+      <thead><tr><th scope="col">Pair</th><th scope="col">Answer</th><th scope="col">The second time</th></tr></thead>
+      <tbody id="results"></tbody>
+    </table>
+  </section>
+
+  <p id="status" role="status"></p>
+  <div id="refusal" role="alert"></div>
+</main>
+</body>
+</html>
