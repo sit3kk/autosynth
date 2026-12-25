@@ -30,7 +30,7 @@ Made by [autodeck.studio](https://autodeck.studio), where your AI assistant mixe
 | Space | `chorus` `phaser` `delay` `reverb` `room` |
 | Level | `amp` `width` `to_mono` |
 
-45 [presets](presets) with macros show how they fit together.
+55 [presets](presets) with macros show how they fit together.
 
 ## Install
 

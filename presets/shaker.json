@@ -1,0 +1,154 @@
+{
+  "about": "a handful of beads in a shell: every stroke is a push that swells and falls, and a hard one also lands; the beads fall as they like, so no two strokes are the same",
+  "instrument": {
+    "format": 1,
+    "name": "Shaker",
+    "voice": {"polyphony": 4},
+    "voice_nodes": [
+      {"id": "beads", "type": "noise", "params": {"color": "dust"}},
+      {"id": "sand", "type": "noise", "params": {"color": "white", "stereo": true}},
+      {"id": "push", "type": "adsr", "params": {"decay_ms": 45, "sustain": 0, "release_ms": 60, "curve": 0.5}},
+      {"id": "land", "type": "adsr", "params": {"attack_ms": 0.8, "decay_ms": 26, "sustain": 0, "release_ms": 26}},
+      {
+        "id": "mix",
+        "type": "amp",
+        "inputs": {"in": ["beads", {"from": "sand", "gain_db": -12}]},
+        "params": {"velocity": 0}
+      },
+      {"id": "shell", "type": "filter", "inputs": {"in": "mix"}, "params": {"mode": "bandpass"}},
+      {"id": "cut", "type": "filter", "inputs": {"in": "shell"}, "params": {"mode": "highpass"}},
+      {"id": "swish", "type": "amp", "inputs": {"in": "cut", "gain": "push"}, "params": {"velocity": 0.7}},
+      {"id": "hit", "type": "amp", "inputs": {"in": "cut", "gain": "land"}, "params": {"velocity": 1}},
+      {"id": "out", "type": "amp", "inputs": {"in": ["swish", "hit"]}, "params": {"velocity": 0.35}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "booth",
+        "type": "room",
+        "inputs": {"in": "voices"},
+        "params": {
+          "width_m": 4,
+          "depth_m": 5,
+          "height_m": 2.7,
+          "source_x": 0.5,
+          "spacing_m": 0.6,
+          "absorb_low": 0.5,
+          "absorb_mid": 0.3,
+          "absorb_high": 0.35,
+          "mix": 0.12
+        }
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "booth"}, "params": {"level_db": -6.1}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 60}}
+    ],
+    "out": "lim",
+    "modulation": [{"from": "note.velocity", "to": "shell.cutoff_hz", "amount": 0.35}],
+    "macros": [
+      {
+        "name": "Beads",
+        "help": "fine sand to a few big seeds",
+        "default": 0.35,
+        "maps": [
+          {"to": "beads.density", "min": 3800, "max": 120},
+          {"to": "mix.level_db", "min": 0, "max": 3},
+          {"to": "shell.resonance", "min": 0.1, "max": 0.6}
+        ]
+      },
+      {
+        "name": "Stroke",
+        "help": "a flick to a slow push",
+        "default": 0.4,
+        "maps": [
+          {"to": "push.attack_ms", "min": 4, "max": 95, "curve": 1.3},
+          {"to": "swish.level_db", "min": 2, "max": -5}
+        ]
+      },
+      {
+        "name": "Shell",
+        "help": "large and dull to small and bright",
+        "default": 0.5,
+        "maps": [
+          {"to": "shell.cutoff_hz", "min": 2400, "max": 10500},
+          {"to": "cut.cutoff_hz", "min": 900, "max": 3600},
+          {"to": "out.level_db", "min": 9, "max": 3}
+        ]
+      },
+      {
+        "name": "Land",
+        "help": "a soft turn to a hard stop",
+        "default": 0.45,
+        "maps": [{"to": "hit.level_db", "min": -5, "max": 6}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 118,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.12, "note": "C4", "velocity": 0.8},
+      {"bar": 0, "beat": 0.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 0, "beat": 1, "length_beats": 0.12, "note": "C4", "velocity": 0.9},
+      {"bar": 0, "beat": 1.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 0, "beat": 2, "length_beats": 0.12, "note": "C4", "velocity": 0.8},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 0, "beat": 3, "length_beats": 0.12, "note": "C4", "velocity": 0.9},
+      {"bar": 0, "beat": 3.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.12, "note": "C4", "velocity": 0.6},
+      {"bar": 0, "beat": 3.75, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 1, "beat": 0, "length_beats": 0.12, "note": "C4", "velocity": 0.8},
+      {"bar": 1, "beat": 0.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 1, "beat": 1, "length_beats": 0.12, "note": "C4", "velocity": 0.9},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 1, "beat": 2, "length_beats": 0.12, "note": "C4", "velocity": 0.8},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 1, "beat": 3, "length_beats": 0.12, "note": "C4", "velocity": 0.9},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.12, "note": "C4", "velocity": 0.6},
+      {"bar": 1, "beat": 3.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 2, "beat": 0, "length_beats": 0.12, "note": "C4", "velocity": 0.8},
+      {"bar": 2, "beat": 0.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 2, "beat": 1, "length_beats": 0.12, "note": "C4", "velocity": 0.9},
+      {"bar": 2, "beat": 1.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 2, "beat": 2, "length_beats": 0.12, "note": "C4", "velocity": 0.8},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 2, "beat": 3, "length_beats": 0.12, "note": "C4", "velocity": 0.9},
+      {"bar": 2, "beat": 3.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.12, "note": "C4", "velocity": 0.6},
+      {"bar": 2, "beat": 3.75, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 3, "beat": 0, "length_beats": 0.12, "note": "C4", "velocity": 0.8},
+      {"bar": 3, "beat": 0.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 3, "beat": 1, "length_beats": 0.12, "note": "C4", "velocity": 0.9},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 3, "beat": 1.75, "length_beats": 0.12, "note": "C4", "velocity": 0.4},
+      {"bar": 3, "beat": 2, "length_beats": 0.12, "note": "C4", "velocity": 0.8},
+      {"bar": 3, "beat": 2.25, "length_beats": 0.12, "note": "C4", "velocity": 0.5},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.12, "note": "C4", "velocity": 0.7},
+      {"bar": 3, "beat": 2.75, "length_beats": 0.12, "note": "C4", "velocity": 0.6},
+      {"bar": 3, "beat": 3, "length_beats": 0.12, "note": "C4", "velocity": 0.9},
+      {"bar": 3, "beat": 3.25, "length_beats": 0.12, "note": "C4", "velocity": 1.0}
+    ]
+  }
+}
