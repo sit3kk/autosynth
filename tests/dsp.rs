@@ -515,7 +515,7 @@ fn distortion_of_high_notes_does_not_alias() {
             let under = alias_under(over, node);
             assert!(under > 80.0, "{shape} at {over}x: {under:.1} dB");
         }
-        for circuit in ["transistor", "diode", "ota"] {
+        for circuit in ["transistor", "diode"] {
             let node = json!({"type": "ladder", "params": {"circuit": circuit,
                 "drive_db": 24, "resonance": 0, "cutoff_hz": 7000}});
             let under = alias_under(over, node);
@@ -738,10 +738,9 @@ fn hard_driven_shapes_stay_bounded_at_every_rate() {
 }
 
 /// The filters that saturate, each with its choice.
-const BENT: [(&str, &str, &str); 6] = [
+const BENT: [(&str, &str, &str); 5] = [
     ("ladder", "circuit", "transistor"),
     ("ladder", "circuit", "diode"),
-    ("ladder", "circuit", "ota"),
     ("svf", "mode", "lowpass"),
     ("sallen_key", "mode", "lowpass"),
     ("sallen_key", "mode", "highpass"),
@@ -1079,7 +1078,6 @@ fn a_cutoff_moved_by_audio_does_not_alias_and_sounds_alike_at_every_rate() {
         ("ladder", json!({}), 0.1),
         ("ladder", json!({"circuit": "diode"}), 0.3),
         ("ladder", hard.clone(), 0.3),
-        ("ladder", json!({"circuit": "ota"}), 0.1),
         ("sallen_key", json!({}), 0.1),
         ("sallen_key", hard, 0.1),
         ("filter", json!({}), 0.8),
@@ -1154,11 +1152,6 @@ fn noise_on_a_cutoff_stays_finite_and_bounded() {
         ("svf", json!({"resonance": 1, "slope": "24"}), 0.0),
         ("ladder", json!({"resonance": 1, "drive_db": 36}), 0.0),
         ("ladder", json!({"resonance": 1, "circuit": "diode"}), 0.0),
-        (
-            "ladder",
-            json!({"resonance": 1, "circuit": "ota", "drive_db": 36}),
-            0.0,
-        ),
         ("sallen_key", json!({"resonance": 1}), 0.0),
         (
             "sallen_key",

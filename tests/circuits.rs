@@ -1,5 +1,4 @@
-//! `sallen_key` and the `ota` circuit of `ladder`, against the analogue
-//! circuits they stand for.
+//! `sallen_key` against the analogue circuit it stands for.
 mod common;
 use autosynth::registry::{Io, Module, ModuleDef, ParamDef, Scope};
 use autosynth::variant::Patch;
@@ -38,9 +37,9 @@ fn source() -> ModuleDef {
 }
 
 fn patch(kind: &str, level: f64, circuit: Kind, params: Value) -> Value {
-    let (id, key, choice) = circuit.name();
-    let mut node = json!({"id": "x", "type": id, "inputs": {"in": "src"}, "params": params});
-    node["params"][key] = json!(choice);
+    let mut node =
+        json!({"id": "x", "type": "sallen_key", "inputs": {"in": "src"}, "params": params});
+    node["params"]["mode"] = json!(circuit.mode());
     json!({
         "instrument": {
             "voice_nodes": [
@@ -72,10 +71,9 @@ fn at_rate(rate: u32) -> Options {
 enum Kind {
     Low,
     High,
-    Ota,
 }
 
-const ALL: [Kind; 3] = [Kind::Low, Kind::High, Kind::Ota];
+const ALL: [Kind; 2] = [Kind::Low, Kind::High];
 
 /// What a resonance of 1 feeds back, against what makes it sing.
 const MOST: f64 = 1.0375;
@@ -85,11 +83,10 @@ fn bend(v: f64) -> f64 {
 }
 
 impl Kind {
-    fn name(self) -> (&'static str, &'static str, &'static str) {
+    fn mode(self) -> &'static str {
         match self {
-            Kind::Low => ("sallen_key", "mode", "lowpass"),
-            Kind::High => ("sallen_key", "mode", "highpass"),
-            Kind::Ota => ("ladder", "circuit", "ota"),
+            Kind::Low => "lowpass",
+            Kind::High => "highpass",
         }
     }
 
@@ -97,62 +94,30 @@ impl Kind {
     fn coupled(self, f: f64) -> f64 {
         match self {
             Kind::Low => 1.0,
-            _ => 1.0 / (1.0 + (8.0 / f).powi(2)).sqrt(),
+            Kind::High => 1.0 / (1.0 + (8.0 / f).powi(2)).sqrt(),
         }
     }
 
     /// The power of the transfer function at `w` times the corner.
     fn power(self, w: f64, q: f64) -> f64 {
-        match self {
-            Kind::Ota => {
-                // 1 / ((1 + jw)^4 + k)
-                let (re, im) = (1.0 - w * w, 2.0 * w);
-                let (re, im) = (re * re - im * im + 4.0 * MOST * q, 2.0 * re * im);
-                1.0 / (re * re + im * im)
-            }
-            _ => {
-                let damping = 7.0 / 3.0 * (1.0 - MOST * q);
-                let under = (1.0 - w * w).powi(2) + (damping * w).powi(2);
-                let over = match self {
-                    Kind::High => w * w * (w * w + 16.0 / 9.0),
-                    _ => 1.0,
-                };
-                over / under
-            }
-        }
+        let damping = 7.0 / 3.0 * (1.0 - MOST * q);
+        let under = (1.0 - w * w).powi(2) + (damping * w).powi(2);
+        let over = match self {
+            Kind::High => w * w * (w * w + 16.0 / 9.0),
+            Kind::Low => 1.0,
+        };
+        over / under
     }
 
     /// How fast its voltages change, over the corner; `dx` is that of `x`.
-    fn slope(self, y: [f64; 4], x: f64, dx: f64, q: f64) -> [f64; 4] {
-        if let Kind::Ota = self {
-            // The feedback bends at half the level of the stages.
-            let from = x - 4.0 * MOST * q * 0.5 * bend(2.0 * y[3]);
-            return [
-                bend(from - y[0]),
-                bend(y[0] - y[1]),
-                bend(y[1] - y[2]),
-                bend(y[2] - y[3]),
-            ];
-        }
+    fn slope(self, y: [f64; 2], x: f64, dx: f64, q: f64) -> [f64; 2] {
         // The first capacitor stands on the amplifier's output.
         let (x, dx) = match self {
             Kind::High => (0.0, dx),
-            _ => (x, 0.0),
+            Kind::Low => (x, 0.0),
         };
         let first = y[0] + 7.0 / 3.0 * MOST * q * bend(y[1]);
-        [
-            x - first - (first - y[1]) / 3.0,
-            first - y[1] + dx,
-            0.0,
-            0.0,
-        ]
-    }
-
-    fn out(self, y: [f64; 4]) -> f64 {
-        match self {
-            Kind::Ota => y[3],
-            _ => bend(y[1]),
-        }
+        [x - first - (first - y[1]) / 3.0, first - y[1] + dx]
     }
 }
 
@@ -161,8 +126,8 @@ impl Kind {
 fn solved(kind: Kind, hz: f64, q: f64, level: f64, steps: usize) -> Vec<f64> {
     let h = TAU * hz / 120.0 / steps as f64;
     let turn = TAU / steps as f64;
-    let mut y = [0.0; 4];
-    let at = |y: [f64; 4], k: [f64; 4], by: f64| std::array::from_fn(|i| y[i] + by * k[i]);
+    let mut y = [0.0; 2];
+    let at = |y: [f64; 2], k: [f64; 2], by: f64| std::array::from_fn(|i| y[i] + by * k[i]);
     let settle = 60;
     let mut sums = vec![(0.0, 0.0); PARTIALS];
     for n in 0..(settle + 1) * steps {
@@ -171,7 +136,7 @@ fn solved(kind: Kind, hz: f64, q: f64, level: f64, steps: usize) -> Vec<f64> {
             kind.slope(y, level * s, level * c * 120.0 / hz, q)
         };
         if n >= settle * steps && n % (steps / 512) == 0 {
-            let o = kind.out(y) / 256.0;
+            let o = bend(y[1]) / 256.0;
             for (p, (re, im)) in sums.iter_mut().enumerate() {
                 let (s, c) = ((n % steps) as f64 * turn * (p + 1) as f64).sin_cos();
                 *re += o * c;
@@ -203,10 +168,7 @@ fn a_small_sound_meets_the_analogue_response() {
         for rate in [22_050, 44_100, 48_000, 96_000] {
             for hz in [100.0, 1000.0, 5000.0] {
                 for q in [0.0, 0.5, 0.9] {
-                    let mut params = json!({"cutoff_hz": hz, "resonance": q});
-                    if let Kind::Ota = kind {
-                        params["bass_keep"] = json!(0);
-                    }
+                    let params = json!({"cutoff_hz": hz, "resonance": q});
                     let p = patch("impulse", 0.001, kind, params);
                     let x = render(&p, &at_rate(rate));
                     // `at_hz` gives the level of a sine as long as the render.
@@ -258,10 +220,7 @@ fn a_loud_sound_meets_the_solved_equations() {
                     if hz == 6000.0 {
                         solver = solver.max(apart(&solved(kind, hz, q, level, 1 << 11), &want));
                     }
-                    let mut params = json!({"cutoff_hz": hz, "resonance": q});
-                    if let Kind::Ota = kind {
-                        params["bass_keep"] = json!(0);
-                    }
+                    let params = json!({"cutoff_hz": hz, "resonance": q});
                     let x = render(&patch("sine", level, kind, params), &Options::default());
                     let x = &x[48_000..72_000];
                     let got: Vec<f64> = (1..=PARTIALS)
@@ -309,34 +268,32 @@ fn they_sing_in_tune_and_steadily() {
 #[test]
 fn a_loud_low_note_pushes_the_resonance_away() {
     // A small tone at the corner beside a sine of 120 Hz.
-    for (kind, least) in [(Kind::Low, 10.0), (Kind::Ota, 8.0)] {
-        let peak = |level: f64| {
-            let mut p = patch(
-                "sine",
-                level,
-                kind,
-                json!({"cutoff_hz": 1000, "resonance": 0.9}),
-            );
-            let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
-            nodes.insert(
-                0,
-                json!({"id": "o", "type": "osc", "params": {"wave": "sine"}}),
-            );
-            nodes.insert(1, json!({"id": "small", "type": "amp", "inputs": {"in": "o"}, "params": {"level_db": -50}}));
-            nodes[3]["inputs"]["in"] = json!(["src", "small"]);
-            nodes[3]["params"]["key_track"] = json!(1);
-            nodes[3]["params"]["cutoff_hz"] = json!(261.63);
-            p["performance"]["notes"][0]["note"] = json!("B5");
-            at_hz(
-                &render(&p, &Options::default())[24_000..72_000],
-                48_000,
-                987.77,
-            )
-        };
-        let fall = peak(0.0) - peak(0.5);
-        println!("{kind:?}: {fall:.1} dB");
-        assert!(fall > least, "{kind:?}: {fall}");
-    }
+    let peak = |level: f64| {
+        let mut p = patch(
+            "sine",
+            level,
+            Kind::Low,
+            json!({"cutoff_hz": 1000, "resonance": 0.9}),
+        );
+        let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+        nodes.insert(
+            0,
+            json!({"id": "o", "type": "osc", "params": {"wave": "sine"}}),
+        );
+        nodes.insert(1, json!({"id": "small", "type": "amp", "inputs": {"in": "o"}, "params": {"level_db": -50}}));
+        nodes[3]["inputs"]["in"] = json!(["src", "small"]);
+        nodes[3]["params"]["key_track"] = json!(1);
+        nodes[3]["params"]["cutoff_hz"] = json!(261.63);
+        p["performance"]["notes"][0]["note"] = json!("B5");
+        at_hz(
+            &render(&p, &Options::default())[24_000..72_000],
+            48_000,
+            987.77,
+        )
+    };
+    let fall = peak(0.0) - peak(0.5);
+    println!("{fall:.1} dB");
+    assert!(fall > 10.0, "{fall}");
 }
 
 #[test]
@@ -396,22 +353,17 @@ fn it_rings_out_to_exact_silence_and_a_part_is_that_of_the_whole() {
 
 #[test]
 fn a_saw_leaves_no_rest_behind() {
-    for (kind, note) in [
-        (Kind::High, "C4"),
-        (Kind::Ota, "C4"),
-        (Kind::Ota, "A1"),
-        (Kind::High, "A1"),
-    ] {
+    for note in ["A1", "C4"] {
         let params = json!({"cutoff_hz": 500, "resonance": 0.5, "drive_db": 24});
-        let mut p = patch("sine", 0.0, kind, params);
+        let mut p = patch("sine", 0.0, Kind::High, params);
         p["instrument"]["voice_nodes"][0] = json!({"id": "src", "type": "osc"});
         p["performance"]["notes"][0]["note"] = json!(note);
         let x = render(&p, &Options::default());
         let x = &x[42_000..90_000];
         let mean = x.iter().map(|x| f64::from(*x)).sum::<f64>() / x.len() as f64;
         let rest = 20.0 * mean.abs().log10() - rms_db(x);
-        println!("{kind:?} {note}: {rest:.1} dB");
-        assert!(rest < -40.0, "{kind:?} {note}: {rest}");
+        println!("{note}: {rest:.1} dB");
+        assert!(rest < -40.0, "{note}: {rest}");
     }
 }
 
@@ -448,26 +400,4 @@ fn a_huge_sound_stays_finite() {
             assert!(x.iter().any(|x| *x != 0.0), "{kind:?} {source}");
         }
     }
-}
-
-#[test]
-fn a_high_note_driven_hard_into_the_ota_aliases_little() {
-    let params = json!({"circuit": "ota", "cutoff_hz": 7000, "drive_db": 36});
-    let mut p = patch("sine", 0.0, Kind::Ota, params);
-    p["instrument"]["voice_nodes"][0] =
-        json!({"id": "src", "type": "osc", "params": {"wave": "sine"}});
-    p["performance"]["notes"][0]["note"] = json!("A8");
-    let x = render(&p, &Options::default());
-    let x = &x[24_000..72_000];
-    // Odd partials of 7040 Hz, folded at 48 kHz.
-    let alias = (3..100)
-        .step_by(2)
-        .map(|k| (k as f64 * 7040.0).rem_euclid(48_000.0))
-        .map(|f| f.min(48_000.0 - f))
-        .filter(|f| *f < 20_000.0)
-        .map(|f| plain(x, 48_000, f))
-        .fold(f64::MIN, f64::max);
-    let alias = alias - plain(x, 48_000, 7040.0);
-    println!("{alias:.1} dBc");
-    assert!(alias < -75.0, "{alias}");
 }

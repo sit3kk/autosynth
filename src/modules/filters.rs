@@ -6,9 +6,7 @@ use std::f64::consts::{SQRT_2, TAU};
 /// Samples between two values of a moving cutoff.
 pub(super) const HOLD: usize = 4;
 /// The feedback of a ladder at resonance 1, against the one it sings from.
-pub(super) const LADDER_FEEDBACK: f64 = 1.0375;
-/// Where the output of a filter that shifts its rest is coupled, in Hz.
-pub(super) const COUPLED: f64 = 8.0;
+const LADDER_FEEDBACK: f64 = 1.0375;
 /// Time constants in a fall of 60 dB.
 pub(super) const SIXTY_DB: f64 = 6.907_755_278_982_137;
 
@@ -88,12 +86,7 @@ fn ladder_ring(r: &Reach) -> f64 {
         left
     };
     if left > 0.0 {
-        let coupled = if r.choice("circuit") == OTA_KIND {
-            SIXTY_DB / (TAU * COUPLED)
-        } else {
-            0.0
-        };
-        SIXTY_DB / (left * TAU * lowest(r, "cutoff_hz")) + coupled
+        SIXTY_DB / (left * TAU * lowest(r, "cutoff_hz"))
     } else {
         f64::INFINITY
     }
@@ -195,11 +188,9 @@ pub(super) fn filter() -> ModuleDef {
 
 struct Ladder {
     p: [usize; 5],
-    circuit: usize,
+    diode: bool,
     rate: f64,
     s: Vec<(Oversampler, Rungs)>,
-    /// Takes off the rest that `ota` gives to a sound that is not symmetric.
-    dc: Vec<OnePole>,
     /// The make-up gain a block ago.
     down: f64,
     sweep: Sweep,
@@ -213,19 +204,6 @@ struct Rungs {
     /// The voltage across the input and each rung, a sample ago.
     v: [f64; 5],
 }
-
-/// The choices of `circuit` after `transistor`.
-const DIODE_KIND: usize = 1;
-const OTA_KIND: usize = 2;
-
-/// What the feedback of `ota` bends at, against its stages. At half, the
-/// pitch it sings at falls in step with the feedback, so `loud` can undo it.
-const LIMIT: f64 = 0.5;
-
-/// Steps of `ota` in an oversampled sample.
-const STEPS: usize = 3;
-/// Louder inputs are held here, or their powers overflow.
-pub(super) const LOUDEST: f64 = 1e12;
 
 /// Where a circuit sings.
 struct Circuit {
@@ -251,13 +229,6 @@ const DIODE: Circuit = Circuit {
     corner: SQRT_2,
     late: (0.385, 0.7),
     loud: 0.14,
-};
-
-const OTA: Circuit = Circuit {
-    feedback: 4.0,
-    corner: 1.0,
-    late: (0.0, 0.0),
-    loud: 0.911,
 };
 
 impl Rungs {
@@ -318,93 +289,14 @@ impl Rungs {
         };
         y[3]
     }
-
-    /// The same for four transconductors with a capacitor each and a fifth in
-    /// the feedback (V. Zavalishin, "The Art of VA Filter Design", rev. 2.1.2,
-    /// sections 6.3, 6.9 and 6.10): what charges a capacitor bends with the
-    /// voltage across its stage, so a loud sound limits how fast it can move,
-    /// not how far. `v` holds these voltages, then the input, and `s` the
-    /// capacitors.
-    ///
-    /// A trapezoidal step with each current as its mean between the samples,
-    /// solved by Newton's method: not late in the loop.
-    #[inline]
-    fn step_ota(&mut self, x: f64, g: f64, k: f64) -> f64 {
-        let last: [f64; 4] = std::array::from_fn(|i| self.v[i]);
-        let root0 = last.map(|v| (1.0 + v * v).sqrt());
-        let mut y: [f64; 4] = std::array::from_fn(|i| self.s[i] + 2.0 * g * last[i] / root0[i]);
-        for _ in 0..8 {
-            let b = bend(y[3] / LIMIT);
-            let v = [
-                x - k * y[3] * b - y[0],
-                y[0] - y[1],
-                y[1] - y[2],
-                y[2] - y[3],
-            ];
-            let root = v.map(|v| (1.0 + v * v).sqrt());
-            // Each step as `e + a * (that of the input)`.
-            let (mut e, mut a) = ([0.0; 4], [0.0; 4]);
-            for i in 0..4 {
-                let both = root[i] + root0[i];
-                let sum = v[i] + last[i];
-                let slope = 2.0 * g * (both * root[i] - sum * v[i]);
-                let whole = both * both * root[i];
-                let n = 1.0 / (whole + slope);
-                a[i] = slope * n;
-                e[i] = ((self.s[i] - y[i]) * whole + 2.0 * g * sum * both * root[i]) * n;
-            }
-            let (mut all, mut loop_gain) = (0.0, 1.0);
-            for i in 0..4 {
-                all = e[i] + a[i] * all;
-                loop_gain *= a[i];
-            }
-            let end = all / (1.0 + loop_gain * k * b * b * b);
-            let mut step = -k * b * b * b * end;
-            let mut most: f64 = 0.0;
-            for i in 0..4 {
-                step = e[i] + a[i] * step;
-                y[i] += step;
-                most = most.max(step.abs());
-            }
-            // The error left is about the square of the step.
-            if most <= 1e-4 {
-                break;
-            }
-        }
-        let mut from = x - k * y[3] * bend(y[3] / LIMIT);
-        for i in 0..4 {
-            self.v[i] = rest(from - y[i]);
-            self.s[i] = rest(y[i]);
-            from = y[i];
-        }
-        y[3]
-    }
-
-    /// One sample in [`STEPS`], as one lets through more aliases than the
-    /// other circuits do. `g` is for a step.
-    #[inline]
-    fn tick_ota(&mut self, x: f64, g: f64, k: f64) -> f64 {
-        let x = x.clamp(-LOUDEST, LOUDEST);
-        let last = std::mem::replace(&mut self.v[4], x);
-        let by = (x - last) / STEPS as f64;
-        for i in 1..STEPS {
-            self.step_ota(last + by * i as f64, g, k);
-        }
-        self.step_ota(x, g, k)
-    }
 }
 
 impl Module for Ladder {
     fn run(&mut self, io: &mut Io) {
         let [cutoff, resonance, drive, bass, track] = self.p;
         let track = io.params[track].at(0);
-        let mut rate = self.rate * Oversampler::factor(self.rate) as f64;
-        let c = [&TRANSISTOR, &DIODE, &OTA][self.circuit];
-        let ota = self.circuit == OTA_KIND;
-        if ota {
-            rate *= STEPS as f64;
-        }
-        let couple = OnePole::coef(COUPLED, self.rate);
+        let rate = self.rate * Oversampler::factor(self.rate) as f64;
+        let c = if self.diode { &DIODE } else { &TRANSISTOR };
         let audio = io.params[cutoff].audio();
         let hold = if audio { 1 } else { HOLD };
         let mut i = 0;
@@ -430,13 +322,7 @@ impl Module for Ladder {
             // Resonance thins the lows of a ladder; this gives them back.
             let up = d * (1.0 + io.params[bass].at(j) * k * 0.6);
             // A sine at half scale keeps about its level.
-            let down = if ota {
-                // Drive makes this one quieter under a low corner and leaves
-                // its level under a high one: between the two.
-                d.powf(-0.85)
-            } else {
-                bend(0.5) / (d * bend(0.5 * d))
-            };
+            let down = bend(0.5) / (d * bend(0.5 * d));
             if down != self.down {
                 // The rungs keep what is heard of them, not their voltage:
                 // else a jump of the drive is a jump of the level.
@@ -451,13 +337,7 @@ impl Module for Ladder {
                 for j in i..end {
                     let mut tuned = tuned.iter();
                     let mut next = || *tuned.next().expect("one for each sample");
-                    o[j] = if ota {
-                        let y = over.run(x[j], |x| {
-                            let (g, k) = next();
-                            down * s.tick_ota(up * x, g, k)
-                        });
-                        y - self.dc[ch].lp(y, couple)
-                    } else if self.circuit == DIODE_KIND {
+                    o[j] = if self.diode {
                         over.run(x[j], |x| {
                             let (g, k) = next();
                             down * s.tick::<true>(up * x, g, k)
@@ -486,9 +366,9 @@ pub(super) fn ladder() -> ModuleDef {
         params: vec![
             ParamDef::choice(
                 "circuit",
-                &["transistor", "diode", "ota"],
+                &["transistor", "diode"],
                 "transistor",
-                "transistor is round and full; diode is rubbery and brighter under the corner's peak, with thinner lows; ota stays smooth when driven hard, as a loud sound slows it, so a low corner makes it quiet",
+                "transistor is round and full; diode is rubbery and brighter under the corner's peak, with thinner lows",
             ),
             ParamDef::log("cutoff_hz", (20.0, 20000.0), 800.0, "Hz", "the corner").audio_rate(),
             ParamDef::linear(
@@ -524,12 +404,7 @@ pub(super) fn ladder() -> ModuleDef {
         ends: Ends::After(ladder_ring),
         settles: |_| 0.3,
         cost: |r| {
-            let one = if r.choice("circuit") == OTA_KIND {
-                270
-            } else {
-                108
-            };
-            10.0 + (one * Oversampler::factor(r.rate) * like_input(r)) as f64 + sweep_cost(r)
+            10.0 + (108 * Oversampler::factor(r.rate) * like_input(r)) as f64 + sweep_cost(r)
         },
         make: |s| {
             Box::new(Ladder {
@@ -541,10 +416,9 @@ pub(super) fn ladder() -> ModuleDef {
                     "key_track",
                 ]
                 .map(|p| s.param(p)),
-                circuit: s.choice("circuit"),
+                diode: s.choice("circuit") == 1,
                 rate: s.rate,
                 s: vec![(Oversampler::new(s.rate), Rungs::default()); s.channels],
-                dc: vec![OnePole::default(); s.channels],
                 down: 1.0,
                 sweep: Sweep::default(),
             })

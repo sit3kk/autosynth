@@ -32,7 +32,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - The three-band compressor: `tests/multiband.rs`
 - The ensemble of `chorus`: `tests/ensemble.rs`
 - The phaser, against the analogue chain: `tests/phaser.rs`
-- `sallen_key` and the `ota` circuit of `ladder`, against the analogue circuits: `tests/circuits.rs`
+- `sallen_key`, against the analogue circuit: `tests/circuits.rs`
 - Outputs of a voice beside `voice_out`: `tests/buses.rs`
 - Error messages and limits: `tests/refusals.rs`
 - Presets, repeatability, variants, measures: `tests/patches.rs`

@@ -7,9 +7,7 @@
 //! transistors are taken as plain resistors, and the diodes as a smooth curve
 //! that closes: the 1/58 of its gain that the amplifier keeps is left out.
 
-use super::filters::{
-    lowest, sweep_cost, tracked, Sweep, COUPLED, HOLD, LADDER_FEEDBACK, LOUDEST, SIXTY_DB,
-};
+use super::filters::{lowest, sweep_cost, tracked, Sweep, HOLD, SIXTY_DB};
 use super::like_input;
 use crate::dsp::{bend, db, prewarp, rest, OnePole, Oversampler};
 use crate::registry::*;
@@ -20,6 +18,13 @@ const LOAD: f64 = 1.0 / 3.0;
 /// The damping without feedback: as much feedback makes it sing.
 const DAMPING: f64 = 2.0 + LOAD;
 
+/// The feedback at a resonance of 1, against the one it sings from.
+const MOST: f64 = 1.0375;
+/// Where the output of `highpass` is coupled, in Hz.
+const COUPLED: f64 = 8.0;
+/// Louder inputs are held here, or their powers overflow.
+const LOUDEST: f64 = 1e12;
+
 /// The amplifier, its gain taken as 1.
 fn clip(v: f64) -> f64 {
     v * bend(v)
@@ -27,7 +32,7 @@ fn clip(v: f64) -> f64 {
 
 /// The feedback for a resonance.
 fn feedback(resonance: f64) -> f64 {
-    LADDER_FEEDBACK * DAMPING * resonance
+    MOST * DAMPING * resonance
 }
 
 #[derive(Clone, Copy, Default)]
