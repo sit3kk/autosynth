@@ -198,6 +198,7 @@ function stop() {
     clearTimeout(end);
     clearTimeout(tick);
     cancelAnimationFrame(frame);
+    out.gain.cancelScheduledValues(context.currentTime);
     out.gain.setTargetAtTime(0, context.currentTime, FADE / 4);
     for (const s of sources) s.stop(context.currentTime + 2 * FADE);
   }

@@ -47,7 +47,7 @@ function transpose(performance, by) {
     carry = Math.floor(at / 12);
     key.root = NAMES[at - 12 * carry];
   }
-  for (const n of performance.notes) {
+  for (const n of performance.notes ?? []) {
     const [, name, octave] = n.note?.match(/^([A-G][#b]?)(-?\d+)$/) ?? [];
     if (name) {
       const at = pitch(name) + 12 * octave + by;
@@ -60,59 +60,100 @@ function transpose(performance, by) {
 
 const pitch = ([letter, sign]) => STEPS[letter] + (sign === "#" ? 1 : sign === "b" ? -1 : 0);
 
-/** The sliders for a preset whose tempo is `bpm`. `get` and `set` take a patch. */
-export function shapes(bpm) {
-  let moved = 0; // How far the notes are from the preset's, in semitones.
-  return [
-    {
-      name: "Tempo",
-      help: "in beats a minute",
-      min: Math.max(40, Math.round(0.6 * bpm)),
-      max: Math.min(300, Math.round(1.6 * bpm)),
-      step: 1,
-      text: (x) => `${x}`,
-      get: (p) => p.performance.bpm ?? bpm,
-      set: (p, x) => (p.performance.bpm = x),
-    },
-    {
-      name: "Pitch",
-      help: "in semitones",
-      min: -12,
-      max: 12,
-      step: 1,
-      text: (x) => signed(x),
-      get: () => moved,
-      set: (p, x) => {
-        transpose(p.performance, x - moved);
-        moved = x;
-      },
-    },
-    ...effects.map((effect) => ({
-      min: 0,
-      max: 1,
-      step: 0.01,
-      text: percent,
-      ...effect,
-      get: ({ instrument }) => {
-        const node = instrument.shared_nodes?.find((n) => n.id === id(effect));
-        return node ? round(effect.value(node.params)) : 0;
-      },
-      set: ({ instrument }, x) => {
-        const mine = new Map(effects.map((e) => [id(e), undefined]));
-        for (const n of instrument.shared_nodes ?? []) if (mine.has(n.id)) mine.set(n.id, n);
-        const chain = [...mine.values()].filter(Boolean);
-        const before = chain[0]?.inputs.in ?? instrument.out ?? "voices";
-        mine.set(id(effect), x ? { id: id(effect), ...effect.node(x) } : undefined);
-        const after = [...mine.values()].filter(Boolean);
-        const own = (instrument.shared_nodes ?? []).filter((n) => !mine.has(n.id));
-        after.forEach((n, i) => (n.inputs = { in: i ? after[i - 1].id : before }));
-        instrument.shared_nodes = [...own, ...after];
-        instrument.out = after.at(-1)?.id ?? before;
-        if (!instrument.shared_nodes.length) {
-          delete instrument.shared_nodes;
-          delete instrument.out;
-        }
-      },
-    })),
-  ];
+/** Lets all that read one node read another. */
+function redirect(instrument, from, to) {
+  const swap = (x) => {
+    if (Array.isArray(x)) return x.map(swap);
+    if (x?.from === from) return { ...x, from: to };
+    return x === from ? to : x;
+  };
+  for (const n of instrument.shared_nodes) {
+    for (const port of Object.keys(n.inputs ?? {})) n.inputs[port] = swap(n.inputs[port]);
+  }
+  instrument.out = swap(instrument.out);
 }
+
+function setEffect(effect, patch, x) {
+  const { instrument } = patch;
+  const nodes = (instrument.shared_nodes ??= []);
+  const find = (e) => nodes.find((n) => n.id === id(e));
+  const node = find(effect);
+  if (node) {
+    Object.assign(node, effect.node(x));
+    const { in: source } = node.inputs;
+    // At 0 it does nothing, and stays only for what else in the patch names it.
+    if (x || typeof source !== "string" || JSON.stringify(patch).includes(`"${node.id}.`)) return;
+    nodes.splice(nodes.indexOf(node), 1);
+    redirect(instrument, node.id, source);
+    if (!nodes.length) delete instrument.shared_nodes;
+    if (!nodes.length && instrument.out === "voices") delete instrument.out;
+  } else if (x) {
+    const place = effects.indexOf(effect);
+    const before = effects.slice(0, place).map(find).filter(Boolean).at(-1);
+    const after = effects.slice(place).map(find).find(Boolean);
+    const added = { id: id(effect), ...effect.node(x) };
+    if (before || !after) {
+      const source = before?.id ?? (instrument.out ??= "voices");
+      if (before) redirect(instrument, source, added.id);
+      else instrument.out = added.id;
+      added.inputs = { in: source };
+      nodes.splice(before ? nodes.indexOf(before) + 1 : nodes.length, 0, added);
+    } else {
+      added.inputs = { in: after.inputs.in };
+      after.inputs.in = added.id;
+      nodes.splice(nodes.indexOf(after), 0, added);
+    }
+  }
+}
+
+let bpm; // Of the patch as it came.
+let moved; // How far the notes are from those, in semitones.
+
+/** Takes a patch as the one that the sliders start from. */
+export function adopt(patch) {
+  bpm = Number(patch.performance?.bpm) || 120;
+  moved = 0;
+}
+
+/** What every patch can be given. `get` and `set` take it. */
+export const shapes = [
+  {
+    name: "Tempo",
+    help: "in beats a minute",
+    get min() {
+      return Math.max(40, Math.round(0.6 * bpm));
+    },
+    get max() {
+      return Math.min(300, Math.round(1.6 * bpm));
+    },
+    step: 1,
+    text: (x) => `${x}`,
+    get: (p) => p.performance.bpm ?? bpm,
+    set: (p, x) => (p.performance.bpm = x),
+  },
+  {
+    name: "Pitch",
+    help: "in semitones",
+    min: -12,
+    max: 12,
+    step: 1,
+    text: (x) => signed(x),
+    get: () => moved,
+    set: (p, x) => {
+      transpose(p.performance, x - moved);
+      moved = x;
+    },
+  },
+  ...effects.map((effect) => ({
+    min: 0,
+    max: 1,
+    step: 0.01,
+    text: percent,
+    ...effect,
+    get: ({ instrument }) => {
+      const node = instrument.shared_nodes?.find((n) => n.id === id(effect));
+      return node ? round(effect.value(node.params)) || 0 : 0;
+    },
+    set: (patch, x) => setEffect(effect, patch, x),
+  })),
+];

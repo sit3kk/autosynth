@@ -42,9 +42,9 @@ export function seek(el, { length, at, show, go }) {
   };
   el.onfocus = () => off() || tell(at());
   el.onkeydown = (e) => {
-    const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -STEPS }[e.key];
+    const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -STEPS, End: STEPS }[e.key];
     if (!by || off()) return;
     e.preventDefault();
-    jump(clamp(at() / length() + by / STEPS) * length());
+    jump(clamp((at() / length() || 0) + by / STEPS) * length());
   };
 }

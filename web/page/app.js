@@ -4,7 +4,7 @@ import { open, pack } from "./link.js";
 import { Player } from "./player.js";
 import { bars, peaks } from "./wave.js";
 import { seek } from "./seek.js";
-import { shapes } from "./shape.js";
+import { adopt, shapes } from "./shape.js";
 import "./track.js";
 
 const $ = (id) => document.getElementById(id);
@@ -45,7 +45,13 @@ function read() {
 function edit(change) {
   const patch = read();
   if (!patch) return;
-  change(patch);
+  try {
+    if (typed) adopt(patch);
+    change(patch);
+  } catch {
+    return ($("status").textContent = "The patch has nothing there that a slider can change.");
+  }
+  typed = false;
   const { scrollTop, scrollLeft } = $("patch");
   $("patch").value = pretty(patch);
   Object.assign($("patch"), { scrollTop, scrollLeft });
@@ -55,7 +61,7 @@ function edit(change) {
 const list = (x) => (Array.isArray(x) ? x : []);
 const number = (x) => (typeof x === "number" ? x : 0);
 const lane = (name) => (l) => l?.target === `macro.${name}`;
-let shape = []; // What every preset has: see shape.js.
+let typed = false; // The text was changed by hand.
 let shown; // The macros that have sliders.
 
 /** A macro as a slider. Moving one that the phrase moves takes it over. */
@@ -87,16 +93,18 @@ function showSliders(patch) {
 
 let next = 0;
 
-function slider({ name, help, min, max, step, text, get, set, moves = () => false }) {
+function slider(of) {
+  const { name, help, step, text, get, set, moves = () => false } = of;
   const row = Object.assign(document.createElement("div"), { className: "slider" });
   const id = `slider-${next++}`;
   const label = Object.assign(document.createElement("label"), { htmlFor: id, textContent: name });
   const value = Object.assign(document.createElement("output"), { htmlFor: id });
   value.setAttribute("aria-live", "off");
-  const input = Object.assign(document.createElement("input"), { id, type: "range", min, max, step });
+  const input = Object.assign(document.createElement("input"), { id, type: "range", step });
   const about = Object.assign(document.createElement("p"), { id: `${id}-help`, textContent: help });
   input.setAttribute("aria-describedby", about.id);
   const say = (words) => {
+    const { min, max } = of;
     value.textContent = words;
     input.setAttribute("aria-valuetext", words);
     // The part of its line that is lit: from the middle, where there is one.
@@ -107,6 +115,7 @@ function slider({ name, help, min, max, step, text, get, set, moves = () => fals
   };
   row.show = (patch) => {
     try {
+      Object.assign(input, { min: of.min, max: of.max });
       input.value = get(patch);
       say(moves(patch) ? "Moving" : text(Number(input.value)));
       input.disabled = false;
@@ -150,7 +159,11 @@ function busy(on) {
 async function update(wrong) {
   clearTimeout(soon);
   const patch = read();
-  if (patch !== undefined) showSliders(patch);
+  if (patch !== undefined) {
+    if (typed) adopt(patch);
+    typed = false;
+    showSliders(patch);
+  }
   const name = chosen;
   const start = performance.now();
   busy(true);
@@ -269,7 +282,7 @@ function choose(wrong) {
   const { about, patch } = all.find((p) => p.id === chosen);
   $("about").textContent = capital(about.replaceAll("`", ""));
   $("patch").value = pretty(patch);
-  $("shape").replaceChildren(...shapes(number(patch.performance?.bpm) || 120).map(slider));
+  typed = true;
   newPreset = true;
   // What is there belongs to the preset before.
   wanted ||= player.playing;
@@ -397,7 +410,9 @@ function mark() {
   for (const b of $("presets").children) {
     const on = b.dataset.id === chosen;
     b.setAttribute("aria-current", on);
-    b.classList.toggle("on", on && (player.playing || wanted));
+    const plays = on && (player.playing || wanted);
+    b.classList.toggle("on", plays);
+    b.setAttribute("aria-label", b.textContent + (plays ? ", playing" : ""));
   }
 }
 
@@ -419,9 +434,9 @@ function place() {
 player.onend = showPlaying;
 addEventListener("sounds", (e) => e.detail !== "preset" && pause());
 seek($("seek"), {
-  length: () => sound.seconds,
+  length: () => sound?.seconds ?? 0,
   at: here,
-  go: play,
+  go: (at) => sound && play(Math.min(at, sound.seconds - 0.05)),
   show: (at) => {
     drag = at;
     if (sound) showHead();
@@ -442,7 +457,10 @@ $("browser").onkeydown = (e) => {
   row[(row.indexOf(e.target) + by + row.length) % row.length].focus();
 };
 $("reset").onclick = anew;
-$("patch").oninput = () => ($("copied").textContent = "");
+$("patch").oninput = () => {
+  $("copied").textContent = "";
+  typed = true;
+};
 $("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -471,6 +489,7 @@ new ResizeObserver(() => {
   place();
 }).observe($("wave"));
 
+$("shape").append(...shapes.map(slider));
 try {
   all = await presets();
   const order = kinds().flatMap(([, ids]) => ids);
