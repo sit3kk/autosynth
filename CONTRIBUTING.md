@@ -14,7 +14,20 @@ cargo test --release
 - A change of sound needs the numbers before and after.
 - Do not commit audio or code under a copyleft licence.
 - A change a user notices adds a line to `CHANGELOG.md`.
-- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
+
+## Commit messages
+
+A pull request is squashed into one commit, and its title becomes the commit title. It follows [Conventional Commits](https://www.conventionalcommits.org):
+
+```
+feat(sampler): add velocity layers
+fix(pluck): keep the pitch during a bend
+docs: document the patch format
+```
+
+- Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`. `!` after the type marks a breaking change.
+- The scope is optional: a module, or `cli`, `mcp`, `web`, `presets`.
+- Start with a verb in the imperative, in lower case, without a full stop, under 72 characters.
 
 ## AI-assisted contributions
 
