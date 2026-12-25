@@ -1,0 +1,48 @@
+name = "autosynth"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+# Without an address nothing is public until a route is set.
+workers_dev = false
+preview_urls = false
+
+[build]
+command = "./build.sh"
+
+[limits]
+cpu_ms = 30_000
+
+# Seconds of processor time of the whole server.
+[vars]
+HOUR_SECONDS = "1800"
+DAY_SECONDS = "7200"
+
+[[r2_buckets]]
+binding = "SOUNDS"
+bucket_name = "autosynth-sounds"
+
+[[durable_objects.bindings]]
+name = "BUDGET"
+class_name = "Budget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Budget"]
+
+# For each address, in a minute and in one place of the network.
+[[ratelimits]]
+name = "REQUESTS"
+namespace_id = "1001"
+simple = { limit = 300, period = 60 }
+
+[[ratelimits]]
+name = "RENDERS"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+# Only what the Worker writes: the logs of invocations have addresses in them.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false

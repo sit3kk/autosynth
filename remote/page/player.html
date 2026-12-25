@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>autosynth</title>
+<style>
+  :root { color-scheme: light dark; font: 14px/1.4 system-ui, sans-serif; }
+  body { margin: 0; padding: 12px; }
+  h1 { font-size: 1em; margin: 0 0 8px; overflow-wrap: anywhere; }
+  audio { width: 100%; }
+  p { margin: 8px 0 0; }
+  button { font: inherit; padding: 4px 12px; margin-right: 8px; }
+</style>
+<h1 id="name">Rendering…</h1>
+<div id="sound" hidden>
+  <audio id="audio" controls preload="metadata"></audio>
+  <p><button data-kind="mp3">MP3</button><button data-kind="wav">WAV</button> <span id="note" role="status"></span></p>
+</div>
+<script>
+  // An MCP App: JSON-RPC with the client by postMessage.
+  const $ = (id) => document.getElementById(id);
+  const waiting = new Map();
+  let next = 1;
+  let can = {};
+  let links = {};
+
+  const post = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const ask = (method, params) =>
+    new Promise((resolve, reject) => {
+      waiting.set(next, { resolve, reject });
+      post({ id: next++, method, params });
+    });
+
+  function show({ isError, structuredContent: s }) {
+    if (isError || !s?.mp3?.startsWith("https://")) {
+      $("name").textContent = s?.issues?.map((i) => `${i.path} ${i.problem}`).join("; ") ?? "No sound.";
+      return;
+    }
+    links = s;
+    $("name").textContent = decodeURIComponent(s.mp3.split("/").pop().replace(/\.mp3$/, ""));
+    $("audio").src = s.mp3;
+    $("sound").hidden = false;
+  }
+
+  async function save(kind) {
+    const link = links[kind];
+    if (!can.downloadFile) return ask("ui/open-link", { url: link });
+    const answer = await fetch(link);
+    if (!answer.ok) throw new Error("The link has ended: render it again.");
+    const file = new FileReader();
+    const read = new Promise((done, fail) => Object.assign(file, { onload: done, onerror: fail }));
+    file.readAsDataURL(await answer.blob());
+    await read;
+    const resource = {
+      uri: `file:///${link.split("/").pop()}`,
+      mimeType: kind === "mp3" ? "audio/mpeg" : "audio/wav",
+      blob: file.result.split(",")[1],
+    };
+    return ask("ui/download-file", { contents: [{ type: "resource", resource }] });
+  }
+
+  for (const b of document.querySelectorAll("button")) {
+    b.onclick = async () => {
+      b.disabled = true;
+      $("note").textContent = "";
+      try {
+        const done = await save(b.dataset.kind);
+        if (done?.isError) $("note").textContent = "Not saved.";
+      } catch (e) {
+        $("note").textContent = e.message || "Not saved.";
+      }
+      b.disabled = false;
+    };
+  }
+
+  addEventListener("message", ({ source, data: m }) => {
+    if (source !== parent || m?.jsonrpc !== "2.0") return;
+    if (m.method === "ui/notifications/tool-result") show(m.params);
+    else if (m.method === "ui/notifications/tool-cancelled") $("name").textContent = "Cancelled.";
+    else if (m.method && m.id !== undefined) post({ id: m.id, result: {} });
+    else if (waiting.has(m.id)) {
+      const { resolve, reject } = waiting.get(m.id);
+      waiting.delete(m.id);
+      if (m.error) reject(new Error(m.error.message));
+      else resolve(m.result);
+    }
+  });
+
+  ask("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "autosynth", version: "1" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+  }).then((r) => {
+    can = r.hostCapabilities ?? {};
+    post({ method: "ui/notifications/initialized", params: {} });
+    new ResizeObserver(() => {
+      const { width, height } = document.documentElement.getBoundingClientRect();
+      post({ method: "ui/notifications/size-changed", params: { width: Math.ceil(width), height: Math.ceil(height) } });
+    }).observe(document.documentElement);
+  });
+</script>
+</html>

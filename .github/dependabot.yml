@@ -10,7 +10,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: cargo
-    directories: ["/", "/web"]
+    directories: ["/", "/web", "/remote"]
     schedule:
       interval: monthly
     commit-message:

@@ -65,6 +65,18 @@ jobs:
       - run: web/build.sh
       - run: cargo test --locked --manifest-path web/Cargo.toml
 
+  remote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rust
+        with:
+          options: --target wasm32-unknown-unknown
+      - run: remote/build.sh
+      - run: cargo test --release --locked --manifest-path remote/Cargo.toml
+      - run: node --test remote/tests/worker.test.mjs
+
   dependencies:
     uses: ./.github/workflows/dependencies.yml
 
@@ -103,7 +115,7 @@ jobs:
   # The one check the branch rules ask for.
   test:
     if: always()
-    needs: [lint, tests, msrv, web, dependencies, package, presets]
+    needs: [lint, tests, msrv, web, remote, dependencies, package, presets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

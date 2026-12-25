@@ -23,6 +23,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `.github/workflows/` | CI; a new job goes into the `needs` of `test` |
 | `deny.toml` | Licences allowed for dependencies |
 | `web/` | A page that renders in the browser; a crate of its own, with its limits in `web/src/lib.rs` |
+| `remote/` | The MCP server over HTTP for a Cloudflare Worker; a crate of its own, with its limits in `remote/src/lib.rs` and `remote/wrangler.toml` |
 
 ## Tests
 
@@ -37,6 +38,7 @@ Named after what they cover: a file for each module or part in `tests/`. Those w
 - Presets, repeatability, variants, measures: `tests/patches.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
 - The page and its limits: `web/tests/`, run with `--manifest-path web/Cargo.toml`
+- The server over HTTP: `remote/tests/`, run with `--manifest-path remote/Cargo.toml`, and after `remote/build.sh` with `node --test remote/tests/worker.test.mjs`
 
 ## Commands
 
