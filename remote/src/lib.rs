@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 
 /// The longest message. The time to read a patch grows with the square of its
-/// nodes; the largest preset has 8 KB.
+/// nodes; the largest preset has 9 KB.
 pub const MOST_BYTES: usize = 64 << 10;
 /// The most objects and lists in it. Each takes some 600 bytes once it is read,
 /// however short it was; a patch of the longest message has half as many notes.
