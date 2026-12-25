@@ -102,7 +102,8 @@ fn a_server_can_allow_less_than_the_engine() {
         ),
     ] {
         let host = of(limits);
-        let (_, told, kept) = render(&host, json!({}));
+        let (work, told, kept) = render(&host, json!({}));
+        assert_eq!(work, 0.0, "{says}");
         assert!(told.to_string().contains(says), "{told}");
         assert!(kept.is_empty());
         let (_, checked, _) = call(&host, "check_patch", json!({"preset": "dry_sub"}));

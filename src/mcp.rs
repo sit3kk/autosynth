@@ -593,8 +593,9 @@ impl Call {
             Tool::List | Tool::Describe | Tool::Check => 0.0,
             Tool::Audit => AUDIT_WORK,
             Tool::Render => self.asked(t).map_or(0.0, |(p, o)| {
+                let limits = &t.host.limits;
                 let plan = t.registry(&p).and_then(|r| p.plan(r));
-                plan.and_then(|p| p.cost(&o))
+                plan.and_then(|p| limits.allow(&p, &o))
                     .map_or(0.0, |c| c.estimated_seconds)
             }),
         }
