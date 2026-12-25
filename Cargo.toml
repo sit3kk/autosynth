@@ -6,6 +6,7 @@ rust-version = "1.82"
 license = "MIT OR Apache-2.0"
 description = "Offline modular synthesizer: JSON patches in, WAV files out. Rust library, command line and MCP server."
 readme = "README.md"
+homepage = "https://sit3kk.github.io/autosynth/"
 repository = "https://github.com/sit3kk/autosynth"
 keywords = ["audio", "synthesizer", "dsp", "offline", "modular"]
 categories = ["multimedia::audio"]

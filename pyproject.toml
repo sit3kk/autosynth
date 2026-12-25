@@ -6,7 +6,7 @@ build-backend = "maturin"
 [project]
 name = "autosynth-audio"
 dynamic = ["version", "description", "keywords"]
-# README.md has links that PyPI would not resolve.
+# Not README.md, as this package holds the program alone.
 readme = { content-type = "text/markdown", text = """
 An instrument is a JSON graph of modules. `autosynth` checks it, names the field that is wrong, renders a WAV file and measures it. This package holds the program, not a Python API.
 
@@ -30,6 +30,7 @@ license-files = ["LICENSE-*"]
 classifiers = ["Programming Language :: Rust", "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis"]
 
 [project.urls]
+Homepage = "https://sit3kk.github.io/autosynth/"
 Repository = "https://github.com/sit3kk/autosynth"
 Changelog = "https://github.com/sit3kk/autosynth/blob/main/CHANGELOG.md"
 
