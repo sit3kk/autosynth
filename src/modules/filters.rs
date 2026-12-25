@@ -6,7 +6,7 @@ use std::f64::consts::{SQRT_2, TAU};
 /// Samples between two values of a moving cutoff.
 pub(super) const HOLD: usize = 4;
 /// The feedback of a ladder at resonance 1, against the one it sings from.
-const LADDER_FEEDBACK: f64 = 1.0375;
+pub(super) const LADDER_FEEDBACK: f64 = 1.0375;
 /// Time constants in a fall of 60 dB.
 pub(super) const SIXTY_DB: f64 = 6.907_755_278_982_137;
 
