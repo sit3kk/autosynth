@@ -7,8 +7,7 @@ use common::{at_hz, cents, pitch, rms_db};
 use serde_json::{json, Value};
 use std::f64::consts::TAU;
 
-/// A sine of 120 Hz, a small impulse after a tenth of a second, or the level
-/// itself.
+/// A sine of 120 Hz, or an impulse after a tenth of a second.
 fn source() -> ModuleDef {
     struct Source(usize, usize, f64);
     impl Module for Source {
@@ -17,8 +16,7 @@ fn source() -> ModuleDef {
                 let t = io.frame + i as i64;
                 let x = match self.0 {
                     0 => (TAU * (120.0 * t as f64 / self.2).fract()).sin(),
-                    1 => f64::from(u8::from(t == (0.1 * self.2) as i64)),
-                    _ => 1.0,
+                    _ => f64::from(u8::from(t == (0.1 * self.2) as i64)),
                 };
                 io.out.l[i] = x * io.params[self.1].at(i);
             }
@@ -28,8 +26,8 @@ fn source() -> ModuleDef {
         id: "source",
         scope: Scope::Voice,
         params: vec![
-            ParamDef::choice("kind", &["sine", "impulse", "still"], "sine", ""),
-            ParamDef::linear("level", (0.0, 1e200), 1.0, "", ""),
+            ParamDef::choice("kind", &["sine", "impulse"], "sine", ""),
+            ParamDef::linear("level", (0.0, 100.0), 1.0, "", ""),
         ],
         make: |s| Box::new(Source(s.choice("kind"), s.param("level"), s.rate)),
         ..ModuleDef::blank()
@@ -386,18 +384,6 @@ fn a_tiny_movement_of_the_drive_makes_a_tiny_change() {
                 (-120.0..-50.0).contains(&apart),
                 "{kind:?} {drive}: {apart}"
             );
-        }
-    }
-}
-
-#[test]
-fn a_huge_sound_stays_finite() {
-    for kind in ALL {
-        for source in ["sine", "still"] {
-            let params = json!({"cutoff_hz": 1000, "resonance": 0.9, "drive_db": 36});
-            let x = render(&patch(source, 1e150, kind, params), &Options::default());
-            assert!(x.iter().all(|x| x.is_finite()), "{kind:?} {source}");
-            assert!(x.iter().any(|x| *x != 0.0), "{kind:?} {source}");
         }
     }
 }

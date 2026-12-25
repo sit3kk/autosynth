@@ -22,8 +22,6 @@ const DAMPING: f64 = 2.0 + LOAD;
 const MOST: f64 = 1.0375;
 /// Where the output of `highpass` is coupled, in Hz.
 const COUPLED: f64 = 8.0;
-/// Louder inputs are held here, or their powers overflow.
-const LOUDEST: f64 = 1e12;
 
 /// The amplifier, its gain taken as 1.
 fn clip(v: f64) -> f64 {
@@ -148,12 +146,11 @@ impl Module for SallenKey {
                 for j in i..end {
                     let mut g = g.iter();
                     let mut next = || *g.next().expect("one for each sample");
-                    let x = x[j].clamp(-LOUDEST, LOUDEST);
                     o[j] = if self.high {
-                        let y = down * over.run(x, |x| s.tick::<true>(x, up, next(), k));
+                        let y = down * over.run(x[j], |x| s.tick::<true>(x, up, next(), k));
                         y - self.dc[ch].lp(y, couple)
                     } else {
-                        down * over.run(x, |x| s.tick::<false>(x, up, next(), k))
+                        down * over.run(x[j], |x| s.tick::<false>(x, up, next(), k))
                     };
                 }
             }
