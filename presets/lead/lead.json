@@ -69,7 +69,7 @@
         "name": "Thick",
         "help": "the copies apart",
         "default": 0.35,
-        "maps": [{"to": "a.detune_cents", "min": 0, "max": 35}]
+        "maps": [{"to": "a.detune_cents", "min": 6, "max": 35, "curve": 1.46}]
       },
       {
         "name": "Space",
