@@ -1,0 +1,11 @@
+# What the dependencies may be. `cargo deny check` reads it.
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
