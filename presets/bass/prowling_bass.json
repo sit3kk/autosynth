@@ -321,13 +321,13 @@
         "inputs": {"in": ["right1", "right2", "right3"]}
       },
       {
-        "id": "deep_l",
+        "id": "deep_left_out",
         "type": "amp",
         "params": {"pan": -1, "velocity": 1, "level_db": -2.34},
         "inputs": {"in": [{"from": "deep_mid", "gain_db": -3}, {"from": "deep_left", "gain_db": -3}, "deep_top"]}
       },
       {
-        "id": "deep_r",
+        "id": "deep_right_out",
         "type": "amp",
         "params": {"pan": 1, "velocity": 1, "level_db": -2.34},
         "inputs": {"in": [{"from": "deep_mid", "gain_db": -3}, {"from": "deep_right", "gain_db": -3}, "deep_top"]}
@@ -342,13 +342,13 @@
         "id": "peak",
         "type": "filter",
         "params": {"mode": "bandpass", "slope": "12", "cutoff_hz": 431.0, "key_track": 0.573},
-        "inputs": {"in": ["deep_l", "deep_r"]}
+        "inputs": {"in": ["deep_left_out", "deep_right_out"]}
       },
       {
         "id": "lid",
         "type": "filter",
         "params": {"slope": "12", "resonance": 0.0521},
-        "inputs": {"in": ["left", "right", "deep_l", "deep_r", "ring", {"from": "peak", "gain_db": 15.1}]}
+        "inputs": {"in": ["left", "right", "deep_left_out", "deep_right_out", "ring", {"from": "peak", "gain_db": 15.1}]}
       },
       {"id": "grit", "type": "drive", "params": {"shape": "tanh"}, "inputs": {"in": "lid"}},
       {"id": "climb", "type": "adsr", "params": {"decay_ms": 1000, "sustain": 1, "release_ms": 600, "curve": 0}},

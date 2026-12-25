@@ -1,5 +1,5 @@
 {
-  "about": "a small struck metal comb with a glassy edge: a slow waver comes in as each note rings, with wide echoes",
+  "about": "a small struck metal comb with a glassy edge: a waver that comes in slowly as each note rings, and faint echoes",
   "instrument": {
     "format": 1,
     "name": "Silver pins",
@@ -149,7 +149,7 @@
       },
       {
         "name": "Waver",
-        "help": "depth of the slow vibrato that comes in after the strike; 0 is still",
+        "help": "depth of the vibrato that comes in after the strike; 0 is still",
         "default": 0.2,
         "maps": [{"to": "waver.depth", "min": 0, "max": 1}, {"to": "waver.fade_in_ms", "min": 1000, "max": 250}]
       },

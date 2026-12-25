@@ -1,5 +1,5 @@
 {
-  "about": "saws on two octaves that dive under every held note and fall further when it is let go, distorted together, with a slow notch sweeping through",
+  "about": "distorted saws on two octaves with a slow notch sweeping through: each note starts on its key, dives under it while it is held and falls further when it is let go",
   "instrument": {
     "format": 1,
     "name": "Diving saws",
@@ -9,32 +9,32 @@
       {
         "id": "low_flat",
         "type": "osc",
-        "params": {"wave": "saw", "tune_st": -20.5, "fine_cents": -10.02, "ratio": 1, "phase_mode": "reset"}
+        "params": {"wave": "saw", "tune_st": -24.29, "fine_cents": -10.02, "ratio": 1, "phase_mode": "reset"}
       },
       {
         "id": "high_flat",
         "type": "osc",
-        "params": {"wave": "saw", "tune_st": -20.5, "fine_cents": -10.02, "ratio": 4, "phase_mode": "reset"}
+        "params": {"wave": "saw", "tune_st": -24.29, "fine_cents": -10.02, "ratio": 4, "phase_mode": "reset"}
       },
       {
         "id": "low",
         "type": "osc",
-        "params": {"wave": "saw", "tune_st": -20.5, "fine_cents": 0, "ratio": 1, "phase_mode": "reset"}
+        "params": {"wave": "saw", "tune_st": -24.29, "fine_cents": 0, "ratio": 1, "phase_mode": "reset"}
       },
       {
         "id": "high",
         "type": "osc",
-        "params": {"wave": "saw", "tune_st": -20.5, "fine_cents": 0, "ratio": 4, "phase_mode": "reset"}
+        "params": {"wave": "saw", "tune_st": -24.29, "fine_cents": 0, "ratio": 4, "phase_mode": "reset"}
       },
       {
         "id": "low_sharp",
         "type": "osc",
-        "params": {"wave": "saw", "tune_st": -20.5, "fine_cents": 12.22, "ratio": 1, "phase_mode": "reset"}
+        "params": {"wave": "saw", "tune_st": -24.29, "fine_cents": 12.22, "ratio": 1, "phase_mode": "reset"}
       },
       {
         "id": "high_sharp",
         "type": "osc",
-        "params": {"wave": "saw", "tune_st": -20.5, "fine_cents": 12.22, "ratio": 4, "phase_mode": "reset"}
+        "params": {"wave": "saw", "tune_st": -24.29, "fine_cents": 12.22, "ratio": 4, "phase_mode": "reset"}
       },
       {
         "id": "saws",
@@ -120,7 +120,7 @@
     "macros": [
       {
         "name": "Dive",
-        "help": "how far the pitch drops under a held note: hardly at all to an octave and a half",
+        "help": "how far a held note dives from its key: hardly at all to an octave and a half",
         "default": 0.5,
         "maps": [{"to": "dive.sustain", "min": 0.99, "max": 0.26, "curve": 1.0247}]
       },

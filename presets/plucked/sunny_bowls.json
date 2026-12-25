@@ -121,7 +121,6 @@
     "out": "safety",
     "modulation": [
       {"from": "note.key", "to": "ring.decay_ms", "amount": -1},
-      {"from": "note.key", "to": "ring.release_ms", "amount": -1},
       {"from": "note.key", "to": "tap.decay_ms", "amount": -1},
       {"from": "note.key", "to": "tap.release_ms", "amount": -1},
       {"from": "note.velocity", "to": "bowl_amp.level_db", "amount": -1.8},
@@ -184,7 +183,6 @@
   "example": {
     "bars": 3,
     "bpm": 112,
-    "key": {"root": "F", "mode": "major"},
     "notes": [
       {"bar": 0, "beat": 0, "length_beats": 0.4, "note": "F4", "velocity": 0.9},
       {"bar": 0, "beat": 0.75, "length_beats": 0.25, "note": "A4", "velocity": 0.6},
@@ -192,11 +190,11 @@
       {"bar": 0, "beat": 2.5, "length_beats": 0.25, "note": "A4", "velocity": 0.55},
       {"bar": 0, "beat": 3, "length_beats": 0.4, "note": "D5", "velocity": 0.85},
       {"bar": 0, "beat": 3.5, "length_beats": 0.4, "note": "C5", "velocity": 0.6},
-      {"bar": 1, "beat": 0.5, "length_beats": 0.4, "note": "A#4", "velocity": 0.8},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.4, "note": "Bb4", "velocity": 0.8},
       {"bar": 1, "beat": 1.25, "length_beats": 0.25, "note": "G4", "velocity": 0.55},
       {"bar": 1, "beat": 2, "length_beats": 0.4, "note": "E4", "velocity": 0.7},
       {"bar": 1, "beat": 2.75, "length_beats": 0.25, "note": "G4", "velocity": 0.5},
-      {"bar": 1, "beat": 3.5, "length_beats": 0.4, "note": "A#4", "velocity": 0.75},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.4, "note": "Bb4", "velocity": 0.75},
       {"bar": 2, "beat": 0, "length_beats": 1.5, "note": "A4", "velocity": 0.9},
       {"bar": 2, "beat": 0, "length_beats": 1.5, "note": "F4", "velocity": 0.6},
       {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "C4", "velocity": 0.5},

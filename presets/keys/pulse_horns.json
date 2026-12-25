@@ -3,7 +3,6 @@
   "instrument": {
     "format": 1,
     "name": "Pulse horns",
-    "guard": "off",
     "voice": {"mode": "poly", "polyphony": 8},
     "voice_nodes": [
       {
@@ -121,7 +120,7 @@
       },
       {"id": "echo_level", "type": "amp", "params": {}, "inputs": {"in": "echo"}},
       {"id": "mix", "type": "amp", "params": {}, "inputs": {"in": ["horn", "hall_level", "echo_level"]}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "mix"}, "params": {"level_db": -1}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "mix"}, "params": {"level_db": -1.9}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
     ],
     "out": "lim",
@@ -132,6 +131,7 @@
       {"from": "close", "to": "cut2.cutoff_hz", "amount": 0.129},
       {"from": "note.velocity", "to": "edge.drive_db", "amount": 13.2},
       {"from": "note.velocity", "to": "vca.level_db", "amount": 20.8},
+      {"from": "note.key", "to": "vca.level_db", "amount": -3.6},
       {"from": "bite", "to": "edge.drive_db", "amount": 4.1},
       {"from": "vib", "to": "floor.tune_st", "amount": 0.468},
       {"from": "vib", "to": "spark_saw.tune_st", "amount": 0.468},
@@ -164,7 +164,7 @@
         "name": "Swell",
         "help": "struck at once to blown in slowly",
         "default": 0,
-        "maps": [{"to": "env.attack_ms", "min": 0.239, "max": 450, "curve": 0.5}]
+        "maps": [{"to": "env.attack_ms", "min": 0.239, "max": 1500, "curve": 0.35}]
       },
       {
         "name": "Space",

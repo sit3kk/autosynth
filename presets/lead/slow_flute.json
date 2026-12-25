@@ -192,7 +192,7 @@
         "name": "Breath",
         "help": "a clean pipe to one full of air",
         "default": 0,
-        "maps": [{"to": "breath.level_db", "min": -70, "max": -2, "curve": 0.35}]
+        "maps": [{"to": "breath.level_db", "min": -70, "max": 10, "curve": 0.234}]
       },
       {
         "name": "Light",

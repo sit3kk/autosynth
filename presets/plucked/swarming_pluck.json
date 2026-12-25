@@ -144,7 +144,6 @@
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
     ],
     "out": "lim",
-    "guard": "off",
     "modulation": [
       {"from": "close", "to": "lid.cutoff_hz", "amount": 2.03},
       {"from": "note.velocity", "to": "lid.cutoff_hz", "amount": 1.49},

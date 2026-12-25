@@ -104,7 +104,7 @@
         "help": "how hard it is driven: a soft hum to a flat, clipped wall",
         "default": 0.5,
         "maps": [
-          {"to": "push.level_db", "min": -57.7, "max": -27.700000000000003},
+          {"to": "push.level_db", "min": -57.7, "max": -27.7},
           {"to": "vca.level_db", "min": -1.0, "max": -7.0}
         ]
       },

@@ -1,6 +1,7 @@
 {
   "about": "short nasal keys through two resonances that travel from side to side and keep travelling across the notes, for riffs of single notes",
   "instrument": {
+    "format": 1,
     "voice": {"mode": "poly", "polyphony": 8},
     "voice_nodes": [
       {"id": "pulse", "type": "osc", "params": {"wave": "pulse", "width": 0.09006, "tune_st": -12}},
