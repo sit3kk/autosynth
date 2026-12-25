@@ -275,7 +275,7 @@ impl Plan<'_> {
             return Err(Rejected::one(
                 "instrument",
                 format!(
-                    "the modules would hold about {:.0} MB, over {:.0} MB; lower oversample or the rate, take out a room, make one smaller or its absorb higher, or use fewer samples",
+                    "the modules would hold about {:.0} MB, over {:.0} MB; lower oversample or the rate, take out a room or a long delay, make a room smaller or its absorb higher, or use fewer samples",
                     held * 1e-6,
                     MOST_HELD * 1e-6
                 ),

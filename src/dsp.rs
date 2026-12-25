@@ -262,9 +262,18 @@ impl Delay {
     /// A line that can be read up to `max` samples back.
     pub fn new(max: usize) -> Self {
         Delay {
-            buf: vec![0.0; (max + 8).next_power_of_two()],
+            buf: vec![0.0; Self::len(max)],
             at: 0,
         }
+    }
+
+    fn len(max: usize) -> usize {
+        (max + 8).next_power_of_two()
+    }
+
+    /// Bytes held by a line of so many samples.
+    pub(crate) fn memory(max: usize) -> f64 {
+        8.0 * Self::len(max) as f64
     }
 
     /// Empties it.

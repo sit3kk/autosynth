@@ -409,6 +409,25 @@ fn a_patch_past_the_limits_is_refused_before_it_costs_anything() {
 }
 
 #[test]
+fn far_too_many_nodes_are_not_connected() {
+    let mut p = tone(json!({}), a4());
+    let node = |k| json!({"id": format!("s{k}"), "type": "svf", "inputs": {"in": "nowhere"}});
+    p["instrument"]["shared_nodes"] = (0..2000).map(node).collect();
+    let got = refused(&p);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].0, "instrument.shared_nodes");
+    // One past the limit, and one at it, whose own faults are told.
+    p["instrument"]["shared_nodes"] = (0..17).map(node).collect();
+    assert_eq!(refused(&p).len(), 1);
+    p["instrument"]["shared_nodes"] = (0..16).map(node).collect();
+    let got = refused(&p);
+    assert!(
+        got.iter().all(|(at, _)| at.ends_with("inputs.in")),
+        "{got:?}"
+    );
+}
+
+#[test]
 fn hostile_json_is_refused_and_never_panics() {
     let r = Registry::standard();
     let mut base = tone(json!({}), a4());

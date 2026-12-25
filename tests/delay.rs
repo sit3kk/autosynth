@@ -148,3 +148,54 @@ fn a_part_is_the_same_as_in_the_whole() {
         }
     }
 }
+
+#[test]
+fn what_the_lines_hold_is_counted() {
+    let cost = |delays: usize, params: Value, rate: u32| {
+        let nodes = (0..delays).map(|k| {
+            let from = match k {
+                0 => "voices".into(),
+                _ => format!("e{}", k - 1),
+            };
+            json!({"id": format!("e{k}"), "type": "delay", "inputs": {"in": from}, "params": params})
+        });
+        let p = json!({
+            "instrument": {
+                "voice_nodes": [{"id": "t", "type": "noise"}],
+                "voice_out": "t",
+                "shared_nodes": nodes.collect::<Vec<_>>(),
+                "out": format!("e{}", delays - 1), "oversample": 4
+            },
+            "performance": {"beats": 1, "bpm": 60,
+                "notes": [{"bar": 0, "beat": 0, "length_beats": 1, "note": "A4"}]}
+        });
+        let o = Options {
+            rate,
+            ..Options::default()
+        };
+        let r = Registry::standard();
+        let p = Patch::from_json(&p).unwrap();
+        let cost = p.plan(&r).unwrap().cost(&o);
+        cost.map(|c| c.memory_bytes).map_err(|e| e.to_string())
+    };
+    let long = json!({"time_beats": 0, "time_ms": 4000});
+    let held = |n| cost(n, long.clone(), 48_000).unwrap();
+    // 4 s of 64-bit samples at 192 kHz for each side.
+    assert!(held(2) >= held(1) + 2 * 8 * 4 * 192_000);
+    // The right may have a time of its own.
+    let one = |right: f64| {
+        cost(
+            1,
+            json!({"time_beats": 0, "time_ms": 100, "right_ms": right}),
+            48_000,
+        )
+        .unwrap()
+    };
+    assert!(one(4000.0) > one(0.0) + 8 * 3 * 192_000);
+    cost(16, long.clone(), 48_000).unwrap();
+    let e = cost(16, long, 192_000).unwrap_err();
+    assert!(
+        e.contains("would hold") && e.contains("a long delay"),
+        "{e}"
+    );
+}
