@@ -21,7 +21,7 @@
         "id": "cut",
         "type": "filter",
         "inputs": {"in": "lid"},
-        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 95}
+        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 600, "key_track": 1}
       },
       {"id": "top", "type": "amp", "inputs": {"in": "cut", "gain": "env"}, "params": {"velocity": 0.7, "level_db": -5}}
     ],
@@ -39,7 +39,7 @@
         "id": "sum",
         "type": "amp",
         "inputs": {"in": ["voices", {"from": "wide", "gain_db": 4}]},
-        "params": {"level_db": -0.2}
+        "params": {"level_db": 0.5}
       },
       {
         "id": "lim",

@@ -26,11 +26,12 @@
       {"id": "low", "type": "osc", "params": {"wave": "sine"}},
       {"id": "lenv", "type": "adsr", "params": {"attack_ms": 0.6, "sustain": 0, "release_ms": 150}},
       {"id": "thud", "type": "amp", "inputs": {"in": "low", "gain": "lenv"}},
+      {"id": "push", "type": "drive", "inputs": {"in": "skin"}, "params": {"shape": "tape", "drive_db": 3}},
       {
         "id": "vca",
         "type": "amp",
-        "inputs": {"in": ["skin", {"from": "palm", "gain_db": -6}, {"from": "thud", "gain_db": -5}]},
-        "params": {"velocity": 0.7, "level_db": -12.8}
+        "inputs": {"in": ["push", {"from": "palm", "gain_db": -6}, {"from": "thud", "gain_db": -5}]},
+        "params": {"velocity": 0.85, "level_db": -12.8}
       }
     ],
     "voice_out": "vca",
@@ -40,9 +41,15 @@
         "type": "reverb",
         "inputs": {"in": "voices"},
         "params": {"decay_s": 0.6, "size": 0.6, "predelay_ms": 3, "lowcut_hz": 200}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "room"},
+        "params": {"gain_db": 10, "ceiling_db": -3.5, "release_ms": 5}
       }
     ],
-    "out": "room",
+    "out": "lim",
     "modulation": [
       {"from": "bend", "to": "low.tune_st", "amount": 5, "via": "note.velocity"},
       {"from": "note.velocity", "to": "hit.level_db", "amount": 10},

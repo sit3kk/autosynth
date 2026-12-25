@@ -16,7 +16,7 @@
       {"id": "thump_env", "type": "adsr", "params": {"attack_ms": 0.5, "decay_ms": 118, "sustain": 0, "release_ms": 59}},
       {"id": "thump_vca", "type": "amp", "inputs": {"in": "noise", "gain": "thump_env"}},
       {"id": "thump", "type": "filter", "inputs": {"in": "thump_vca"}, "params": {"mode": "bandpass", "cutoff_hz": 136, "resonance": 0.45}},
-      {"id": "vca", "type": "amp", "inputs": {"in": ["tone", {"from": "click", "gain_db": -11}, {"from": "thump", "gain_db": 13.8}]}, "params": {"velocity": 0.75, "level_db": -7.7}}
+      {"id": "vca", "type": "amp", "inputs": {"in": ["tone", {"from": "click", "gain_db": -11}, {"from": "thump", "gain_db": 13.8}]}, "params": {"velocity": 0, "level_db": -9.8}}
     ],
     "voice_out": "vca",
     "shared_nodes": [

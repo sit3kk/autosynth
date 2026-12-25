@@ -70,8 +70,11 @@
       {
         "name": "Knock",
         "help": "none to a hard, longer knock at the key",
-        "default": 0.5,
-        "maps": [{"to": "perc.level_db", "min": -26, "max": 2}, {"to": "kenv.decay_ms", "min": 45, "max": 180}]
+        "default": 0.25,
+        "maps": [
+          {"to": "perc.level_db", "min": -26, "max": 2, "curve": 0.5},
+          {"to": "kenv.decay_ms", "min": 45, "max": 180, "curve": 0.5}
+        ]
       },
       {
         "name": "Tube",

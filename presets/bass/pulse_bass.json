@@ -29,9 +29,15 @@
         "type": "duck",
         "inputs": {"in": "voices"},
         "params": {"every_beats": 1, "attack_ms": 3, "hold_ms": 60, "release_ms": 130}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "room"},
+        "params": {"ceiling_db": -3.5, "lookahead_ms": 10, "release_ms": 250}
       }
     ],
-    "out": "room",
+    "out": "lim",
     "modulation": [
       {"from": "fenv", "to": "filt.cutoff_hz", "amount": 2},
       {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": 1},
@@ -57,7 +63,7 @@
         "default": 0.3,
         "maps": [
           {"to": "filt.drive_db", "min": 0, "max": 24},
-          {"to": "vca.level_db", "min": -3.2, "max": -8.2}
+          {"to": "vca.level_db", "min": -3.9, "max": -6.6}
         ]
       },
       {
