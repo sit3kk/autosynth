@@ -1,0 +1,210 @@
+{
+  "about": "a ring of small brass jingles: each stroke throws them, they strike one another at random and ring on for a moment; an accent lands the frame on the palm",
+  "instrument": {
+    "format": 1,
+    "name": "Tambourine",
+    "voice": {"polyphony": 6},
+    "voice_nodes": [
+      {"id": "hits", "type": "noise", "params": {"color": "dust"}},
+      {"id": "throw", "type": "adsr", "params": {"sustain": 0, "curve": 0.6}},
+      {
+        "id": "shake",
+        "type": "amp",
+        "inputs": {"in": "hits", "gain": "throw"},
+        "params": {"velocity": 0.3}
+      },
+      {
+        "id": "j1",
+        "type": "resonator",
+        "inputs": {"in": {"from": "shake", "gain_db": 9}},
+        "params": {
+          "model": "bar",
+          "stretch": 1.3,
+          "hardness": 1,
+          "strike": 0.05,
+          "damping": 0.12,
+          "spread": 0.7
+        }
+      },
+      {
+        "id": "j2",
+        "type": "resonator",
+        "inputs": {"in": {"from": "shake", "gain_db": 9}},
+        "params": {
+          "model": "bar",
+          "stretch": 1.2,
+          "hardness": 1,
+          "strike": 0.07,
+          "damping": 0.12,
+          "spread": 0.7
+        }
+      },
+      {
+        "id": "j3",
+        "type": "resonator",
+        "inputs": {"in": {"from": "shake", "gain_db": 9}},
+        "params": {
+          "model": "glass",
+          "stretch": 1.3,
+          "hardness": 1,
+          "strike": 0.04,
+          "damping": 0.12,
+          "spread": 0.7
+        }
+      },
+      {
+        "id": "ring",
+        "type": "filter",
+        "inputs": {"in": ["j1", "j2", "j3"]},
+        "params": {"mode": "highpass", "cutoff_hz": 3300, "slope": "24"}
+      },
+      {
+        "id": "skin",
+        "type": "resonator",
+        "params": {
+          "model": "membrane",
+          "decay_s": 0.16,
+          "damping": 0.5,
+          "hardness": 0.35,
+          "strike": 0.3,
+          "noise": 0.4
+        }
+      },
+      {
+        "id": "one",
+        "type": "adsr",
+        "params": {"attack_ms": 0.5, "decay_ms": 90, "sustain": 0, "release_ms": 90}
+      },
+      {
+        "id": "palm",
+        "type": "amp",
+        "inputs": {"in": "skin", "gain": "one"},
+        "params": {"velocity": 0.9}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["ring", "palm"]},
+        "params": {"velocity": 0.7}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "booth",
+        "type": "room",
+        "inputs": {"in": "voices"},
+        "params": {
+          "width_m": 5,
+          "depth_m": 6,
+          "height_m": 2.8,
+          "source_x": 0.45,
+          "absorb_low": 0.5,
+          "absorb_mid": 0.3,
+          "absorb_high": 0.3,
+          "mix": 0.12
+        }
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "booth"}, "params": {"pan": -0.045}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "trim"},
+        "params": {"ceiling_db": -3.5, "release_ms": 60}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.accent", "to": "palm.level_db", "amount": 18},
+      {"from": "note.random", "to": "j1.stretch", "amount": -0.02},
+      {"from": "note.random", "to": "j2.stretch", "amount": 0.02},
+      {"from": "note.random", "to": "j3.stretch", "amount": -0.025}
+    ],
+    "macros": [
+      {
+        "name": "Jingles",
+        "help": "a few to a full ring",
+        "default": 0.5,
+        "maps": [
+          {"to": "hits.density", "min": 120, "max": 2200, "curve": 2},
+          {"to": "shake.level_db", "min": 24, "max": 13}
+        ]
+      },
+      {
+        "name": "Ring",
+        "help": "dry tin to long brass",
+        "default": 0.58,
+        "maps": [
+          {"to": "j1.decay_s", "min": 0.08, "max": 0.9, "curve": 1.5},
+          {"to": "j2.decay_s", "min": 0.08, "max": 0.9, "curve": 1.5},
+          {"to": "j3.decay_s", "min": 0.08, "max": 0.9, "curve": 1.5},
+          {"to": "j1.release_s", "min": 0.08, "max": 0.9, "curve": 1.5},
+          {"to": "j2.release_s", "min": 0.08, "max": 0.9, "curve": 1.5},
+          {"to": "j3.release_s", "min": 0.08, "max": 0.9, "curve": 1.5},
+          {"to": "out.level_db", "min": 4, "max": -4}
+        ]
+      },
+      {
+        "name": "Stroke",
+        "help": "a flick to a slow shake",
+        "default": 0.35,
+        "maps": [
+          {"to": "throw.attack_ms", "min": 1, "max": 70, "curve": 1.4},
+          {"to": "throw.decay_ms", "min": 70, "max": 260},
+          {"to": "throw.release_ms", "min": 70, "max": 260},
+          {"to": "trim.level_db", "min": 6, "max": 0}
+        ]
+      },
+      {
+        "name": "Palm",
+        "help": "shaken in the air to beaten on the hand",
+        "default": 0.45,
+        "maps": [{"to": "palm.level_db", "min": -50, "max": -24, "curve": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 10,
+    "bpm": 112,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 0.2, "note": "C4", "velocity": 0.95},
+      {"bar": 0, "beat": 0.27, "length_beats": 0.2, "note": "B3", "velocity": 0.3},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.2, "note": "C#4", "velocity": 0.5},
+      {"bar": 0, "beat": 0.77, "length_beats": 0.2, "note": "B3", "velocity": 0.35},
+      {"bar": 0, "beat": 1.0, "length_beats": 0.2, "note": "C4", "velocity": 1, "accent": 1},
+      {"bar": 0, "beat": 1.27, "length_beats": 0.2, "note": "B3", "velocity": 0.3},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.2, "note": "C#4", "velocity": 0.55},
+      {"bar": 0, "beat": 1.77, "length_beats": 0.2, "note": "B3", "velocity": 0.4},
+      {"bar": 0, "beat": 2.0, "length_beats": 0.2, "note": "C4", "velocity": 0.95},
+      {"bar": 0, "beat": 2.27, "length_beats": 0.2, "note": "B3", "velocity": 0.3},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.2, "note": "C#4", "velocity": 0.5},
+      {"bar": 0, "beat": 2.77, "length_beats": 0.2, "note": "B3", "velocity": 0.35},
+      {"bar": 0, "beat": 3.0, "length_beats": 0.2, "note": "C4", "velocity": 1, "accent": 1},
+      {"bar": 0, "beat": 3.27, "length_beats": 0.2, "note": "B3", "velocity": 0.3},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.2, "note": "C#4", "velocity": 0.55},
+      {"bar": 0, "beat": 3.77, "length_beats": 0.2, "note": "B3", "velocity": 0.4},
+      {"bar": 1, "beat": 0.0, "length_beats": 0.2, "note": "C4", "velocity": 0.95},
+      {"bar": 1, "beat": 0.27, "length_beats": 0.2, "note": "B3", "velocity": 0.3},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.2, "note": "C#4", "velocity": 0.5},
+      {"bar": 1, "beat": 0.77, "length_beats": 0.2, "note": "B3", "velocity": 0.35},
+      {"bar": 1, "beat": 1.0, "length_beats": 0.2, "note": "C4", "velocity": 1, "accent": 1},
+      {"bar": 1, "beat": 1.27, "length_beats": 0.2, "note": "B3", "velocity": 0.3},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.2, "note": "C#4", "velocity": 0.55},
+      {"bar": 1, "beat": 1.77, "length_beats": 0.2, "note": "B3", "velocity": 0.4},
+      {"bar": 1, "beat": 2.0, "length_beats": 0.2, "note": "C4", "velocity": 0.95},
+      {"bar": 1, "beat": 2.27, "length_beats": 0.2, "note": "B3", "velocity": 0.3},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.2, "note": "C#4", "velocity": 0.5},
+      {"bar": 1, "beat": 2.77, "length_beats": 0.2, "note": "B3", "velocity": 0.35},
+      {"bar": 1, "beat": 3.0, "length_beats": 0.12, "note": "C4", "velocity": 0.3},
+      {"bar": 1, "beat": 3.125, "length_beats": 0.12, "note": "B3", "velocity": 0.37},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.12, "note": "C4", "velocity": 0.44},
+      {"bar": 1, "beat": 3.375, "length_beats": 0.12, "note": "B3", "velocity": 0.51},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.12, "note": "C4", "velocity": 0.58},
+      {"bar": 1, "beat": 3.625, "length_beats": 0.12, "note": "B3", "velocity": 0.65},
+      {"bar": 1, "beat": 3.75, "length_beats": 0.12, "note": "C4", "velocity": 0.72},
+      {"bar": 1, "beat": 3.875, "length_beats": 0.12, "note": "B3", "velocity": 0.79},
+      {"bar": 2, "beat": 0, "length_beats": 0.3, "note": "C4", "velocity": 1, "accent": 1}
+    ]
+  }
+}

@@ -1,0 +1,231 @@
+{
+  "about": "short nasal keys through two resonances that travel from side to side and keep travelling across the notes, for riffs of single notes",
+  "instrument": {
+    "format": 1,
+    "voice": {"mode": "poly", "polyphony": 8},
+    "voice_nodes": [
+      {"id": "pulse", "type": "osc", "params": {"wave": "pulse", "width": 0.09006, "tune_st": -12}},
+      {
+        "id": "body_filter",
+        "type": "filter",
+        "inputs": {"in": "pulse"},
+        "params": {"mode": "lowpass", "resonance": 0, "cutoff_hz": 20}
+      },
+      {"id": "bite_filter", "type": "filter", "inputs": {"in": "pulse"}, "params": {"mode": "lowpass", "resonance": 0}},
+      {
+        "id": "closing",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 1}, {"at": 25, "value": 1}, {"at": 70, "value": 1}, {"at": 100, "value": 0.826},
+            {"at": 140, "value": 0.8}, {"at": 200, "value": 0.661}, {"at": 280, "value": 0.503},
+            {"at": 400, "value": 0.099}, {"at": 430, "value": 0}
+          ]
+        }
+      },
+      {
+        "id": "body_env",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0.456}, {"at": 25, "value": 0.456}, {"at": 70, "value": 0.72},
+            {"at": 100, "value": 0.346}, {"at": 140, "value": 0.432}, {"at": 200, "value": 0.371},
+            {"at": 280, "value": 0.224}, {"at": 400, "value": 0.213}, {"at": 430, "value": 0.405}
+          ]
+        }
+      },
+      {
+        "id": "bite_env",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0.456}, {"at": 25, "value": 0.456}, {"at": 70, "value": 0.391},
+            {"at": 100, "value": 0.304}, {"at": 140, "value": 0.217}, {"at": 200, "value": 0.087},
+            {"at": 280, "value": 0.086}, {"at": 400, "value": 0.026}, {"at": 430, "value": 0.081}
+          ]
+        }
+      },
+      {
+        "id": "body",
+        "type": "amp",
+        "inputs": {"in": "body_filter", "gain": "body_env"},
+        "params": {"level_db": -4.1, "velocity": 0}
+      },
+      {"id": "bite", "type": "amp", "inputs": {"in": "bite_filter", "gain": "bite_env"}, "params": {"velocity": 0}},
+      {"id": "release", "type": "adsr", "params": {"attack_ms": 1, "decay_ms": 10, "sustain": 1, "release_ms": 287}},
+      {"id": "out_amp", "type": "amp", "inputs": {"in": ["body", "bite"], "gain": "release"}, "params": {}}
+    ],
+    "voice_out": "out_amp",
+    "shared_nodes": [
+      {"id": "sway_left", "type": "lfo", "params": {"phase": 0.239}},
+      {"id": "sway_right", "type": "lfo", "params": {"phase": 0.494}},
+      {"id": "sway_fast", "type": "lfo", "params": {"phase": 0.727}},
+      {
+        "id": "lower_left_a",
+        "type": "filter",
+        "inputs": {"in": "voices"},
+        "params": {"mode": "bandpass", "resonance": 0.6574}
+      },
+      {
+        "id": "lower_left",
+        "type": "filter",
+        "inputs": {"in": "lower_left_a"},
+        "params": {"mode": "bandpass", "resonance": 0.6574}
+      },
+      {
+        "id": "upper_left_a",
+        "type": "filter",
+        "inputs": {"in": "voices"},
+        "params": {"mode": "bandpass", "resonance": 0.6446}
+      },
+      {
+        "id": "upper_left",
+        "type": "filter",
+        "inputs": {"in": "upper_left_a"},
+        "params": {"mode": "bandpass", "resonance": 0.6446}
+      },
+      {
+        "id": "left",
+        "type": "amp",
+        "inputs": {"in": ["lower_left", {"from": "upper_left", "gain_db": -2.802}]},
+        "params": {"pan": -1}
+      },
+      {
+        "id": "lower_right_a",
+        "type": "filter",
+        "inputs": {"in": "voices"},
+        "params": {"mode": "bandpass", "resonance": 0.6574}
+      },
+      {
+        "id": "lower_right",
+        "type": "filter",
+        "inputs": {"in": "lower_right_a"},
+        "params": {"mode": "bandpass", "resonance": 0.6574}
+      },
+      {
+        "id": "upper_right_a",
+        "type": "filter",
+        "inputs": {"in": "voices"},
+        "params": {"mode": "bandpass", "resonance": 0.6446}
+      },
+      {
+        "id": "upper_right",
+        "type": "filter",
+        "inputs": {"in": "upper_right_a"},
+        "params": {"mode": "bandpass", "resonance": 0.6446}
+      },
+      {
+        "id": "right",
+        "type": "amp",
+        "inputs": {"in": ["lower_right", {"from": "upper_right", "gain_db": -2.802}]},
+        "params": {"pan": 1}
+      },
+      {
+        "id": "tone",
+        "type": "eq",
+        "inputs": {"in": ["left", "right"]},
+        "params": {"low_db": 0.9, "low_hz": 400, "high_db": 3.2, "high_hz": 3000}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "tone"}, "params": {"level_db": 10.0}},
+      {"id": "limiter", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+    ],
+    "out": "limiter",
+    "modulation": [
+      {"from": "closing", "to": "body_filter.cutoff_hz", "amount": 3.87},
+      {"from": "closing", "to": "bite_filter.cutoff_hz", "amount": 2.77},
+      {"from": "note.velocity", "to": "body_filter.cutoff_hz", "amount": 2.89},
+      {"from": "note.velocity", "to": "bite_filter.cutoff_hz", "amount": 2.89},
+      {"from": "sway_left", "to": "lower_left_a.cutoff_hz", "amount": 0.625},
+      {"from": "sway_fast", "to": "lower_left_a.cutoff_hz", "amount": 1.028},
+      {"from": "sway_left", "to": "lower_left.cutoff_hz", "amount": 0.625},
+      {"from": "sway_fast", "to": "lower_left.cutoff_hz", "amount": 1.028},
+      {"from": "sway_left", "to": "upper_left_a.cutoff_hz", "amount": -0.196},
+      {"from": "sway_fast", "to": "upper_left_a.cutoff_hz", "amount": -0.389},
+      {"from": "sway_left", "to": "upper_left.cutoff_hz", "amount": -0.196},
+      {"from": "sway_fast", "to": "upper_left.cutoff_hz", "amount": -0.389},
+      {"from": "sway_right", "to": "lower_right_a.cutoff_hz", "amount": 0.625},
+      {"from": "sway_fast", "to": "lower_right_a.cutoff_hz", "amount": -1.028},
+      {"from": "sway_right", "to": "lower_right.cutoff_hz", "amount": 0.625},
+      {"from": "sway_fast", "to": "lower_right.cutoff_hz", "amount": -1.028},
+      {"from": "sway_right", "to": "upper_right_a.cutoff_hz", "amount": -0.196},
+      {"from": "sway_fast", "to": "upper_right_a.cutoff_hz", "amount": 0.389},
+      {"from": "sway_right", "to": "upper_right.cutoff_hz", "amount": -0.196},
+      {"from": "sway_fast", "to": "upper_right.cutoff_hz", "amount": 0.389}
+    ],
+    "name": "Swaying keys",
+    "macros": [
+      {
+        "name": "Bite",
+        "help": "how hard and bright each note starts: from a dull thud to a sharp snap",
+        "default": 0.5,
+        "maps": [
+          {"to": "bite_filter.cutoff_hz", "min": 28, "max": 443.2},
+          {"to": "bite.level_db", "min": -20, "max": 3.8},
+          {"to": "out_amp.level_db", "min": 2.5, "max": -2.5}
+        ]
+      },
+      {
+        "name": "Mouth",
+        "help": "where the two resonances sit: low and closed, or high and open",
+        "default": 0.5,
+        "maps": [
+          {"to": "lower_left_a.cutoff_hz", "min": 370, "max": 1161},
+          {"to": "lower_left.cutoff_hz", "min": 370, "max": 1161},
+          {"to": "lower_right_a.cutoff_hz", "min": 370, "max": 1161},
+          {"to": "lower_right.cutoff_hz", "min": 370, "max": 1161},
+          {"to": "upper_left_a.cutoff_hz", "min": 1560, "max": 3510},
+          {"to": "upper_left.cutoff_hz", "min": 1560, "max": 3510},
+          {"to": "upper_right_a.cutoff_hz", "min": 1560, "max": 3510},
+          {"to": "upper_right.cutoff_hz", "min": 1560, "max": 3510},
+          {"to": "left.level_db", "min": -2.5, "max": 2.5},
+          {"to": "right.level_db", "min": -2.5, "max": 2.5}
+        ]
+      },
+      {
+        "name": "Sway",
+        "help": "how far the resonances travel: standing still to a wide swing",
+        "default": 0.7,
+        "maps": [
+          {"to": "sway_left.depth", "min": 0, "max": 1},
+          {"to": "sway_right.depth", "min": 0, "max": 1},
+          {"to": "sway_fast.depth", "min": 0, "max": 1}
+        ]
+      },
+      {
+        "name": "Pace",
+        "help": "how fast they travel, from a slow drift to a quick wobble",
+        "default": 0.5,
+        "maps": [
+          {"to": "sway_left.rate_hz", "min": 0.1, "max": 1.843},
+          {"to": "sway_right.rate_hz", "min": 0.1, "max": 1.843},
+          {"to": "sway_fast.rate_hz", "min": 0.2, "max": 3.686}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 104,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.35, "note": "D3", "velocity": 1},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.25, "note": "D3", "velocity": 0.45},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "A3", "velocity": 0.8},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.25, "note": "C4", "velocity": 0.6},
+      {"bar": 0, "beat": 3, "length_beats": 0.6, "note": "F3", "velocity": 0.9},
+      {"bar": 1, "beat": 0, "length_beats": 0.35, "note": "G3", "velocity": 0.95},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.25, "note": "D3", "velocity": 0.5},
+      {"bar": 1, "beat": 1.5, "length_beats": 1.8, "note": "A3", "velocity": 1},
+      {"bar": 2, "beat": 0, "length_beats": 0.35, "note": "Bb2", "velocity": 1},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.25, "note": "Bb3", "velocity": 0.45},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "F3", "velocity": 0.8},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.25, "note": "A3", "velocity": 0.6},
+      {"bar": 2, "beat": 3, "length_beats": 0.6, "note": "D4", "velocity": 0.9},
+      {"bar": 3, "beat": 0, "length_beats": 0.35, "note": "C4", "velocity": 0.85},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.25, "note": "G3", "velocity": 0.55},
+      {"bar": 3, "beat": 1.25, "length_beats": 2.2, "note": "D3", "velocity": 1}
+    ]
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "about": "a four to the floor kick with its own rolling low tail: its echoes a sixteenth apart melt into a small dark room under it, and each kick pushes the tail out of the way",
+  "instrument": {
+    "format": 1,
+    "name": "Rumble kick",
+    "voice": {"polyphony": 4},
+    "voice_nodes": [
+      {
+        "id": "fall",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 1, "curve": "ease_out"},
+            {"at": 10, "value": 0.45, "curve": "ease_out"},
+            {"at": 45, "value": 0.1, "curve": "ease_out"},
+            {"at": 110, "value": 0}
+          ]
+        }
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 0.8, "hold_ms": 40, "sustain": 0, "release_ms": 140, "curve": 0.5}
+      },
+      {"id": "tone", "type": "osc", "params": {"wave": "sine", "phase": 0.0}},
+      {
+        "id": "push",
+        "type": "drive",
+        "inputs": {"in": "tone"},
+        "params": {"shape": "tape", "drive_db": 10}
+      },
+      {
+        "id": "body",
+        "type": "amp",
+        "inputs": {"in": "push", "gain": "env"},
+        "params": {"velocity": 0.7}
+      },
+      {"id": "grit", "type": "noise", "params": {"color": "pink"}},
+      {
+        "id": "tenv",
+        "type": "adsr",
+        "params": {"attack_ms": 0.2, "decay_ms": 9, "sustain": 0, "release_ms": 8}
+      },
+      {
+        "id": "tap",
+        "type": "filter",
+        "inputs": {"in": "grit"},
+        "params": {"mode": "bandpass", "cutoff_hz": 2300, "resonance": 0.2}
+      },
+      {
+        "id": "click",
+        "type": "amp",
+        "inputs": {"in": "tap", "gain": "tenv"},
+        "params": {"velocity": 1}
+      }
+    ],
+    "voice_out": "body",
+    "voice_buses": {"click": "click"},
+    "shared_nodes": [
+      {
+        "id": "steps",
+        "type": "delay",
+        "inputs": {"in": ["voices", {"from": "voices.click", "gain_db": 6}]},
+        "params": {
+          "time_beats": 0.25,
+          "feedback": 0.5,
+          "lowcut_hz": 20,
+          "highcut_hz": 900,
+          "mix": 1
+        }
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "steps"},
+        "params": {
+          "character": "room",
+          "decay_s": 0.7,
+          "size": 0.8,
+          "predelay_ms": 0,
+          "damping_hz": 700,
+          "lowcut_hz": 20,
+          "motion": 0.2,
+          "mix": 1
+        }
+      },
+      {"id": "middle", "type": "to_mono", "inputs": {"in": "hall"}},
+      {
+        "id": "grind",
+        "type": "drive",
+        "inputs": {"in": "middle"},
+        "params": {"shape": "tanh", "drive_db": 14}
+      },
+      {
+        "id": "lid",
+        "type": "filter",
+        "inputs": {"in": "grind"},
+        "params": {"slope": "24", "resonance": 0.15}
+      },
+      {
+        "id": "floor",
+        "type": "filter",
+        "inputs": {"in": "lid"},
+        "params": {"mode": "highpass", "slope": "12", "cutoff_hz": 34, "resonance": 0.1}
+      },
+      {
+        "id": "pump",
+        "type": "duck",
+        "inputs": {"in": "floor"},
+        "params": {"depth_db": 36, "attack_ms": 1, "hold_ms": 70, "release_ms": 90}
+      },
+      {
+        "id": "sway",
+        "type": "duck",
+        "inputs": {"in": "pump"},
+        "params": {
+          "every_beats": 0.25,
+          "offset_beats": 0.14,
+          "depth_db": 7,
+          "attack_ms": 25,
+          "hold_ms": 5,
+          "release_ms": 55
+        }
+      },
+      {"id": "roll", "type": "amp", "inputs": {"in": "sway"}},
+      {
+        "id": "sum",
+        "type": "amp",
+        "inputs": {"in": ["voices", "voices.click", "roll"]},
+        "params": {"level_db": -4}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "sum"},
+        "params": {"ceiling_db": -4, "lookahead_ms": 10, "release_ms": 120}
+      }
+    ],
+    "out": "lim",
+    "modulation": [{"from": "fall", "to": "tone.tune_st", "amount": 40}],
+    "macros": [
+      {
+        "name": "Rumble",
+        "help": "a dry kick to a loud tail under it",
+        "default": 0.6,
+        "maps": [{"to": "roll.level_db", "min": -4, "max": 7.5, "curve": 0.7}]
+      },
+      {
+        "name": "Depth",
+        "help": "a dark tail under the kick to an open growl",
+        "default": 0.35,
+        "maps": [{"to": "lid.cutoff_hz", "min": 65, "max": 300}]
+      },
+      {
+        "name": "Length",
+        "help": "a short kick to a long one",
+        "default": 0.4,
+        "maps": [{"to": "env.decay_ms", "min": 120, "max": 420}]
+      },
+      {
+        "name": "Click",
+        "help": "soft to a hard beater",
+        "default": 0.4,
+        "maps": [{"to": "click.level_db", "min": -4, "max": 14}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 134,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 0, "beat": 1, "length_beats": 0.4, "note": "F1", "velocity": 0.9},
+      {"bar": 0, "beat": 2, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 0, "beat": 3, "length_beats": 0.4, "note": "F1", "velocity": 0.9},
+      {"bar": 1, "beat": 0, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 1, "beat": 1, "length_beats": 0.4, "note": "F1", "velocity": 0.9},
+      {"bar": 1, "beat": 2, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 1, "beat": 3, "length_beats": 0.4, "note": "F1", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 2, "beat": 1, "length_beats": 0.4, "note": "F1", "velocity": 0.9},
+      {"bar": 2, "beat": 2, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 2, "beat": 3, "length_beats": 0.4, "note": "F1", "velocity": 0.9},
+      {"bar": 3, "beat": 0, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 3, "beat": 1, "length_beats": 0.4, "note": "F1", "velocity": 0.9},
+      {"bar": 3, "beat": 2, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 3, "beat": 3, "length_beats": 0.4, "note": "F1", "velocity": 0.9}
+    ]
+  }
+}

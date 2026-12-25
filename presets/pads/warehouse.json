@@ -1,0 +1,144 @@
+{
+  "about": "a dark held note for the back of a room: machine hum behind a slow filter that opens and shuts once in four bars, air in a duct over it and a plain low sine under it; it breathes on the beat",
+  "instrument": {
+    "format": 1,
+    "name": "Warehouse",
+    "voice": {"polyphony": 2},
+    "voice_nodes": [
+      {"id": "floor", "type": "osc", "params": {"wave": "sine", "phase": 0.0}},
+      {
+        "id": "hum",
+        "type": "osc",
+        "params": {
+          "wave": "saw",
+          "unison": 2,
+          "detune_cents": 7,
+          "ratio": 2,
+          "spread": 0.0,
+          "phase_mode": "free"
+        }
+      },
+      {
+        "id": "pipe",
+        "type": "osc",
+        "params": {"wave": "pulse", "width": 0.35, "phase_mode": "free", "fine_cents": 4}
+      },
+      {"id": "air", "type": "noise", "params": {"color": "pink", "stereo": true}},
+      {"id": "slow", "type": "lfo", "params": {"every": 16, "phase": 0.75}},
+      {"id": "mid", "type": "lfo", "params": {"every": 8, "shape": "triangle"}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 300, "sustain": 1, "release_ms": 900}},
+      {
+        "id": "wall",
+        "type": "ladder",
+        "inputs": {"in": ["hum", {"from": "pipe", "gain_db": -2}]},
+        "params": {"bass_keep": 0.3, "drive_db": 6}
+      },
+      {
+        "id": "vent",
+        "type": "filter",
+        "inputs": {"in": "air"},
+        "params": {"mode": "bandpass", "cutoff_hz": 420, "resonance": 0.75}
+      },
+      {
+        "id": "deep",
+        "type": "amp",
+        "inputs": {"in": "floor", "gain": "env"},
+        "params": {"level_db": -15, "velocity": 0.5}
+      },
+      {
+        "id": "hall",
+        "type": "amp",
+        "inputs": {"in": ["wall", {"from": "vent", "gain_db": -12}], "gain": "env"},
+        "params": {"level_db": -2, "velocity": 0.5}
+      }
+    ],
+    "voice_out": "hall",
+    "voice_buses": {"deep": "deep"},
+    "shared_nodes": [
+      {
+        "id": "cut",
+        "type": "filter",
+        "inputs": {"in": "voices"},
+        "params": {"mode": "highpass", "cutoff_hz": 80}
+      },
+      {
+        "id": "turn",
+        "type": "phaser",
+        "inputs": {"in": "cut"},
+        "params": {
+          "stages": "6",
+          "rate_hz": 0.13,
+          "center_hz": 500,
+          "depth_oct": 1.2,
+          "feedback": 0.35,
+          "spread": 0.2,
+          "mix": 0.6
+        }
+      },
+      {
+        "id": "space",
+        "type": "reverb",
+        "inputs": {"in": "turn"},
+        "params": {
+          "character": "hall",
+          "decay_s": 4,
+          "size": 1.5,
+          "lowcut_hz": 140,
+          "damping_hz": 2200
+        }
+      },
+      {
+        "id": "sides",
+        "type": "width",
+        "inputs": {"in": "space"},
+        "params": {"mono_below_hz": 160}
+      },
+      {
+        "id": "pump",
+        "type": "duck",
+        "inputs": {"in": ["sides", "voices.deep"]},
+        "params": {"attack_ms": 18, "hold_ms": 15, "release_ms": 300}
+      },
+      {"id": "out", "type": "amp", "inputs": {"in": "pump"}, "params": {"level_db": 0}}
+    ],
+    "out": "out",
+    "modulation": [
+      {"from": "slow", "to": "wall.cutoff_hz", "amount": 1.1},
+      {"from": "mid", "to": "wall.cutoff_hz", "amount": 0.35},
+      {"from": "mid", "to": "vent.cutoff_hz", "amount": 0.8},
+      {"from": "slow", "to": "pipe.width", "amount": 0.2}
+    ],
+    "macros": [
+      {
+        "name": "Light",
+        "help": "doors shut to doors open",
+        "default": 0.5,
+        "maps": [{"to": "wall.cutoff_hz", "min": 190, "max": 1100, "curve": 1.2}]
+      },
+      {
+        "name": "Hum",
+        "help": "a dull wall to a ringing one",
+        "default": 0.4,
+        "maps": [{"to": "wall.resonance", "min": 0.1, "max": 0.8}]
+      },
+      {
+        "name": "Distance",
+        "help": "near to the far end of the hall",
+        "default": 0.45,
+        "maps": [{"to": "space.mix", "min": 0, "max": 0.7}]
+      },
+      {
+        "name": "Pump",
+        "help": "steady to breathing on the beat",
+        "default": 0.4,
+        "maps": [{"to": "pump.depth_db", "min": 0, "max": 14}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 130,
+    "seed": 1,
+    "notes": [{"bar": 0, "beat": 0, "length_beats": 16, "note": "F1", "velocity": 0.9}]
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "about": "a double bass plucked with the side of a finger: a soft thud, then a dark string that sinks into the wood; an accent of 1 is a dead note under the left hand",
+  "instrument": {
+    "format": 1,
+    "name": "Upright bass",
+    "voice": {"mode": "poly", "polyphony": 6},
+    "voice_nodes": [
+      {
+        "id": "string",
+        "type": "resonator",
+        "params": {"model": "string", "strike": 0.21, "release_s": 0.1}
+      },
+      {
+        "id": "wire",
+        "type": "pluck",
+        "params": {"brightness": 0.5, "pick": 0.2, "decay_s": 1.6, "release_s": 0.08}
+      },
+      {
+        "id": "growl",
+        "type": "filter",
+        "inputs": {"in": "wire"},
+        "params": {"mode": "highpass", "cutoff_hz": 220}
+      },
+      {
+        "id": "tone",
+        "type": "filter",
+        "inputs": {"in": ["string", {"from": "growl", "gain_db": -7}]},
+        "params": {"key_track": 0.4, "resonance": 0}
+      },
+      {"id": "skin", "type": "noise", "params": {"color": "pink"}},
+      {
+        "id": "senv",
+        "type": "adsr",
+        "params": {"attack_ms": 2, "decay_ms": 55, "sustain": 0, "release_ms": 40}
+      },
+      {
+        "id": "scuff",
+        "type": "amp",
+        "inputs": {"in": "skin", "gain": "senv"},
+        "params": {"level_db": 12}
+      },
+      {
+        "id": "pad",
+        "type": "filter",
+        "inputs": {"in": "scuff"},
+        "params": {"mode": "bandpass", "resonance": 0.15}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["tone", "pad"]},
+        "params": {"velocity": 0.6, "level_db": -4}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "box",
+        "type": "body",
+        "inputs": {"in": "voices"},
+        "params": {"model": "classical", "size": 1.9, "brightness": 0.5}
+      },
+      {
+        "id": "booth",
+        "type": "room",
+        "inputs": {"in": "box"},
+        "params": {
+          "width_m": 4.5,
+          "depth_m": 5.5,
+          "height_m": 2.8,
+          "absorb_low": 0.35,
+          "absorb_mid": 0.3,
+          "absorb_high": 0.5
+        }
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "booth"}, "params": {"lowcut_hz": 32}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -3.5, "lookahead_ms": 10, "release_ms": 200}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.velocity", "to": "string.hardness", "amount": 0.22},
+      {"from": "note.velocity", "to": "wire.hardness", "amount": 0.4},
+      {"from": "note.velocity", "to": "tone.cutoff_hz", "amount": 1.1},
+      {"from": "note.accent", "to": "string.decay_s", "amount": -4.5},
+      {"from": "note.accent", "to": "wire.mute", "amount": 0.85},
+      {"from": "note.random", "to": "string.strike", "amount": 0.02},
+      {"from": "note.key", "to": "string.decay_s", "amount": -1.2}
+    ],
+    "macros": [
+      {
+        "name": "Finger",
+        "help": "the soft pad of the finger to its hard tip",
+        "default": 0.4,
+        "maps": [
+          {"to": "tone.cutoff_hz", "min": 700, "max": 5500, "curve": 1.3},
+          {"to": "string.hardness", "min": 0.05, "max": 0.4},
+          {"to": "pad.cutoff_hz", "min": 350, "max": 1500}
+        ]
+      },
+      {
+        "name": "Sustain",
+        "help": "gut strings to steel ones",
+        "default": 0.5,
+        "maps": [
+          {"to": "string.decay_s", "min": 1.5, "max": 9, "curve": 1.4},
+          {"to": "string.damping", "min": 0.75, "max": 0.25}
+        ]
+      },
+      {
+        "name": "Wood",
+        "help": "how much the box answers",
+        "default": 0.5,
+        "maps": [
+          {"to": "box.resonance", "min": 0.2, "max": 0.65},
+          {"to": "box.mix", "min": 0.1, "max": 0.8}
+        ]
+      },
+      {
+        "name": "Room",
+        "help": "dry to a small room",
+        "default": 0.3,
+        "maps": [{"to": "booth.mix", "min": 0, "max": 0.4}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 16,
+    "bpm": 126,
+    "seed": 4,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.95, "note": "D2", "velocity": 0.9, "string": 3},
+      {"bar": 0, "beat": 1, "length_beats": 0.9, "note": "F2", "velocity": 0.72, "string": 3},
+      {"bar": 0, "beat": 2, "length_beats": 0.95, "note": "A2", "velocity": 0.82, "string": 2},
+      {"bar": 0, "beat": 3, "length_beats": 0.6, "note": "C3", "velocity": 0.7, "string": 1},
+      {
+        "bar": 0,
+        "beat": 3.6667,
+        "length_beats": 0.25,
+        "note": "A2",
+        "velocity": 0.4,
+        "string": 2,
+        "accent": 1
+      },
+      {"bar": 1, "beat": 0, "length_beats": 0.95, "note": "B2", "velocity": 0.88, "string": 1},
+      {"bar": 1, "beat": 1, "length_beats": 0.9, "note": "A2", "velocity": 0.7, "string": 2},
+      {"bar": 1, "beat": 2, "length_beats": 0.6, "note": "G2", "velocity": 0.85, "string": 2},
+      {
+        "bar": 1,
+        "beat": 2.6667,
+        "length_beats": 0.25,
+        "note": "D2",
+        "velocity": 0.42,
+        "string": 3,
+        "accent": 1
+      },
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "note": "F2", "velocity": 0.75, "string": 3},
+      {"bar": 2, "beat": 0, "length_beats": 0.95, "note": "E2", "velocity": 0.9, "string": 3},
+      {"bar": 2, "beat": 1, "length_beats": 0.9, "note": "G2", "velocity": 0.72, "string": 2},
+      {"bar": 2, "beat": 2, "length_beats": 0.6, "note": "A#2", "velocity": 0.86, "string": 1},
+      {
+        "bar": 2,
+        "beat": 2.6667,
+        "length_beats": 0.3,
+        "note": "G2",
+        "velocity": 0.4,
+        "string": 2,
+        "accent": 1
+      },
+      {"bar": 2, "beat": 3, "length_beats": 0.9, "note": "C#2", "velocity": 0.78, "string": 4},
+      {"bar": 3, "beat": 0, "length_beats": 1.6, "note": "D2", "velocity": 0.95, "string": 3},
+      {"bar": 3, "beat": 1.6833, "length_beats": 0.3, "note": "C2", "velocity": 0.55, "string": 4},
+      {
+        "bar": 3,
+        "beat": 2,
+        "length_beats": 2,
+        "note": "A1",
+        "velocity": 0.95,
+        "string": 4,
+        "bend": [{"beat": 0, "value": -1, "curve": "ease_out"}, {"beat": 0.18, "value": 0}]
+      }
+    ]
+  }
+}

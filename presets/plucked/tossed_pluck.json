@@ -1,0 +1,188 @@
+{
+  "about": "a wide, bright pluck that snaps shut to a soft hum; each note lands at another place between the sides, with echoes on the half beats",
+  "instrument": {
+    "format": 1,
+    "name": "Tossed pluck",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {"id": "right", "type": "osc", "params": {"wave": "saw", "phase_mode": "random", "fine_cents": -4.7}},
+      {"id": "left", "type": "osc", "params": {"wave": "saw", "phase_mode": "random", "fine_cents": 1.4}},
+      {"id": "tossed", "type": "osc", "params": {"wave": "saw", "phase_mode": "random", "fine_cents": 7.2}},
+      {
+        "id": "right_at",
+        "type": "amp",
+        "inputs": {"in": "right"},
+        "params": {"pan": 0.59, "level_db": 0.97, "velocity": 0}
+      },
+      {
+        "id": "left_at",
+        "type": "amp",
+        "inputs": {"in": "left"},
+        "params": {"pan": -0.59, "level_db": 0.97, "velocity": 0}
+      },
+      {"id": "waver", "type": "lfo", "params": {"rate_hz": 5.82}},
+      {
+        "id": "dice",
+        "type": "lfo",
+        "params": {"shape": "sample_hold", "rate_hz": 0.01, "start": "note", "depth": 0.93}
+      },
+      {"id": "throw", "type": "amp", "inputs": {"in": "tossed", "gain": "dice"}, "params": {"velocity": 0}},
+      {"id": "minus", "type": "osc", "params": {"wave": "sine", "ratio": 0, "phase": 0.75}},
+      {"id": "throw_back", "type": "ring", "inputs": {"in": "throw", "by": "minus"}},
+      {
+        "id": "tossed_l",
+        "type": "amp",
+        "inputs": {"in": [{"from": "tossed", "gain_db": -6}, {"from": "throw", "gain_db": 1.4}]},
+        "params": {"pan": -1, "level_db": 3.01, "velocity": 0}
+      },
+      {
+        "id": "tossed_r",
+        "type": "amp",
+        "inputs": {"in": [{"from": "tossed", "gain_db": -6}, {"from": "throw_back", "gain_db": 1.4}]},
+        "params": {"pan": 1, "level_db": 3.01, "velocity": 0}
+      },
+      {
+        "id": "lid",
+        "type": "filter",
+        "inputs": {"in": ["right_at", "left_at", "tossed_l", "tossed_r"]},
+        "params": {"mode": "lowpass", "slope": "12", "resonance": 0.258}
+      },
+      {"id": "shut", "type": "adsr", "params": {"attack_ms": 0.1, "sustain": 0, "curve": 0}},
+      {
+        "id": "fade",
+        "type": "adsr",
+        "params": {"attack_ms": 0.1, "curve": 0, "sustain": 0.5053, "decay_ms": 3029, "release_ms": 1226}
+      },
+      {"id": "gate", "type": "adsr", "params": {"attack_ms": 1.1, "sustain": 1, "release_ms": 1500, "curve": 0}},
+      {"id": "level", "type": "amp", "inputs": {"in": "lid", "gain": "gate"}, "params": {"velocity": 1}},
+      {"id": "flip", "type": "ring", "inputs": {"in": "lid", "by": "minus"}},
+      {"id": "level_flip", "type": "amp", "inputs": {"in": "flip", "gain": "gate"}, "params": {"velocity": 1}}
+    ],
+    "voice_out": "level",
+    "modulation": [
+      {"from": "note.velocity", "to": "lid.cutoff_hz", "amount": 1.215},
+      {"from": "shut", "to": "lid.cutoff_hz", "amount": 6.41},
+      {"from": "fade", "to": "level.level_db", "amount": 70},
+      {"from": "waver", "to": "right.fine_cents", "amount": 3.7},
+      {"from": "waver", "to": "left.fine_cents", "amount": 3.7},
+      {"from": "waver", "to": "tossed.fine_cents", "amount": 3.7},
+      {"from": "fade", "to": "level_flip.level_db", "amount": 70}
+    ],
+    "voice_buses": {"flip": "level_flip"},
+    "shared_nodes": [
+      {
+        "id": "first",
+        "type": "delay",
+        "inputs": {"in": "voices"},
+        "params": {"time_beats": 0.5, "feedback": 0, "cross": 0, "mix": 1, "lowcut_hz": 10, "highcut_hz": 20000}
+      },
+      {"id": "first_in", "type": "width", "inputs": {"in": "first"}, "params": {"width": 0.6, "mono_below_hz": 0}},
+      {
+        "id": "second",
+        "type": "delay",
+        "inputs": {"in": "voices.flip"},
+        "params": {"time_beats": 1, "feedback": 0, "cross": 0, "mix": 1, "lowcut_hz": 10, "highcut_hz": 20000}
+      },
+      {"id": "second_in", "type": "width", "inputs": {"in": "second"}, "params": {"width": 0.36, "mono_below_hz": 0}},
+      {
+        "id": "bounce",
+        "type": "amp",
+        "inputs": {"in": ["first_in", {"from": "second_in", "gain_db": -6.8}]},
+        "params": {}
+      },
+      {
+        "id": "later",
+        "type": "delay",
+        "inputs": {"in": "bounce"},
+        "params": {"time_beats": 1, "cross": 0.32, "mix": 1, "lowcut_hz": 10, "highcut_hz": 20000}
+      },
+      {"id": "later_in", "type": "width", "inputs": {"in": "later"}, "params": {"width": 0.36, "mono_below_hz": 0}},
+      {
+        "id": "sum",
+        "type": "amp",
+        "inputs": {"in": ["voices", "bounce", {"from": "later_in", "gain_db": -13.6}]},
+        "params": {}
+      },
+      {"id": "shine", "type": "eq", "inputs": {"in": "sum"}, "params": {"high_db": 1.5, "high_hz": 800}},
+      {"id": "toss", "type": "width", "inputs": {"in": "shine"}, "params": {"mono_below_hz": 0}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "toss"}, "params": {"level_db": -14.5}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+    ],
+    "out": "lim",
+    "macros": [
+      {
+        "name": "Light",
+        "help": "what is left when a note has shut: a dark hum to an open buzz",
+        "default": 0.45,
+        "maps": [
+          {"to": "lid.cutoff_hz", "min": 60, "max": 1400, "curve": 1.026},
+          {"to": "lim.gain_db", "min": 5, "max": 1, "curve": 0.8681}
+        ]
+      },
+      {
+        "name": "Shut",
+        "help": "how soon a note shuts: a dry tick to a long, slow close",
+        "default": 0.4,
+        "maps": [
+          {"to": "shut.decay_ms", "min": 45, "max": 1400, "curve": 0.9615},
+          {"to": "shut.release_ms", "min": 100, "max": 3000, "curve": 0.964},
+          {"to": "level.level_db", "min": -76.21, "max": -79.71, "curve": 1.367},
+          {"to": "level_flip.level_db", "min": -76.21, "max": -79.71, "curve": 1.367}
+        ]
+      },
+      {
+        "name": "Toss",
+        "help": "how far apart the notes land: all in the middle to flung past the sides",
+        "default": 0.65,
+        "maps": [
+          {"to": "toss.width", "min": 0, "max": 1.5, "curve": 0.9412},
+          {"to": "sum.level_db", "min": 2.5, "max": -1.5, "curve": 1.091}
+        ]
+      },
+      {
+        "name": "Bounce",
+        "help": "the echoes on every half beat: none to a long row",
+        "default": 0.7,
+        "maps": [
+          {"to": "bounce.level_db", "min": -40, "max": -2, "curve": 0.4844},
+          {"to": "later.feedback", "min": 0, "max": 0.5, "curve": 2.446}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 127,
+    "seed": 4,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.7, "note": "B2", "velocity": 0.95},
+      {"bar": 0, "beat": 0.0, "length_beats": 0.3, "note": "F#4", "velocity": 0.85},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.3, "note": "B3", "velocity": 0.55},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.3, "note": "D4", "velocity": 0.8},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.3, "note": "A4", "velocity": 0.95},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.25, "note": "B3", "velocity": 0.45},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.4, "note": "D4", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 0.7, "note": "G2", "velocity": 0.95},
+      {"bar": 1, "beat": 0.0, "length_beats": 0.3, "note": "D4", "velocity": 0.85},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.3, "note": "B3", "velocity": 0.55},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.3, "note": "F#4", "velocity": 0.8},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.3, "note": "G4", "velocity": 0.95},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.25, "note": "B3", "velocity": 0.45},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.4, "note": "F#4", "velocity": 0.7},
+      {"bar": 2, "beat": 0, "length_beats": 0.7, "note": "E3", "velocity": 0.95},
+      {"bar": 2, "beat": 0.0, "length_beats": 0.3, "note": "B3", "velocity": 0.85},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.3, "note": "G4", "velocity": 0.55},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.3, "note": "D4", "velocity": 0.8},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.3, "note": "E4", "velocity": 0.95},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.25, "note": "G4", "velocity": 0.45},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.4, "note": "D4", "velocity": 0.7},
+      {"bar": 3, "beat": 0, "length_beats": 0.7, "note": "F#2", "velocity": 0.95},
+      {"bar": 3, "beat": 0.0, "length_beats": 0.3, "note": "C#4", "velocity": 0.85},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.3, "note": "A3", "velocity": 0.55},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.3, "note": "E4", "velocity": 0.8},
+      {"bar": 3, "beat": 2.25, "length_beats": 0.3, "note": "A4", "velocity": 0.95},
+      {"bar": 3, "beat": 2.75, "length_beats": 0.25, "note": "A3", "velocity": 0.45},
+      {"bar": 3, "beat": 3.5, "length_beats": 0.4, "note": "E4", "velocity": 0.7}
+    ]
+  }
+}

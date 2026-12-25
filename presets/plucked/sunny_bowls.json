@@ -1,0 +1,205 @@
+{
+  "about": "a struck tuned pan of metal; round, wavering, with a short clang",
+  "instrument": {
+    "format": 1,
+    "name": "Sunny bowls",
+    "voice": {"mode": "poly", "polyphony": 16},
+    "voice_nodes": [
+      {"id": "ring", "type": "adsr", "params": {"sustain": 0, "curve": 0.63}},
+      {
+        "id": "tap",
+        "type": "adsr",
+        "params": {"attack_ms": 0.3, "hold_ms": 10, "decay_ms": 100, "sustain": 0, "release_ms": 100, "curve": 0.2}
+      },
+      {
+        "id": "bowl",
+        "type": "additive",
+        "params": {"partials": [{"ratio": 1, "level_db": 0}, {"ratio": 2, "level_db": -19.0}]}
+      },
+      {
+        "id": "octaves",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 4, "level_db": 0},
+            {"ratio": 5.93, "level_db": -30.0},
+            {"ratio": 6, "level_db": -30.0}
+          ]
+        }
+      },
+      {
+        "id": "low_beat",
+        "type": "additive",
+        "params": {"partials": [{"ratio": 0.994, "level_db": -15}, {"ratio": 1.007, "level_db": -16}]}
+      },
+      {
+        "id": "high_beat",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 3.978, "level_db": -16.0},
+            {"ratio": 4.017, "level_db": -17},
+            {"ratio": 3.99, "level_db": -18},
+            {"ratio": 4.033, "level_db": -21}
+          ]
+        }
+      },
+      {
+        "id": "colour",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 2.084, "level_db": -25.4},
+            {"ratio": 2.462, "level_db": -25.0},
+            {"ratio": 4.462, "level_db": -23.0}
+          ]
+        }
+      },
+      {
+        "id": "edge",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 5.17, "level_db": -38.1}, {"ratio": 7.169, "level_db": -34.8},
+            {"ratio": 7.924, "level_db": -36.0}, {"ratio": 7.996, "level_db": -25.9},
+            {"ratio": 12.0, "level_db": -41.6}, {"ratio": 16.0, "level_db": -57.0}
+          ]
+        }
+      },
+      {
+        "id": "clang",
+        "type": "additive",
+        "params": {"partials": [{"ratio": 6.476, "level_db": -27.9}, {"ratio": 10.48, "level_db": -26.9}]}
+      },
+      {
+        "id": "tick",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 14.95, "level_db": -34.3},
+            {"ratio": 18.95, "level_db": -33.9},
+            {"ratio": 23.43, "level_db": -42.0}
+          ]
+        }
+      },
+      {
+        "id": "bowl_amp",
+        "type": "amp",
+        "inputs": {"in": "bowl", "gain": "ring"},
+        "params": {"level_db": -9.6, "velocity": 1}
+      },
+      {
+        "id": "octave_amp",
+        "type": "amp",
+        "inputs": {"in": "octaves", "gain": "ring"},
+        "params": {"level_db": -15.0, "velocity": 1}
+      },
+      {"id": "low_beat_amp", "type": "amp", "inputs": {"in": "low_beat", "gain": "ring"}, "params": {"velocity": 1}},
+      {"id": "high_beat_amp", "type": "amp", "inputs": {"in": "high_beat", "gain": "ring"}, "params": {"velocity": 1}},
+      {"id": "colour_amp", "type": "amp", "inputs": {"in": "colour", "gain": "ring"}, "params": {"velocity": 1}},
+      {"id": "edge_amp", "type": "amp", "inputs": {"in": "edge", "gain": "ring"}, "params": {"velocity": 1}},
+      {"id": "clang_amp", "type": "amp", "inputs": {"in": "clang", "gain": "tap"}, "params": {"velocity": 1}},
+      {"id": "tick_amp", "type": "amp", "inputs": {"in": "tick", "gain": "tap"}, "params": {"velocity": 1}},
+      {
+        "id": "sum",
+        "type": "amp",
+        "inputs": {
+          "in": [
+            "bowl_amp", "octave_amp", "low_beat_amp", "high_beat_amp", "colour_amp", "edge_amp", "clang_amp",
+            "tick_amp"
+          ]
+        },
+        "params": {"velocity": 0}
+      },
+      {"id": "level", "type": "amp", "inputs": {"in": "sum"}, "params": {"velocity": 0}}
+    ],
+    "voice_out": "level",
+    "shared_nodes": [
+      {"id": "trim", "type": "amp", "inputs": {"in": "voices"}, "params": {"level_db": 2.0}},
+      {"id": "safety", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "safety",
+    "modulation": [
+      {"from": "note.key", "to": "ring.decay_ms", "amount": -1},
+      {"from": "note.key", "to": "tap.decay_ms", "amount": -1},
+      {"from": "note.key", "to": "tap.release_ms", "amount": -1},
+      {"from": "note.velocity", "to": "bowl_amp.level_db", "amount": -1.8},
+      {"from": "note.velocity", "to": "low_beat_amp.level_db", "amount": -1.8},
+      {"from": "note.velocity", "to": "octave_amp.level_db", "amount": 4.5},
+      {"from": "note.velocity", "to": "high_beat_amp.level_db", "amount": 4.5},
+      {"from": "note.key", "to": "octave_amp.level_db", "amount": -1.4},
+      {"from": "note.key", "to": "high_beat_amp.level_db", "amount": -1.4},
+      {"from": "note.velocity", "to": "colour_amp.level_db", "amount": 14.4},
+      {"from": "note.key", "to": "colour_amp.level_db", "amount": -5.9},
+      {"from": "note.velocity", "to": "edge_amp.level_db", "amount": 27.4},
+      {"from": "note.key", "to": "edge_amp.level_db", "amount": -7.5},
+      {"from": "note.velocity", "to": "clang_amp.level_db", "amount": 5.2},
+      {"from": "note.key", "to": "clang_amp.level_db", "amount": -0.9},
+      {"from": "note.velocity", "to": "tick_amp.level_db", "amount": 19.8},
+      {"from": "note.key", "to": "tick_amp.level_db", "amount": -7.9}
+    ],
+    "macros": [
+      {
+        "name": "Mallet",
+        "help": "soft felt to a hard, clattering stick",
+        "default": 0.5,
+        "maps": [
+          {"to": "clang_amp.level_db", "min": -33.4, "max": 2.6},
+          {"to": "tick_amp.level_db", "min": -46.8, "max": -10.8},
+          {"to": "ring.attack_ms", "min": 72, "max": 8.0}
+        ]
+      },
+      {
+        "name": "Shine",
+        "help": "round and hollow to bright and glassy",
+        "default": 0.5,
+        "maps": [
+          {"to": "colour_amp.level_db", "min": -42.0, "max": -6.0},
+          {"to": "edge_amp.level_db", "min": -52.8, "max": -16.8}
+        ]
+      },
+      {
+        "name": "Ring",
+        "help": "a short damped knock to a long singing note",
+        "default": 0.5,
+        "maps": [
+          {"to": "ring.decay_ms", "min": 350, "max": 5600},
+          {"to": "ring.release_ms", "min": 288, "max": 4600},
+          {"to": "sum.level_db", "min": -2.5, "max": -8.5}
+        ]
+      },
+      {
+        "name": "Shimmer",
+        "help": "still and pure to a wide slow wavering",
+        "default": 0.5,
+        "maps": [
+          {"to": "low_beat_amp.level_db", "min": -25.6, "max": -0.6, "curve": 0.644},
+          {"to": "high_beat_amp.level_db", "min": -31.0, "max": -6.0, "curve": 0.644},
+          {"to": "level.level_db", "min": 1, "max": -1}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 3,
+    "bpm": 112,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.4, "note": "F4", "velocity": 0.9},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.25, "note": "A4", "velocity": 0.6},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "C5", "velocity": 0.8},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.25, "note": "A4", "velocity": 0.55},
+      {"bar": 0, "beat": 3, "length_beats": 0.4, "note": "D5", "velocity": 0.85},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.4, "note": "C5", "velocity": 0.6},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.4, "note": "Bb4", "velocity": 0.8},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.25, "note": "G4", "velocity": 0.55},
+      {"bar": 1, "beat": 2, "length_beats": 0.4, "note": "E4", "velocity": 0.7},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.25, "note": "G4", "velocity": 0.5},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.4, "note": "Bb4", "velocity": 0.75},
+      {"bar": 2, "beat": 0, "length_beats": 1.5, "note": "A4", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 1.5, "note": "F4", "velocity": 0.6},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "C4", "velocity": 0.5},
+      {"bar": 2, "beat": 2, "length_beats": 1.8, "note": "F5", "velocity": 0.8},
+      {"bar": 2, "beat": 2, "length_beats": 1.8, "note": "F3", "velocity": 0.7}
+    ]
+  }
+}
