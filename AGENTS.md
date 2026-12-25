@@ -17,6 +17,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/bin/autosynth/` | Command line, and the MCP server over the same calls |
 | `plugins/`, `.claude-plugin/` | Plugin: the server, and a skill on writing patches |
 | `presets/` | Instruments, JSON only |
+| `web/` | A page that renders in the browser, and a blind test; a crate of its own, with its limits in `web/src/lib.rs` |
 
 ## Where to look
 
@@ -40,6 +41,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - What the audit finds: `tests/audit.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
 - A module added from outside the crate: `tests/custom_module.rs`
+- Limits of the page, and its presets under them: `web/tests/limits.rs`, run with `--manifest-path web/Cargo.toml`; CI only builds the page
 - MCP server, and the patches of the skill: `tests/mcp.rs`
 
 ## Commands

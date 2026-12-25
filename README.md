@@ -79,6 +79,10 @@ autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 
 `check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. `audit` plays the patch in short probes, lists what is likely wrong with the sound and exits with 2 on a fault ([how](docs/audit.md)). The same patch gives the same samples on the same build and machine.
 
+## In a browser
+
+[`web/`](web) is a page that renders the presets and your own patches in the browser, and a blind test for two versions of a sound. It is not hosted: [build it](web/README.md) and serve the folder.
+
 ## Use with an MCP client
 
 `autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. After the install above, add it to the client's configuration:
