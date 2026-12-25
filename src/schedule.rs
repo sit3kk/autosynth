@@ -172,12 +172,7 @@ fn poly(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Sc
     let lives: Vec<(i64, i64)> = notes
         .iter()
         .zip(&held)
-        .zip(&until)
-        .map(|((n, &held), until)| {
-            let (end, fade) = life(plan, held, n.n.midi, rate, &mut s);
-            // It is still there when the next slides from it.
-            (end.max(until.map_or(0, |u| u + 1)), fade)
-        })
+        .map(|(n, &held)| life(plan, held, n.n.midi, rate, &mut s))
         .collect();
     let most = plan.instrument.voice.polyphony as usize;
     let glides = plan.instrument.voice.glide_ms > 0.0;
@@ -232,8 +227,7 @@ fn poly(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Sc
                 let (mut end, fade) = (now + lives[i].0, lives[i].1);
                 if !strikes {
                     let all = v.off - v.start;
-                    let l = life(plan, all, n.n.midi, rate, &mut s).0;
-                    end = (v.start + l).max(until[i].map_or(0, |u| now + u + 1));
+                    end = v.start + life(plan, all, n.n.midi, rate, &mut s).0;
                 }
                 (v.end, v.fade) = (end, fade);
                 continue;

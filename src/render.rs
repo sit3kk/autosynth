@@ -188,7 +188,7 @@ impl Plan<'_> {
         let beat = self.beat();
         // The first output is in the 12.
         let more = 5.0 * self.taps.len().saturating_sub(1) as f64;
-        let bend = if self.bends.is_empty() { 0.0 } else { 10.0 };
+        let bend = if self.bends.is_empty() { 0.0 } else { 13.0 };
         let voice: f64 =
             bend + self.voice.iter().map(|n| n.cost(beat, f.rate)).sum::<f64>() + 12.0 + more;
         let shared: f64 = self
@@ -675,7 +675,8 @@ impl Plan<'_> {
                 }
                 next += 1;
             }
-            let mut n = (last - at).min(BLOCK as i64);
+            // To the end of the block, so that a part hears what the whole does.
+            let mut n = (v.end - at).min(BLOCK as i64);
             if let Some(e) = v.events.get(next) {
                 n = n.min(e.0 - at);
             }

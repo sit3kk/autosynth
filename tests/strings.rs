@@ -179,6 +179,74 @@ fn a_bend_moves_any_source_and_a_glide_starts_where_it_stands() {
     }
 }
 
+/// Cents of a sine line off the pitch asked for, at some seconds.
+fn sine_off(p: &Value, rounds: usize, st: impl Fn(f64) -> f64, at: &[f64]) {
+    let x = at_rate(p, 48_000);
+    let x: Vec<f32> = (0..rounds).flat_map(|_| x.iter().copied()).collect();
+    let asked = turns(48_000, x.len(), 220.0, st);
+    for &s in at {
+        let c = off(&x, &asked, 48_000, 1.0, s);
+        assert!(c.abs() < 1.0, "{s}: {c:.2} cents");
+    }
+}
+
+#[test]
+fn a_bend_runs_in_beats_and_along_its_curves() {
+    for bpm in [47.0, 120.0, 203.7] {
+        let mut p = tone(
+            json!({"wave": "sine"}),
+            json!([{"bar": 0, "beat": 0.5, "length_beats": 3.4, "note": "A3", "bend": [
+                {"beat": 0, "value": 0, "curve": "hold"},
+                {"beat": 0.8, "value": 2, "curve": "smooth"},
+                {"beat": 1.8, "value": -3, "curve": "ease_in"},
+                {"beat": 2.8, "value": 4}
+            ]}]),
+        );
+        p["performance"]["bpm"] = json!(bpm);
+        let beat = 60.0 / bpm;
+        let bend = |s: f64| match s / beat - 0.5 {
+            b if b < 0.8 => 0.0,
+            b if b < 1.8 => {
+                let t = b - 0.8;
+                2.0 - 5.0 * t * t * (3.0 - 2.0 * t)
+            }
+            b if b < 2.8 => -3.0 + 7.0 * (b - 1.8).powi(3),
+            _ => 4.0,
+        };
+        let at = [0.9, 1.15, 1.55, 1.8, 2.05, 2.55, 2.9, 3.1, 3.5].map(|b| b * beat);
+        sine_off(&p, 1, bend, &at);
+    }
+}
+
+#[test]
+fn a_mono_loop_bends_in_every_round() {
+    // Two seconds a round; the last note is held over the seam.
+    let up = |b: f64| (b / 0.5).clamp(0.0, 1.0);
+    for first in [false, true] {
+        let mut p = tone(
+            json!({"wave": "sine"}),
+            json!([
+                {"bar": 0, "beat": 0, "length_beats": 2, "note": "A3", "slide": first,
+                    "bend": [{"beat": 0.5, "value": 0}, {"beat": 1, "value": 2}]},
+                {"bar": 0, "beat": 2, "length_beats": if first { 2.0 } else { 1.9 }, "note": "C4", "slide": true,
+                    "bend": [{"beat": 0, "value": -1}, {"beat": 0.5, "value": 0}]}
+            ]),
+        );
+        p["instrument"]["voice"] = json!({"mode": "mono", "legato": true});
+        p["performance"]["loop"] = json!(true);
+        let bend = |s: f64| match (2.0 * s).rem_euclid(4.0) {
+            b if b < 2.0 => 2.0 * up(b - 0.5),
+            b => 2.0 + up(b - 2.0),
+        };
+        let mut at = vec![0.1, 0.3, 0.4, 0.7, 1.07, 1.15, 1.5, 2.1, 2.35];
+        if first {
+            // Without a break over the seam.
+            at.extend([1.96, 2.04]);
+        }
+        sine_off(&p, 2, bend, &at);
+    }
+}
+
 /// A2, then a second later a note tied to it on the same string.
 fn tied(note: &str, params: Value) -> Value {
     plucked(
@@ -262,6 +330,88 @@ fn a_struck_string_stops_its_last_note_and_no_other() {
         let both = play(json!([low, old, n("C3", 2.0, json!(4))]));
         assert!(rms_db(&both[r + r / 100..2 * r]) > rms_db(&all[r + r / 100..2 * r]));
     }
+}
+
+#[test]
+fn a_wide_jump_keeps_its_pitch_and_never_grows() {
+    let peak = |x: &[f32]| x.iter().fold(0f32, |a, x| a.max(x.abs()));
+    for rate in [22_050, 48_000, 96_000] {
+        let r = rate as usize;
+        for (from, to, hz) in [
+            ("C1", "C8", 4186.009),
+            ("E1", "C8", 4186.009),
+            ("E1", "E6", 1318.51),
+            ("C8", "E1", 41.2034),
+            ("C8", "C1", 32.7032),
+            ("E6", "E1", 41.2034),
+        ] {
+            for bright in [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.5, 0.75, 1.0] {
+                let place = format!("{rate} {from} to {to} at {bright}");
+                let n = |note: &str, beat: f64, long: f64, slide: bool| json!({"bar": 0, "beat": beat, "length_beats": long, "note": note, "string": 1, "slide": slide});
+                let play = |notes: Value| {
+                    at_rate(
+                        &plucked(json!({"brightness": bright, "decay_s": 20}), notes),
+                        rate,
+                    )
+                };
+                let x = play(json!([n(from, 0.0, 0.2, false), n(to, 0.2, 7.0, true)]));
+                let fresh = peak(&play(json!([n(to, 0.0, 7.0, false)])));
+                let tie = r / 10;
+                let (before, after) = (peak(&x[tie - r / 30..tie - 40]), peak(&x[tie - 40..]));
+                // It rings on, or it is struck again when it was silent.
+                let most = f32::max(1.05 * before, 1.6 * fresh);
+                assert!(after < most, "{place}: {before} {after} {fresh}");
+                if before > 0.004 {
+                    assert!(after < 1.05 * before, "{place}: {before} {after}");
+                } else if before < 1e-4 {
+                    assert!(after > 0.5 * fresh, "{place}: {after} {fresh}");
+                }
+                let asked = turns(rate, x.len(), hz, |_| 0.0);
+                let s = 0.13 + 2.0 / hz;
+                let level = partial(&x, &asked, 1.0, (s * f64::from(rate)) as usize).0;
+                if before > 0.004 && level > 1e-4 {
+                    let c = off(&x, &asked, rate, 1.0, s);
+                    assert!(c.abs() < 2.0, "{place}: {c:.2} cents");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tie_to_a_dead_string_strikes_it() {
+    let hit = |x: &[f32]| rms_db(&x[96_500..100_000]);
+    let two = |params: Value, slide: bool| {
+        let notes = json!([
+            {"bar": 0, "beat": 0, "length_beats": 1, "note": "E2", "string": 1},
+            {"bar": 1, "beat": 0, "length_beats": 3, "note": "G2", "string": 1, "slide": slide}
+        ]);
+        plucked(params, notes)
+    };
+    // Its voice is over: 1.5 s of decay, 2 s to the tie.
+    let (tied, struck) = (
+        at_rate(&two(json!({}), true), 48_000),
+        at_rate(&two(json!({}), false), 48_000),
+    );
+    assert!((hit(&tied) - hit(&struck)).abs() < 0.1, "{}", hit(&tied));
+    // Its voice goes on, but a hand has silenced it.
+    let muted = |to: f64| {
+        let mut p = two(json!({"decay_s": 6}), true);
+        p["performance"]["automation"] = json!([{"target": "str.mute", "smooth_ms": 0, "points": [
+            {"beat": 0, "value": to, "curve": "hold"}, {"beat": 3.9, "value": 0}]}]);
+        at_rate(&p, 48_000)
+    };
+    assert!(
+        hit(&muted(1.0)) > hit(&struck) - 6.0,
+        "{}",
+        hit(&muted(1.0))
+    );
+    // One that still sounds is not struck.
+    assert!(
+        hit(&muted(0.0)) < hit(&struck) - 6.0,
+        "{}",
+        hit(&muted(0.0))
+    );
 }
 
 /// Seconds to -60 dB of partials 1, 5 and 10 of an A2.
@@ -355,7 +505,14 @@ fn a_part_with_strings_is_the_same_part_of_the_whole() {
     }
     for p in [busy(), mono] {
         let whole = at_rate(&p, 48_000);
-        for (from, long) in [(0.0, 1.0), (2.5, 1.5), (7.0, 1.0)] {
+        for (from, long) in [
+            (0.0, 1.0),
+            (2.5, 1.5),
+            (7.0, 1.0),
+            (0.0, 2.807),
+            (1.0, 1.4003),
+            (4.0, 0.503),
+        ] {
             let o = Options {
                 window: Some((from, long)),
                 ..Options::default()
@@ -364,8 +521,27 @@ fn a_part_with_strings_is_the_same_part_of_the_whole() {
             let at = (from * 24_000.0) as usize;
             assert!(rms_db(&x) > -60.0);
             let d = apart(&x, &whole[at..at + x.len()]);
-            assert!(d < 1e-6, "{from}: {d}");
+            assert!(d == 0.0, "{from}, {long}: {d}");
         }
+    }
+}
+
+#[test]
+fn a_part_that_ends_beside_a_step_of_the_pitch_is_exact() {
+    let n = json!([{"bar": 0, "beat": 0, "length_beats": 7, "note": "E3"}]);
+    let mut p = plucked(json!({"brightness": 0.3, "decay_s": 6}), n);
+    let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+    nodes.push(json!({"id": "wave", "type": "lfo", "params": {"rate_hz": 20, "shape": "square"}}));
+    p["instrument"]["modulation"] = json!([{"from": "wave", "to": "str.bend_st", "amount": 12}]);
+    let whole = at_rate(&p, 48_000);
+    // The pitch steps every 1200 frames.
+    for frames in (1_190..1_240).step_by(7).chain((2_390..2_440).step_by(7)) {
+        let o = Options {
+            window: Some((0.0, f64::from(frames) / 24_000.0)),
+            ..Options::default()
+        };
+        let x = render_with(&p, &o).left;
+        assert!(apart(&x, &whole[..x.len()]) == 0.0, "{frames}");
     }
 }
 
