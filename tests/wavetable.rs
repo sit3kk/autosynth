@@ -1,4 +1,5 @@
 mod common;
+use autosynth::measure::{measure, Sound};
 use autosynth::Options;
 use common::*;
 use serde_json::{json, Value};
@@ -176,5 +177,44 @@ fn a_part_of_a_moving_warp_is_the_same_as_in_the_whole() {
             },
         );
         assert_eq!(part.left[..], whole[36_000..60_000], "{warp}");
+    }
+}
+
+#[test]
+fn an_even_morph_keeps_the_loudness_and_every_partial() {
+    for bank in autosynth::dsp::BANKS {
+        for note in ["C1", "A3", "C7"] {
+            let all = (0..=16).map(|k| {
+                let p = json!({"bank": bank, "position": f64::from(k) / 16.0, "morph": "even"});
+                let o = render(&table(p, note));
+                let m = measure(&Sound {
+                    rate: o.rate,
+                    left: &o.left,
+                    right: &o.right,
+                });
+                m.loudness_lufs.expect("a sound")
+            });
+            let (lo, hi) = all.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+            assert!(hi - lo < 1.0, "{bank} {note}: {lo:.1} to {hi:.1} LUFS");
+        }
+        // Halfway between two frames no partial is under both.
+        for frame in 0..4 {
+            let at = |x: f64| {
+                let p = json!({"bank": bank, "position": x / 4.0, "morph": "even"});
+                let x = render(&table(p, "A3")).left;
+                [1.0, 2.0, 3.0, 4.0, 5.0]
+                    .map(|k| 10f64.powf(at_hz(&x[4800..52_800], 48_000, 220.0 * k) / 20.0))
+            };
+            let [a, b, half] = [0.0, 1.0, 0.5].map(|x| at(f64::from(frame) + x));
+            for k in 0..5 {
+                let least = f64::min(a[k], b[k]);
+                assert!(
+                    half[k] > 0.8 * least - 1e-6,
+                    "{bank} {frame}: partial {} is {}, under {least}",
+                    k + 1,
+                    half[k]
+                );
+            }
+        }
     }
 }

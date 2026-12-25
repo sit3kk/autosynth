@@ -528,6 +528,38 @@ pub fn bank(index: usize) -> &'static [Wave] {
     B[index].get_or_init(|| even(frames(index)))
 }
 
+/// A bank whose partials all start in one phase, so that a mix of two frames
+/// cancels none, and the size of every partial of each frame.
+pub(crate) struct Aligned {
+    pub(crate) frames: Vec<Wave>,
+    pub(crate) partials: Vec<Vec<f64>>,
+}
+
+/// The [`Aligned`] form of a [`bank`].
+pub(crate) fn aligned(index: usize) -> &'static Aligned {
+    static A: [OnceLock<Aligned>; 4] = [const { OnceLock::new() }; 4];
+    let index = index.min(3);
+    A[index].get_or_init(|| {
+        let sizes = |w: &Wave| -> Vec<f64> {
+            let mut re: Vec<f64> = w.levels[0][1..=TABLE]
+                .iter()
+                .map(|x| f64::from(*x))
+                .collect();
+            let mut im = vec![0.0; TABLE];
+            fft(&mut re, &mut im, false);
+            let size = |n: usize| re[n].hypot(im[n]) * 2.0 / TABLE as f64;
+            (1..=TOP_HARMONIC).map(size).collect()
+        };
+        let in_phase = |w: &Wave| {
+            let sizes = sizes(w);
+            Wave::from_harmonics(|n| (sizes[n - 1], 0.0))
+        };
+        let frames = even(bank(index).iter().map(in_phase).collect());
+        let partials = frames.iter().map(sizes).collect();
+        Aligned { frames, partials }
+    })
+}
+
 /// The frames of a bank. Their partials keep one phase from frame to frame,
 /// or they would cancel halfway between two.
 fn frames(index: usize) -> Vec<Wave> {
