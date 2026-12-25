@@ -1,5 +1,6 @@
-//! The command line of the library: what there is, is a patch right, render
-//! it, vary it, time it. Reads patches, writes WAV files, prints JSON.
+//! The command line of the library: lists modules and presets; checks, audits,
+//! renders, varies and times patches. Reads patches, writes WAV files, prints
+//! JSON.
 
 mod mcp;
 
@@ -11,13 +12,13 @@ use serde_json::{json, Value};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const HELP: &str = "autosynth: an offline modular synthesiser driven by data
+const HELP: &str = "autosynth: an offline modular synthesizer controlled by JSON patches
 
 autosynth format               how a patch is written
-autosynth modules [ID...]      the module types; with ids, all about those
+autosynth modules [ID...]      the module types; with ids, their ports and parameters
 autosynth presets [ID]         the instruments that come with it; with an id, its JSON
-autosynth check PATCH          is it right? prints it with the defaults that are heard filled in
-autosynth audit PATCH          is something wrong with the sound? plays short probes; exits with 2 on a fault, 3 when too heavy to play them all
+autosynth check PATCH          checks a patch and prints it with the defaults that are heard filled in
+autosynth audit PATCH          plays short probes and lists what is likely wrong with the sound; exits with 2 on a fault, 3 when too heavy to play them all
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
 autosynth bench [--runs N]     times a short part, 16 bars, a heavy patch and a series of variants

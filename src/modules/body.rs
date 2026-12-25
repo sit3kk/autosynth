@@ -553,7 +553,7 @@ pub(super) fn body() -> ModuleDef {
                 (0.0, 1.0),
                 0.5,
                 "",
-                "tilts what the box radiates round 1 kHz, by up to 9 dB each way; 0.5 is flat",
+                "tilts what the box radiates around 1 kHz, by up to 9 dB each way; 0.5 is flat",
             ),
             ParamDef::linear(
                 "strings",

@@ -226,7 +226,7 @@ pub(super) fn points() -> ModuleDef {
         group: "motion",
         scope: Scope::Both,
         output: Signal::Control,
-        summary: "a drawn envelope of up to 512 points, once or round and round; in the shared graph it runs with the music",
+        summary: "a drawn envelope of up to 512 points, once or repeating; in the shared graph it runs with the music",
         params: vec![
             ParamDef {
                 id: "points",
@@ -409,7 +409,7 @@ pub(super) fn lfo() -> ModuleDef {
             ParamDef::choice("shape", SHAPES, "sine", "the movement"),
             ParamDef::log("rate_hz", (0.01, 40.0), 0.5, "Hz", "speed when `every` is 0"),
             ParamDef::linear("every", (0.0, 256.0), 0.0, "beats", "above 0: one cycle in so many beats, in place of rate_hz").fixed(),
-            ParamDef::choice("start", &["song", "note"], "song", "`song`: every note hears the same movement; if `note.*` or a node of the voice moves rate_hz, a note joins it where it would be without them and runs on at its own rate. `note`: it starts with each note. In the shared graph always song"),
+            ParamDef::choice("start", &["song", "note"], "song", "`song`: every note hears the same movement; when `note.*` or a node of the voice modulates rate_hz, each note joins that movement and goes on at its own rate. `note`: it starts with each note. In the shared graph it is always `song`"),
             ParamDef::linear("phase", (0.0, 1.0), 0.0, "cycles", "where a cycle starts").fixed(),
             ParamDef::switch("positive", false, "0 to 1 in place of -1 to 1"),
             ParamDef::linear("depth", (0.0, 1.0), 1.0, "", "how much of it; automate it to bring the movement in"),

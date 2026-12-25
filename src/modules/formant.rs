@@ -272,7 +272,7 @@ pub(super) fn formant() -> ModuleDef {
                 "voice",
                 &["bass", "tenor", "alto", "soprano"],
                 "tenor",
-                "whose formants",
+                "the voice whose formants these are",
             ),
             ParamDef::linear(
                 "vowel",

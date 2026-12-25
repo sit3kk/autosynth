@@ -418,7 +418,7 @@ pub(super) fn additive() -> ModuleDef {
             (0.0, 100.0),
             0.0,
             "cents",
-            "how far the partials but the first are from their places, each its own way by the seed, alike in every note",
+            "how far the partials, except the first, are detuned at random by the seed; the same in every note",
         ),
         ParamDef::log(
             "decay_s",
