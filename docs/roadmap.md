@@ -11,7 +11,9 @@
 - [ ] `ladder`: aliases at −70 dBc with resonance 0.8, `bass_keep` and 24 dB of drive on a 7 kHz note
 - [ ] `ladder`: a filter after one that sings is cut without ringing out
 - [ ] `svf`: with 24 dB of drive on a 7 kHz note, aliases at −41 dBc with `highpass`, slope 24, resonance 0.8 and the cutoff at 20 kHz; at −60 dBc with `notch`, slope 24 and the cutoff at 7 kHz
+- [ ] `chorus`: in mono an `ensemble` at a `mix` of 1 lets a low note come and go: a saw at 110 Hz by up to 1.9 dB from its mean level at a `depth_ms` of 4, 3.2 at 7 and 5.8 at 12
 - [ ] `filter`, `ladder` and `svf` with audio on `cutoff_hz`, at the default `oversample` of 2: at 48 kHz, a 1760 Hz sine with the cutoff moved ±5 octaves round 1 kHz at 5280 Hz aliases at −57, −48 and −60 dBc, `ladder` as `diode` at −40; with a `resonance` of 0.8 and 24 dB of drive, `ladder` at −39 and `svf` at −41. At 22.05 kHz, ±2 octaves at 3080 Hz under 440 Hz give −78 dBc on `svf` as `highpass`, and −75 on `ladder` with a `resonance` of 0.8 and 12 dB of drive. With `oversample` 1, `filter` is at −30 instead of −57
+- [ ] `phaser`: with a `smooth_ms` of 0 a jump thumps on low notes. A square at 110 Hz with every parameter jumping between its ends comes out at up to 12.3 times its peak with 12 stages at 96 kHz, 9.6 at 48 kHz; with 5 ms, 4.5
 - [ ] `osc`: phase modulation of a triangle, saw or pulse aliases unless `clean` is on
 - [ ] `osc`: with `clean`, a 1760 Hz note with a `pm_depth` of 24 from 5280 Hz aliases at up to −62 dBc, and a sine with a `sync_st` of 45 or more at up to −54 dBc; a sine with a `sync_st` of 60 already does at −65 dBc with a `pm_depth` of 4. `oversample` does not help
 - [ ] `osc`: a `pm_depth` of 1 from its own pitch halts the phase on the edge of a pulse with a `width` of 0.5: aliases at −70 dBc at 110 Hz
@@ -27,7 +29,6 @@
 | Better unison | Level steady over voices and detune |
 | Audio-rate modulation of more than `cutoff_hz` | Aliases under −70 dBc |
 | Wavetable import, morphing and warps | 1 LU between frames |
-| Ensemble, phaser | Open |
 | 12 reference instruments | Blind listening test |
 | Sampler, granular and spectral sources | Pitch within 0.1 cent |
 | Macro sensitivity and search towards a target | Half the distance in 64 previews |
