@@ -13,7 +13,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-autosynth = { path = ".." }
+autosynth-audio = { path = ".." }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [profile.release]
