@@ -111,6 +111,85 @@ fn the_row_tilts_stretches_and_leaves_out_every_second() {
     }
 }
 
+#[test]
+fn after_a_glide_the_partials_are_on_the_pitch() {
+    let ratios = [0.5, 1.0, 2.756, 5.404, 8.933];
+    let list: Vec<Value> = ratios.iter().map(|r| json!({"ratio": r})).collect();
+    let mut worst = 0.0f64;
+    for (from, to, hz) in [
+        ("A3", "A4", 440.0),
+        ("A5", "A4", 440.0),
+        ("A4", "C5", 523.251_130_601_197_3),
+    ] {
+        let mut p = note("additive", json!({"partials": list}), from);
+        p["instrument"]["voice"] = json!({"mode": "mono", "legato": true, "glide_ms": 370});
+        p["performance"]["notes"] = json!([
+            {"bar": 0, "beat": 0, "length_beats": 1.5, "note": from},
+            {"bar": 0, "beat": 1, "length_beats": 6.9, "note": to}
+        ]);
+        for rate in RATES {
+            let x = at_rate(&p, rate);
+            // The glide ends at 0.87 s.
+            let x = &x[rate as usize * 9 / 10..rate as usize * 39 / 10];
+            for r in ratios {
+                let c = off_pitch(x, rate, hz * r).abs();
+                worst = worst.max(c);
+                assert!(c < 1e-5, "{from} to {to}, {rate}: {r} is off by {c} cents");
+            }
+        }
+    }
+    println!("worst: {worst:.1e} cents");
+}
+
+#[test]
+fn stretch_stops_at_its_ends() {
+    // `note.gate` is 1 while the note is held.
+    for (end, amount) in [(1.3, 0.5), (0.7, -0.5)] {
+        let mut p = note("additive", json!({}), "A4");
+        p["instrument"]["modulation"] =
+            json!([{"from": "note.gate", "to": "x.stretch", "amount": amount}]);
+        let still = note("additive", json!({"stretch": end}), "A4");
+        for rate in RATES {
+            let (a, b) = (at_rate(&p, rate), at_rate(&still, rate));
+            let held = ..rate as usize * 39 / 10;
+            assert!(a[held] == b[held], "{rate}: {end}");
+        }
+        let place = |n: i32| (440.0 * f64::from(n).powf(end), -20.0 * f64::from(n).log10());
+        holds(
+            json!({"stretch": end}),
+            &(1..=32).map(place).collect::<Vec<_>>(),
+        );
+    }
+}
+
+#[test]
+fn a_high_partial_stretched_out_of_the_band_is_gone() {
+    let of = |list: Value, rate: u32| {
+        at_rate(
+            &note("additive", json!({"partials": list, "stretch": 1.3}), "A4"),
+            rate,
+        )
+    };
+    for rate in RATES {
+        let r = f64::from(rate);
+        // The ratio that `stretch` takes to a part of the rate.
+        let to = |part: f64| (part * r / 440.0).powf(1.0 / 1.3);
+        let alone = of(json!([{"ratio": 1}]), rate);
+        for part in [0.491, 0.75, 1.01] {
+            let x = of(json!([{"ratio": 1}, {"ratio": to(part)}]), rate);
+            assert!(x == alone, "{rate}: {part}");
+        }
+        // Halfway through its fade, without the filter of oversampling.
+        let list = json!([{"ratio": to(0.47)}]);
+        let mut p = note("additive", json!({"partials": list, "stretch": 1.3}), "A4");
+        p["instrument"]["oversample"] = json!(1);
+        let x = at_rate(&p, rate);
+        let d = at_hz(&x[..rate as usize], rate, 0.47 * r) - unit(rate);
+        println!("{rate}: {d:.4} dB");
+        assert!((d + 6.02).abs() < 0.01, "{rate}: {d} dB");
+    }
+}
+
 /// Seconds to -60 dB of a partial, from its level in two places.
 fn decay_of(x: &[f32], rate: u32, hz: f64, within: f64) -> f64 {
     let r = f64::from(rate);
@@ -421,6 +500,25 @@ fn levels_wander_apart_from_each_other_by_the_seed() {
             let like = dot(&a, &b) / (dot(&a, &a) * dot(&b, &b)).sqrt();
             assert!(like.abs() < 0.8, "{like}");
         }
+    }
+}
+
+#[test]
+fn after_motion_the_levels_are_those_that_were_set() {
+    let set = json!({"count": 12, "tilt_db": -3, "odd_even": 0.4, "motion_hz": 5});
+    let still = note("additive", set, "A4");
+    let mut p = still.clone();
+    lane(
+        &mut p,
+        "x.motion_db",
+        0.0,
+        json!([{"beat": 0, "value": 12, "curve": "hold"}, {"beat": 2, "value": 0}]),
+    );
+    for rate in RATES {
+        let (a, b) = (at_rate(&p, rate), at_rate(&still, rate));
+        let (before, after) = (rate as usize * 9 / 10, rate as usize * 11 / 10);
+        assert!(a[..before] != b[..before]);
+        assert!(a[after..] == b[after..], "{rate}");
     }
 }
 
