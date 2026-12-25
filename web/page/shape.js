@@ -111,7 +111,7 @@ let moved; // How far the notes are from those, in semitones.
 
 /** Takes a patch as the one that the sliders start from. */
 export function adopt(patch) {
-  bpm = Number(patch.performance?.bpm) || 120;
+  bpm = Number(patch?.performance?.bpm) || 120;
   moved = 0;
 }
 

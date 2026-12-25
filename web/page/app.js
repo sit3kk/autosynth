@@ -91,6 +91,13 @@ function showSliders(patch) {
   for (const row of document.querySelectorAll(".slider")) row.show(patch);
 }
 
+/** The sliders, after the text was changed. */
+function follows(patch) {
+  if (typed) adopt(patch);
+  typed = false;
+  showSliders(patch);
+}
+
 let next = 0;
 
 function slider(of) {
@@ -159,11 +166,7 @@ function busy(on) {
 async function update(wrong) {
   clearTimeout(soon);
   const patch = read();
-  if (patch !== undefined) {
-    if (typed) adopt(patch);
-    typed = false;
-    showSliders(patch);
-  }
+  if (patch !== undefined) follows(patch);
   const name = chosen;
   const start = performance.now();
   busy(true);
@@ -460,6 +463,10 @@ $("reset").onclick = anew;
 $("patch").oninput = () => {
   $("copied").textContent = "";
   typed = true;
+};
+$("patch").onchange = () => {
+  const patch = read();
+  if (patch !== undefined) follows(patch);
 };
 $("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
