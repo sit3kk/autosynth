@@ -7,10 +7,12 @@ cargo clippy --all-targets -- -D warnings
 cargo test --release
 ```
 
+CI also runs these on macOS and Windows, builds the docs, the page and the package, and audits the presets.
+
 - Changes go through a pull request, one topic each. Open an issue first for a large one.
 - A bug fix needs a test that fails without it.
 - A new module needs a test of what it does to the signal.
-- A new instrument is a JSON file in `presets/`, no code; `autosynth audit` finds no fault in it.
+- New presets are added by the maintainer only, to keep the set small and even. A patch works without being in it: keep yours in your own repository. A fix to a preset is welcome.
 - A change of sound needs the numbers before and after.
 - Do not commit audio or code under a copyleft licence.
 - A change a user notices adds a line to `CHANGELOG.md`.
