@@ -1,0 +1,283 @@
+{
+  "about": "a machine that sings: sixty-four sines a voice stand in for vowels that change along the keys, with a quick vibrato from the first moment and a drifting double on each side",
+  "instrument": {
+    "format": 1,
+    "name": "Trembling voices",
+    "voice": {"polyphony": 10},
+    "voice_nodes": [
+      {"id": "env", "type": "adsr", "params": {"decay_ms": 100, "sustain": 1, "curve": 0.4}},
+      {"id": "vib", "type": "lfo", "params": {"rate_hz": 4.44, "start": "note"}},
+      {"id": "sway", "type": "lfo", "params": {"rate_hz": 1.93, "start": "note", "phase": 0.75}},
+      {"id": "breath", "type": "adsr", "params": {"attack_ms": 55, "decay_ms": 500, "sustain": 0}},
+      {"id": "full", "type": "points", "params": {"points": [{"at": 0, "value": 1}, {"at": 1, "value": 1}]}},
+      {
+        "id": "bass",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -0.5}, {"ratio": 2, "level_db": -4.2}, {"ratio": 3, "level_db": -13.7},
+            {"ratio": 4, "level_db": -26.6}, {"ratio": 5, "level_db": -15.1}, {"ratio": 6, "level_db": -11.3},
+            {"ratio": 7, "level_db": -13.8}, {"ratio": 8, "level_db": -18.0}, {"ratio": 9, "level_db": -21.3},
+            {"ratio": 10, "level_db": -23.3}, {"ratio": 11, "level_db": -23.5}, {"ratio": 12, "level_db": -27.6},
+            {"ratio": 13, "level_db": -28.8}, {"ratio": 14, "level_db": -25.5}, {"ratio": 15, "level_db": -34.8},
+            {"ratio": 16, "level_db": -28.6}, {"ratio": 17, "level_db": -34.1}, {"ratio": 18, "level_db": -30.1},
+            {"ratio": 19, "level_db": -33.0}, {"ratio": 20, "level_db": -35.6}, {"ratio": 21, "level_db": -34.5},
+            {"ratio": 22, "level_db": -35.9}, {"ratio": 23, "level_db": -35.2}, {"ratio": 24, "level_db": -36.5},
+            {"ratio": 25, "level_db": -36.4}, {"ratio": 26, "level_db": -35.1}, {"ratio": 27, "level_db": -39.0},
+            {"ratio": 28, "level_db": -34.8}, {"ratio": 29, "level_db": -38.4}, {"ratio": 30, "level_db": -39.1},
+            {"ratio": 31, "level_db": -40.0}, {"ratio": 32, "level_db": -39.0}, {"ratio": 33, "level_db": -41.3},
+            {"ratio": 34, "level_db": -44.9}, {"ratio": 35, "level_db": -41.9}, {"ratio": 36, "level_db": -44.0},
+            {"ratio": 37, "level_db": -44.3}, {"ratio": 38, "level_db": -44.8}, {"ratio": 39, "level_db": -45.5},
+            {"ratio": 40, "level_db": -44.2}, {"ratio": 41, "level_db": -45.2}, {"ratio": 42, "level_db": -45.9},
+            {"ratio": 43, "level_db": -44.8}, {"ratio": 44, "level_db": -44.2}, {"ratio": 45, "level_db": -46.8},
+            {"ratio": 46, "level_db": -44.6}, {"ratio": 47, "level_db": -45.3}, {"ratio": 48, "level_db": -45.2},
+            {"ratio": 49, "level_db": -46.6}, {"ratio": 50, "level_db": -45.3}, {"ratio": 51, "level_db": -46.2},
+            {"ratio": 52, "level_db": -47.2}, {"ratio": 53, "level_db": -45.9}, {"ratio": 54, "level_db": -46.3},
+            {"ratio": 55, "level_db": -47.4}, {"ratio": 56, "level_db": -46.6}, {"ratio": 57, "level_db": -47.1},
+            {"ratio": 58, "level_db": -47.1}, {"ratio": 59, "level_db": -47.6}, {"ratio": 60, "level_db": -47.4}
+          ]
+        }
+      },
+      {"id": "bass_to", "type": "amp", "inputs": {"in": "bass"}, "params": {"velocity": 0, "level_db": -52.2}},
+      {
+        "id": "baritone",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -24.0}, {"ratio": 2, "level_db": -35.3}, {"ratio": 3, "level_db": -61.8},
+            {"ratio": 4, "level_db": -35.5}, {"ratio": 5, "level_db": -34.1}, {"ratio": 6, "level_db": -42.3},
+            {"ratio": 7, "level_db": -46.7}, {"ratio": 8, "level_db": -46.8}, {"ratio": 9, "level_db": -49.8},
+            {"ratio": 10, "level_db": -49.8}, {"ratio": 11, "level_db": -54.0}, {"ratio": 12, "level_db": -54.0},
+            {"ratio": 13, "level_db": -54.4}, {"ratio": 14, "level_db": -54.8}, {"ratio": 15, "level_db": -52.9},
+            {"ratio": 16, "level_db": -54.6}, {"ratio": 17, "level_db": -57.4}, {"ratio": 18, "level_db": -60.2},
+            {"ratio": 19, "level_db": -56.7}, {"ratio": 20, "level_db": -58.9}, {"ratio": 21, "level_db": -58.7},
+            {"ratio": 22, "level_db": -57.8}, {"ratio": 23, "level_db": -63.7}, {"ratio": 24, "level_db": -60.4},
+            {"ratio": 25, "level_db": -66.0}, {"ratio": 26, "level_db": -67.1}, {"ratio": 27, "level_db": -66.0},
+            {"ratio": 29, "level_db": -66.9}, {"ratio": 30, "level_db": -69.7}, {"ratio": 31, "level_db": -68.5},
+            {"ratio": 32, "level_db": -67.5}, {"ratio": 33, "level_db": -69.1}, {"ratio": 34, "level_db": -65.6},
+            {"ratio": 35, "level_db": -68.9}, {"ratio": 36, "level_db": -66.6}, {"ratio": 37, "level_db": -65.9},
+            {"ratio": 38, "level_db": -68.1}, {"ratio": 39, "level_db": -66.3}, {"ratio": 40, "level_db": -67.9},
+            {"ratio": 41, "level_db": -68.2}, {"ratio": 42, "level_db": -67.0}, {"ratio": 43, "level_db": -69.2},
+            {"ratio": 44, "level_db": -69.0}, {"ratio": 45, "level_db": -69.5}, {"ratio": 46, "level_db": -70.6},
+            {"ratio": 47, "level_db": -70.0}, {"ratio": 49, "level_db": -70.9}
+          ]
+        }
+      },
+      {"id": "baritone_from", "type": "amp", "inputs": {"in": "baritone"}, "params": {"velocity": 0, "level_db": 24}},
+      {
+        "id": "baritone_to",
+        "type": "amp",
+        "inputs": {"in": "baritone_from"},
+        "params": {"velocity": 0, "level_db": -26.2}
+      },
+      {
+        "id": "tenor",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -27.7}, {"ratio": 2, "level_db": -37.3}, {"ratio": 3, "level_db": -35.5},
+            {"ratio": 4, "level_db": -33.9}, {"ratio": 5, "level_db": -41.3}, {"ratio": 6, "level_db": -42.2},
+            {"ratio": 7, "level_db": -47.3}, {"ratio": 8, "level_db": -48.6}, {"ratio": 9, "level_db": -51.8},
+            {"ratio": 10, "level_db": -51.4}, {"ratio": 11, "level_db": -51.3}, {"ratio": 12, "level_db": -49.5},
+            {"ratio": 13, "level_db": -49.6}, {"ratio": 14, "level_db": -52.4}, {"ratio": 15, "level_db": -56.9},
+            {"ratio": 16, "level_db": -61.0}, {"ratio": 17, "level_db": -57.1}, {"ratio": 18, "level_db": -56.1},
+            {"ratio": 19, "level_db": -61.6}, {"ratio": 20, "level_db": -65.3}, {"ratio": 21, "level_db": -64.5},
+            {"ratio": 22, "level_db": -65.9}, {"ratio": 23, "level_db": -66.5}, {"ratio": 24, "level_db": -66.2},
+            {"ratio": 25, "level_db": -65.7}, {"ratio": 26, "level_db": -63.4}, {"ratio": 27, "level_db": -65.1},
+            {"ratio": 28, "level_db": -61.9}, {"ratio": 29, "level_db": -65.2}, {"ratio": 30, "level_db": -62.6},
+            {"ratio": 31, "level_db": -66.5}, {"ratio": 32, "level_db": -64.3}, {"ratio": 33, "level_db": -66.9},
+            {"ratio": 34, "level_db": -67.4}, {"ratio": 35, "level_db": -68.3}, {"ratio": 36, "level_db": -69.2},
+            {"ratio": 37, "level_db": -70.4}, {"ratio": 38, "level_db": -71.4}, {"ratio": 40, "level_db": -71.2}
+          ]
+        }
+      },
+      {"id": "tenor_from", "type": "amp", "inputs": {"in": "tenor"}, "params": {"velocity": 0, "level_db": 24}},
+      {"id": "tenor_to", "type": "amp", "inputs": {"in": "tenor_from"}, "params": {"velocity": 0, "level_db": -2.1}},
+      {
+        "id": "alto",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -30.0}, {"ratio": 2, "level_db": -63.1}, {"ratio": 3, "level_db": -35.5},
+            {"ratio": 4, "level_db": -36.3}, {"ratio": 5, "level_db": -45.4}, {"ratio": 6, "level_db": -66.4},
+            {"ratio": 7, "level_db": -46.7}, {"ratio": 8, "level_db": -48.7}, {"ratio": 9, "level_db": -49.7},
+            {"ratio": 10, "level_db": -51.0}, {"ratio": 11, "level_db": -54.1}, {"ratio": 12, "level_db": -60.4},
+            {"ratio": 13, "level_db": -67.7}, {"ratio": 14, "level_db": -67.1}, {"ratio": 15, "level_db": -63.8},
+            {"ratio": 16, "level_db": -57.9}, {"ratio": 17, "level_db": -61.8}, {"ratio": 19, "level_db": -68.9},
+            {"ratio": 20, "level_db": -67.1}, {"ratio": 21, "level_db": -64.1}, {"ratio": 22, "level_db": -65.9},
+            {"ratio": 23, "level_db": -63.5}, {"ratio": 24, "level_db": -62.8}, {"ratio": 25, "level_db": -64.1},
+            {"ratio": 26, "level_db": -63.5}, {"ratio": 27, "level_db": -68.1}, {"ratio": 28, "level_db": -66.9}
+          ]
+        }
+      },
+      {"id": "alto_from", "type": "amp", "inputs": {"in": "alto"}, "params": {"velocity": 0, "level_db": 24}},
+      {"id": "alto_to", "type": "amp", "inputs": {"in": "alto_from"}, "params": {"velocity": 0, "level_db": 14.0}},
+      {
+        "id": "soprano",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -3.9}, {"ratio": 2, "level_db": -15.6}, {"ratio": 3, "level_db": -6.5},
+            {"ratio": 4, "level_db": -15.7}, {"ratio": 5, "level_db": -15.1}, {"ratio": 6, "level_db": -16.6},
+            {"ratio": 7, "level_db": -17.7}, {"ratio": 8, "level_db": -22.8}, {"ratio": 9, "level_db": -23.0},
+            {"ratio": 10, "level_db": -25.5}, {"ratio": 11, "level_db": -25.8}, {"ratio": 12, "level_db": -26.1},
+            {"ratio": 13, "level_db": -27.1}, {"ratio": 14, "level_db": -27.3}, {"ratio": 15, "level_db": -30.1},
+            {"ratio": 16, "level_db": -31.5}, {"ratio": 17, "level_db": -33.6}, {"ratio": 18, "level_db": -33.5},
+            {"ratio": 19, "level_db": -32.9}, {"ratio": 20, "level_db": -33.6}, {"ratio": 21, "level_db": -34.5},
+            {"ratio": 22, "level_db": -35.3}, {"ratio": 23, "level_db": -38.3}, {"ratio": 24, "level_db": -39.9},
+            {"ratio": 25, "level_db": -38.9}, {"ratio": 26, "level_db": -41.6}, {"ratio": 27, "level_db": -41.9},
+            {"ratio": 28, "level_db": -42.2}
+          ]
+        }
+      },
+      {"id": "soprano_from", "type": "amp", "inputs": {"in": "soprano"}, "params": {"velocity": 0, "level_db": 22.0}},
+      {
+        "id": "mouth",
+        "type": "filter",
+        "inputs": {"in": ["bass_to", "baritone_to", "tenor_to", "alto_to", "soprano_from"]},
+        "params": {"mode": "lowpass", "resonance": 0.33}
+      },
+      {"id": "vca", "type": "amp", "inputs": {"in": "mouth", "gain": "env"}, "params": {"velocity": 0}}
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "thin",
+        "type": "filter",
+        "inputs": {"in": "voices"},
+        "params": {"mode": "highpass", "cutoff_hz": 424, "resonance": 0}
+      },
+      {"id": "teeth", "type": "eq", "inputs": {"in": "thin"}, "params": {"high_hz": 2200}},
+      {"id": "drift", "type": "lfo", "params": {"rate_hz": 0.749, "phase": 0.0833}},
+      {"id": "drift_edge", "type": "lfo", "params": {"rate_hz": 2.247, "phase": 0.444}},
+      {
+        "id": "double",
+        "type": "filter",
+        "inputs": {"in": "teeth"},
+        "params": {"mode": "highpass", "cutoff_hz": 180, "resonance": 0}
+      },
+      {
+        "id": "double_top",
+        "type": "filter",
+        "inputs": {"in": "double"},
+        "params": {"mode": "lowpass", "cutoff_hz": 8200, "resonance": 0}
+      },
+      {
+        "id": "left",
+        "type": "chorus",
+        "inputs": {"in": "double_top"},
+        "params": {"depth_ms": 0, "delay_ms": 3.915, "mix": 1}
+      },
+      {
+        "id": "right",
+        "type": "chorus",
+        "inputs": {"in": "double_top"},
+        "params": {"depth_ms": 0, "delay_ms": 3.915, "mix": 1}
+      },
+      {"id": "left_out", "type": "amp", "inputs": {"in": "left"}, "params": {"pan": -1}},
+      {"id": "right_out", "type": "amp", "inputs": {"in": "right"}, "params": {"pan": 1}},
+      {
+        "id": "wide",
+        "type": "width",
+        "inputs": {"in": ["left_out", "right_out"]},
+        "params": {"width": 2, "mono_below_hz": 0}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": ["teeth", "wide"]}, "params": {"level_db": -3.0}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 150}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "vib", "to": "bass.tune_st", "amount": 0.9},
+      {"from": "sway", "to": "bass.tune_st", "amount": 0.07},
+      {"from": "note.key", "to": "bass_to.level_db", "amount": -48.2},
+      {"from": "vib", "to": "baritone.tune_st", "amount": 0.9},
+      {"from": "sway", "to": "baritone.tune_st", "amount": 0.07},
+      {"from": "note.key", "to": "baritone_from.level_db", "amount": 48.2},
+      {"from": "full", "to": "baritone_from.level_db", "amount": 64.2},
+      {"from": "note.key", "to": "baritone_to.level_db", "amount": -48.2},
+      {"from": "vib", "to": "tenor.tune_st", "amount": 0.9},
+      {"from": "sway", "to": "tenor.tune_st", "amount": 0.07},
+      {"from": "note.key", "to": "tenor_from.level_db", "amount": 48.2},
+      {"from": "full", "to": "tenor_from.level_db", "amount": 38.1},
+      {"from": "note.key", "to": "tenor_to.level_db", "amount": -48.2},
+      {"from": "vib", "to": "alto.tune_st", "amount": 0.9},
+      {"from": "sway", "to": "alto.tune_st", "amount": 0.07},
+      {"from": "note.key", "to": "alto_from.level_db", "amount": 48.2},
+      {"from": "full", "to": "alto_from.level_db", "amount": 14.0},
+      {"from": "note.key", "to": "alto_to.level_db", "amount": -48.2},
+      {"from": "vib", "to": "soprano.tune_st", "amount": 0.9},
+      {"from": "sway", "to": "soprano.tune_st", "amount": 0.07},
+      {"from": "note.key", "to": "soprano_from.level_db", "amount": 48.2},
+      {"from": "breath", "to": "mouth.cutoff_hz", "amount": 0.275},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 10},
+      {"from": "note.velocity", "to": "mouth.cutoff_hz", "amount": 0.7},
+      {"from": "drift", "to": "left.delay_ms", "amount": 1.121},
+      {"from": "drift", "to": "right.delay_ms", "amount": -1.121},
+      {"from": "drift_edge", "to": "left.delay_ms", "amount": 0.129},
+      {"from": "drift_edge", "to": "right.delay_ms", "amount": -0.129}
+    ],
+    "macros": [
+      {
+        "name": "Vowel",
+        "help": "dark and closed to open and bright",
+        "default": 0.5,
+        "maps": [
+          {"to": "mouth.cutoff_hz", "min": 420, "max": 9000, "curve": 0.9166},
+          {"to": "teeth.high_db", "min": -14, "max": 14},
+          {"to": "lim.gain_db", "min": 6, "max": 2.8}
+        ]
+      },
+      {
+        "name": "Tremble",
+        "help": "straight tones to a wide vibrato",
+        "default": 0.35,
+        "maps": [{"to": "vib.depth", "min": 0, "max": 1, "curve": 1.3079}]
+      },
+      {
+        "name": "Crowd",
+        "help": "one row of singers in the middle to a wide crowd that drifts apart",
+        "default": 0.6,
+        "maps": [
+          {"to": "left_out.level_db", "min": -50, "max": -3, "curve": 0.3403},
+          {"to": "right_out.level_db", "min": -50, "max": -3, "curve": 0.3403},
+          {"to": "vca.level_db", "min": -52.5, "max": -57.0, "curve": 1.7}
+        ]
+      },
+      {
+        "name": "Swell",
+        "help": "starts and stops like a key to a slow rise and a long fade",
+        "default": 0.3,
+        "maps": [
+          {"to": "env.attack_ms", "min": 6, "max": 1300, "curve": 1.0583},
+          {"to": "env.release_ms", "min": 60, "max": 2500, "curve": 0.5681}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 88,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 3.6, "note": "G2", "velocity": 0.75},
+      {"bar": 0, "beat": 0, "length_beats": 3.6, "note": "D3", "velocity": 0.75},
+      {"bar": 0, "beat": 0, "length_beats": 3.6, "note": "Bb3", "velocity": 0.75},
+      {"bar": 0, "beat": 0, "length_beats": 1.9, "note": "F4", "velocity": 0.9},
+      {"bar": 0, "beat": 2, "length_beats": 1.7, "note": "D4", "velocity": 0.6},
+      {"bar": 1, "beat": 0, "length_beats": 3.6, "note": "Eb3", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 3.6, "note": "G3", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 3.6, "note": "Bb3", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 1.4, "note": "C4", "velocity": 0.8},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "G4", "velocity": 0.95},
+      {"bar": 2, "beat": 0, "length_beats": 3.6, "note": "C3", "velocity": 0.75},
+      {"bar": 2, "beat": 0, "length_beats": 3.6, "note": "G3", "velocity": 0.75},
+      {"bar": 2, "beat": 0, "length_beats": 3.6, "note": "Eb4", "velocity": 0.75},
+      {"bar": 2, "beat": 1, "length_beats": 2.7, "note": "A4", "velocity": 0.9},
+      {"bar": 3, "beat": 0, "length_beats": 1.9, "note": "D3", "velocity": 0.8},
+      {"bar": 3, "beat": 0, "length_beats": 1.9, "note": "A3", "velocity": 0.8},
+      {"bar": 3, "beat": 0, "length_beats": 1.9, "note": "G4", "velocity": 0.8},
+      {"bar": 3, "beat": 2, "length_beats": 1.7, "note": "D3", "velocity": 0.6},
+      {"bar": 3, "beat": 2, "length_beats": 1.7, "note": "A3", "velocity": 0.6},
+      {"bar": 3, "beat": 2, "length_beats": 1.7, "note": "F#4", "velocity": 0.6}
+    ]
+  }
+}

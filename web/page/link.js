@@ -1,7 +1,7 @@
 // A patch in a link: compact JSON, deflated, in base64 for addresses. It stands
 // after the #, which a browser does not send to the server.
 // The page writes the patch out with indents, which can make it many times as
-// long. The largest preset has under 10 KB and a depth of 7.
+// long. The largest preset has under 24 KB and a depth of 7.
 const MOST_TEXT = 1 << 16;
 const MOST_DEPTH = 16;
 
