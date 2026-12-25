@@ -86,7 +86,7 @@
     "voice_out": "level",
     "shared_nodes": [
       {"id": "even", "type": "amp", "inputs": {"in": "voices"}, "params": {}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "even"}, "params": {"level_db": -4.5}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "even"}, "params": {"level_db": -4.5, "pan": -0.07}},
       {"id": "limit", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
     ],
     "out": "limit",
