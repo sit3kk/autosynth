@@ -17,6 +17,7 @@ mod sallen_key;
 mod shapers;
 mod space;
 mod struck;
+mod warp;
 
 /// Every standard module.
 pub(crate) fn all() -> Vec<ModuleDef> {

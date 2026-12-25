@@ -16,7 +16,7 @@
 - [ ] `ladder`: a filter after one that sings is cut without ringing out
 - [ ] `svf`: with 24 dB of drive on a 7 kHz note, aliases at −41 dBc with `highpass`, slope 24, resonance 0.8 and the cutoff at 20 kHz; at −60 dBc with `notch`, slope 24 and the cutoff at 7 kHz
 - [ ] `sallen_key`: with a `resonance` of 0.8 and the cutoff at 20 kHz, aliases on a 7 kHz note at −68 dBc with 24 dB of drive and −63 with 36, as `highpass` at −81 and −64; on a 9973 Hz note at −63 and −60, as `highpass` at −67 and −60
-- [ ] `sallen_key` as `highpass`: a saw driven hard shifts its rest. A high-pass at 8 Hz on the output takes the shift off, but its start and end are left as a thump: at C4 with 24 dB of drive and the cutoff at 1 kHz, under 25 Hz, 0.17 of the peak at the start, 0.17 after a release of 5 ms and 0.03 after 400 ms
+- [ ] `sallen_key` as `highpass`: a saw driven hard shifts its rest. A high-pass at 8 Hz on the output takes the shift off, but its start and end are left as a thump: at C4 with 24 dB of drive and the cutoff at 1 kHz, under 25 Hz, 0.17 of the peak at the start, 0.17 after a release of 5 ms and 0.03 after 400 ms; an `amp` after the filter hides the end. `lowpass` keeps the shift, up to 0.09 of the peak: an A3 saw with 36 dB of drive and the cutoff at 100 Hz
 - [ ] `sallen_key` as `highpass`: `drive_db` makes what the corner holds back louder: a saw at 110 Hz by 5 dB with 36 dB of drive, the default `resonance` and the cutoff at 2 kHz
 - [ ] `chorus`: in mono an `ensemble` at a `mix` of 1 lets a low note come and go: a saw at 110 Hz by up to 1.9 dB from its mean level at a `depth_ms` of 4, 3.2 at 7 and 5.8 at 12
 - [ ] `filter`, `ladder` and `svf` with audio on `cutoff_hz`, at the default `oversample` of 2: at 48 kHz, a 1760 Hz sine with the cutoff moved ±5 octaves round 1 kHz at 5280 Hz aliases at −57, −48 and −60 dBc, `ladder` as `diode` at −40; with a `resonance` of 0.8 and 24 dB of drive, `ladder` at −39 and `svf` at −41. At 22.05 kHz, ±2 octaves at 3080 Hz under 440 Hz give −78 dBc on `svf` as `highpass`, and −75 on `ladder` with a `resonance` of 0.8 and 12 dB of drive. With `oversample` 1, `filter` is at −30 instead of −57. The same sweep gives −58 on `sallen_key` and −55 as `highpass`
@@ -26,6 +26,7 @@
 - [ ] `osc`: a `pm_depth` of 1 from its own pitch halts the phase on the edge of a pulse with a `width` of 0.5: aliases at −70 dBc at 110 Hz
 - [ ] `osc`: `fm` and `clean` come out about 5 samples late at 48 kHz, 4 at 96 kHz, against a plain `osc` beside them, and as the modulator of another: a stack of three sines with `clean` differs from a plain one by 2 dB at 440 Hz and 10 dB at 1760 Hz
 - [ ] `osc`: an `fm_depth` of 16 over `sync_st` aliases at up to −64 dBc at 44.1 kHz and −56 dBc at 22.05 kHz
+- [ ] `wavetable`: with `sync`, the fast wave of a high note has nothing left under 20 kHz: a saw at C7 is 17 dB quieter with a `warp_amount` of 0.9 and silent at 1. At F6 it is within 1 dB
 - [ ] `additive`: a partial at full level that glides up out of the band folds back as it fades: the peak of all that folds is −90 dBFS with 2 octaves a second and −62 with 10 at 48 kHz, −76 and −52 at 22.05 kHz
 - [ ] `pluck` in `mono`, with no `bend` and with `mute`, `bend_st` and `hammer` at 0: a tied note reads the ringing string at another place, which can click. From A3 to E3 the largest step is 93 times that of the ringing string at 48 kHz, 63 with a `glide_ms` of 100. On a `string` in `poly` it is 0.5 and 0.6. Kept, as old patches would sound different
 - [ ] `pluck`: at 22.05 kHz with `oversample` 1, a bend of a semitone in 100 ms moves the level of an E6 by 1.5 dB
@@ -37,7 +38,7 @@
 | Audio test bench | Finds every issue in `tests/regressions.rs`, under 60 s |
 | Better unison | Level steady over voices and detune |
 | Audio-rate modulation of more than `cutoff_hz` | Aliases under −70 dBc |
-| Wavetable import, morphing and warps | 1 LU between frames |
+| Wavetable import | 1 LU between frames |
 | 12 reference instruments | Blind listening test |
 | Sampler, granular and spectral sources | Pitch within 0.1 cent |
 | Macro sensitivity and search towards a target | Half the distance in 64 previews |

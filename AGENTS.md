@@ -29,6 +29,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - The limiter, and shared nodes that come out late: `tests/limiter.rs`
 - Formants, and the level of the vowels: `tests/formant.rs`
 - Partials of `additive`: place, level, decay, clicks: `tests/additive.rs`
+- Warps of `wavetable`: shape, aliasing, clicks, the same at each pitch and rate, their cost; the level of its `morph`: `tests/wavetable.rs`
 - The three-band compressor: `tests/multiband.rs`
 - The ensemble of `chorus`: `tests/ensemble.rs`
 - The phaser, against the analogue chain: `tests/phaser.rs`
@@ -64,7 +65,7 @@ cargo run --release -- render acid out.wav
 |---|---|
 | A module | A test in `tests/dsp.rs`, the table in `README.md` for a new one |
 | A patch field | `docs/format.md`, a case in `tests/refusals.rs`, `plugins/autosynth/skills/write-patch/SKILL.md` if it speaks of it |
-| A preset | The list in `src/presets.rs` for a new one |
+| A preset | The list in `src/presets.rs` for a new one; `autosynth audit` on it, without a fault |
 | A known issue | Remove it from `docs/roadmap.md` |
 | Anything a user notices | One line in `CHANGELOG.md` |
 

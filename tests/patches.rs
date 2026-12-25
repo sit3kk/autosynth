@@ -301,6 +301,34 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         says(unheard(&p, &[from]), &want);
     }
 
+    // A warp needs both of its settings.
+    for (p, left_out) in [
+        (
+            json!({"warp_amount": 0.5}),
+            Some(("warp_amount: 0.5", "`warp`")),
+        ),
+        (
+            json!({"warp": "fold"}),
+            Some(("warp: \"fold\"", "`warp_amount`")),
+        ),
+        (json!({"warp": "none", "warp_amount": 0}), None),
+        (json!({"warp": "fold", "warp_amount": 0.5}), None),
+    ] {
+        let mut v = tone(json!({}), a4());
+        v["instrument"]["voice_nodes"][0] = json!({"id": "osc", "type": "wavetable", "params": p});
+        let notices = render(&v).report.notices;
+        match left_out {
+            None => assert!(notices.is_empty(), "{notices:?}"),
+            Some((is, why)) => {
+                assert_eq!(notices.len(), 1, "{notices:?}");
+                assert!(
+                    notices[0].contains(is) && notices[0].contains(why),
+                    "{notices:?}"
+                );
+            }
+        }
+    }
+
     // An input that is not connected.
     let osc = json!({"pm_depth": 2, "clean": true, "fm_depth": 3});
     let mut p = tone(osc, a4());

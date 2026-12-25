@@ -1,4 +1,5 @@
-use crate::dsp::{bank, classic, hermite, random_at, OnePole, Oversampler, Wave, BANKS};
+use crate::dsp::{aligned, bank, classic, hermite, random_at, OnePole, Oversampler, Wave, BANKS};
+use crate::modules::warp::{Want, Warp, WARPS};
 use crate::registry::*;
 use std::f64::consts::TAU;
 
@@ -203,6 +204,17 @@ impl Copies {
         } else {
             (cents / 1200.0).exp2() / self.rate
         }
+    }
+
+    /// The step of the highest copy, at most.
+    fn highest_step(&self, io: &Io) -> f64 {
+        let detune = if self.copies.len() == 1 {
+            0.0
+        } else {
+            io.params[self.detune].at(0)
+        };
+        let cents = detune + io.params[self.drift].at(0);
+        (cents / 1200.0).exp2() / self.rate
     }
 
     /// Runs every copy: `wave(phase, level)` gives a sample.
@@ -812,12 +824,102 @@ pub(super) fn osc() -> ModuleDef {
     }
 }
 
+/// Keeps a move through a bank at one loudness, whatever partials two frames
+/// share and however many of them a note has room for.
+struct Steady {
+    partials: &'static [Vec<f64>],
+    rate: f64,
+    /// Half the output rate.
+    top: f64,
+    /// Which semitone the pitch lies over, and the powers at its two ends.
+    near: Option<(f64, [Vec<f64>; 2])>,
+    /// The power of each frame, then of what each shares with the next.
+    now: Vec<f64>,
+    gain: [f64; BLOCK],
+}
+
+impl Steady {
+    /// Under this pitch the ear's loss of lows is not made up for.
+    const LOWEST: f64 = 30.0;
+
+    fn powers(&self, hz: f64) -> Vec<f64> {
+        let share = Wave::shares(Wave::level(hz / self.rate));
+        let count = self.partials.len();
+        let mut all = vec![0.0; 2 * count - 1];
+        for n in 1..=((self.top / hz) as usize).clamp(1, self.partials[0].len()) {
+            // The weights of ITU-R BS.1770: highs lifted, lows cut.
+            let f = (n as f64 * hz).max(Self::LOWEST);
+            let (high, low) = ((f / 1682.0).powi(4), (f / 38.1).powi(2));
+            let ear = (1.0 + 2.51 * high) / (1.0 + high) * (low / (1.0 + low)).powi(2);
+            let w = 0.5 * share(n).powi(2) * ear;
+            for (k, a) in self.partials.iter().enumerate() {
+                all[k] += w * a[n - 1] * a[n - 1];
+                if let Some(b) = self.partials.get(k + 1) {
+                    all[count + k] += w * a[n - 1] * b[n - 1];
+                }
+            }
+        }
+        all
+    }
+
+    /// Works out the gain of every sample of a block.
+    fn aim(&mut self, hz: f64, n: usize, position: &Track) {
+        let place = 12.0 * (hz.max(1.0) / 440.0).log2();
+        let key = place.floor();
+        if self.near.as_ref().is_none_or(|(at, _)| *at != key) {
+            let end = |k: f64| self.powers(440.0 * (k / 12.0).exp2());
+            self.near = Some((key, [end(key), end(key + 1.0)]));
+        }
+        let Some((_, [a, b])) = &self.near else {
+            return;
+        };
+        let aim = a.iter().zip(b).map(|(a, b)| a + (b - a) * (place - key));
+        if self.now.is_empty() {
+            self.now = aim.clone().collect();
+        }
+        // A new pitch takes about 5 ms to change it.
+        let c = 1.0 - (-(n as f64) / (0.005 * self.rate)).exp();
+        let was = self.now.clone();
+        for (now, aim) in self.now.iter_mut().zip(aim) {
+            *now += (aim - *now) * c;
+        }
+        let count = self.partials.len();
+        for (i, gain) in self.gain.iter_mut().enumerate().take(n) {
+            let t = (i + 1) as f64 / n as f64;
+            let power = |k: usize| was[k] + (self.now[k] - was[k]) * t;
+            let x = position.at(i) * (count - 1) as f64;
+            let k = (x as usize).min(count - 2);
+            let f = x - k as f64;
+            let (a, b, both) = (power(k), power(k + 1), power(count + k));
+            let sum = (1.0 - f).powi(2) * a + f * f * b + 2.0 * f * (1.0 - f) * both;
+            *gain = (0.25 / sum).sqrt();
+        }
+    }
+}
+
 struct Table {
     pitch: Pitch,
     copies: Copies,
     bank: &'static [Wave],
+    steady: Option<Steady>,
     position: usize,
+    amount: usize,
+    warp: Option<Warp>,
+    /// The engine's rate against the highest that a warped cycle is drawn for.
+    spare: f64,
     stereo: bool,
+}
+
+/// The wave of a bank at a position.
+#[inline]
+fn morph(bank: &[Wave], phase: f64, position: f64, level: f64) -> f64 {
+    let x = position * (bank.len() - 1) as f64;
+    let k = (x as usize).min(bank.len() - 2);
+    let f = x - k as f64;
+    let (a, t) = bank[k].around(phase, level);
+    let (b, _) = bank[k + 1].around(phase, level);
+    let mix = |i: usize| a[i] + (b[i] - a[i]) * f;
+    hermite(t, mix(0), mix(1), mix(2), mix(3))
 }
 
 impl Module for Table {
@@ -826,22 +928,56 @@ impl Module for Table {
         self.pitch.fill(io, &mut hz);
         let pos = &io.params[self.position];
         let bank = self.bank;
-        self.copies.run(io, &hz, self.stereo, |p, l, i| {
-            let x = pos.at(i) * (bank.len() - 1) as f64;
-            let k = (x as usize).min(bank.len() - 2);
-            let f = x - k as f64;
-            let (a, t) = bank[k].around(p, l);
-            let (b, _) = bank[k + 1].around(p, l);
-            let mix = |i: usize| a[i] + (b[i] - a[i]) * f;
-            hermite(t, mix(0), mix(1), mix(2), mix(3))
-        });
+        if let Some(steady) = &mut self.steady {
+            steady.aim(hz[io.n - 1], io.n, pos);
+        }
+        if let Some(warp) = &mut self.warp {
+            let amount = &io.params[self.amount];
+            let last = io.n - 1;
+            let step = hz[0].max(hz[last]) * self.copies.highest_step(io);
+            let level = Wave::level(step * self.spare);
+            let want = |i: usize| Want {
+                amount: amount.at(i),
+                position: pos.at(i),
+                level,
+            };
+            warp.aim(want(0), want(last), &|out, position, level| {
+                let x = position * (bank.len() - 1) as f64;
+                let k = (x as usize).min(bank.len() - 2);
+                bank[k].cycle(level, 1.0 - (x - k as f64), out);
+                bank[k + 1].cycle(level, x - k as f64, out);
+            });
+        }
+        let gain = self.steady.as_ref().map(|s| &s.gain);
+        match (&self.warp, gain) {
+            (None, None) => self
+                .copies
+                .run(io, &hz, self.stereo, |p, l, i| morph(bank, p, pos.at(i), l)),
+            (None, Some(gain)) => self.copies.run(io, &hz, self.stereo, |p, l, i| {
+                morph(bank, p, pos.at(i), l) * gain[i]
+            }),
+            (Some(warp), gain) => self.copies.run(io, &hz, self.stereo, |p, l, i| {
+                warp.read(p, i, |p| morph(bank, p, pos.at(i), l)) * gain.map_or(1.0, |g| g[i])
+            }),
+        }
+        if let Some(warp) = &mut self.warp {
+            warp.pass(io.n);
+        }
     }
+}
+
+/// Whether a `wavetable` is ever bent.
+fn warps(r: &Reach) -> bool {
+    r.choice("warp") > 0 && r.bounds("warp_amount").1 > 0.0
 }
 
 pub(super) fn wavetable() -> ModuleDef {
     let mut params = vec![
         ParamDef::choice("bank", BANKS, "classic", "the waves to morph through: classic (sine, triangle, saw, square, thin pulse), vowel (a e i o u), glass (few high partials), digital (uneven spectra)"),
         ParamDef::linear("position", (0.0, 1.0), 0.0, "", "where in the bank; move it for a changing colour"),
+        ParamDef::choice("morph", &["blend", "even"], "blend", "between two frames: blend mixes them as they are, so partials of opposite phase cancel; even puts all partials in one phase and keeps the loudness"),
+        ParamDef::choice("warp", WARPS, "none", "bends the wave by `warp_amount`: sync (runs faster and starts again with each cycle), squeeze (the wave in a part of the cycle, then a rest), mirror (there and back), fold (driven on and folded over, at the same power)"),
+        ParamDef::linear("warp_amount", (0.0, 1.0), 0.0, "", "how far; at 0 the wave as it is; sync goes 4 octaves up, squeeze down to a twentieth of the cycle, mirror to as long back as there, fold adds up to 7 times the peak"),
     ];
     params.extend(pitch_params());
     params.extend(phase_params());
@@ -849,16 +985,52 @@ pub(super) fn wavetable() -> ModuleDef {
     ModuleDef {
         id: "wavetable",
         group: "source",
-        summary: "oscillator that morphs smoothly through a bank of computed waves",
+        summary: "oscillator that morphs smoothly through a bank of computed waves and bends them: sync, squeeze, mirror, fold",
         params,
         channels: stereo,
-        cost: |r| 10.0 + 19.0 * r.bounds("unison").1,
+        cost: |r| {
+            let unison = r.bounds("unison").1;
+            let moves = |p| r.bounds(p).0 < r.bounds(p).1;
+            let even = if r.choice("morph") == 1 { 8.0 } else { 0.0 };
+            // By how much the pitch moves, in semitones.
+            let sweep = {
+                let span = |p, st: f64| (r.bounds(p).1 - r.bounds(p).0) * st;
+                let times = |p| 12.0 * (r.bounds(p).1 / r.bounds(p).0.max(1e-3)).max(1.0).log2();
+                span("tune_st", 1.0) + span("fine_cents", 0.01) + times("ratio") + times("fixed_hz")
+            };
+            // The time of a cycle at about 55 Hz, where it takes the longest,
+            // drawn in every block; a pitch moves less far in one.
+            let drawn = if !warps(r) {
+                0.0
+            } else if moves("warp_amount") || moves("position") {
+                144_000.0 / BLOCK as f64
+            } else if r.bends || sweep > 1.5 {
+                38_400.0 / BLOCK as f64
+            } else {
+                0.0
+            };
+            10.0 + even + 19.0 * unison + drawn
+        },
         make: |s| {
+            let bends = s.choice("warp") > 0 && s.highest("warp_amount") > 0.0;
+            let which = s.choice("bank");
+            let even = (s.choice("morph") == 1).then(|| aligned(which));
             Box::new(Table {
                 pitch: Pitch::new(s),
                 copies: Copies::new(s),
-                bank: bank(s.choice("bank")),
+                bank: even.map_or_else(|| bank(which), |a| &a.frames),
+                steady: even.map(|a| Steady {
+                    partials: &a.partials,
+                    rate: s.rate,
+                    top: 0.5 * s.rate / s.oversample,
+                    near: None,
+                    now: Vec::new(),
+                    gain: [0.0; BLOCK],
+                }),
                 position: s.param("position"),
+                amount: s.param("warp_amount"),
+                warp: bends.then(|| Warp::new(s.choice("warp"), s.rate)),
+                spare: (0.5 * s.oversample).max(1.0),
                 stereo: s.channels == 2,
             })
         },
