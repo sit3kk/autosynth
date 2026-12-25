@@ -1,6 +1,6 @@
 # autosynth in a browser
 
-A static page: choose a preset, move its macros, edit the patch, play it, download the WAV. A second page, `blind.html`, is a blind test. Both read only their own files and send nothing.
+A static page: choose a preset, move its macros, edit the patch, play it, download the WAV, copy a link to it. A second page, `blind.html`, is a blind test. Both read only their own files and send nothing.
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -15,6 +15,15 @@ python3 -m http.server -d web/dist
 `src/lib.rs` compiles the engine to WebAssembly with a few `extern "C"` functions that pass bytes: a patch in, JSON and a WAV file out. That needs no `wasm-bindgen`, so no tool beside cargo and no dependency the engine does not have. A Web Worker renders the whole sound, then Web Audio plays it; nothing is synthesized in real time. A new render ends the one before.
 
 The samples can differ from a native build in the last bits, as `sin`, `exp` and the like come from another library.
+
+## Links
+
+| After the address | Opens |
+|---|---|
+| `#preset=acid` | A preset |
+| `#patch=...` | The patch itself: compact JSON, deflated (raw), in base64url |
+
+A browser does not send what follows the `#`, so the patch stays out of the server's logs. The presets take up to 1851 characters.
 
 ## Limits
 

@@ -1,4 +1,5 @@
 import { Replaced, presets, render, save, showIssues } from "./engine.js";
+import { open, pack } from "./link.js";
 import { Player } from "./player.js";
 
 const $ = (id) => document.getElementById(id);
@@ -8,6 +9,7 @@ let all = [];
 let sound; // {buffer, wav, seconds, name}
 let newPreset = false;
 let wanted = false; // It is to play once there is a sound.
+const SHARED = "shared"; // The id of the patch that a link brought.
 const MOST_MACROS = 16; // Over that the engine refuses the patch.
 
 /** JSON with what is short on one line. */
@@ -219,6 +221,7 @@ function draw() {
 }
 
 function choose() {
+  $("copied").textContent = "";
   const { about, patch } = all.find((p) => p.id === $("preset").value);
   $("about").textContent = about.replaceAll("`", "");
   $("patch").value = pretty(patch);
@@ -232,8 +235,55 @@ function choose() {
   return update();
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Puts a link to the patch in the address and on the clipboard. */
+async function copyLink() {
+  const patch = read();
+  if (!patch) return ($("copied").textContent = "The text is not JSON, so there is nothing to link to.");
+  const id = $("preset").value;
+  const preset = id !== SHARED && same(patch, all.find((p) => p.id === id).patch);
+  history.replaceState(null, "", preset ? `#preset=${id}` : `#patch=${await pack(patch)}`);
+  try {
+    await navigator.clipboard.writeText(location.href);
+    $("copied").textContent = "Link copied.";
+  } catch {
+    $("copied").textContent = "The link is in the address bar.";
+  }
+}
+
+/** Chooses what the address names, or the first sound. */
+async function follow() {
+  const [, kind, value] = location.hash.match(/^#(preset|patch)=(.+)$/) ?? [];
+  let id = "acid";
+  let wrong;
+  if (kind === "preset") {
+    if (all.some((p) => p.id === value && p.id !== SHARED)) id = value;
+    else wrong = "The link names a preset that is not here.";
+  } else if (kind === "patch") {
+    try {
+      const patch = await open(value);
+      all = [...all.filter((p) => p.id !== SHARED), { id: SHARED, about: "The patch of the link.", patch }];
+      if (!$("preset").namedItem(SHARED)) {
+        const option = new Option("from the link", SHARED);
+        option.id = SHARED;
+        $("preset").prepend(option);
+      }
+      id = SHARED;
+    } catch {
+      wrong = "The link is damaged: it holds no patch.";
+    }
+  }
+  $("preset").value = id;
+  await choose();
+  if (wrong) showIssues($("refusal"), wrong);
+}
+
 player.onend = showPlaying;
-$("preset").onchange = choose;
+$("preset").onchange = () => {
+  history.replaceState(null, "", location.pathname + location.search);
+  choose();
+};
 $("reset").onclick = choose;
 $("render").onclick = update;
 $("patch").onkeydown = (e) => {
@@ -257,6 +307,7 @@ $("play").onclick = () => {
 };
 $("loop").onchange = () => (player.loop = $("loop").checked);
 $("wav").onclick = () => save(`${sound.name}.wav`, sound.wav, "audio/wav");
+$("link").onclick = copyLink;
 $("save").onclick = () => save(`${$("preset").value}.json`, $("patch").value, "application/json");
 new ResizeObserver(draw).observe($("wave"));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
@@ -264,9 +315,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
 try {
   all = await presets();
   $("preset").append(...all.map(({ id }) => new Option(id.replaceAll("_", " "), id)));
-  $("preset").value = "acid";
-  await choose();
-  for (const id of ["preset", "render", "save", "reset"]) $(id).disabled = false;
+  await follow();
+  window.onhashchange = follow;
+  for (const id of ["preset", "render", "save", "link", "reset"]) $(id).disabled = false;
 } catch (e) {
   $("status").textContent = "The engine did not load.";
   showIssues($("refusal"), e.message);
