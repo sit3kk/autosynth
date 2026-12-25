@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" role="img" aria-labelledby="t"><title id="t">A JSON patch feeds the voices, the voices feed the effects, and a WAV file with measurements comes out. You or an AI agent change the patch and render again.</title>
+<rect width="880" height="300" fill="#1c1d1d"/>
+<g font-family="-apple-system,BlinkMacSystemFont,Inter,Segoe UI,Helvetica,Arial,sans-serif">
+<rect x="32" y="32" width="189" height="190" rx="14" fill="#262727" stroke="#47484a"/>
+<rect x="241" y="32" width="189" height="190" rx="14" fill="#262727" stroke="#47484a"/>
+<rect x="450" y="32" width="189" height="190" rx="14" fill="#262727" stroke="#47484a"/>
+<rect x="659" y="32" width="189" height="190" rx="14" fill="#262727" stroke="#47484a"/>
+<path d="M225 127.0H237m-6-6 6 6-6 6" fill="none" stroke="#8b8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M434 127.0H446m-6-6 6 6-6 6" fill="none" stroke="#8b8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M643 127.0H655m-6-6 6 6-6 6" fill="none" stroke="#8b8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M64 62c-6 0-7 3-7 8s0 9-5 12c5 3 5 7 5 12s1 8 7 8" fill="none" stroke="#62d9e6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(172 0) scale(-1 1)"><path d="M64 62c-6 0-7 3-7 8s0 9-5 12c5 3 5 7 5 12s1 8 7 8" fill="none" stroke="#62d9e6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle cx="76" cy="82" r="2.2" fill="#b7d65c"/>
+<circle cx="86" cy="82" r="2.2" fill="#b7d65c"/>
+<circle cx="96" cy="82" r="2.2" fill="#b7d65c"/>
+<path d="M261.0 78.5v7M266.1 72.2v7M271.3 67.1v7M276.4 64.0v7M281.6 63.7v7M286.7 66.1v7M291.8 70.8v7M297.0 76.9v7M302.1 83.3v7M307.2 88.8v7M312.4 92.4v7M317.5 93.5v7M322.7 91.8v7M327.8 87.6v7M332.9 81.7v7M338.1 75.3v7M343.2 69.4v7M348.3 65.2v7M353.5 63.5v7M358.6 64.6v7M363.8 68.2v7M368.9 73.7v7M374.0 80.1v7M379.2 86.2v7M384.3 90.9v7M389.4 93.3v7M394.6 93.0v7M399.7 89.9v7M404.9 84.8v7M410.0 78.5v7" fill="none" stroke="#62d9e6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M261.0 78.5v7M266.1 83.3v7M271.3 87.6v7M276.4 90.9v7M281.6 93.0v7M286.7 93.5v7M291.8 92.4v7M297.0 89.9v7M302.1 86.2v7M307.2 81.7v7M312.4 76.9v7M317.5 72.2v7M322.7 68.2v7M327.8 65.2v7M332.9 63.7v7M338.1 63.7v7M343.2 65.2v7M348.3 68.2v7M353.5 72.2v7M358.6 76.9v7M363.8 81.7v7M368.9 86.2v7M374.0 89.9v7M379.2 92.4v7M384.3 93.5v7M389.4 93.0v7M394.6 90.9v7M399.7 87.6v7M404.9 83.3v7M410.0 78.5v7" fill="none" stroke="#b7d65c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M470.0 62.0v40.0M475.1 69.3v25.5M480.3 73.6v16.8M485.4 76.2v11.7M490.6 77.7v8.6M495.7 78.6v6.7M500.8 79.2v5.6M506.0 79.5v5.0M511.1 79.7v4.6M516.2 79.8v4.3M521.4 70.8v22.5M526.5 74.5v15.0M531.7 76.7v10.6M536.8 78.0v7.9M541.9 78.8v6.4M547.1 79.3v5.4M552.2 79.6v4.8M557.3 79.7v4.5M562.5 79.9v4.3M567.6 79.9v4.2M572.8 75.2v13.5M577.9 77.2v9.7M583.0 78.3v7.4M588.2 79.0v6.0M593.3 79.4v5.2M598.4 79.6v4.7M603.6 79.8v4.4M608.7 79.9v4.3M613.9 79.9v4.2M619.0 80.0v4.1" fill="none" stroke="#62d9e6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M679.0 80.0v4.0M684.1 76.1v11.9M689.3 75.2v13.5M694.4 77.2v9.5M699.6 78.5v7.0M704.7 75.9v12.1M709.8 70.3v23.4M715.0 65.7v32.5M720.1 65.9v32.1M725.2 70.7v22.6M730.4 76.3v11.4M735.5 79.4v5.1M740.7 79.8v4.4M745.8 78.3v7.3M750.9 73.8v16.3M756.1 67.8v28.4M761.2 64.3v35.5M766.3 66.1v31.8M771.5 71.8v20.4M776.6 77.1v9.8M781.8 78.6v6.7M786.9 77.3v9.5M792.0 76.6v10.8M797.2 79.2v5.7M802.3 76.4v11.3M807.4 73.6v16.8M812.6 74.6v14.8M817.7 77.5v9.0M822.9 78.2v7.6M828.0 74.7v14.5" fill="none" stroke="#62d9e6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="52" y="153" font-size="26" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.78">Patch</text>
+<text x="52" y="181" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">JSON: modules</text>
+<text x="52" y="203" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">and notes</text>
+<text x="261" y="153" font-size="26" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.78">Voices</text>
+<text x="261" y="181" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">oscillators, filters,</text>
+<text x="261" y="203" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">envelopes</text>
+<text x="470" y="153" font-size="26" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.78">Effects</text>
+<text x="470" y="181" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">delay, reverb,</text>
+<text x="470" y="203" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">compressor</text>
+<text x="679" y="153" font-size="26" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.78">Sound</text>
+<text x="679" y="181" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">WAV file and</text>
+<text x="679" y="203" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">measurements</text>
+<path d="M753.5 230V252a14 14 0 0 1-14 14H624" fill="none" stroke="#8b8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M256 266H140.5a14 14 0 0 1-14-14V230m-6 6 6-6 6 6" fill="none" stroke="#8b8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="440" y="272" font-size="19" font-weight="600" fill="#ecedef" text-anchor="middle" letter-spacing="-0.57">You or an AI agent change the patch</text>
+</g></svg>

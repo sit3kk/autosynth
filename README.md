@@ -12,10 +12,7 @@ instrument.voice_nodes[0].params.wave: "sawtooth" is not an option (allowed: sin
 $ autosynth render dub_stab stab.wav --set macro.Brightness=0.9
 ```
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.svg">
-  <img src="docs/img/how-it-works-light.svg" alt="A JSON patch with modules and notes feeds the voices, the voices feed the effects, and a WAV file with measurements comes out. You or an AI agent change the patch and render again." width="100%">
-</picture>
+<img src="docs/img/how-it-works.svg" alt="A JSON patch with modules and notes feeds the voices, the voices feed the effects, and a WAV file with measurements comes out. You or an AI agent change the patch and render again." width="100%">
 
 Early development: the API, the patch format and the sound can still change.
 
