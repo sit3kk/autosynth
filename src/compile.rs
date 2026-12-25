@@ -109,6 +109,8 @@ pub(crate) struct NodePlan<'r> {
     pub moving: Vec<bool>,
     /// Which of them audio moves.
     pub audio: Vec<bool>,
+    /// Whether a note of the performance has a `bend` or a `string`.
+    pub bends: bool,
 }
 
 impl NodePlan<'_> {
@@ -118,6 +120,7 @@ impl NodePlan<'_> {
             settings: &self.settings,
             bounds: &self.bounds,
             audio: &self.audio,
+            bends: self.bends,
             beat,
             inputs: &self.in_channels,
             note_hz: midi_hz(60.0),
@@ -174,6 +177,9 @@ pub(crate) struct NotePlan {
     pub velocity: f64,
     pub accent: f64,
     pub slide: bool,
+    pub string: Option<u32>,
+    /// Its place in [`Plan::bends`].
+    pub bend: Option<usize>,
 }
 
 /// A patch that has been checked and is ready to render.
@@ -191,6 +197,7 @@ pub struct Plan<'r> {
     pub(crate) out: Src,
     pub(crate) lanes: Vec<LanePlan>,
     pub(crate) notes: Vec<NotePlan>,
+    pub(crate) bends: Vec<Vec<EnvPoint>>,
     pub(crate) notices: Vec<String>,
 }
 
@@ -221,7 +228,7 @@ impl<'r> Plan<'r> {
         let mut is = Issues::default();
         let (ins, perf) = (instrument, performance);
         check_head(&mut is, ins);
-        let notes = check_performance(&mut is, ins, perf);
+        let (notes, bends) = check_performance(&mut is, ins, perf);
 
         let mut nodes = Vec::new();
         for (list, name, shared) in [
@@ -267,6 +274,7 @@ impl<'r> Plan<'r> {
             out: Src::Voices(0),
             lanes,
             notes,
+            bends,
             notices: Vec::new(),
         };
         plan.place(&mut is, nodes, &order);
@@ -280,6 +288,7 @@ impl<'r> Plan<'r> {
     /// channels.
     fn place(&mut self, is: &mut Issues, nodes: Vec<Named<'_, 'r>>, order: &[usize]) {
         let beat = self.beat();
+        let bends = !self.bends.is_empty() || self.notes.iter().any(|n| n.string.is_some());
         let find = |id: &str| nodes.iter().position(|n| n.node.id == id);
         let buses = &self.instrument.voice_buses;
         let mut outputs = vec![("instrument.voice_out".into(), &self.instrument.voice_out)];
@@ -505,6 +514,7 @@ impl<'r> Plan<'r> {
                 channels: 1,
                 moving,
                 audio,
+                bends,
             };
             if n.def.output == Signal::Audio {
                 plan.channels = (n.def.channels)(&plan.reach(beat)).clamp(1, 2);
@@ -610,6 +620,22 @@ impl<'r> Plan<'r> {
         } else {
             self.life(held, midi, false).max(held)
         }
+    }
+
+    /// Whether a tied note excites some node of the voice anew.
+    pub(crate) fn tied_strikes(&self) -> bool {
+        let beat = self.beat();
+        self.voice
+            .iter()
+            .any(|n| (n.def.tied_strikes)(&n.reach(beat)))
+    }
+
+    /// Whether a note can be tied to the one before.
+    pub(crate) fn ties(&self) -> bool {
+        let voice = &self.instrument.voice;
+        let mono = voice.mode == crate::patch::VoiceMode::Mono;
+        let slides = |n: &NotePlan| n.slide && (mono || n.string.is_some());
+        (mono && voice.legato) || self.notes.iter().any(slides)
     }
 
     /// The heard outputs that nothing ends.
@@ -736,7 +762,12 @@ fn too_many(is: &mut Issues, path: &str, n: usize, most: usize) {
     }
 }
 
-fn check_performance(is: &mut Issues, ins: &Instrument, p: &Performance) -> Vec<NotePlan> {
+fn check_performance(
+    is: &mut Issues,
+    ins: &Instrument,
+    p: &Performance,
+) -> (Vec<NotePlan>, Vec<Vec<EnvPoint>>) {
+    let poly = ins.voice.mode == crate::patch::VoiceMode::Poly;
     match (p.bars, p.beats) {
         (Some(_), Some(_)) | (None, None) => {
             is.add("performance.bars", "give exactly one of bars and beats");
@@ -794,7 +825,8 @@ fn check_performance(is: &mut Issues, ins: &Instrument, p: &Performance) -> Vec<
             );
         }
     }
-    let mut out = Vec::new();
+    let mut out: Vec<NotePlan> = Vec::new();
+    let mut bends: Vec<Vec<EnvPoint>> = Vec::new();
     for (i, n) in p.notes.iter().enumerate().take(limits::NOTES) {
         let at = |f: &str| format!("performance.notes[{i}].{f}");
         let beat_ok = n.beat.is_finite()
@@ -845,22 +877,79 @@ fn check_performance(is: &mut Issues, ins: &Instrument, p: &Performance) -> Vec<
             );
         }
         is.range(at("accent"), n.accent, 0.0, 1.0);
-        if n.slide && ins.voice.mode == crate::patch::VoiceMode::Poly {
+        if n.slide && poly && n.string.is_none() {
             is.allowed(
                 at("slide"),
                 "a poly voice cannot slide",
-                "voice.mode \"mono\"",
+                "voice.mode \"mono\", or a string for this note and the one before",
             );
         }
+        if let Some(s) = n.string {
+            if !(1..=limits::STRINGS).contains(&s) {
+                is.allowed(
+                    at("string"),
+                    format!("{s} is out of range"),
+                    format!("1 to {}", limits::STRINGS),
+                );
+            }
+            if !poly {
+                is.allowed(
+                    at("string"),
+                    "a mono voice is one string",
+                    "voice.mode \"poly\"",
+                );
+            }
+            if out.iter().any(|o| o.string == Some(s) && o.start == start) {
+                is.add(
+                    at("string"),
+                    format!("string {s} has another note at this time"),
+                );
+            }
+        }
+        let points: Vec<EnvPoint> = (n.bend.iter())
+            .map(|p| EnvPoint {
+                at: p.beat,
+                value: p.value,
+                curve: p.curve,
+            })
+            .collect();
+        let mut bent = (0.0, 0.0);
+        if !points.is_empty() {
+            let before = is.0.len();
+            let range = (-limits::BEND, limits::BEND);
+            check_points(is, &at("bend"), &points, "beat", (0.0, total), range);
+            if is.0.len() == before {
+                bent = span(points.iter().map(|p| p.value));
+            }
+        }
         match pitch(n, p.key.as_ref()) {
-            Ok(midi) => out.push(NotePlan {
-                start,
-                length: n.length_beats,
-                midi,
-                velocity: n.velocity,
-                accent: n.accent,
-                slide: n.slide,
-            }),
+            Ok(midi) => {
+                let hz = |st: f64| midi_hz(f64::from(midi) + st);
+                if hz(bent.0) < 16.0 || hz(bent.1) > 8000.0 {
+                    is.add(
+                        at("bend"),
+                        format!(
+                            "{:.1} to {:.1} Hz leaves the range 16 to 8000 Hz",
+                            hz(bent.0),
+                            hz(bent.1)
+                        ),
+                    );
+                }
+                let bend = (!points.is_empty()).then_some(bends.len());
+                if bend.is_some() {
+                    bends.push(points);
+                }
+                out.push(NotePlan {
+                    start,
+                    length: n.length_beats,
+                    midi,
+                    velocity: n.velocity,
+                    accent: n.accent,
+                    slide: n.slide,
+                    string: n.string,
+                    bend,
+                })
+            }
             Err((f, m)) => is.add(at(f), m),
         }
     }
@@ -874,9 +963,15 @@ fn check_performance(is: &mut Issues, ins: &Instrument, p: &Performance) -> Vec<
             .then(a.midi.cmp(&b.midi))
             .then(a.length.total_cmp(&b.length))
             .then(a.velocity.total_cmp(&b.velocity))
+            .then(a.string.cmp(&b.string))
+            .then_with(|| {
+                let of = |n: &NotePlan| n.bend.map_or(&[][..], |k| &bends[k][..]);
+                let line = |n| of(n).iter().map(|p| (p.at, p.value));
+                (line(a).partial_cmp(line(b))).unwrap_or(std::cmp::Ordering::Equal)
+            })
     });
     debug_assert!(out.iter().all(|n| midi_hz(f64::from(n.midi)) > 0.0));
-    out
+    (out, bends)
 }
 
 fn read_node<'a, 'r>(

@@ -35,6 +35,10 @@ pub mod limits {
     pub const PARTIALS: usize = 64;
     /// Notes.
     pub const NOTES: usize = 1024;
+    /// The highest `string` of a note.
+    pub const STRINGS: u32 = 32;
+    /// How far a note bends, in semitones, up or down.
+    pub const BEND: f64 = 24.0;
     /// Trigger times.
     pub const TRIGGERS: usize = 1024;
     /// Voices at once.
@@ -565,9 +569,17 @@ pub struct Note {
     )]
     pub accent: f64,
     /// In a mono voice: slid into from the note before, which is held until
-    /// this one starts; the envelopes do not start again.
+    /// this one starts; the envelopes do not start again. In `poly` the same
+    /// on one `string`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slide: bool,
+    /// In `poly`: the string it is played on. A string sounds one note at a
+    /// time, so a note stops the one before on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub string: Option<u32>,
+    /// How its pitch moves: `beat` from its start, `value` in semitones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bend: Vec<LanePoint>,
 }
 
 /// `true` is a full accent.

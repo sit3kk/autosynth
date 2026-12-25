@@ -19,18 +19,31 @@ A value is made in this order: the parameter, or its macro; automation in its pl
 
 ## performance
 - `bars` (of 4 beats) or `beats`; `bpm`; `key` `{"root": "A", "mode": "minor"}`, needed by `degree`; `seed`; `gain_db` (-60 to 0). `bars` makes a loop and `beats` a one-shot, unless `loop` says otherwise.
-- `notes`: `[{"bar", "beat", "length_beats", "degree" and "octave" | "note", "velocity", "accent", "slide"}]`. `bar` and `beat` count from 0, `beat` may be a fraction. `degree` 1 is the root, 8 the root above; `note` is a name such as `F#2`. `velocity` 0 to 1; `accent` 0 to 1 or true is a second control, for `note.accent`; `slide` glides into the note in `mono`.
+- `notes`: `[{"bar", "beat", "length_beats", "degree" and "octave" | "note", "velocity", "accent", "slide", "string", "bend"}]`. `bar` and `beat` count from 0, `beat` may be a fraction. `degree` 1 is the root, 8 the root above; `note` is a name such as `F#2`. `velocity` 0 to 1; `accent` 0 to 1 or true is a second control, for `note.accent`; `slide` glides into the note in `mono`, and in `poly` on a `string`.
+- `string` (1 to 32, in `poly`): a string sounds one note at a time. A note on it stops the one before in 4 ms; other strings and notes without a `string` ring on. With `slide` the note is tied to the one before instead: the string is held until it and goes on at the new pitch, at once or in `voice.glide_ms`. If the voice on the string has ended, it starts as any note; `pluck` also strikes a string that has fallen 60 dB under the new note.
+- `bend`: `[{"beat", "value", "curve"}]`, the pitch of this note in semitones (-24 to 24) against its own, on any source that follows the note. `beat` counts from the start of the note; the last value holds. The curves are those of `automation`.
 - `macros`: `{"Brightness": 0.7}`: where they stand.
 - `automation`: `[{"target": "macro.Brightness" | "node.param", "points": [{"beat", "value", "curve"}], "smooth_ms": 5}]`. `beat` counts from the start of the performance. `curve` is the way to the next point: `linear`, `ease_in`, `ease_out`, `smooth`, `hold`. `smooth_ms: 0` keeps a jump sharp.
 - `triggers`: beats at which a `duck` with `on: triggers` dips, such as the kicks of another part.
 
+## A plucked string
+On `pluck`, with the note fields above:
+
+- Bend: `"bend": [{"beat": 0, "value": 0}, {"beat": 0.5, "value": 2}]`. The string rings on without a new attack.
+- Vibrato: an `lfo` to `bend_st`; `via` `note.accent` sets its depth for each note.
+- Hammer-on and pull-off: `slide` on the same `string`, and `hammer` for how hard the finger strikes, against a pick. At 0 only the pitch moves, unless the string has died away.
+- Slide: the same, with a `bend` that starts at the old pitch, such as from -2 to 0, or with `voice.glide_ms` for all of them.
+- Palm mute: `mute`, from 0, open, to 1, dead. One note alone is muted by a route from `note.accent`, a passage by automation. No partial decays slower as `mute` rises. An A2 at the defaults and 48 kHz falls by 60 dB in 1.47, 1.32 and 0.87 s (partials 1, 5 and 10) at 0, in 0.29, 0.20 and 0.15 s at 0.5, and in 0.06, 0.05 and 0.03 s at 1. The place of the hand and the decay of a dead string are chosen, not measured on an instrument.
+- A finger that lifts: a `mute` of 0.7 and a route from `note.gate` to it with an `amount` of -0.7, so the hand comes down when the note ends.
+- Pick or finger: `hardness` and `pick`; for the noise of either, a `noise` with a short `adsr` beside the string.
+
 ## Locks
 `autosynth variants PATCH DIR --vary WHAT --lock WHAT` keeps what it locks: a path (`filt.cutoff_hz`, `macro.Decay`, `notes[0].degree`, `voice.glide_ms`, `bpm`), all of a node (`filt.*`), or a group:
 
-- `notes`: the notes, the key, the length and `loop`. `rhythm`: the length, `loop`, the tempo, and where notes start, how long they are held and which slide.
+- `notes`: the notes, the key, the length and `loop`. `rhythm`: the length, `loop`, the tempo, and where notes start, how long they are held, which slide, and their strings.
 - `envelopes`: every `adsr` and `points` of `voice_nodes`. `macros`: where they stand. `automation`: all lanes.
 
-A lock holds a setting by whatever way it would be set: its own path, a macro that maps it, automation of it or of that macro, the key for a note written as a `degree`, or a parameter used in its place (`every` for `rate_hz`). A lock on a field of `voice` holds `voice.mode` too, as a glide is heard only in `mono`. Modulation is not held, as it belongs to its source: to keep the sweep that `fenv` adds to `filt.cutoff_hz`, lock `fenv.*` too. A lock on a `duck`, or on its `on`, holds `triggers` when `on` is `triggers`.
+A lock holds a setting by whatever way it would be set: its own path, a macro that maps it, automation of it or of that macro, the key for a note written as a `degree`, or a parameter used in its place (`every` for `rate_hz`). A lock on a field of `voice` holds `voice.mode` too, as most of them are heard in one mode only. Modulation is not held, as it belongs to its source: to keep the sweep that `fenv` adds to `filt.cutoff_hz`, lock `fenv.*` too. A lock on a `duck`, or on its `on`, holds `triggers` when `on` is `triggers`.
 
 `x.*` is all of `x`: a node, `voice`, `key`, `notes`, `notes[0]` or `automation`. A lock that names nothing in the patch is refused.
 
