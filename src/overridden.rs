@@ -209,10 +209,25 @@ impl Plan<'_> {
         }
     }
 
+    /// Why the `tuning` of a `body` makes no difference.
+    fn tuning_over(&self, id: &str) -> Option<Over> {
+        let n = self.node(id)?;
+        if n.def.id == "body" && n.highest("strings") <= 0.0 {
+            over("`strings` is 0", "set `strings`")
+        } else {
+            None
+        }
+    }
+
     /// What replaces a parameter's own value.
     pub(crate) fn param_over(&self, id: &str, param: &str) -> Option<Over> {
         if param == "fade_from" {
             if let Some(o) = self.fade_from_over(id) {
+                return Some(o);
+            }
+        }
+        if param == "tuning" {
+            if let Some(o) = self.tuning_over(id) {
                 return Some(o);
             }
         }
@@ -285,7 +300,7 @@ impl Plan<'_> {
                         (p.missing(param).is_some()
                             || matches!(
                                 (p.def.id, param.as_str()),
-                                ("lfo", "fade_from") | ("pluck", "hammer")
+                                ("lfo", "fade_from") | ("pluck", "hammer") | ("body", "tuning")
                             )
                             || matches!(
                                 (p.def.id, param.as_str()),
