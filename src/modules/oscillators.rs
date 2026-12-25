@@ -36,7 +36,7 @@ pub(super) fn pitch_params() -> Vec<ParamDef> {
 /// How far a phase starts: `phase_mode` and `phase`.
 pub(super) fn phase_params() -> Vec<ParamDef> {
     vec![
-        ParamDef::choice("phase_mode", &["reset", "free", "random"], "reset", "a note starts at `phase`; where a free-running oscillator would be; or anywhere, by the seed"),
+        ParamDef::choice("phase_mode", &["reset", "free", "random"], "reset", "where a note starts: at `phase`, where a free-running oscillator would be, or at random by the seed"),
         ParamDef::linear("phase", (0.0, 1.0), 0.0, "cycles", "where a cycle starts").fixed(),
     ]
 }
@@ -977,7 +977,7 @@ pub(super) fn wavetable() -> ModuleDef {
         ParamDef::linear("position", (0.0, 1.0), 0.0, "", "where in the bank; move it for a changing colour"),
         ParamDef::choice("morph", &["blend", "even"], "blend", "between two frames: blend mixes them as they are, so partials of opposite phase cancel; even puts all partials in one phase and keeps the loudness"),
         ParamDef::choice("warp", WARPS, "none", "bends the wave by `warp_amount`: sync (runs faster and starts again with each cycle), squeeze (the wave in a part of the cycle, then a rest), mirror (there and back), fold (driven on and folded over, at the same power)"),
-        ParamDef::linear("warp_amount", (0.0, 1.0), 0.0, "", "how far; at 0 the wave as it is; sync goes 4 octaves up, squeeze down to a twentieth of the cycle, mirror to as long back as there, fold adds up to 7 times the peak"),
+        ParamDef::linear("warp_amount", (0.0, 1.0), 0.0, "", "how far; at 0 the wave as it is; sync goes 4 octaves up, squeeze down to a twentieth of the cycle, mirror until the way back is as long as the way there, fold adds up to 7 times the peak"),
     ];
     params.extend(pitch_params());
     params.extend(phase_params());
