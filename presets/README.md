@@ -18,6 +18,11 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [fm_bass](bass/fm_bass.json) | a woody, percussive bass from a sine bent by a sine; harder notes are brighter | Brightness, Knock, Metal, Grit |
 | [booming_bass](bass/booming_bass.json) | a long low drum that is the bass line: each note drops from a knock onto its pitch, starts rough and cools to a plain sine within a second; `slide` on a note glides up or down to it | Boom, Dirt, Knock, Click |
 | [dry_sub](bass/dry_sub.json) | a clean, centred sine sub with a short knock; stays under everything, never widened | Warmth, Length, Attack |
+| [rolling_bass](bass/rolling_bass.json) | short, dry sixteenths between the kicks with a knuckle in the middle: a plain sine carries the note, and its own harmonics up to 1 kHz snap shut on each one, so the line reads on small speakers; the first sixteenth of every beat is left to the kick | Brightness, Decay, Drive |
+| [upright_bass](bass/upright_bass.json) | a double bass plucked with the side of a finger: a soft thud, then a dark string that sinks into the wood; an accent of 1 is a dead note under the left hand | Finger, Sustain, Wood, Room |
+| [picked_bass](bass/picked_bass.json) | an electric bass with a pick: a click of the nail, a wiry string over a firm fundamental, a pushed amplifier; an accent of 1 is a palm on the bridge | Tone, Pick, Length, Amp |
+| [grinding_bass](bass/grinding_bass.json) | a sine bent by a sine an octave under the note, then clipped: a thick, grinding bass that starts bright and settles in a second; harder notes snarl more | Growl, Push, Fall, Tone |
+| [prowling_bass](bass/prowling_bass.json) | a heavy, held bass an octave under its key: a wide stack of slightly detuned tones over a deeper one, whose ringing peak climbs at the start of each note | Light, Grit, Climb, Width |
 
 ## Lead
 
@@ -26,6 +31,12 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [lead](lead/lead.json) | a singing mono lead with a moving pulse; overlapping notes glide, vibrato comes in late | Brightness, Vibrato, Attack, Thick, Space |
 | [peeling_lead](lead/peeling_lead.json) | a mono lead that tears open on every note and heals: over a plain tone, a square wave runs several times faster inside its own cycle and falls back; harder notes tear further, overlapping notes glide, vibrato comes in late | Peel, Heal, Light, Space |
 | [vowel_lead](lead/vowel_lead.json) | a mono lead with a mouth: three resonances over a saw, which open at the start of each note and further on a held or a hard one; overlapping notes glide, vibrato comes in late | Vowel, Breadth, Hand, Space |
+| [screech](lead/screech.json) | an aggressive mono lead: on every note a singing filter climbs from the note through its overtones and falls half way back, shaken by the octave below and torn after it; `accent` drives it higher, `slide` glides | Pitch of the cry, Squeal, Teeth, Space |
+| [whistle_lead](lead/whistle_lead.json) | a whistled mono lead: almost one plain sine with a thread of air tuned to it; overlapping notes glide, vibrato comes in late, `accent` starts a note from below | Air, Vibrato, Onset, Space |
+| [chip_lead](lead/chip_lead.json) | an 8-bit pulse lead whose volume, width and chords move in small steps, not smoothly; an `accent` of 0.5 breaks a note into a fast minor chord, 1 into a major one | Width, Length, Vibrato, Echo |
+| [diving_saws](lead/diving_saws.json) | distorted saws on two octaves with a slow notch sweeping through: each note starts on its key, dives under it while it is held and falls further when it is let go | Dive, Light, Grit, Swirl |
+| [slow_flute](lead/slow_flute.json) | a soft flute in a far hall that answers a moment late; a hard note speaks at once and brighter, a soft one takes its time | Breath, Light, Vibrato, Space |
+| [yowling_lead](lead/yowling_lead.json) | a mono lead that howls: every note starts high and nasal and yowls down for a second to a hollow tone, then vibrato grows and echoes answer a beat later | Dive, Throat, Light, Echo |
 
 ## Keys
 
@@ -37,6 +48,13 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [rotor_organ](keys/rotor_organ.json) | an organ of three stops through a turning speaker: the bright ones and the low one turn apart, and Rotor runs both from slow to fast | Rotor, Horn, Knock, Tube |
 | [melting_bell](keys/melting_bell.json) | bell keys: the octave of the strike melts away while a warm tone at the note's own pitch rises | Melt, Bell, Under, Room |
 | [glass](keys/glass.json) | struck glass: a clear, wide, slowly dying ring for sparse high notes | Brightness, Ring, Strange, Space |
+| [harpsichord](keys/harpsichord.json) | a quill close to the end of thin wire: bright at every touch, a second set of strings an octave up, and the knock of the jack falling back when the key is let go | Quill, Octave, Ring, Space |
+| [vibraphone](keys/vibraphone.json) | tuned aluminium bars under yarn mallets: a motor opens and shuts the tubes below them, so the note itself swells and sinks while its overtones die at once | Motor, Tremolo, Mallet, Ring |
+| [tubular_bell](keys/tubular_bell.json) | a long steel tube struck at its top: no partial of it is the note, which the ear makes from three of them; each is a pair that beats slowly, and the low ones outlast the rest | Hammer, Hum, Ring, Space |
+| [knocking_organ](keys/knocking_organ.json) | a short organ whose top stop is four slightly parted copies that start as one, so each note opens with a knock; a stop two octaves down carries the bass, and quick echoes cross from side to side | Light, Drift, Depth, Echo |
+| [pulse_horns](keys/pulse_horns.json) | bright horns from one pulse wave: a note starts pinched and fills out within a second, and a vibrato comes in late; harder notes are sharper as well as louder | Bright, Body, Swell, Space |
+| [silver_pins](keys/silver_pins.json) | a small struck metal comb with a glassy edge: a waver that comes in slowly as each note rings, and faint echoes | Sparkle, Waver, Ring, Space |
+| [swaying_keys](keys/swaying_keys.json) | short nasal keys through two resonances that travel from side to side and keep travelling across the notes, for riffs of single notes | Bite, Mouth, Sway, Pace |
 
 ## Plucked
 
@@ -49,6 +67,13 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [sequence](plucked/sequence.json) | a short bright note for arpeggios and sequences; every note is a little different by the seed | Brightness, Wave, Decay, Space |
 | [steel_guitar](plucked/steel_guitar.json) | a strummed steel-string guitar: two plucks a note, pick and thump, through a wooden body | Brightness, Ring, Pick, Body, Sympathy, Space |
 | [muted_riff](plucked/muted_riff.json) | a riff on a string under the palm: plain notes are damped, an accent lifts the hand and lets the note ring and waver; `string`, `slide` and `bend` play it like a hand would | Palm, Tone, Amp, Echo |
+| [harp](plucked/harp.json) | a concert harp: the flesh of a finger on long strings that no damper stops, slow to die in the bass and quick at the top; for rolled chords and glissandi | Nail, Ring, Table, Space |
+| [bleep](plucked/bleep.json) | a small round tone for a sequence that repeats: a ring in the filter sits on an overtone of each note, and `Overtone` climbs through them, over a plain sine that keeps the pitch | Overtone, Ring, Decay, Space |
+| [amber_bar](plucked/amber_bar.json) | a struck bar: a short hit over two panned tones that ring on, for quick patterns and slow melodies | Mallet, Ring, Length, Shimmer |
+| [nylon_guitar](plucked/nylon_guitar.json) | a nylon-string guitar picked with the fingers: every note falls fast and then rings on, and no two have quite the same overtones | Touch, Ring, Body, Space |
+| [sunny_bowls](plucked/sunny_bowls.json) | a struck tuned pan of metal; round, wavering, with a short clang | Mallet, Shine, Ring, Shimmer |
+| [swarming_pluck](plucked/swarming_pluck.json) | a pluck of five saws that rub against each other as they close over a second, softer and duller under a light touch; it comes back faintly on the next beat | Open, Linger, Swarm, Answer |
+| [tossed_pluck](plucked/tossed_pluck.json) | a wide, bright pluck that snaps shut to a soft hum; each note lands at another place between the sides, with echoes on the half beats | Light, Shut, Toss, Bounce |
 
 ## Chords
 
@@ -59,6 +84,8 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [sinking_chord](chords/sinking_chord.json) | a chord stab that sinks: the light of the strike closes while a dark layer swells behind it | Sink, Deep, Light, Echo |
 | [unfolding_chord](chords/unfolding_chord.json) | a struck chord on one key, for single notes: root, fifth and double octave at once, the third swelling in just after; minor, and major where a note has an accent of 1 | Tones, Unfold, Strike, Room |
 | [settling_metal](chords/settling_metal.json) | struck metal for chords: each note clangs in whole harmonics, clears to a plain tone, and its octave comes up after | Settle, Sheen, Strike, Room |
+| [dusk_chords](chords/dusk_chords.json) | wide chords of six saws, each at a pitch and a place of its own: bright at the strike, closed to a dark hum after a second, sooner on high notes | Light, Dusk, Swarm, Space |
+| [rave_stab](chords/rave_stab.json) | one key plays a whole minor chord, short and bright, for lines of single notes; the top tone of the chord sheds its overtones one after another in the first half second | Light, Peel, Tail, Space |
 
 ## Pads
 
@@ -70,6 +97,10 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [string_machine](pads/string_machine.json) | the strings of an electric keyboard: a crowd of wavering copies with one slow turn of a phaser through all of them; the octave above comes in after the note | Octave, Turn, Bow, Light |
 | [opening_choir](pads/opening_choir.json) | a small choir in a stone room: each note starts on a closed u and opens towards an a over two beats, and no two singers have a head of the same size | Open, Head, Breath, Far |
 | [rubbed_glass](pads/rubbed_glass.json) | a plucked string that loses its upper harmonics while three pure ones swell in its place and waver | Sing, Swell, Pluck, Room |
+| [warm_brass_pad](pads/warm_brass_pad.json) | soft synthetic brass for slow chords: two saws whose light opens after the note and settles, a harder touch opens it further; each voice leans into its pitch and wavers late | Bell, Breath, Section, Room |
+| [frozen_pad](pads/frozen_pad.json) | a cold pad of glassy waves over a plain sine: each note comes in shivering, its copies apart and its colour moving, and freezes to one still tone while it is held | Frost, Freeze, Attack, Space |
+| [warehouse](pads/warehouse.json) | a dark held note for the back of a room: machine hum behind a slow filter that opens and shuts once in four bars, air in a duct over it and a plain low sine under it; it breathes on the beat | Light, Hum, Distance, Pump |
+| [trembling_voices](pads/trembling_voices.json) | a machine that sings: banks of sines stand in for vowels that change along the keys, with a quick vibrato from the first moment and a drifting double on each side | Vowel, Tremble, Crowd, Swell |
 
 ## Drums
 
@@ -89,6 +120,12 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [skin_percussion](drums/skin_percussion.json) | hand drums: a tuned skin with a slap; pitch is the drum's size, velocity its force | Slap, Ring, Space |
 | [talking_drum](drums/talking_drum.json) | a drum held under the arm: a curved stick taps it and the arm squeezes its cords, so every stroke bends up and sinks back towards its note, a hard one furthest | Bend, Head, Tap, Length |
 | [metal_percussion](drums/metal_percussion.json) | ringing metal hits from two bent sines and a ring modulator: from a tick to a clang | Metal, Clash, Decay, Body, Space |
+| [hard_kick](drums/hard_kick.json) | a driven kick for fast, hard floors: a falling sine pushed into saturation, so its body keeps its pitch and growls, with an edge that closes as it falls | Distortion, Bite, Punch, Length |
+| [rumble_kick](drums/rumble_kick.json) | a four to the floor kick with its own rolling low tail: its echoes a sixteenth apart melt into a small dark room under it, and each kick pushes the tail out of the way | Rumble, Depth, Length, Click |
+| [finger_snap](drums/finger_snap.json) | a finger snapped into the palm: a faint rub of skin, then one short pop that takes its pitch from the hollow of the hand; a small room answers | Hollow, Pop, Skin, Room |
+| [crash_cymbal](drums/crash_cymbal.json) | a thin crash struck on its edge: a crowd of plate tones up to where they blur, and over it a hiss that takes a moment to burst open and dies first; the end of a note is a hand that grabs the metal | Metal, Burst, Length, Size |
+| [tambourine](drums/tambourine.json) | a ring of small brass jingles: each stroke throws them, they strike one another at random and ring on for a moment; an accent lands the frame on the palm | Jingles, Ring, Stroke, Palm |
+| [clang](drums/clang.json) | a beam struck in an empty shed: twelve partials that nearly agree on one note are crushed together, so the hit is metal and the ring keeps a pitch; each strike dents down onto its note | Metal, Force, Decay, Shed |
 
 ## Textures
 
@@ -98,3 +135,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [fold_drone](textures/fold_drone.json) | one dark held note whose overtones fold in and out over the bars | Folds, Brightness, Movement, Space |
 | [grain_texture](textures/grain_texture.json) | dust and small glassy grains with no beat: a bed behind sparse music | Density, Grain, Strange, Dust, Space |
 | [riser](textures/riser.json) | a transition: noise and a gliding tone that open and climb to the end; one long note, its length is the rise | Rise, Chop, Space |
+| [downlifter](textures/downlifter.json) | the fall after a drop: noise blown through a tube and a tone at the tube's own pitch sink together from high air to the floor, and their flutter slows down like a wheel left to stop; hold one note for the whole fall | Length, Tone, Spin, Space |
+| [reverse_swell](textures/reverse_swell.json) | a chord played backwards: it grows out of nothing, its high partials arriving last, and stops dead at its loudest; it cuts itself off at the end of the swell, or when the note ends | Length, Light, Tail |
+| [siren](textures/siren.json) | a slow alarm: one held note that slides between two pitches every two beats, and opens as it goes up; hold a note for as long as the alarm should last | Interval, Horn, Alarm, Space |
+| [night_wind](textures/night_wind.json) | wind at night, tuned: air that whistles at the notes, swells in gusts and rises a little in pitch with each one, as wind does round a wire; no oscillator in it | Whistle, Gusts, Dark, Space |

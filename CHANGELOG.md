@@ -10,6 +10,7 @@
 - `additive`: `tables` lists the partials for up to 128 keys and velocities, and a note takes what lies between them, partial by partial
 - Library, breaking: `Holds` and `Setting` have a variant `Tables`; new is `PartialTable`
 - Library, breaking: `Partial` has the fields `slow_s` and `slow_db`; `Partial::at` makes one without them
+- 41 presets more, 96 in all: basses, leads, keys, bells, guitar, harp, chords, pads, drums and effects
 
 ## 0.1.0
 

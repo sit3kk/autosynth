@@ -1,0 +1,189 @@
+{
+  "about": "a finger snapped into the palm: a faint rub of skin, then one short pop that takes its pitch from the hollow of the hand; a small room answers",
+  "instrument": {
+    "format": 1,
+    "name": "Finger snap",
+    "voice": {"polyphony": 4},
+    "voice_nodes": [
+      {"id": "skin", "type": "noise", "params": {"color": "white"}},
+      {
+        "id": "rub",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0, "curve": "ease_in"},
+            {"at": 11, "value": 1, "curve": "hold"},
+            {"at": 12, "value": 0}
+          ]
+        }
+      },
+      {
+        "id": "burst",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0, "curve": "hold"},
+            {"at": 12, "value": 1, "curve": "ease_out"},
+            {"at": 19, "value": 0.16, "curve": "ease_out"},
+            {"at": 60, "value": 0}
+          ]
+        }
+      },
+      {
+        "id": "ring",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0, "curve": "hold"},
+            {"at": 12, "value": 0, "curve": "linear"},
+            {"at": 12.4, "value": 1, "curve": "ease_out"},
+            {"at": 24, "value": 0.2, "curve": "ease_out"},
+            {"at": 65, "value": 0}
+          ]
+        }
+      },
+      {
+        "id": "bend",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 1, "curve": "hold"},
+            {"at": 12, "value": 1, "curve": "ease_out"},
+            {"at": 28, "value": 0}
+          ]
+        }
+      },
+      {"id": "hollow", "type": "osc", "params": {"wave": "sine", "fixed_hz": 0, "ratio": 8.6}},
+      {
+        "id": "pop",
+        "type": "amp",
+        "inputs": {"in": "hollow", "gain": "ring"},
+        "params": {"velocity": 0.6}
+      },
+      {
+        "id": "slide",
+        "type": "amp",
+        "inputs": {"in": "skin", "gain": "rub"},
+        "params": {"velocity": 0.6}
+      },
+      {
+        "id": "slap",
+        "type": "amp",
+        "inputs": {"in": "skin", "gain": "burst"},
+        "params": {"velocity": 0.5}
+      },
+      {
+        "id": "cup",
+        "type": "filter",
+        "inputs": {"in": "slap"},
+        "params": {"mode": "bandpass", "key_track": 1, "resonance": 0.55}
+      },
+      {
+        "id": "edge",
+        "type": "filter",
+        "inputs": {"in": ["slap", "slide"]},
+        "params": {"mode": "highpass", "cutoff_hz": 3600}
+      },
+      {"id": "bright", "type": "amp", "inputs": {"in": "edge"}, "params": {"velocity": 0.9}},
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["pop", "cup", "bright"]},
+        "params": {"velocity": 0.5}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {"id": "eq", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 350}},
+      {
+        "id": "space",
+        "type": "room",
+        "inputs": {"in": "eq"},
+        "params": {
+          "width_m": 3,
+          "depth_m": 4,
+          "height_m": 2.5,
+          "source_x": 0.55,
+          "spacing_m": 0.8,
+          "absorb_low": 0.4,
+          "absorb_mid": 0.25,
+          "absorb_high": 0.35
+        }
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "space"}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "trim"},
+        "params": {"ceiling_db": -3.5, "release_ms": 60}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "bend", "to": "hollow.tune_st", "amount": 5},
+      {"from": "note.random", "to": "hollow.fine_cents", "amount": 60}
+    ],
+    "macros": [
+      {
+        "name": "Hollow",
+        "help": "an open hand to a tight one",
+        "default": 0.33,
+        "maps": [
+          {"to": "hollow.tune_st", "min": -6, "max": 6},
+          {"to": "cup.cutoff_hz", "min": 1700, "max": 3500}
+        ]
+      },
+      {
+        "name": "Pop",
+        "help": "all skin to a clear tone",
+        "default": 0.52,
+        "maps": [
+          {"to": "pop.level_db", "min": -22, "max": -6},
+          {"to": "slap.level_db", "min": 7, "max": -2},
+          {"to": "out.level_db", "min": 2, "max": -2.5}
+        ]
+      },
+      {
+        "name": "Skin",
+        "help": "dull to crisp, with more of the rub",
+        "default": 0.5,
+        "maps": [
+          {"to": "bright.level_db", "min": -24, "max": -2},
+          {"to": "slide.level_db", "min": -34, "max": -10}
+        ]
+      },
+      {
+        "name": "Room",
+        "help": "dry to a stairwell",
+        "default": 0.2,
+        "maps": [
+          {"to": "space.mix", "min": 0, "max": 0.7},
+          {"to": "trim.level_db", "min": 14, "max": 9}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 104,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 1, "length_beats": 0.2, "note": "C4", "velocity": 0.9},
+      {"bar": 0, "beat": 3, "length_beats": 0.2, "note": "C4", "velocity": 1},
+      {"bar": 1, "beat": 1, "length_beats": 0.2, "note": "C4", "velocity": 0.9},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.2, "note": "D4", "velocity": 0.5},
+      {"bar": 1, "beat": 3, "length_beats": 0.2, "note": "C4", "velocity": 1},
+      {"bar": 2, "beat": 1, "length_beats": 0.2, "note": "C4", "velocity": 0.9},
+      {"bar": 2, "beat": 3, "length_beats": 0.2, "note": "C4", "velocity": 1},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.2, "note": "D4", "velocity": 0.55},
+      {"bar": 3, "beat": 1, "length_beats": 0.2, "note": "C4", "velocity": 0.9},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.2, "note": "D4", "velocity": 0.5},
+      {"bar": 3, "beat": 2.75, "length_beats": 0.2, "note": "D4", "velocity": 0.6},
+      {"bar": 3, "beat": 3, "length_beats": 0.2, "note": "C4", "velocity": 1}
+    ]
+  }
+}
