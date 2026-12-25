@@ -147,7 +147,7 @@ function showHead() {
 }
 
 function wake() {
-  context ??= newContext();
+  context ??= newContext(() => playing && pause());
   context.resume();
 }
 
