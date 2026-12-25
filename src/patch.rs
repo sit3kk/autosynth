@@ -33,6 +33,8 @@ pub mod limits {
     pub const POINTS: usize = 512;
     /// Partials of one source.
     pub const PARTIALS: usize = 128;
+    /// Lists of partials of one source.
+    pub const TABLES: usize = 128;
     /// Zones of one sampler.
     pub const ZONES: usize = 512;
     /// Notes.
@@ -407,6 +409,67 @@ pub struct Partial {
     /// rings for `decay_s`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slow_db: Option<f64>,
+}
+
+/// One list of a module's `tables` parameter: the partials of one key at one
+/// velocity, a column for each field of [`Partial`]. A column that is empty
+/// is left out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartialTable {
+    /// The key it was taken at.
+    pub key: NoteName,
+    /// The velocity it was taken at.
+    #[serde(default = "PartialTable::loudest")]
+    pub velocity: f64,
+    /// The levels: as many as there are partials.
+    pub level_db: Vec<f64>,
+    /// The ratios; 1, 2, 3 and on when left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ratio: Vec<f64>,
+    /// How long they ring; as the module says when left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decay_s: Vec<f64>,
+    /// How long their slow parts ring.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slow_s: Vec<f64>,
+    /// Where the slow parts start, against `level_db`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slow_db: Vec<f64>,
+}
+
+impl PartialTable {
+    fn loudest() -> f64 {
+        1.0
+    }
+
+    /// Its columns by name, each with its range.
+    pub(crate) fn columns(&self) -> [(&'static str, &[f64], (f64, f64)); 5] {
+        [
+            ("level_db", &self.level_db, Partial::LEVEL_DB),
+            ("ratio", &self.ratio, Partial::RATIO),
+            ("decay_s", &self.decay_s, Partial::DECAY_S),
+            ("slow_s", &self.slow_s, Partial::DECAY_S),
+            ("slow_db", &self.slow_db, Partial::SLOW_DB),
+        ]
+    }
+
+    /// One of its partials, from 0.
+    pub(crate) fn partial(&self, k: usize) -> Option<Partial> {
+        Some(Partial {
+            level_db: *self.level_db.get(k)?,
+            ratio: self.ratio.get(k).copied().unwrap_or(k as f64 + 1.0),
+            decay_s: self.decay_s.get(k).copied(),
+            slow_s: self.slow_s.get(k).copied(),
+            slow_db: self.slow_db.get(k).copied(),
+        })
+    }
+
+    /// Bytes it takes.
+    pub(crate) fn bytes(&self) -> usize {
+        let numbers: usize = self.columns().iter().map(|(_, x, _)| x.len()).sum();
+        size_of::<Self>() + 8 * numbers
+    }
 }
 
 /// A key by its name: `C4`, `F#2`, `Bb3`.

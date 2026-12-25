@@ -406,6 +406,26 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
             "`partials` lists them",
         ),
         (
+            json!({"count": 8, "tables": [{"key": "C4", "level_db": [0, -6]}]}),
+            "count: 8 ",
+            "`tables` lists the partials",
+        ),
+        (
+            json!({"partials": [{"ratio": 1}], "tables": [{"key": "C4", "level_db": [0]}]}),
+            "partials: ",
+            "`tables` lists the partials",
+        ),
+        (
+            json!({"decay_s": 2, "tables": [{"key": "C4", "level_db": [0], "decay_s": [3]}]}),
+            "decay_s: 2 ",
+            "`decay_s` of its own",
+        ),
+        (
+            json!({"detune_cents": 9, "tables": [{"key": "C4", "level_db": [0]}]}),
+            "detune_cents: 9 ",
+            "there is one partial",
+        ),
+        (
             json!({"damping": 0.5}),
             "damping: 0.5 ",
             "`decay_s` is at its top",
@@ -458,6 +478,7 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         // One that is off the pitch is tilted and stretched.
         json!({"partials": [{"ratio": 2}], "tilt_db": -6, "stretch": 1.1}),
         json!({"partials": [{"ratio": 1}, {"ratio": 2}], "tilt_db": -6, "stretch": 1.1}),
+        json!({"tables": [{"key": "C4", "level_db": [0, -6]}], "tilt_db": -6, "decay_s": 2}),
     ] {
         p["instrument"]["voice_nodes"][0]["params"] = params;
         says(unheard(&p, &[]), &[]);

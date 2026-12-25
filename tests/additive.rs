@@ -781,3 +781,315 @@ fn the_estimate_leaves_out_what_is_not_heard() {
     let short = cost(json!({"count": 128, "decay_s": 2, "damping": 1}), "A1") - none;
     assert!(short < 0.2 * held, "{short} of {held}");
 }
+
+/// What a partial of a struck string might be at a key and a velocity: smooth
+/// in both, or bent to stand for what a measurement finds.
+fn string(key: f64, velocity: f64, k: usize) -> (f64, f64, f64, f64, f64) {
+    let (n, x) = (k as f64 + 1.0, (key - 60.0) / 12.0);
+    let b = 3e-4 * (1.5 * x).exp2();
+    let dark = 6.0 + 1.5 * x + 4.0 * (1.0 - velocity);
+    (
+        n * ((1.0 + b * n * n) / (1.0 + b)).sqrt(),
+        (-dark * n.log2() - 24.0 * (1.0 - velocity) - 3.0 * (1.1 * n + 0.8 * x).sin() - 3.0)
+            .max(-96.0),
+        4.0 * (-0.8 * x).exp2() / (1.0 + 0.1 * n),
+        14.0 * (-0.8 * x).exp2() / (1.0 + 0.08 * n),
+        -20.0 + 4.0 * (0.7 * n + x).sin(),
+    )
+}
+
+fn table(name: &str, key: f64, velocity: f64, partials: usize) -> Value {
+    // None that nobody hears.
+    let f0 = 440.0 * ((key - 69.0) / 12.0).exp2();
+    let all = (0..partials).map(|k| string(key, velocity, k));
+    let all: Vec<_> = all.take_while(|p| f0 * p.0 < 26_000.0).collect();
+    let digits = |x: f64, d: i32| (x * 10f64.powi(d)).round() / 10f64.powi(d);
+    let of = |f: fn(&(f64, f64, f64, f64, f64)) -> f64, d| -> Value {
+        all.iter().map(|p| json!(digits(f(p), d))).collect()
+    };
+    json!({
+        "key": name, "velocity": velocity,
+        "ratio": of(|p| p.0, 4), "level_db": of(|p| p.1, 1),
+        "decay_s": of(|p| p.2, 2), "slow_s": of(|p| p.3, 2), "slow_db": of(|p| p.4, 1),
+    })
+}
+
+const NAMES: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+
+fn name(key: i32) -> String {
+    format!("{}{}", NAMES[key as usize % 12], key / 12 - 1)
+}
+
+/// 30 keys, three apart, at three velocities.
+fn instrument() -> Value {
+    let keys = (21..=108).step_by(3);
+    keys.flat_map(|k| [0.3, 0.6, 1.0].map(|v| table(&name(k), f64::from(k), v, 60)))
+        .collect()
+}
+
+fn played(tables: &Value, key: &str, velocity: f64) -> Value {
+    let mut p = note("additive", json!({"tables": tables}), key);
+    p["performance"]["notes"][0]["velocity"] = json!(velocity);
+    // The tables hold the loudness, so the amp leaves it.
+    p["instrument"]["voice_nodes"][1]["params"] = json!({"level_db": -20, "velocity": 0});
+    p
+}
+
+#[test]
+fn a_note_lies_between_the_tables_around_it() {
+    let a = [("C4", 0.5, -10.0, 1.0, 2.0), ("C4", 1.0, -4.0, 1.0, 4.0)];
+    let b = [("C5", 0.5, -30.0, 4.0, 0.5), ("C5", 1.0, -12.0, 4.0, 1.0)];
+    let one = |(key, velocity, level, second, decay): (&str, f64, f64, f64, f64)| {
+        // The third partial is in the tables of C4 alone.
+        let n = if key == "C4" { 3 } else { 2 };
+        let cut = |x: [f64; 3]| json!(x[..n]);
+        json!({
+            "key": key, "velocity": velocity,
+            "level_db": cut([level, level - 6.0, -8.0]), "ratio": cut([1.0, 2.0 * second, 7.0]),
+            "decay_s": cut([decay; 3]), "slow_s": cut([8.0; 3]), "slow_db": cut([-30.0; 3]),
+        })
+    };
+    let tables: Value = [b[1], a[0], b[0], a[1]].map(one).into_iter().collect();
+    // Key, velocity, then the level, half the second ratio, the decay and the
+    // third level that are due.
+    for (key, v, level, second, decay, third) in [
+        ("C4", 1.0, -4.0, 1.0, 4.0, Some(-8.0)),
+        ("C4", 0.75, -7.0, 1.0, 8f64.sqrt(), Some(-8.0)),
+        ("C4", 0.1, -10.0, 1.0, 2.0, Some(-8.0)),
+        ("C3", 1.0, -4.0, 1.0, 4.0, Some(-8.0)),
+        ("C5", 1.0, -12.0, 4.0, 1.0, None),
+        ("C6", 0.5, -30.0, 4.0, 0.5, None),
+        ("F#4", 1.0, -8.0, 2.0, 2.0, Some(-52.0)),
+        ("F#4", 0.75, -14.0, 2.0, 2f64.sqrt(), Some(-52.0)),
+        ("D#4", 0.5, -15.0, 2f64.sqrt(), 2f64.sqrt(), Some(-30.0)),
+    ] {
+        // It rings as it does there.
+        let own = 2.0 * (2.0 * f64::max(v, 0.5) - 1.0).exp2();
+        let partial = |ratio: f64, level: f64, decay: f64| json!({"ratio": ratio, "level_db": level, "decay_s": decay, "slow_s": 8, "slow_db": -30});
+        let mut list = vec![
+            partial(1.0, level, decay),
+            partial(2.0 * second, level - 6.0, decay),
+        ];
+        list.extend(third.map(|db| partial(7.0, db, own)));
+        let got = render(&played(&tables, key, v)).left;
+        let mut want = played(&json!([]), key, v);
+        want["instrument"]["voice_nodes"][0]["params"] = json!({"partials": list});
+        let want = render(&want).left;
+        // A frequency that is off by its last digit drifts a little.
+        let far = got.iter().zip(&want).map(|(a, b)| (a - b).abs());
+        let far = far.fold(0.0, f32::max);
+        assert!(far < 1e-6, "{key} at {v}: {far} apart");
+    }
+}
+
+#[test]
+fn tables_give_the_numbers_asked_for() {
+    let tables = instrument();
+    // On a table, and as far from the next ones as a key can be.
+    for (key, midi) in [("A2", 45.0), ("C4", 60.0), ("C#4", 61.0), ("G5", 79.0)] {
+        let x = render(&played(&tables, key, 0.6)).left;
+        let f0 = 440.0 * ((midi - 69.0) / 12.0f64).exp2();
+        let one = unit(48_000);
+        let mut worst = (0.0f64, 0.0f64);
+        for k in 0..12 {
+            let low = ((midi - 21.0) / 3.0).floor() * 3.0 + 21.0;
+            let (a, b, far) = (
+                string(low, 0.6, k),
+                string(low + 3.0, 0.6, k),
+                (midi - low) / 3.0,
+            );
+            let line = |a: f64, b: f64| a + (b - a) * far;
+            let curve = |a: f64, b: f64| a * (b / a).powf(far);
+            let p = (
+                curve(a.0, b.0),
+                line(a.1, b.1),
+                curve(a.2, b.2),
+                curve(a.3, b.3),
+                line(a.4, b.4),
+            );
+            // What is between the tables is close to what they were taken from.
+            let law = string(midi, 0.6, k);
+            assert!((1200.0 * (p.0 / law.0).log2()).abs() < 1.5 && (p.1 - law.1).abs() < 0.1);
+            let hz = f0 * p.0;
+            let c = off_pitch(&x[2_400..50_400], 48_000, hz);
+            for t in [0.1, 0.5, 1.5, 3.0] {
+                let from = (t * 48_000.0) as usize - 2_400;
+                let got = at_hz(&x[from..from + 4_800], 48_000, hz) - one;
+                let due = 20.0 * left(t, p).log10();
+                if due > -75.0 {
+                    worst.0 = worst.0.max((got - due).abs());
+                }
+            }
+            worst.1 = worst.1.max(c.abs());
+        }
+        println!("{key}: {:.2} dB, {:.2} cents off at most", worst.0, worst.1);
+        assert!(worst.0 < 0.5 && worst.1 < 0.5, "{key}: {worst:?}");
+    }
+}
+
+#[test]
+fn keys_and_velocities_follow_each_other_without_a_step() {
+    let tables = instrument();
+    // Level in dB and centroid in semitones of the first second.
+    let heard = |key: i32, v: f64| {
+        let mut p = played(&tables, &name(key), v);
+        p["performance"]["beats"] = json!(2);
+        p["performance"]["notes"][0]["length_beats"] = json!(2);
+        let x = render(&p).left;
+        let f0 = 440.0 * (f64::from(key - 69) / 12.0).exp2();
+        let (mut power, mut sum) = (0.0, 0.0);
+        for k in 0..60 {
+            let hz = f0 * string(f64::from(key), v, k).0;
+            if hz < 20_000.0 {
+                let a = 10f64.powf(at_hz(&x[..48_000], 48_000, hz) / 10.0);
+                (power, sum) = (power + a, sum + a * hz);
+            }
+        }
+        (10.0 * power.log10(), 12.0 * (sum / power).log2())
+    };
+    for v in [0.45, 1.0] {
+        let all: Vec<_> = (21..=108).map(|k| heard(k, v)).collect();
+        let step = |f: fn(&(f64, f64)) -> f64| {
+            let steps = all.windows(2).map(|w| (f(&w[1]) - f(&w[0])).abs());
+            steps.fold(0.0, f64::max)
+        };
+        let (level, centre) = (step(|x| x.0), step(|x| x.1));
+        println!("{v}: {level:.2} dB and {centre:.2} semitones from key to key at most");
+        assert!(level < 2.5 && centre < 3.0, "{v}: {level} dB, {centre}");
+    }
+    let all: Vec<_> = (1..=20).map(|v| heard(61, f64::from(v) / 20.0)).collect();
+    for w in all.windows(2) {
+        let (level, centre) = (w[1].0 - w[0].0, w[1].1 - w[0].1);
+        assert!(level > -0.01 && level < 2.5 && centre.abs() < 3.0, "{w:?}");
+    }
+}
+
+#[test]
+fn a_held_note_between_tables_does_not_beat() {
+    // Ratios that differ from table to table, and no decay.
+    let of = |key: &str, off: f64| {
+        let ratio: Vec<f64> = (1..=20)
+            .map(|n| f64::from(n) * (1.0 + off * f64::from(n - 1)))
+            .collect();
+        json!([1.0, 0.4].map(
+            |v| json!({"key": key, "velocity": v, "level_db": vec![-20.0; 20], "ratio": ratio})
+        ))
+    };
+    let mut tables = of("C4", 0.0);
+    let more = of("E4", 2e-4);
+    tables
+        .as_array_mut()
+        .unwrap()
+        .extend(more.as_array().unwrap().iter().cloned());
+    let x = render(&played(&tables, "D4", 0.7)).left;
+    let f0 = 293.664_767_917_407_6;
+    for n in 1..=20 {
+        let n = f64::from(n);
+        let ratio = n * (1.0 + 2e-4 * (n - 1.0)).sqrt();
+        let level = |i: usize| at_hz(&x[i..i + 4_800], 48_000, f0 * ratio);
+        let all: Vec<f64> = (4_800..180_000).step_by(4_800).map(level).collect();
+        let (lo, hi) = all
+            .iter()
+            .fold((0.0f64, -200.0f64), |(a, b), x| (a.min(*x), b.max(*x)));
+        assert!(hi - lo < 0.01, "{n}: {lo} to {hi} dB");
+    }
+}
+
+#[test]
+fn a_voice_goes_from_one_table_to_another_without_a_click() {
+    let low: Vec<f64> = (0..30).map(|k| -30.0 - f64::from(k % 3) * 6.0).collect();
+    // Fewer partials, some louder and some softer.
+    let high: Vec<f64> = (0..9).map(|k| -20.0 - f64::from(k % 4) * 12.0).collect();
+    let tables = json!([{"key": "A2", "level_db": low}, {"key": "A#2", "level_db": high}]);
+    let mut p = played(&tables, "A2", 1.0);
+    p["instrument"]["voice"] = json!({"mode": "mono"});
+    p["performance"]["notes"] = json!([
+        {"bar": 0, "beat": 0, "length_beats": 2.5, "note": "A2"},
+        {"bar": 0, "beat": 2, "length_beats": 2.5, "note": "A#2"},
+        {"bar": 1, "beat": 0, "length_beats": 2.5, "note": "A2"}
+    ]);
+    let x = render(&p).left;
+    let steady = above(&x[24_000..40_000], 8_000.0);
+    let change = above(&x[44_000..110_000], 8_000.0);
+    println!("above 8 kHz: {change:.1e} at the changes, {steady:.1e} between");
+    let peak = x.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+    assert!(change < steady + 2e-3 * peak, "{change}, {steady}, {peak}");
+    let one = unit(48_000);
+    let level = |from: usize, hz: f64| at_hz(&x[from..from + 24_000], 48_000, hz) - one;
+    for (k, was) in low.iter().enumerate() {
+        let n = k as f64 + 1.0;
+        assert!((level(20_000, 110.0 * n) - was).abs() < 0.01);
+        assert!((level(110_000, 110.0 * n) - was).abs() < 0.01, "{n}");
+        let got = level(60_000, 116.540_940_379_522_5 * n);
+        match high.get(k) {
+            Some(db) => assert!((got - db).abs() < 0.01, "{n}: {got} for {db}"),
+            None => assert!(got < -100.0, "{n}: {got}"),
+        }
+    }
+}
+
+#[test]
+fn an_instrument_of_tables_is_small_and_counted() {
+    let tables = instrument();
+    let p = played(&tables, "C4", 0.8);
+    let text = p.to_string().len();
+    println!("90 tables of 60 partials: {text} bytes");
+    // A message over MCP holds 512 KiB.
+    assert!(text < 200_000);
+    let r = autosynth::Registry::standard();
+    let cost = |p: &Value| {
+        let p = autosynth::variant::Patch::from_json(p).unwrap();
+        p.plan(&r).unwrap().cost(&Options::default()).unwrap()
+    };
+    let few = json!([tables[0], tables[1]]);
+    let more = cost(&p).memory_bytes as i64 - cost(&played(&few, "C4", 0.8)).memory_bytes as i64;
+    let numbers = |t: &Value| -> i64 {
+        let all = t.as_array().unwrap().iter();
+        all.map(|t| t["ratio"].as_array().unwrap().len() as i64 * 5 * 8)
+            .sum()
+    };
+    let numbers = numbers(&tables) - numbers(&few);
+    assert!((numbers..numbers + 88 * 200).contains(&more), "{more}");
+    // It is the note that is played that counts.
+    let low = cost(&played(&tables, "A1", 0.8)).estimated_seconds;
+    let high = cost(&played(&tables, "C8", 0.8)).estimated_seconds;
+    assert!(low > 1.3 * high, "{low}, {high}");
+}
+
+#[test]
+fn a_voice_of_tables_ends_with_its_last_partial() {
+    let of = |key: &str, level: f64, decay: f64| json!({"key": key, "level_db": [level], "decay_s": [decay]});
+    let tables = json!([
+        of("C3", -60.0, 6.0),
+        of("C4", 0.0, 1.0),
+        of("C5", 0.0, 30.0)
+    ]);
+    let end = |key: &str| {
+        let mut p = played(&tables, key, 1.0);
+        p["performance"]["beats"] = json!(24);
+        let x = render(&p).left;
+        x.iter().rposition(|x| *x != 0.0).unwrap() as f64 / 48_000.0
+    };
+    // 100 dB down, or what is left of them.
+    let (low, between, high) = (end("C3"), end("F#3"), end("C4"));
+    println!("ends at {low:.3}, {between:.3} and {high:.3} s");
+    assert!((low - 4.0).abs() < 0.02 && (high - 1.667).abs() < 0.02);
+    assert!((between - 70.0 / 60.0 * 6f64.sqrt()).abs() < 0.02);
+}
+
+#[test]
+fn a_part_of_a_note_from_tables_is_the_whole() {
+    let mut p = played(&instrument(), "D3", 0.5);
+    p["instrument"]["voice"] = json!({"mode": "mono", "glide_ms": 300, "glide": "always"});
+    p["performance"]["notes"] = json!([
+        {"bar": 0, "beat": 0, "length_beats": 2.5, "note": "D3", "velocity": 0.5},
+        {"bar": 0, "beat": 2, "length_beats": 4, "note": "B3", "velocity": 0.9}
+    ]);
+    let mut o = Options::default();
+    let whole = render_with(&p, &o).left;
+    o.window = Some((3.0, 2.0));
+    let part = render_with(&p, &o).left;
+    assert_eq!(part, whole[72_000..72_000 + part.len()]);
+}

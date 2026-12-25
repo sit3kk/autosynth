@@ -991,7 +991,7 @@ fn extreme_settings_stay_finite_and_under_the_ceiling() {
                     Holds::Zones => {
                         params[p.id] = json!([{"sample": "x.wav", "level_db": 24}]);
                     }
-                    Holds::Points { .. } | Holds::Partials => {}
+                    Holds::Points { .. } | Holds::Partials | Holds::Tables => {}
                 }
                 let _ = Moves::Fixed;
             }

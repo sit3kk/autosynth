@@ -13,7 +13,8 @@
 
 use crate::issue::{closest, Issues, Rejected};
 use crate::patch::{
-    limits, midi_hz, pitch, EnvPoint, Instrument, Node, NoteName, Partial, Performance, Zone,
+    limits, midi_hz, pitch, EnvPoint, Instrument, Node, NoteName, Partial, PartialTable,
+    Performance, Zone,
 };
 use crate::registry::{
     valid_id, Ends, Holds, ModuleDef, Moves, Placed, Reach, Registry, Scale, Scope, Setting,
@@ -765,7 +766,7 @@ fn default_of(h: &Holds) -> Value {
             .iter()
             .map(|(a, v)| json!({"at": a, "value": v}))
             .collect(),
-        Holds::Partials | Holds::Zones => json!([]),
+        Holds::Partials | Holds::Tables | Holds::Zones => json!([]),
     }
 }
 
@@ -1227,6 +1228,20 @@ fn read_param(
             }
             (Setting::Partials(x), None)
         }
+        Holds::Tables => {
+            let mut x = Vec::new();
+            if let Some(v) = given {
+                match crate::patch::from_value::<Vec<PartialTable>>(&at, v) {
+                    Ok(t) => {
+                        check_tables(is, &at, &t);
+                        x = t;
+                    }
+                    Err(e) => is.0.extend(e.issues),
+                }
+            }
+            x.sort_by(|a, b| (a.key.cmp(&b.key)).then(a.velocity.total_cmp(&b.velocity)));
+            (Setting::Tables(x.into()), None)
+        }
         Holds::Zones => {
             let mut x = Vec::new();
             match crate::patch::from_value::<Vec<Zone>>(&at, given.unwrap_or(&json!([]))) {
@@ -1352,6 +1367,71 @@ fn check_partials(is: &mut Issues, at: &str, p: &[Partial]) {
         };
         is.allowed(
             format!("{at}[{i}].{missing}"),
+            format!("`{given}` is given without it"),
+            "both, or neither",
+        );
+    }
+}
+
+fn check_tables(is: &mut Issues, at: &str, tables: &[PartialTable]) {
+    if tables.len() > limits::TABLES {
+        is.allowed(
+            at,
+            format!("{} tables", tables.len()),
+            format!("up to {}", limits::TABLES),
+        );
+        return;
+    }
+    let mut taken = BTreeMap::new();
+    for (i, t) in tables.iter().enumerate() {
+        let at = |field: &str| format!("{at}[{i}].{field}");
+        is.range(at("velocity"), t.velocity, 0.0, 1.0);
+        // -0 is 0.
+        let place = (t.key, (t.velocity + 0.0).to_bits());
+        if let Some(first) = taken.insert(place, i) {
+            is.allowed(
+                at("key"),
+                format!("tables[{first}] has this key and velocity too"),
+                "one table for each key and velocity",
+            );
+        }
+        let n = t.level_db.len();
+        if n == 0 || n > limits::PARTIALS {
+            is.allowed(
+                at("level_db"),
+                format!("{n} partials"),
+                format!("1 to {}", limits::PARTIALS),
+            );
+            continue;
+        }
+        for ((field, x, (min, max)), (_, first, _)) in
+            t.columns().into_iter().zip(tables[0].columns())
+        {
+            if x.is_empty() != first.is_empty() {
+                is.allowed(
+                    at(field),
+                    "some tables have it and some have not",
+                    "in every table, or in none",
+                );
+            } else if !x.is_empty() && x.len() != n {
+                is.allowed(
+                    at(field),
+                    format!("{} numbers for {n} partials", x.len()),
+                    "as many as in `level_db`",
+                );
+            } else {
+                for (k, v) in x.iter().enumerate() {
+                    is.range(at(&format!("{field}[{k}]")), *v, min, max);
+                }
+            }
+        }
+        let (missing, given) = match (t.slow_s.is_empty(), t.slow_db.is_empty()) {
+            (true, false) => ("slow_s", "slow_db"),
+            (false, true) => ("slow_db", "slow_s"),
+            _ => continue,
+        };
+        is.allowed(
+            at(missing),
             format!("`{given}` is given without it"),
             "both, or neither",
         );

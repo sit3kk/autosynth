@@ -1,8 +1,10 @@
 use super::oscillators::{phase_params, pitch_params, Pitch};
+use super::tables::{keys, Around};
 use crate::dsp::{db, random_at};
-use crate::patch::{limits, midi_hz, Partial};
+use crate::patch::{limits, midi_hz, Partial, PartialTable};
 use crate::registry::*;
 use std::f64::consts::TAU;
+use std::sync::Arc;
 
 /// Partials worked on together.
 const LANE: usize = 8;
@@ -92,6 +94,14 @@ struct Voice {
 }
 
 impl Voice {
+    fn set(&mut self, p: Partial, most: &Most) {
+        self.partial = p;
+        self.octave = p.ratio.log2();
+        self.level = p.level_db / OCTAVE_DB;
+        self.share = p.share();
+        self.loudest = (most.level(&p) / OCTAVE_DB).exp2();
+    }
+
     /// Its level against its start.
     fn left(&self) -> f64 {
         self.env * (1.0 - self.share) + self.slow_env * self.share
@@ -301,6 +311,8 @@ struct Additive {
     /// Whether it [`drops`], and the lanes in which a partial is left.
     drops: bool,
     awake: Vec<bool>,
+    /// The lists its partials are taken from at each new note, if any.
+    tables: Arc<[PartialTable]>,
     /// [`FLOOR_DB`] as a factor.
     floor: f64,
     most: Most,
@@ -329,6 +341,15 @@ struct Additive {
     decays: [f64; 2],
 }
 
+/// The partials of the longest table; `None` without tables.
+fn most_partials(tables: &[PartialTable]) -> Option<usize> {
+    tables.iter().map(|t| t.level_db.len()).max()
+}
+
+/// The level of a partial that no table around a note has: under
+/// [`FLOOR_DB`], whatever is added.
+const LACKING_DB: f64 = -1000.0;
+
 /// The partials of a patch: its list, or a row of harmonics.
 fn listed(list: &[Partial], count: usize) -> Vec<Partial> {
     if !list.is_empty() {
@@ -343,7 +364,12 @@ fn listed(list: &[Partial], count: usize) -> Vec<Partial> {
 
 impl Additive {
     fn new(s: &Setup) -> Self {
-        let list = listed(s.partials("partials"), s.number("count") as usize);
+        let tables = s.tables("tables");
+        let list = match most_partials(&tables) {
+            // They are set when the first note is known.
+            Some(n) => (1..=n).map(|k| Partial::at(k as f64)).collect(),
+            None => listed(s.partials("partials"), s.number("count") as usize),
+        };
         let most = Most::new(|p| s.bounds(p));
         let voices: Vec<Voice> = list
             .iter()
@@ -377,7 +403,8 @@ impl Additive {
         Additive {
             pitch: Pitch::new(s),
             lanes: vec![Lane::ZERO; voices.len().div_ceil(LANE)],
-            drops: drops(&list),
+            drops: !tables.is_empty() || drops(&list),
+            tables,
             floor: db(FLOOR_DB),
             awake: vec![true; voices.len().div_ceil(LANE)],
             voices,
@@ -467,7 +494,22 @@ impl Additive {
         (hz, v.gain * v.left() * (1.0 - x * x * (3.0 - 2.0 * x)))
     }
 
+    /// Takes the partials of a new note from the tables.
+    fn strike(&mut self, io: &Io) {
+        let list = Around::new(&self.tables, io.note.midi, io.note.velocity);
+        for v in &mut self.voices {
+            let p = list.partial(v.number).unwrap_or(Partial {
+                level_db: LACKING_DB,
+                ..v.partial
+            });
+            v.set(p, &self.most);
+        }
+    }
+
     fn start(&mut self, io: &Io, hz: f64) {
+        if !self.tables.is_empty() {
+            self.strike(io);
+        }
         if self.drops {
             // Those that end together share a lane, which then costs nothing.
             for v in &mut self.voices {
@@ -533,6 +575,7 @@ impl Module for Additive {
         let n = io.n;
         let mut hz = [0.0; BLOCK];
         self.pitch.fill(io, &mut hz);
+        let mut struck = false;
         if io.age == 0 {
             self.start(io, hz[0]);
         } else if io.note.on.is_some() {
@@ -544,9 +587,23 @@ impl Module for Additive {
                 self.levels = [f64::NAN; 2];
                 self.decays = [f64::NAN; 2];
             }
+            if !self.tables.is_empty() {
+                struck = true;
+                for v in &mut self.voices {
+                    v.env = v.gain * v.left();
+                }
+                self.strike(io);
+            }
         }
         self.turns += io.params[self.motion_hz].at(n - 1) * n as f64 / self.rate;
         self.follow(io, n - 1);
+        if struck {
+            // Each goes on from the level it has to that of its new note.
+            for v in &mut self.voices {
+                v.env = if v.gain > 0.0 { v.env / v.gain } else { 0.0 };
+                v.slow_env = v.env;
+            }
+        }
         self.decay(n);
 
         let mut mix = [[0.0; LANE]; BLOCK];
@@ -616,6 +673,13 @@ pub(super) fn additive() -> ModuleDef {
             moves: Moves::Fixed,
             help: "up to 128 sines, each a `ratio` to the pitch, a `level_db` (0 is as loud as a sine `osc`) and, if it needs one, a `decay_s` of its own; `slow_s` and `slow_db` add a second, slower decay, as strings have; left out, a row of harmonics",
         },
+        ParamDef {
+            id: "tables",
+            holds: Holds::Tables,
+            audio_rate: false,
+            moves: Moves::Fixed,
+            help: "lists of up to 128 partials, each taken at a `key` and a `velocity`, with a column of numbers for each field of `partials`: `level_db` and, if need be, `ratio` (left out, 1, 2, 3 and on), `decay_s`, `slow_s` and `slow_db`. A new note takes what lies between those around it, partial by partial, and keeps it whatever bends; used in place of `partials`",
+        },
         ParamDef::count("count", (1.0, limits::PARTIALS as f64), 32.0, "harmonics of the row, each at 1/n of the first as in a saw"),
         ParamDef::linear(
             "tilt_db",
@@ -681,9 +745,12 @@ pub(super) fn additive() -> ModuleDef {
     ModuleDef {
         id: "additive",
         group: "source",
-        summary: "up to 128 sines, listed or harmonic, with tilt, stretch, the stiffness of a string, detune, one or two decays of each and a slow motion",
+        summary: "up to 128 sines, harmonic, listed or listed for several keys and velocities, with tilt, stretch, the stiffness of a string, detune, one or two decays of each and a slow motion",
         params,
         ends: Ends::At(|r, _| {
+            if !r.tables("tables").is_empty() {
+                return longest(r);
+            }
             let list = listed(r.partials("partials"), r.bounds("count").1 as usize);
             if drops(&list) {
                 let most = Most::new(|p| r.bounds(p));
@@ -700,6 +767,9 @@ pub(super) fn additive() -> ModuleDef {
         }),
         cost,
         once: |r| {
+            if let Some(n) = most_partials(r.tables("tables")) {
+                return TAKE_NS * n as f64;
+            }
             let list = listed(r.partials("partials"), r.bounds("count").1 as usize);
             let one = if drops(&list) { ONCE_NS } else { 0.0 };
             one * list.len() as f64
@@ -711,9 +781,51 @@ pub(super) fn additive() -> ModuleDef {
 
 /// Nanoseconds to make a partial of a bank that [`drops`], and to sort it.
 const ONCE_NS: f64 = 200.0;
+/// The same with what it takes to work it out from tables.
+const TAKE_NS: f64 = 600.0;
+
+/// For how long a note is heard at most that takes its partials from tables:
+/// each as if it had the highest of all it lies between.
+fn longest(r: &Reach) -> f64 {
+    let mut tables = r.tables("tables");
+    if let Some(key) = r.key {
+        let (a, b) = keys(tables, key);
+        let from = tables.partition_point(|t| t.key.0 < a);
+        tables = &tables[from..tables.partition_point(|t| t.key.0 <= b)];
+    }
+    let most = Most::new(|p| r.bounds(p));
+    let max = |a: Option<f64>, b: Option<f64>| a.into_iter().chain(b).reduce(f64::max);
+    let life = |k: usize| {
+        let all = tables.iter().filter_map(|t| t.partial(k));
+        let (mut top, mut level) = (Partial::at(f64::INFINITY), f64::NEG_INFINITY);
+        for p in all {
+            level = level.max(most.level(&p));
+            top.ratio = top.ratio.min(p.ratio);
+            top.decay_s = max(top.decay_s, p.decay_s);
+            top.slow_s = max(top.slow_s, p.slow_s);
+            top.slow_db = max(top.slow_db, p.slow_db);
+        }
+        top.level_db = level - most.level(&top);
+        most.life(&top, 0.0, f64::INFINITY)
+    };
+    (0..most_partials(tables).unwrap_or(0))
+        .map(life)
+        .fold(0.0, f64::max)
+}
 
 fn cost(r: &Reach) -> f64 {
-    let list = listed(r.partials("partials"), r.bounds("count").1 as usize);
+    let tables = r.tables("tables");
+    let list = match r.sung {
+        Some(s) if !tables.is_empty() => {
+            let around = Around::new(tables, s.key, s.velocity);
+            let all = (0..limits::PARTIALS).filter_map(|k| around.partial(k));
+            all.collect()
+        }
+        _ => match most_partials(tables) {
+            Some(n) => vec![Partial::at(1.0); n],
+            None => listed(r.partials("partials"), r.bounds("count").1 as usize),
+        },
+    };
     let moves = |p| r.bounds(p).0 < r.bounds(p).1;
     let still = r.bounds("motion_db").1 <= 0.0
         && ![
@@ -726,7 +838,7 @@ fn cost(r: &Reach) -> f64 {
         ]
         .into_iter()
         .any(moves);
-    let Some(sung) = r.sung.filter(|_| drops(&list)) else {
+    let Some(sung) = r.sung.filter(|_| !tables.is_empty() || drops(&list)) else {
         return 10.0 + list.len() as f64 * if still { 1.3 } else { 3.0 };
     };
     // Each lane until its last partial is gone, at the lowest pitch.

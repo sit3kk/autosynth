@@ -7,6 +7,8 @@
 - The presets lie in a folder for each kind, with an index in `presets/README.md`; `autosynth presets KIND`, and `kind` in `list_modules`, list one kind
 - Library, breaking: `Preset` has a field `kind`, so code that builds one has to give it. New are `presets::KINDS` and `presets::of_kind`; `PRESETS` is in the order of the kinds
 - `additive`: up to 128 partials; `slow_s` and `slow_db` give a partial a second, slower decay, and `inharmonicity` spreads the partials like those of a stiff string, by the key if a route says so
+- `additive`: `tables` lists the partials for up to 128 keys and velocities, and a note takes what lies between them, partial by partial
+- Library, breaking: `Holds` and `Setting` have a variant `Tables`; new is `PartialTable`
 - Library, breaking: `Partial` has the fields `slow_s` and `slow_db`; `Partial::at` makes one without them
 
 ## 0.1.0
