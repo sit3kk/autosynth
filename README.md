@@ -36,14 +36,21 @@ Made by [autodeck.studio](https://autodeck.studio), where your AI assistant mixe
 
 ## Install
 
-The command line, from [PyPI](https://pypi.org/project/autosynth-audio/) or [crates.io](https://crates.io/crates/autosynth-audio):
+The command line, from [PyPI](https://pypi.org/project/autosynth-audio/) with [uv](https://docs.astral.sh/uv/) (`pipx` and `pip` work as well):
 
 ```bash
-pip install autosynth-audio
+uv tool install autosynth-audio
+```
+
+Or from [crates.io](https://crates.io/crates/autosynth-audio):
+
+```bash
 cargo install autosynth-audio
 ```
 
-Programs without an installer are in the [releases](https://github.com/sit3kk/autosynth/releases). The Rust library is `autosynth` in code:
+The [releases](https://github.com/sit3kk/autosynth/releases) have ready programs for Linux, macOS and Windows.
+
+The library, in a Rust project; its name in code is `autosynth`:
 
 ```bash
 cargo add autosynth-audio serde_json
@@ -81,7 +88,7 @@ autosynth presets acid > patch.json
 autosynth check patch.json
 autosynth audit patch.json
 autosynth render patch.json out.wav
-autosynth variants dub_stab out --vary 'macro.*' --lock notes
+autosynth variants dub_stab out --vary "macro.*" --lock notes
 ```
 
 A patch with a `sampler` takes `--samples DIR`, the folder of its WAV files.
@@ -94,13 +101,13 @@ A patch with a `sampler` takes `--samples DIR`, the folder of its WAV files.
 
 ## Use with an MCP client
 
-`autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. With [uv](https://docs.astral.sh/uv/) nothing has to be installed first; add it to the client's configuration:
+`autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. With uv nothing has to be installed first; add it to the client's configuration, with a folder of yours:
 
 ```json
 {"mcpServers": {"autosynth": {"command": "uvx", "args": ["autosynth-audio", "mcp", "--out", "/home/me/sounds"]}}}
 ```
 
-After an install, the command is `autosynth` with the arguments from `mcp` on. The name in the MCP registry:
+If it is installed, `"command": "autosynth"` does as well, without `"autosynth-audio"` in `args`. The name in the MCP registry:
 
 `mcp-name: io.github.sit3kk/autosynth`
 
@@ -114,7 +121,7 @@ After an install, the command is `autosynth` with the arguments from `mcp` on. T
 
 It writes only into the folder of `--out`, `autosynth-out` in the working directory without it, and never replaces a file. Patches come in the call or as the name of a preset. It reads no files, except for the WAV files of `--samples DIR`, when that is given: a patch names them, `list_modules` lists them.
 
-For Claude Code, a plugin adds the server and a [skill](https://github.com/sit3kk/autosynth/blob/main/plugins/autosynth/skills/write-patch/SKILL.md) on writing patches. It writes to `autosynth-out` in the project.
+For Claude Code, a plugin adds the server and a [skill](https://github.com/sit3kk/autosynth/blob/main/plugins/autosynth/skills/write-patch/SKILL.md) on writing patches. It needs `autosynth` installed and writes to `autosynth-out` in the project.
 
 ```bash
 claude plugin marketplace add sit3kk/autosynth

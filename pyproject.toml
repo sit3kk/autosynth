@@ -11,7 +11,7 @@ readme = { content-type = "text/markdown", text = """
 An instrument is a JSON graph of modules. `autosynth` checks it, names the field that is wrong, renders a WAV file and measures it. This package holds the program, not a Python API.
 
 ```bash
-pip install autosynth-audio
+uv tool install autosynth-audio   # or pipx, or pip
 autosynth presets
 autosynth render acid out.wav
 ```
