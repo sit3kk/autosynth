@@ -4,6 +4,8 @@
 
 - The memory of a `delay` is counted: `check` tells it, and a patch whose modules would hold over 512 MB is refused
 - A patch with over twice the nodes, routes, buses or macros allowed is refused at once, without a look at the rest
+- The presets lie in a folder for each kind, with an index in `presets/README.md`; `autosynth presets KIND`, and `kind` in `list_modules`, list one kind
+- Library, breaking: `Preset` has a field `kind`, so code that builds one has to give it. New are `presets::KINDS` and `presets::of_kind`; `PRESETS` is in the order of the kinds
 
 ## 0.1.0
 

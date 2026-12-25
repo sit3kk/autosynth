@@ -7,7 +7,7 @@ description: Write and adjust patches for autosynth, a synthesizer controlled by
 
 A patch is JSON: an `instrument` (a graph of modules) and a `performance` (notes, tempo, key). The server's tools are named below; the command in brackets does the same.
 
-1. **List.** `list_modules` (`autosynth modules`, `autosynth presets`). Read `describe` with `format` once (`autosynth format`), then `describe` each module you use (`autosynth modules ladder`): parameter names, ranges and units are there, do not guess them.
+1. **List.** `list_modules` (`autosynth modules`, `autosynth presets`); with `kind` only the presets of that kind (`autosynth presets bass`). Read `describe` with `format` once (`autosynth format`), then `describe` each module you use (`autosynth modules ladder`): parameter names, ranges and units are there, do not guess them.
 2. **Write.** Start from the closest preset or from a patch below, and change that. Give only what differs from the defaults.
 3. **Check.** `check_patch` (`autosynth check patch.json`) until `issues` is empty. Each issue has the path of the field, the problem and what is allowed. Read `notices` too: they are not errors, but often mean the patch does not do what you meant.
 4. **Render.** `render_patch` with a new file name each time (`autosynth render patch.json out.wav`). To try a setting, pass `set` instead of sending the patch again with an edit: `{"macro.Brightness": 0.7, "vca.level_db": -12}`.

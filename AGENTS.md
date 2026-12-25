@@ -17,7 +17,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/audit.rs` | What is likely wrong with a sound; limits in `docs/audit.md` |
 | `src/bin/autosynth/` | Command line, and the MCP server over the same calls |
 | `plugins/`, `.claude-plugin/` | Plugin: the server, and a skill on writing patches |
-| `presets/` | Instruments, JSON only |
+| `presets/` | Instruments, JSON only, a folder for each kind; `presets/README.md` is the index: read it first, then one file |
 | `pyproject.toml` | The command as a Python wheel; releasing is in `docs/releasing.md` |
 | `.github/workflows/` | CI; a new job goes into the `needs` of `test` |
 | `deny.toml` | Licences allowed for dependencies |
@@ -32,7 +32,8 @@ Named after what they cover: a file for each module or part in `tests/`. Those w
 - `sallen_key`, against the analogue circuit: `tests/circuits.rs`
 - Outputs of a voice beside `voice_out`: `tests/buses.rs`
 - Error messages and limits: `tests/refusals.rs`
-- Presets, repeatability, variants, measures: `tests/patches.rs`
+- The list and the index of the presets: `tests/presets.rs`
+- What the presets do, repeatability, variants, measures: `tests/patches.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
 - The page and its limits: `web/tests/`, run with `--manifest-path web/Cargo.toml`
 
@@ -59,7 +60,7 @@ cargo run --release -- render acid out.wav
 |---|---|
 | A module | A test in `tests/dsp.rs`, the table in `README.md` for a new one |
 | A patch field | `docs/format.md`, a case in `tests/refusals.rs`, `plugins/autosynth/skills/write-patch/SKILL.md` if it mentions it |
-| A preset | The list in `src/presets.rs` and a kind in `web/page/groups.js` for a new one; `autosynth audit` on it, without a fault |
+| A preset | Its kind and id in the list of `src/presets.rs` for a new one; the index, written by `cargo test --test presets -- --ignored`; `autosynth audit` on it, without a fault |
 | A known issue | Remove it from `docs/known-issues.md` |
 | Anything a user notices | One line in `CHANGELOG.md` |
 

@@ -92,13 +92,13 @@ jobs:
             code=0
             target/release/autosynth audit "$1" > "$RUNNER_TEMP/$1.json" || code=$?
             if [ $code != 0 ] && [ $code != 3 ]; then
-              echo "::error file=presets/$1.json::audit ends with $code"
+              echo "::error file=$2::audit ends with $code"
               cat "$RUNNER_TEMP/$1.json"
               return 1
             fi
           }
           export -f audit
-          basename -s .json presets/*.json | xargs -P "$(nproc)" -I{} bash -c 'audit {}'
+          find presets -name '*.json' | xargs -P "$(nproc)" -I{} bash -c 'audit "$(basename {} .json)" {}'
 
   # The one check the branch rules ask for.
   test:

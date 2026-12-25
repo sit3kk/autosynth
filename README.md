@@ -32,7 +32,7 @@ Made by [autodeck.studio](https://autodeck.studio), where your AI assistant mixe
 | Space | `chorus` `phaser` `delay` `reverb` `room` |
 | Level | `amp` `width` `to_mono` |
 
-55 [presets](https://github.com/sit3kk/autosynth/tree/main/presets) with macros show how they fit together.
+55 [presets](https://github.com/sit3kk/autosynth/tree/main/presets), sorted by kind, with macros show how they fit together.
 
 ## Install
 
@@ -82,7 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 ```bash
-autosynth presets
+autosynth presets bass
 autosynth modules ladder
 autosynth presets acid > patch.json
 autosynth check patch.json
@@ -113,7 +113,7 @@ If it is installed, `"command": "autosynth"` does as well, without `"autosynth-a
 
 | Tool | |
 |---|---|
-| `list_modules` | Modules and presets, a line each |
+| `list_modules` | Modules and presets, a line each; the presets of one kind with `kind` |
 | `describe` | One module, one preset, or the patch format |
 | `check_patch` | Issues with their paths, or notices and the cost |
 | `audit_patch` | What is likely wrong with the sound, and what to change |

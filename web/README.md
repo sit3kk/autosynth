@@ -16,7 +16,7 @@ python3 -m http.server -d web/dist
 
 The samples can differ from a native build in the last bits, as `sin`, `exp` and the like come from another library.
 
-`page/groups.js` sorts the presets by kind. The effects of `page/shape.js` are nodes named `page_...` behind the `out` of the patch.
+The presets come in the order of `src/presets.rs` of the engine, by kind. The effects of `page/shape.js` are nodes named `page_...` behind the `out` of the patch.
 
 ## The track
 

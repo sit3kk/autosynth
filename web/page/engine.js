@@ -41,10 +41,11 @@ async function ask(call, input) {
   });
 }
 
-/** The presets: `[{id, about, patch}]`. */
+/** The presets: `[{id, kind, about, patch}]`. */
 export const presets = async () =>
-  (await ask("list_presets")).map(({ id, file }) => ({
+  (await ask("list_presets")).map(({ id, kind, file }) => ({
     id,
+    kind,
     about: file.about,
     patch: { instrument: file.instrument, performance: file.example },
   }));

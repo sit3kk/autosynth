@@ -1,5 +1,4 @@
 import { Replaced, presets, render, save, showIssues } from "./engine.js";
-import { groups } from "./groups.js";
 import { open, pack } from "./link.js";
 import { Player } from "./player.js";
 import { bars, peaks } from "./wave.js";
@@ -349,7 +348,7 @@ async function follow() {
     }
     if (location.hash !== hash) return; // Another choice came meanwhile.
     if (patch) {
-      all = [{ id: SHARED, about: "The patch of the link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
+      all = [{ id: SHARED, kind: "link", about: "The patch of the link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
       id = SHARED;
     }
   }
@@ -373,13 +372,11 @@ function step(by) {
 
 const titled = (id) => (id === SHARED ? "From the link" : capital(id.replaceAll("_", " ")));
 
-/** The kinds, and what is of each. What `groups.js` does not name comes last. */
+/** The kinds with the ids of each, in the order of the presets. */
 function kinds() {
-  const known = new Set([SHARED, ...Object.values(groups).flat()]);
-  const rest = all.filter((p) => !known.has(p.id)).map((p) => p.id);
-  return Object.entries({ Link: [SHARED], ...groups, Other: rest })
-    .map(([name, ids]) => [name, ids.filter((id) => all.some((p) => p.id === id))])
-    .filter(([, ids]) => ids.length);
+  const of = {};
+  for (const { id, kind } of all) (of[capital(kind)] ??= []).push(id);
+  return Object.entries(of);
 }
 
 /** Fills the list of presets with one kind, or with that of the chosen one. */
@@ -498,8 +495,6 @@ new ResizeObserver(() => {
 $("shape").append(...shapes.map(slider));
 try {
   all = await presets();
-  const order = kinds().flatMap(([, ids]) => ids);
-  all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   reserve();
   // Another place on the page, or the way back from it, changes no sound.
   window.onhashchange = () => /^#(preset|patch)=/.test(location.hash) && location.hash !== loaded && follow();
