@@ -4,7 +4,7 @@ One package, `autosynth-audio`, on crates.io and PyPI; the command and the Rust 
 
 ## Once
 
-1. GitHub, Settings → Environments: create `crates-io` and `pypi`. In each, set yourself as required reviewer, leave "Prevent self-review" off, and under "Deployment branches and tags" allow only the tags `v*`. Without the reviewer a job publishes without asking.
+1. GitHub, Settings → Environments: create `crates-io` and `pypi`. In each, set yourself as required reviewer, leave "Prevent self-review" off, and under "Deployment branches and tags" allow only the tags `v*` and turn off "Allow administrators to bypass configured protection rules". Without the reviewer a job publishes without asking.
 2. PyPI: an account with two-factor login. Account → Publishing → pending publisher for GitHub: project `autosynth-audio`, owner `sit3kk`, repository `autosynth`, workflow `release.yml`, environment `pypi`. This does not reserve the name; the first upload does.
 3. crates.io: log in with GitHub and confirm an e-mail address. The first version needs a token and goes up by hand, see below.
 
@@ -23,7 +23,7 @@ Delete the token on crates.io. In the crate's Settings → Trusted Publishing ad
 
 ## Each version
 
-1. In a pull request: the version in `Cargo.toml`, `cargo check` for `Cargo.lock` and `cargo check --manifest-path web/Cargo.toml` for `web/Cargo.lock`, and in `CHANGELOG.md` the heading `## Unreleased` becomes `## 0.1.0`.
+1. In a pull request: the version in `Cargo.toml`, `cargo check` for `Cargo.lock` and `cargo check --manifest-path web/Cargo.toml` for `web/Cargo.lock`, and in `CHANGELOG.md` the section headed `## 0.1.0`. For the first version also the install commands in `README.md`: the package carries it, and a published version cannot be changed.
 2. After the merge, with a green CI on `main`:
 
    ```bash
@@ -35,7 +35,7 @@ Delete the token on crates.io. In the crate's Settings → Trusted Publishing ad
 4. In the run, approve `crates-io` and `pypi`.
 5. Publish the draft.
 
-When a job fails before anything is published, delete the draft and the tag, fix it and tag again. After that, take the next version: neither registry takes a version twice.
+When a job fails before anything is published, delete the draft and the tag, fix it and tag again. When one registry has the version and the other failed, use "Re-run failed jobs", not "Re-run all jobs", which builds the files anew. If the fix needs a change in the code, take the next version: neither registry takes a version twice.
 
 ## Taking a version back
 
