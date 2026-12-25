@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/sit3kk/autosynth/main/docs/img/banner.jpg" alt="autosynth" width="100%">
+<a href="https://sit3kk.github.io/autosynth/"><img src="https://raw.githubusercontent.com/sit3kk/autosynth/main/docs/img/banner.jpg" alt="autosynth" width="100%"></a>
 
 # autosynth
 
@@ -6,7 +6,13 @@
 
 Modular synthesizer for AI agents and programs: JSON patches in, WAV files out. It names the field that is wrong, and measures the sound.
 
-**[Listen in the browser](https://sit3kk.github.io/autosynth/)**: play the presets, shape them with sliders, hear a track that an agent wrote.
+## ▶ [Play it in your browser](https://sit3kk.github.io/autosynth/)
+
+55 presets to hear and shape, and a track that an AI agent wrote. Nothing to install.
+
+<a href="https://sit3kk.github.io/autosynth/"><img src="https://raw.githubusercontent.com/sit3kk/autosynth/main/docs/img/page.jpg" alt="The page: the preset Dub stab with its waveform, a play button and sliders for its sound" width="100%"></a>
+
+## How it works
 
 ```text
 $ autosynth check patch.json

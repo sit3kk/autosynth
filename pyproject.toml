@@ -30,6 +30,7 @@ license-files = ["LICENSE-*"]
 classifiers = ["Programming Language :: Rust", "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis"]
 
 [project.urls]
+Homepage = "https://sit3kk.github.io/autosynth/"
 Repository = "https://github.com/sit3kk/autosynth"
 Changelog = "https://github.com/sit3kk/autosynth/blob/main/CHANGELOG.md"
 
