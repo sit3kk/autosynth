@@ -1,28 +1,26 @@
 // A patch in a link: compact JSON, deflated, in base64 for addresses. It stands
 // after the #, which a browser does not send to the server.
-const MOST_TEXT = 1 << 20; // As in src/lib.rs.
-const MOST_DEPTH = 32; // Of lists and objects in each other; a preset has under 10.
+// The page writes the patch out with indents, which can make it many times as
+// long. The largest preset has under 6 KB and a depth of 7.
+const MOST_TEXT = 1 << 16;
+const MOST_DEPTH = 16;
 
 const through = (bytes, stream) => new Blob([bytes]).stream().pipeThrough(stream);
 
-/** The patch in the text. Throws when it is none, or one that the page could choke on. */
-function read(text) {
-  let depth = 0;
-  for (const [mark] of text.matchAll(/"(?:[^"\\]|\\.)*"|[[\]{}]/g)) {
-    if (mark === "[" || mark === "{") depth++;
-    else if (mark === "]" || mark === "}") depth--;
-    if (depth > MOST_DEPTH) throw new Error("it is nested too deep");
-  }
-  const patch = JSON.parse(text);
+const deeper = (v, than) =>
+  v !== null && typeof v === "object" && (than === 0 || Object.values(v).some((x) => deeper(x, than - 1)));
+
+/** Throws when it is no patch, or one that the page could choke on. */
+function check(patch) {
   if (patch === null || typeof patch !== "object" || Array.isArray(patch)) throw new Error("it is not a patch");
+  if (deeper(patch, MOST_DEPTH)) throw new Error("it is nested too deep");
   return patch;
 }
 
 /** The part of a link after `#patch=`. Throws when `open` would refuse it. */
 export async function pack(patch) {
-  const json = new TextEncoder().encode(JSON.stringify(patch));
+  const json = new TextEncoder().encode(JSON.stringify(check(patch)));
   if (json.length > MOST_TEXT) throw new Error("it is too long");
-  read(JSON.stringify(patch));
   const stream = through(json, new CompressionStream("deflate-raw"));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   const text = Array.from(bytes, (b) => String.fromCharCode(b)).join("");
@@ -46,5 +44,5 @@ export async function open(packed) {
     }
     text += decoder.decode(value, { stream: true });
   }
-  return read(text + decoder.decode());
+  return check(JSON.parse(text + decoder.decode()));
 }

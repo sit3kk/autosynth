@@ -242,11 +242,12 @@ function choose(wrong) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const address = (hash) => history.replaceState(null, "", hash || location.pathname + location.search);
+const address = (hash) => history.replaceState(null, "", hash);
 
 /** Puts a link to the patch in the address and on the clipboard. */
 async function copyLink() {
   $("copied").textContent = "";
+  const before = location.hash;
   const text = $("patch").value;
   const id = $("preset").value;
   const patch = read();
@@ -254,7 +255,7 @@ async function copyLink() {
   try {
     const preset = id !== SHARED && same(patch, all.find((p) => p.id === id).patch);
     const hash = preset ? `#preset=${id}` : `#patch=${await pack(patch)}`;
-    if ($("patch").value !== text) return; // Another patch came meanwhile.
+    if ($("patch").value !== text || location.hash !== before) return; // Another patch came meanwhile.
     address(hash);
   } catch (e) {
     return ($("copied").textContent = `There is no link: ${e.message}.`);
@@ -300,7 +301,8 @@ async function follow() {
 
 /** Starts what is chosen from its beginning, with the address that belongs to it. */
 function anew() {
-  address(all.find((p) => p.id === $("preset").value).hash);
+  const { id, hash } = all.find((p) => p.id === $("preset").value);
+  address(hash ?? `#preset=${id}`);
   choose();
 }
 
