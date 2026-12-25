@@ -2,6 +2,12 @@ import { RATE } from "./engine.js";
 
 const FADE = 0.01;
 
+/** A context whose sound an iPhone does not mute with its silent switch. */
+export function newContext() {
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  return new AudioContext({ sampleRate: RATE });
+}
+
 /** Plays one buffer at a time; the next one fades in over it. */
 export class Player {
   #context;
@@ -39,7 +45,7 @@ export class Player {
 
   /** Call it from a press: a browser gives no sound before one. */
   wake() {
-    this.#context ??= new AudioContext({ sampleRate: RATE });
+    this.#context ??= newContext();
     this.#context.resume();
   }
 
