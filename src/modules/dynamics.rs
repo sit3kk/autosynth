@@ -217,7 +217,7 @@ pub(super) fn multiband() -> ModuleDef {
         id: "multiband",
         group: "dynamics",
         scope: Scope::Shared,
-        summary: "pulls the low, the mid and the high band each towards one level, loud parts down and quiet ones up, both sides together; it turns the phase round the crossovers, so a dry path beside it cancels there. After a gap the raised gain lands on the next attack: put a `limiter` after it",
+        summary: "pulls the low, the mid and the high band each towards one level, loud parts down and quiet ones up, both sides together; it turns the phase around the crossovers, so a dry path beside it cancels there. After a gap the raised gain lands on the next attack: put a `limiter` after it",
         inputs: vec![PortDef::audio("in", "what is compressed")],
         params: vec![
             ParamDef::linear("amount", (0.0, 1.0), 1.0, "", "scales every gain below, in dB; at 0 for the whole render the input passes untouched, at 0 on the way elsewhere only its phase is turned"),
@@ -225,7 +225,7 @@ pub(super) fn multiband() -> ModuleDef {
             ParamDef::linear("up", (0.0, 1.0), 0.5, "", "how much of the way a band under the level is raised"),
             ParamDef::linear("down", (0.0, 1.0), 0.5, "", "how much of the way a band over the level is turned down; 0.5 is a ratio of 2, 0.75 of 4, 1 a flat top"),
             ParamDef::linear("up_limit_db", (0.0, 36.0), 18.0, "dB", "the most a band is raised; it is also raised by no more than it lies over -90 dBFS, so silence stays silent"),
-            ParamDef::log("time_ms", (10.0, 500.0), 100.0, "ms", "how fast the mid band lets go; it takes hold ten times as fast. The low band takes twice as long, the high one half; short bends low notes: a sine of 40 Hz at -6 dBFS gets 0.08 % of harmonics at 100 ms and 4 % at 10"),
+            ParamDef::log("time_ms", (10.0, 500.0), 100.0, "ms", "how fast the mid band lets go; it takes hold ten times as fast. The low band takes twice as long, the high one half; short distorts low notes: a sine of 40 Hz at -6 dBFS gets 0.08 % of harmonics at 100 ms and 4 % at 10"),
             ParamDef::log("low_hz", (40.0, 1000.0), 120.0, "Hz", "where the low band ends").fixed(),
             ParamDef::log("high_hz", (1000.0, 16000.0), 2500.0, "Hz", "where the high band starts").fixed(),
             ParamDef::linear("low_db", (-24.0, 24.0), 0.0, "dB", "level of the low band afterwards"),
@@ -403,7 +403,7 @@ pub(super) fn limiter() -> ModuleDef {
         params: vec![
             ParamDef::linear("gain_db", (0.0, 36.0), 0.0, "dB", "level before the limiter: more is louder"),
             ParamDef::linear("ceiling_db", (-24.0, 0.0), -4.0, "dB", "the highest sample; between the samples, at 48 kHz, a tone passes it by up to 0.4 dB, noise by up to 1.2 (2 at `oversample` 1); the performance's `gain_db` comes after it").fixed(),
-            ParamDef::log("release_ms", (5.0, 1000.0), 100.0, "ms", "how fast it lets go; short is louder and bends low notes"),
+            ParamDef::log("release_ms", (5.0, 1000.0), 100.0, "ms", "how fast it lets go; short is louder and distorts low notes"),
             ParamDef::linear("lookahead_ms", (3.0, 10.0), 5.0, "ms", "how long before a peak it turns down; the sound still starts on time").fixed(),
         ],
         channels: like_input,
@@ -514,7 +514,7 @@ pub(super) fn duck() -> ModuleDef {
         id: "duck",
         group: "dynamics",
         scope: Scope::Shared,
-        summary: "turns down at given times, for rhythm or to leave room for a kick; driven by times, not by another part's audio (it is no sidechain)",
+        summary: "turns down at given times, for rhythm or to leave room for a kick; driven by times, not by another part's audio (not a sidechain)",
         inputs: vec![PortDef::audio("in", "what is turned down")],
         params: vec![
             ParamDef::choice("on", &["beats", "triggers"], "beats", "`beats`: every `every_beats`; `triggers`: the performance's `triggers`"),
