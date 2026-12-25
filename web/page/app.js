@@ -435,6 +435,7 @@ function place() {
 }
 
 player.onend = showPlaying;
+player.onbreak = () => player.playing && pause();
 addEventListener("sounds", (e) => e.detail !== "preset" && pause());
 seek($("seek"), {
   length: () => sound?.seconds ?? 0,
@@ -463,8 +464,6 @@ $("reset").onclick = anew;
 $("patch").oninput = () => {
   $("copied").textContent = "";
   typed = true;
-};
-$("patch").onchange = () => {
   const patch = read();
   if (patch !== undefined) follows(patch);
 };

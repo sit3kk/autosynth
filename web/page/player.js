@@ -2,10 +2,13 @@ import { RATE } from "./engine.js";
 
 const FADE = 0.01;
 
-/** A context whose sound an iPhone does not mute with its silent switch. */
-export function newContext() {
+/** A context whose sound an iPhone does not mute with its silent switch.
+    `onbreak` is called when the system stops it, as for a call. */
+export function newContext(onbreak) {
   if (navigator.audioSession) navigator.audioSession.type = "playback";
-  return new AudioContext({ sampleRate: RATE });
+  const context = new AudioContext({ sampleRate: RATE });
+  context.onstatechange = () => context.state !== "running" && onbreak();
+  return context;
 }
 
 /** Plays one buffer at a time; the next one fades in over it. */
@@ -15,6 +18,9 @@ export class Player {
 
   /** Called when a sound that is not looped comes to its end. */
   onend = () => {};
+
+  /** Called when the system stops the sound. */
+  onbreak = () => {};
 
   static buffer({ left, right }) {
     const b = new AudioBuffer({ numberOfChannels: 2, length: left.length, sampleRate: RATE });
@@ -45,7 +51,7 @@ export class Player {
 
   /** Call it from a press: a browser gives no sound before one. */
   wake() {
-    this.#context ??= newContext();
+    this.#context ??= newContext(() => this.onbreak());
     this.#context.resume();
   }
 
