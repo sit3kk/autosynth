@@ -567,6 +567,47 @@ fn a_string_sounds_one_note_at_a_time() {
     assert_eq!((two(false), two(true)), (false, true));
 }
 
+/// The way that the hint names first clears the fault and leaves the sound
+/// louder than a `gain_db` that is low enough to clear it.
+#[test]
+fn a_limiter_clears_a_bent_peak_and_stays_louder_than_a_lower_gain() {
+    let loudness = |v: &Value| {
+        let r = Registry::standard();
+        let x = Patch::from_json(v).unwrap().plan(&r).unwrap();
+        let x = x.render(&Default::default()).unwrap();
+        let s = autosynth::measure::Sound {
+            rate: x.rate,
+            left: &x.left,
+            right: &x.right,
+        };
+        autosynth::measure::measure(&s).loudness_lufs.unwrap()
+    };
+    let bent = |v: &Value| {
+        let found = hear(v).findings;
+        found.into_iter().find(|f| f.kind == Kind::Guard)
+    };
+    let mut v = plain();
+    v["instrument"]["macros"][0]["maps"][0]["max"] = json!(4);
+    let hint = bent(&v).unwrap().hint;
+    for word in ["limiter", "loud", "gain_db", "quiet"] {
+        assert!(hint.contains(word), "{word}: {hint}");
+    }
+    let mut limited = v.clone();
+    limited["instrument"]["shared_nodes"] = json!([{"id": "lim", "type": "limiter",
+        "inputs": {"in": "voices"}, "params": {"ceiling_db": -1}}]);
+    limited["instrument"]["out"] = json!("lim");
+    limited["instrument"]["guard"] = json!("off");
+    assert_eq!(bent(&limited), None);
+    let mut lowered = v.clone();
+    let clear = (1..30).find(|db| {
+        lowered["performance"]["gain_db"] = json!(-db);
+        bent(&lowered).is_none()
+    });
+    assert!(clear.is_some());
+    let (limited, lowered) = (loudness(&limited), loudness(&lowered));
+    assert!(limited > lowered + 3.0, "{limited} {lowered}");
+}
+
 #[test]
 fn what_would_hold_too_much_is_refused_and_no_fault() {
     let mut v = plain();

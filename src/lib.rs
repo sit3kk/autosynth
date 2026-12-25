@@ -20,7 +20,10 @@
 
 pub mod audit;
 mod compile;
+// Open to the tests of this crate only; not part of its interface.
+#[doc(hidden)]
 pub mod convolve;
+#[doc(hidden)]
 pub mod dsp;
 mod issue;
 pub mod measure;

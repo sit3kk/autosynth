@@ -1,6 +1,6 @@
 # Audit
 
-`autosynth audit PATCH`, or `audit_patch` of the MCP server, plays a patch or a preset in short probes and lists what is likely wrong with the sound. The command exits with 0 when there is no fault, 2 when there is one, 3 when none was found but probes were left out, and 1 when the patch is refused. For a preset give its name; its file in `presets/` holds an `example` in place of `performance` and is refused.
+`autosynth audit PATCH`, or `audit_patch` of the MCP server, plays a patch or a preset in short probes and lists what is likely wrong with the sound. The command exits with 0 when there is no fault, 2 when there is one, 3 when none was found but probes were left out, and 1 when the patch is refused. For a preset give its name; `autosynth presets NAME` prints it as a patch, while its file in `presets/` holds an `example` in place of `performance` and is refused.
 
 ```json
 {"level": "fault", "kind": "click_end", "path": "env.release_ms", "at": ["note E2", "a repeated note"],
