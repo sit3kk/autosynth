@@ -20,39 +20,25 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `presets/` | Instruments, JSON only |
 | `web/` | A page that renders in the browser, and a blind test; a crate of its own, with its limits in `web/src/lib.rs` |
 
-## Where to look
+## Tests
 
-- Pitch, aliasing, clicks, DC: `tests/dsp.rs`
-- Decay, level, density, balance and motion of the reverb: `tests/reverb.rs`
-- The room against its geometry, and the convolution: `tests/room.rs`
-- The delay with two times: `tests/delay.rs`
-- Voices, glide, envelopes: `tests/voices.rs`
+Named after what they cover: a file for each module or part in `tests/`. Those with less obvious names:
+
+- Pitch, aliasing, clicks, DC of any module: `tests/dsp.rs`
 - Bends, strings, ties and mutes of `pluck`: `tests/strings.rs`
-- The limiter, and shared nodes that come out late: `tests/limiter.rs`
-- Formants, and the level of the vowels: `tests/formant.rs`
-- Partials of `additive`: place, level, decay, clicks: `tests/additive.rs`
-- Warps of `wavetable`: shape, aliasing, clicks, the same at each pitch and rate, their cost; the level of its `morph`: `tests/wavetable.rs`
-- The sampler: pitch, aliasing, loops, zones, clicks, the files it reads and refuses: `tests/sampler.rs`
-- The three-band compressor: `tests/multiband.rs`
-- Modes, level and open strings of `body`: `tests/body.rs`
-- The ensemble of `chorus`: `tests/ensemble.rs`
-- The phaser, against the analogue chain: `tests/phaser.rs`
 - `sallen_key`, against the analogue circuit: `tests/circuits.rs`
 - Outputs of a voice beside `voice_out`: `tests/buses.rs`
 - Error messages and limits: `tests/refusals.rs`
 - Presets, repeatability, variants, measures: `tests/patches.rs`
-- What the audit finds: `tests/audit.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
-- A module added from outside the crate: `tests/custom_module.rs`
-- Limits of the page, and its presets under them: `web/tests/limits.rs`, run with `--manifest-path web/Cargo.toml`
-- MCP server, and the patches of the skill: `tests/mcp.rs`
+- The page and its limits: `web/tests/`, run with `--manifest-path web/Cargo.toml`
 
 ## Commands
 
 ```bash
 git config core.hooksPath .githooks       # once per clone
 cargo test --release --test dsp           # one file
-cargo test --release                      # everything, about a minute
+cargo test --release                      # everything, 5 to 6 minutes on the CI machine
 cargo run --release -- render acid out.wav
 ```
 
@@ -69,9 +55,9 @@ cargo run --release -- render acid out.wav
 | Change | Also |
 |---|---|
 | A module | A test in `tests/dsp.rs`, the table in `README.md` for a new one |
-| A patch field | `docs/format.md`, a case in `tests/refusals.rs`, `plugins/autosynth/skills/write-patch/SKILL.md` if it speaks of it |
+| A patch field | `docs/format.md`, a case in `tests/refusals.rs`, `plugins/autosynth/skills/write-patch/SKILL.md` if it mentions it |
 | A preset | The list in `src/presets.rs` for a new one; `autosynth audit` on it, without a fault |
-| A known issue | Remove it from `docs/roadmap.md` |
+| A known issue | Remove it from `docs/known-issues.md` |
 | Anything a user notices | One line in `CHANGELOG.md` |
 
 Fix this file in the same pull request that makes it stale.
