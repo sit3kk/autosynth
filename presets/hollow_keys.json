@@ -78,7 +78,7 @@
       },
       {
         "name": "Knock",
-        "help": "none to a hard key",
+        "help": "a soft key to a hard one",
         "default": 0.45,
         "maps": [{"to": "knock.level_db", "min": 0, "max": 24}]
       },

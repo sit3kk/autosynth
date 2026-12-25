@@ -89,7 +89,7 @@
       },
       {
         "name": "Breath",
-        "help": "none to airy",
+        "help": "a little to airy",
         "default": 0.35,
         "maps": [{"to": "breath.level_db", "min": -7, "max": 9}]
       },
