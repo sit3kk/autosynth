@@ -43,13 +43,13 @@ export class Player {
     this.#context.resume();
   }
 
-  play(buffer, { loop = false, gain = 1, at = 0 } = {}) {
+  play(buffer, { loop = false, at = 0 } = {}) {
     this.wake();
     this.stop();
     const now = this.#context.currentTime;
     const source = new AudioBufferSourceNode(this.#context, { buffer, loop });
-    const level = new GainNode(this.#context, { gain: at ? 0 : gain });
-    if (at) level.gain.setValueAtTime(0, now).linearRampToValueAtTime(gain, now + FADE);
+    const level = new GainNode(this.#context, { gain: at ? 0 : 1 });
+    if (at) level.gain.setValueAtTime(0, now).linearRampToValueAtTime(1, now + FADE);
     source.connect(level).connect(this.#context.destination);
     source.start(now, at);
     const playing = { source, level, start: now - at };

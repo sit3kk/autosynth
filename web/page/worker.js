@@ -3,11 +3,11 @@ let engine;
 
 const bytes = (at, length) => new Uint8Array(engine.memory.buffer, at, length);
 
-onmessage = ({ data: { module, call, input, rate } }) => {
+onmessage = ({ data: { module, call, input } }) => {
   try {
     engine ??= new WebAssembly.Instance(module).exports;
     if (input) bytes(engine.input(input.length), input.length).set(input);
-    engine[call](rate);
+    engine[call]();
     const answer = JSON.parse(new TextDecoder().decode(bytes(engine.text(), engine.text_len())));
     if (call !== "render" || answer.issues) return postMessage({ answer });
 

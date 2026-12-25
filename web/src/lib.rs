@@ -80,26 +80,6 @@ pub extern "C" fn render() {
     TEXT.set(answer.to_string().into_bytes());
 }
 
-/// Answers with the loudness in LUFS of the input, stereo frames of 32-bit
-/// floats, or with `null` under 0.4 s or in silence.
-#[no_mangle]
-pub extern "C" fn measure_loudness(rate: u32) {
-    let bytes = INPUT.take();
-    let side = |at: usize| -> Vec<f32> {
-        let frames = bytes.chunks_exact(8);
-        frames
-            .map(|f| f32::from_le_bytes([f[at], f[at + 1], f[at + 2], f[at + 3]]))
-            .collect()
-    };
-    let (left, right) = (side(0), side(4));
-    let l = loudness(&Sound {
-        rate,
-        left: &left,
-        right: &right,
-    });
-    TEXT.set(json!(l).to_string().into_bytes());
-}
-
 /// The answer to a patch, and its WAV file.
 pub fn rendered(request: &[u8]) -> Result<(Value, Vec<u8>), Rejected> {
     if request.len() > MOST_TEXT {

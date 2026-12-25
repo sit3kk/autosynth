@@ -83,7 +83,7 @@ autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 
 ## In a browser
 
-[`web/`](web) is a page that renders the presets and your own patches in the browser, and a blind test for two versions of a sound. It is not hosted: [build it](web/README.md) and serve the folder.
+[`web/`](web) is a page that renders the presets and your own patches in the browser. It is not hosted: [build it](web/README.md) and serve the folder.
 
 ## Use with an MCP client
 
