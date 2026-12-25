@@ -3,7 +3,7 @@
 version = 3
 
 [[package]]
-name = "autosynth"
+name = "autosynth-audio"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -15,7 +15,7 @@ dependencies = [
 name = "autosynth-web"
 version = "0.1.0"
 dependencies = [
- "autosynth",
+ "autosynth-audio",
  "serde_json",
 ]
 
