@@ -225,9 +225,7 @@ impl Plan<'_> {
     /// What a render with these options would take, without rendering; an
     /// error when it would be refused.
     pub fn cost(&self, o: &Options) -> Result<Cost, Rejected> {
-        let f = self.frames(o)?;
-        let s = schedule(self, f.rate, f.total * f.over);
-        let c = self.cost_of(&f, &s, &self.bus(&f));
+        let c = self.estimate(o)?;
         let most = o.most_work.min(MOST_WORK);
         if c.estimated_seconds > most {
             return Err(Rejected::one(
@@ -239,6 +237,13 @@ impl Plan<'_> {
             ));
         }
         Ok(c)
+    }
+
+    /// The same, however much it is.
+    pub(crate) fn estimate(&self, o: &Options) -> Result<Cost, Rejected> {
+        let f = self.frames(o)?;
+        let s = schedule(self, f.rate, f.total * f.over);
+        Ok(self.cost_of(&f, &s, &self.bus(&f)))
     }
 
     /// Renders it.

@@ -77,7 +77,7 @@ autosynth render patch.json out.wav
 autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 ```
 
-`check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. `audit` plays the patch in short probes, lists what is likely wrong with the sound and fails on a fault ([how](docs/audit.md)). The same patch gives the same samples on the same build and machine.
+`check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. `audit` plays the patch in short probes, lists what is likely wrong with the sound and exits with 2 on a fault ([how](docs/audit.md)). The same patch gives the same samples on the same build and machine.
 
 ## Use with an MCP client
 

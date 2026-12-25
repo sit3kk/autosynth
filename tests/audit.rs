@@ -1,7 +1,7 @@
 //! What the audit finds, and what it leaves alone.
 mod common;
 use autosynth::audit::{audit, audit_until, Audit, Kind, Level, Tuning};
-use autosynth::registry::{Ends, Io, Module, ModuleDef, PortDef, Scope, Setup};
+use autosynth::registry::{Ends, Io, Module, ModuleDef, PortDef, Reach, Scope, Setup};
 use autosynth::variant::Patch;
 use autosynth::Registry;
 use common::*;
@@ -123,12 +123,132 @@ fn a_sound_without_a_pitch_is_not_out_of_tune() {
         .push(json!({"id": "third", "type": "osc", "params": {"wave": "sine", "ratio": 5.404}}));
     v["instrument"]["voice_nodes"][2]["inputs"]["in"] = json!(["osc", "more", "third"]);
     no_pitch(&v);
+    // A saw that is off has less of the sound than a partial of no note.
+    let mut v = plain();
+    v["instrument"]["voice_nodes"][0]["params"] = json!({"wave": "saw", "fine_cents": 40});
+    beside(&mut v, json!({"wave": "sine", "ratio": 1.414}));
+    no_pitch(&v);
     // Copies far apart are still in tune.
     let mut v = plain();
     v["instrument"]["voice_nodes"][0]["params"] =
         json!({"wave": "saw", "unison": 7, "detune_cents": 20});
     let a = hear(&v);
     assert!(a.findings.iter().all(|f| f.kind != Kind::Pitch), "{a:?}");
+}
+
+/// One key again and again.
+fn on_one_key(v: &mut Value, key: &str) {
+    for n in v["performance"]["notes"].as_array_mut().unwrap() {
+        n["note"] = json!(key);
+    }
+}
+
+#[test]
+fn a_pitch_that_does_not_follow_the_key_is_not_judged() {
+    let judged = |v: &Value| {
+        let a = hear(v);
+        assert_ne!(a.tuning, Tuning::OutOfTune, "{a:?}");
+        assert!(a.findings.iter().all(|f| f.kind != Kind::Pitch), "{a:?}");
+    };
+    for (key, hz) in [("C2", 48.0), ("C3", 190.0), ("C4", 540.0)] {
+        let mut v = plain();
+        v["instrument"]["voice_nodes"][0]["params"] = json!({"wave": "triangle", "fixed_hz": hz});
+        on_one_key(&mut v, key);
+        judged(&v);
+    }
+    // A vibrato that is slower than a note.
+    let mut v = plain();
+    nodes(&mut v).push(json!({"id": "slow", "type": "lfo", "params": {"rate_hz": 0.3}}));
+    v["instrument"]["modulation"] = json!([{"from": "slow", "to": "osc.fine_cents", "amount": 25}]);
+    judged(&v);
+    // The sum and the difference of a ring.
+    let mut v = plain();
+    v["instrument"]["voice_nodes"][0]["params"] = json!({"wave": "sine"});
+    nodes(&mut v)
+        .push(json!({"id": "other", "type": "osc", "params": {"wave": "sine", "ratio": 1.41}}));
+    nodes(&mut v)
+        .push(json!({"id": "ring", "type": "ring", "inputs": {"in": "osc", "by": "other"}}));
+    v["instrument"]["voice_nodes"][2]["inputs"]["in"] = json!("ring");
+    judged(&v);
+    // A bell, whose partials lie beside harmonics.
+    let mut v = plain();
+    v["instrument"]["voice_nodes"][0] = json!({"id": "osc", "type": "osc", "inputs": {"pm": "hit"},
+        "params": {"wave": "sine", "pm_depth": 2}});
+    nodes(&mut v)
+        .push(json!({"id": "hit", "type": "osc", "params": {"wave": "sine", "ratio": 7.1}}));
+    judged(&v);
+    // Off on one key all the same.
+    let mut v = plain();
+    v["instrument"]["voice_nodes"][0]["params"]["fine_cents"] = json!(40);
+    on_one_key(&mut v, "A2");
+    finds(&v, Kind::Pitch, Level::Fault, "osc.fine_cents");
+}
+
+#[test]
+fn what_both_rates_hold_is_compared() {
+    for node in [
+        json!({"id": "osc", "type": "noise"}),
+        json!({"id": "osc", "type": "pluck"}),
+        json!({"id": "osc", "type": "osc", "params": {"wave": "saw"}}),
+    ] {
+        let mut v = plain();
+        v["instrument"]["voice_nodes"][0] = node;
+        v["instrument"]["voice_nodes"][1]["params"] = json!({"decay_ms": 40, "sustain": 0});
+        let a = hear(&v);
+        assert!(a.findings.iter().all(|f| f.kind != Kind::Rate), "{a:?}");
+    }
+}
+
+#[test]
+fn a_note_that_is_lost_is_found() {
+    let lost = |v: &Value, at: &str| {
+        let a = hear(v);
+        let quiet =
+            |f: &&autosynth::audit::Finding| f.kind == Kind::Quiet && f.at.iter().any(|x| x == at);
+        let f = a.findings.iter().find(quiet);
+        assert_eq!(f.map(|f| f.level), Some(Level::Fault), "{a:?}");
+    };
+    // The higher, the quieter.
+    let mut v = plain();
+    v["instrument"]["macros"] = json!([]);
+    v["performance"]["notes"][1]["note"] = json!("A4");
+    v["instrument"]["modulation"] =
+        json!([{"from": "note.key", "to": "vca.level_db", "amount": -30}]);
+    lost(&v, "note A4");
+    // Only what sounds in the first 0.3 s is heard.
+    let mut v = plain();
+    shared(&mut v, "amp", json!({}));
+    let gate = json!({"id": "gate", "type": "points", "params": {"unit": "ms",
+        "points": [{"at": 0, "value": 1}, {"at": 300, "value": 1}, {"at": 301, "value": 0}]}});
+    v["instrument"]["shared_nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(gate);
+    v["instrument"]["shared_nodes"][0]["inputs"]["gain"] = json!("gate");
+    lost(&v, "a repeated note");
+}
+
+#[test]
+fn a_loud_chord_is_a_fault_where_the_example_has_chords() {
+    let at = |level: f64, together: bool| {
+        let mut v = plain();
+        v["instrument"]["macros"] = json!([]);
+        v["instrument"]["voice_nodes"][2]["params"]["level_db"] = json!(level);
+        for n in v["performance"]["notes"].as_array_mut().unwrap() {
+            n["velocity"] = json!(0.3);
+            if together {
+                n["beat"] = json!(0);
+            }
+        }
+        let a = hear(&v);
+        let mut f = a.findings.into_iter().filter(|f| f.kind == Kind::Guard);
+        let first = f.next().expect("a bend");
+        assert!(first.at[0].starts_with("a chord"), "{first:?}");
+        (first.level, a.pass)
+    };
+    assert_eq!(at(-8.0, true), (Level::Warning, true));
+    assert_eq!(at(0.0, false), (Level::Warning, true));
+    assert_eq!(at(0.0, true), (Level::Fault, false));
 }
 
 #[test]
@@ -195,6 +315,21 @@ fn a_sound_that_does_not_end_is_found() {
         json!({"time_ms": 700, "feedback": 0.95, "mix": 0.5, "lowcut_hz": 10, "highcut_hz": 20000});
     shared(&mut v, "delay", echo);
     finds(&v, Kind::Endless, Level::Fault, "last");
+    let told = |v: &Value, at: &str| {
+        let a = hear(v);
+        let at = |f: &&autosynth::audit::Finding| f.kind == Kind::Endless && f.at[0] == at;
+        let f = a.findings.iter().find(at);
+        assert_eq!(f.map(|f| f.level), Some(Level::Warning), "{a:?}");
+    };
+    // 20 s of release.
+    let mut v = plain();
+    v["instrument"]["voice_nodes"][1]["params"]["release_ms"] = json!(20000);
+    told(&v, "6 s after a note");
+    // A ring that is cut after 30 s.
+    v["instrument"]["voice_nodes"][0] =
+        json!({"id": "osc", "type": "additive", "params": {"decay_s": 40}});
+    v["instrument"]["voice_nodes"][2]["inputs"] = json!({"in": "osc"});
+    told(&v, "any note");
 }
 
 #[test]
@@ -226,6 +361,7 @@ fn odd(id: &'static str) -> ModuleDef {
         ends: Ends::After(|_| 0.0),
         cost: |_| 1.0,
         make: match id {
+            "heavy" => |_: &Setup| Box::new(Odd(1.0)),
             "odd" => |s: &Setup| {
                 Box::new(Odd(if s.rate < 3e4 * s.oversample {
                     2.0
@@ -255,13 +391,38 @@ fn another_level_or_a_failure_at_another_rate_is_found() {
         nodes(&mut v).push(json!({"id": "x", "type": id, "inputs": {"in": "vca"}}));
         v["instrument"]["voice_out"] = json!("x");
         let a = hear_with(&v, &r);
-        assert!(!a.pass);
+        assert_eq!(a.pass, kind == Kind::Rate);
         assert_eq!(a.findings.len(), 1, "{a:?}");
         assert_eq!(
             (a.findings[0].kind, a.findings[0].path.as_str()),
             (kind, "x")
         );
     }
+}
+
+#[test]
+fn a_patch_too_heavy_for_all_probes_says_what_it_left_out() {
+    let heavy = |cost: fn(&Reach) -> f64| {
+        let mut r = Registry::standard();
+        let id = "heavy";
+        r.register(ModuleDef { cost, ..odd(id) }).unwrap();
+        let mut v = plain();
+        nodes(&mut v).push(json!({"id": "x", "type": id, "inputs": {"in": "vca"}}));
+        v["instrument"]["voice_out"] = json!("x");
+        let idle = json!({"name": "Idle", "default": 0.5, "maps": [{"to": "osc.width", "min": 0.1, "max": 0.9}]});
+        v["instrument"]["macros"].as_array_mut().unwrap().push(idle);
+        audit(&Patch::from_json(&v).unwrap(), &r)
+    };
+    assert!(heavy(|_| 1.0).unwrap().skipped.is_empty());
+    let a = heavy(|_| 12_000.0).unwrap();
+    assert!(
+        a.skipped.iter().any(|s| s == "the example with Idle at 1"),
+        "{a:?}"
+    );
+    // It is not known whether the macro does nothing.
+    assert!(a.pass && a.findings.is_empty(), "{a:?}");
+    let e = heavy(|_| 20_000_000.0).unwrap_err();
+    assert_eq!(e.issues[0].path, "instrument");
 }
 
 #[test]
@@ -289,7 +450,8 @@ fn the_command_fails_on_a_fault_only() {
             .output()
             .unwrap();
         let told: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(told["pass"], out.status.success());
+        let fault = told["pass"] == false;
+        assert_eq!(out.status.code(), Some(if fault { 2 } else { 0 }));
         told
     };
     assert_eq!(run(&plain(), "audit-good.json")["pass"], true);
@@ -304,4 +466,18 @@ fn the_command_fails_on_a_fault_only() {
         (&json!("click_end"), &json!("fault"))
     );
     assert!(f["value"].as_f64() > f["limit"].as_f64() && f["hint"].is_string());
+}
+
+#[test]
+fn the_file_of_a_preset_is_refused_with_what_to_give() {
+    let out = Command::new(env!("CARGO_BIN_EXE_autosynth"))
+        .args([
+            "audit",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/presets/acid.json"),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let told = String::from_utf8(out.stderr).unwrap();
+    assert!(told.contains("the name of the preset"), "{told}");
 }

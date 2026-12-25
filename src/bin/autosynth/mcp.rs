@@ -410,7 +410,7 @@ fn tools() -> Value {
         tool(
             Tool::Audit,
             "Find what is wrong with a sound",
-            "Plays a patch or a preset in a fixed set of short probes, single notes, a loud chord, every macro at its ends, another sample rate, and lists what it finds: silence, a bent peak, a pitch off the note, clicks, loss in mono, DC, a sound that does not end, a macro that does nothing. Each finding has its level, the setting to look at, the probes, a figure with its limit, and a hint. A `fault` is hardly ever meant and makes `pass` false; a `warning` can be. Takes up to about 20 s.",
+            "Plays a patch or a preset in a fixed set of short probes, single notes, a loud chord, every macro at its ends, another sample rate, and lists what it finds: silence, a bent peak, a pitch off the note, clicks, loss in mono, DC, a sound that does not end, a macro that does nothing. Each finding has its level, the setting to look at, the probes, a figure with its limit, and a hint. A `fault` is hardly ever meant and makes `pass` false; a `warning` can be. Mostly takes under 15 s; a heavy patch up to about 40 s, and `skipped` then lists the probes that were left out.",
             source,
             json!([])
         ),

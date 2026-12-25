@@ -17,7 +17,7 @@ autosynth format               how a patch is written
 autosynth modules [ID...]      the module types; with ids, all about those
 autosynth presets [ID]         the instruments that come with it; with an id, its JSON
 autosynth check PATCH          is it right? prints it with the defaults that are heard filled in
-autosynth audit PATCH          is something wrong with the sound? plays short probes; fails on a fault
+autosynth audit PATCH          is something wrong with the sound? plays short probes; exits with 2 on a fault
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
 autosynth bench [--runs N]     times a short part, 16 bars, a heavy patch and a series of variants
@@ -26,9 +26,17 @@ autosynth mcp [--out DIR]      an MCP server on stdin and stdout; writes only in
 PATCH is a JSON file {\"instrument\": ..., \"performance\": ...}, or the name of
 a preset, which plays its example. VALUE is JSON, or else text.";
 
+/// What `audit` ends with when it finds one.
+const FAULTS: &str = "there are faults";
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
+        // Told apart from a patch that is refused.
+        Err(e) if e == FAULTS => {
+            eprintln!("{e}");
+            ExitCode::from(2)
+        }
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
@@ -86,7 +94,7 @@ fn run(args: &[String]) -> Result<(), String> {
             if a.pass {
                 Ok(())
             } else {
-                Err("there are faults".into())
+                Err(FAULTS.into())
             }
         }
         "render" => {

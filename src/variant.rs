@@ -138,6 +138,17 @@ fn places(p: &Performance) -> Value {
 impl Patch {
     /// Reads `{instrument, performance}`.
     pub fn from_json(v: &Value) -> Result<Patch, Rejected> {
+        if v.get("performance").is_none() && v.get("example").is_some() {
+            return Err(Rejected {
+                issues: vec![Issue {
+                    path: "performance".into(),
+                    problem: "this is the file of a preset, which has an `example` instead".into(),
+                    allowed: Some(
+                        "the name of the preset, or `performance` in place of `example`".into(),
+                    ),
+                }],
+            });
+        }
         let get = |k: &str| {
             v.get(k)
                 .ok_or_else(|| Rejected::one(k, format!("missing field `{k}`")))

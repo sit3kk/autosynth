@@ -100,6 +100,9 @@ pub struct Audit {
     pub tuning: Tuning,
     /// How many probes were rendered.
     pub probes: usize,
+    /// Probes left out, as the patch is too heavy to play them all.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<String>,
     /// Faults first.
     pub findings: Vec<Finding>,
 }
@@ -114,6 +117,10 @@ const TAIL: f64 = 6.0;
 const EXAMPLE: f64 = 20.0;
 const RATE: u32 = 48_000;
 const LOW_RATE: u32 = 22_050;
+/// The most estimated seconds of work of all probes together.
+const MOST_WORK: f64 = 15.0;
+/// How long a note is held to see whether its pitch follows the key.
+const LONG: f64 = 4.0;
 
 /// A figure of every probe: what may be meant, what hardly is, and how much
 /// worse than the sound at rest a macro must make it to be named.
@@ -182,11 +189,15 @@ const OFF: f64 = 15.0;
 /// What a macro changes, dB under the sound.
 const DEAD: f64 = -40.0;
 /// Between the two rates, dB.
-const RATES_APART: f64 = 2.0;
+const RATES_APART: f64 = 4.5;
 /// The least a tail falls in its last 2 s, dB, and the level under which it
 /// does not matter, dBFS.
 const FALLS: f64 = 3.0;
 const TAIL_LEVEL: f64 = -60.0;
+/// The longest a tail takes to get there, seconds.
+const RINGS: f64 = 12.0;
+/// The bend that is a fault even where the example does not go, dB.
+const FAR_OVER: f64 = 6.0;
 
 #[derive(Clone)]
 struct Struck {
@@ -224,9 +235,16 @@ struct Auditor<'a> {
     registry: &'a Registry,
     stop: &'a dyn Fn() -> bool,
     probes: usize,
+    skipped: Vec<String>,
+    /// How much of the example is heard, seconds.
+    length: f64,
+    /// Estimated seconds that are left.
+    work: f64,
     /// The most that a probe can be charged with: a warning where the example
     /// does not say that the sound is meant for it.
     most: Level,
+    /// Whether a peak far over the guard is a fault there all the same.
+    far: bool,
     findings: Vec<Finding>,
 }
 
@@ -245,12 +263,36 @@ pub fn audit_until(
     stop: &dyn Fn() -> bool,
 ) -> Result<Option<Audit>, Rejected> {
     let plan = patch.plan(registry)?;
+    // The example gets half of the work, and is shortened to that.
+    let mut length = EXAMPLE;
+    let work = |t: f64| plan.estimate(&example_options(patch, t));
+    while work(length)?.estimated_seconds > MOST_WORK / 2.0 {
+        length /= 2.0;
+        if length < 1.0 {
+            return Err(Rejected::one(
+                "instrument",
+                format!(
+                    "too heavy to audit: {:.0} s of it are over {:.0} s of work; lower oversample, polyphony, unison or the releases",
+                    2.0 * length,
+                    MOST_WORK / 2.0
+                ),
+            ));
+        }
+    }
     let mut a = Auditor {
         patch,
         registry,
         stop,
         probes: 0,
+        skipped: if length < EXAMPLE {
+            vec![format!("the example after {length} s")]
+        } else {
+            Vec::new()
+        },
+        length,
+        work: MOST_WORK,
         most: Level::Fault,
+        far: true,
         findings: Vec::new(),
     };
     let Ok(tuning) = a.run(&plan) else {
@@ -262,6 +304,7 @@ pub fn audit_until(
         pass: findings.iter().all(|f| f.level != Level::Fault),
         tuning,
         probes: a.probes,
+        skipped: a.skipped,
         findings,
     }))
 }
@@ -302,6 +345,8 @@ impl Auditor<'_> {
         if let Some(h) = self.example(&level)? {
             let f = self.judge(&h, &level, "the example", None);
             match f.lufs {
+                // What is left out may be the loud part.
+                _ if self.length < EXAMPLE => {}
                 None => self.silent(&level, "the example"),
                 Some(l) if l < QUIET => self.quiet(&level, "the example", l, QUIET, "LUFS"),
                 _ => {}
@@ -330,7 +375,7 @@ impl Auditor<'_> {
                 continue;
             };
             let f = self.judge(&h, &level, &at, None);
-            heard.push((k, at, f.lufs, partials(&h.sound(), k, held)));
+            heard.push((k, at, f.lufs, partials(&h.sound(), k, late(held))));
         }
         self.most = Level::Fault;
         let mut in_range: Vec<f64> = heard
@@ -360,12 +405,21 @@ impl Auditor<'_> {
             }
         }
         self.most = Level::Fault;
+        let long = |midi: i32| Struck {
+            midi,
+            at: 0.0,
+            held: LONG,
+            velocity,
+        };
+        let one_class = keys.iter().all(|k| (k - lo) % 12 == 0);
         let tuning = self.tuning(
             &heard
                 .iter()
                 .map(|h| (h.1.as_str(), &h.3))
                 .collect::<Vec<_>>(),
-        );
+            &[long(mid + 5), long(mid - 4)],
+            one_class,
+        )?;
 
         // As many at once as the example holds, and a loud chord.
         let voices = &self.patch.instrument.voice;
@@ -406,10 +460,12 @@ impl Auditor<'_> {
                 .collect();
             let at = format!("a chord of {} at full velocity", loud.len());
             self.most = Level::Warning;
+            self.far = phrase.len() > 1;
             if let Some(h) = self.play(&at, &[], &loud, AFTER, RATE)? {
                 self.judge(&h, &level, &at, None);
             }
             self.most = Level::Fault;
+            self.far = true;
         } else {
             // The second overlaps the first, so that a glide is heard.
             phrase = vec![one(lo, 0.0, held * 0.6), one(hi, held * 0.55, held * 0.45)];
@@ -481,6 +537,20 @@ impl Auditor<'_> {
                     "dB fallen in 2 s",
                     hint,
                 );
+            } else if b > TAIL_LEVEL {
+                let whole = TAIL - 0.5 + (b - TAIL_LEVEL) / (a - b);
+                if whole > RINGS {
+                    let hint = "it rings on long after the note: a shorter release or decay, or less feedback; leave it when that is meant";
+                    self.add(
+                        Level::Warning,
+                        Kind::Endless,
+                        &self.out(),
+                        "6 s after a note",
+                        Some((whole, RINGS)),
+                        "s until it is under -60 dBFS",
+                        hint,
+                    );
+                }
             }
         }
 
@@ -495,9 +565,9 @@ impl Auditor<'_> {
         ) {
             if let (Some(x), Some(y)) = (under_8k(a), under_8k(&b)) {
                 if (y - x).abs() > RATES_APART {
-                    let hint = "the level under 8 kHz changes with the sample rate: look at what rings or feeds back; oversample 2 or 4 brings the rates closer";
+                    let hint = "the level under 8 kHz depends on the sample rate: look at what rings, feeds back or is noise, and render at the rate it is made for";
                     self.add(
-                        Level::Fault,
+                        Level::Warning,
                         Kind::Rate,
                         &self.voice_out(),
                         "22.05 kHz against 48",
@@ -541,8 +611,10 @@ impl Auditor<'_> {
                     for v in [0.0, 1.0] {
                         whole.extend(self.example_with(n, v)?);
                     }
-                    if let [a, b] = &whole[..] {
-                        d = d.max(apart(a, b));
+                    match &whole[..] {
+                        [a, b] => d = d.max(apart(a, b)),
+                        // Not known when they were left out.
+                        _ => continue,
                     }
                 }
                 if d < DEAD {
@@ -639,13 +711,20 @@ impl Auditor<'_> {
         path: &str,
         at: &str,
     ) -> Result<Option<Rendered>, Stopped> {
-        self.probes += 1;
-        match p
-            .plan(self.registry)
-            .and_then(|p| p.render_until(o, self.stop))
-        {
-            Ok(Some(x)) => Ok(Some(x)),
-            Ok(None) => Err(Stopped),
+        let done = p.plan(self.registry).and_then(|p| {
+            let work = p.estimate(o)?.estimated_seconds;
+            if work > self.work {
+                self.skipped.push(at.into());
+                return Ok(None);
+            }
+            self.work -= work;
+            self.probes += 1;
+            p.render_until(o, self.stop).map(Some)
+        });
+        match done {
+            Ok(Some(Some(x))) => Ok(Some(x)),
+            Ok(Some(None)) => Err(Stopped),
+            Ok(None) => Ok(None),
             Err(e) => {
                 self.add(
                     Level::Fault,
@@ -663,7 +742,7 @@ impl Auditor<'_> {
 
     fn example(&mut self, path: &str) -> Result<Option<Heard>, Stopped> {
         let p = self.patch.clone();
-        self.example_of(&p, EXAMPLE, path)
+        self.example_of(&p, self.length, path, "the example")
     }
 
     fn example_with(&mut self, name: &str, value: f64) -> Result<Option<Heard>, Stopped> {
@@ -671,16 +750,18 @@ impl Auditor<'_> {
         let lane = format!("macro.{name}");
         p.performance.automation.retain(|l| l.target != lane);
         p.performance.macros.insert(name.into(), value);
-        self.example_of(&p, EXAMPLE / 2.0, &lane)
+        let at = format!("the example with {name} at {value}");
+        self.example_of(&p, self.length / 2.0, &lane, &at)
     }
 
-    fn example_of(&mut self, p: &Patch, most: f64, path: &str) -> Result<Option<Heard>, Stopped> {
-        let beats = f64::from(p.performance.total_beats()).min(most * p.performance.bpm / 60.0);
-        let o = Options {
-            window: Some((0.0, beats)),
-            ..Options::default()
-        };
-        let x = self.render(p, &o, path, "the example")?;
+    fn example_of(
+        &mut self,
+        p: &Patch,
+        most: f64,
+        path: &str,
+        at: &str,
+    ) -> Result<Option<Heard>, Stopped> {
+        let x = self.render(p, &example_options(p, most), path, at)?;
         // No release of it is looked at.
         Ok(x.map(|x| Heard { x, off: f64::NAN }))
     }
@@ -699,8 +780,11 @@ impl Auditor<'_> {
             if x <= l.warning || rest.is_some_and(|r| x <= r.of[k] + l.more) {
                 continue;
             }
+            let far = l.kind == Kind::Guard && self.far && x > FAR_OVER;
             let (level, limit) = if x > l.fault && self.most == Level::Fault {
                 (Level::Fault, l.fault)
+            } else if far {
+                (Level::Fault, FAR_OVER)
             } else {
                 (Level::Warning, l.warning)
             };
@@ -762,7 +846,11 @@ impl Auditor<'_> {
     ) {
         let round = |x: f64| (x * 10.0).round() / 10.0;
         let new = Finding {
-            level: level.min(self.most),
+            level: if kind == Kind::Guard {
+                level
+            } else {
+                level.min(self.most)
+            },
             kind,
             path: path.into(),
             at: vec![at.into()],
@@ -852,7 +940,12 @@ impl Auditor<'_> {
 
     /// Adds what is off the notes. An error of tuning is the same on every
     /// note; a partial of a bell or a drum is not taken for one.
-    fn tuning(&mut self, notes: &[(&str, &Option<Partials>)]) -> Tuning {
+    fn tuning(
+        &mut self,
+        notes: &[(&str, &Option<Partials>)],
+        long: &[Struck],
+        one_class: bool,
+    ) -> Result<Tuning, Stopped> {
         let known: Vec<(&str, &Partials)> = notes
             .iter()
             .filter_map(|(at, p)| Some((*at, p.as_ref()?)))
@@ -865,6 +958,12 @@ impl Auditor<'_> {
             (near >= 2 && near * 3 >= notes.len() * 2).then_some(mid)
         };
         let whole = shared(|p| p.whole);
+        if let Some(c) = whole.filter(|c| one_class || c.abs() > OFF) {
+            // A fixed pitch is as far off on every octave of a key.
+            if !self.follows(c, |p| p.whole, long)? {
+                return Ok(Tuning::NotTonal);
+            }
+        }
         if let Some(c) = whole.filter(|c| c.abs() > OFF) {
             let semitones = (c / 100.0).round();
             let other = semitones != 0.0 && (c - 100.0 * semitones).abs() < OFF;
@@ -886,9 +985,13 @@ impl Auditor<'_> {
                 "cents",
                 hint,
             );
-            return Tuning::OutOfTune;
+            return Ok(Tuning::OutOfTune);
         }
-        if let Some(c) = shared(|p| p.layer) {
+        let layer = match shared(|p| p.layer) {
+            Some(c) if self.follows(c, |p| p.layer, long)? => Some(c),
+            _ => None,
+        };
+        if let Some(c) = layer {
             let hint = "a part of the sound is off the rest: look at tune_st, fine_cents and ratio of that source; leave it when it is meant";
             self.add(
                 Level::Warning,
@@ -899,10 +1002,10 @@ impl Auditor<'_> {
                 "cents",
                 hint,
             );
-            return Tuning::OutOfTune;
+            return Ok(Tuning::OutOfTune);
         }
         if whole.is_none() {
-            return Tuning::NotTonal;
+            return Ok(Tuning::NotTonal);
         }
         for (at, p) in &known {
             if let Some(c) = p.whole.filter(|c| c.abs() > OFF) {
@@ -918,7 +1021,43 @@ impl Auditor<'_> {
                 );
             }
         }
-        Tuning::InTune
+        Ok(Tuning::InTune)
+    }
+
+    /// Whether the shift stays with the key, and through a long note: a fixed
+    /// pitch does not move along, and a vibrato comes back.
+    fn follows(
+        &mut self,
+        c: f64,
+        of: fn(&Partials) -> Option<f64>,
+        long: &[Struck],
+    ) -> Result<bool, Stopped> {
+        for n in long {
+            let at = format!("note {} for {LONG} s", name(n.midi));
+            let Some(h) = self.play(&at, &[], std::slice::from_ref(n), AFTER, RATE)? else {
+                return Ok(false);
+            };
+            let step = WINDOW as f64 / f64::from(RATE);
+            let level = |t: f64| rms_db(&h.x, t, t + step);
+            let first = LEAD + 0.1;
+            let mut seen = Vec::new();
+            let mut count = 0;
+            let mut t = first;
+            while t + step < LEAD + LONG && level(t) > level(first) - 20.0 {
+                count += 1;
+                seen.extend(partials(&h.sound(), n.midi, t).as_ref().and_then(of));
+                t += step;
+            }
+            seen.sort_by(f64::total_cmp);
+            let Some(mid) = seen.get(seen.len() / 2) else {
+                return Ok(false);
+            };
+            let stays = c.abs() <= OFF || seen.iter().all(|x| x * c.signum() > OFF);
+            if !stays || (mid - c).abs() > OFF || seen.len() * 2 < count {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// The source whose own tuning is that far off, up to octaves.
@@ -941,6 +1080,14 @@ impl Auditor<'_> {
             }
         }
         self.voice_out()
+    }
+}
+
+fn example_options(p: &Patch, most: f64) -> Options {
+    let beats = f64::from(p.performance.total_beats()).min(most * p.performance.bpm / 60.0);
+    Options {
+        window: Some((0.0, beats)),
+        ..Options::default()
     }
 }
 
@@ -995,15 +1142,21 @@ fn rms_db(x: &Rendered, from: f64, to: f64) -> f64 {
     level((sides.map(|x| f64::from(*x).powi(2)).sum::<f64>() / n as f64).sqrt())
 }
 
-/// The level over 20 Hz and under 8 kHz, which both rates hold.
+/// The energy from 20 Hz to 8 kHz, which both rates hold, dB.
 fn under_8k(h: &Heard) -> Option<f64> {
-    let b = measure(&h.sound()).bands_db;
-    let p: f64 = b.list()[..5]
-        .iter()
-        .flatten()
-        .map(|d| 10f64.powf(d / 10.0))
-        .sum();
-    (p > 0.0).then(|| 10.0 * p.log10())
+    let (l, r) = (&h.x.left, &h.x.right);
+    let z = l.len().next_power_of_two();
+    let pad = |x: &[f32]| -> Vec<f64> {
+        let rest = std::iter::repeat_n(0.0, z - x.len());
+        x.iter().map(|x| f64::from(*x)).chain(rest).collect()
+    };
+    let (mut re, mut im) = (pad(l), pad(r));
+    fft(&mut re, &mut im, false);
+    let rate = f64::from(h.x.rate);
+    let bin = |hz: f64| (hz * z as f64 / rate) as usize;
+    let sides = (bin(20.0)..bin(8000.0)).flat_map(|k| [k, z - k]);
+    let p: f64 = sides.map(|k| re[k].powi(2) + im[k].powi(2)).sum();
+    (p > 0.0).then(|| 10.0 * (p / z as f64 / rate).log10())
 }
 
 /// How far two renders of the same notes are apart, dB under the louder.
@@ -1074,16 +1227,21 @@ struct Partials {
 /// A partial, or a bundle of copies of one: frequency and weight.
 type Peak = (f64, f64);
 
-fn partials(s: &Sound, midi: i32, held: f64) -> Option<Partials> {
-    const N: usize = 16384;
-    let rate = f64::from(s.rate);
-    let from = LEAD + (held - N as f64 / rate - 0.01).max(0.03);
-    let from = (from * rate) as usize;
-    if from + N > s.left.len().min(s.right.len()) {
+/// Samples in which partials are looked for, at 48 kHz.
+const WINDOW: usize = 16384;
+
+/// Where to look in a note held so long: at its end, past the attack.
+fn late(held: f64) -> f64 {
+    LEAD + (held - WINDOW as f64 / f64::from(RATE) - 0.01).max(0.03)
+}
+
+fn partials(s: &Sound, midi: i32, from: f64) -> Option<Partials> {
+    let from = (from * f64::from(s.rate)) as usize;
+    if from + WINDOW > s.left.len().min(s.right.len()) {
         return None;
     }
     let f0 = midi_hz(f64::from(midi));
-    let peaks = bundles(s, from, N, f0);
+    let peaks = bundles(s, from, WINDOW, f0);
     let sum = |p: &[Peak]| p.iter().map(|p| p.1).sum::<f64>();
     let all = sum(&peaks);
     let (mut on, mut off) = (Vec::new(), Vec::new());
@@ -1098,8 +1256,9 @@ fn partials(s: &Sound, midi: i32, held: f64) -> Option<Partials> {
     }
     let good = sum(&on) >= 0.8 * (sum(&on) + sum(&off)) && sum(&on) > 0.25 * all;
     if good {
+        let c = shift(&on, f0, 0.0);
         return Some(Partials {
-            whole: Some(shift(&on, f0, 0.0)),
+            whole: Some(c),
             layer: None,
         });
     }
@@ -1114,7 +1273,8 @@ fn partials(s: &Sound, midi: i32, held: f64) -> Option<Partials> {
                     (c, on.map(|p| p.1).sum::<f64>())
                 })
                 .fold((0.0, 0.0), |a, b| if b.1 > a.1 + 1e-9 { b } else { a });
-            (c.1 >= most * sum(p) && c.1 > 0.0).then(|| shift(p, f0, c.0))
+            let near = c.1 >= most * sum(p) && c.1 > 0.0;
+            Some(shift(p, f0, c.0)).filter(|c| near && tight(p, f0, *c))
         })
     };
     let layer = off.len() >= 3 && !on.is_empty();
@@ -1135,6 +1295,24 @@ fn odd(c: f64) -> f64 {
 fn near(hz: f64, f: f64) -> bool {
     let k = (hz / f).round().max(1.0);
     (hz - k * f).abs() < (hz * 0.0145).min(0.2 * f).max(1.5)
+}
+
+/// Whether the shift is one of a harmonic sound: its harmonics lie together,
+/// not just near by, its first among them, or there are many.
+fn tight(p: &[Peak], f0: f64, c: f64) -> bool {
+    let f = f0 * (c / 1200.0).exp2();
+    let close = |p: &&Peak| {
+        let h = (p.0 / f).round().max(1.0) * f;
+        cents(p.0, h).abs() < 12.0 || (p.0 - h).abs() < 1.5
+    };
+    let near: Vec<&Peak> = p.iter().filter(|p| near(p.0, f)).collect();
+    let sum = |p: &[&Peak]| p.iter().map(|p| p.1).sum::<f64>();
+    let on: Vec<&Peak> = near.iter().copied().filter(close).collect();
+    let first = near.iter().find(|p| p.0 < 1.5 * f);
+    let rooted = first.map_or(on.len() >= 4, close);
+    // A few partials far from the note are as likely those of a bell.
+    let known = c.abs() < 100.0 || on.len() >= 4;
+    rooted && known && sum(&on) >= 0.7 * sum(&near)
 }
 
 /// The mean distance from the harmonics of a note that is about `c` off.
