@@ -1027,7 +1027,7 @@ impl Auditor<'_> {
         match kind {
             Kind::Guard => (
                 self.level_path(),
-                "lower the level by about as much, or put a limiter last with guard off",
+                "put a limiter last with guard off: it turns down only the peaks, so the sound stays loud; a lower gain_db turns down all of it and may leave it quiet",
             ),
             Kind::Mono => (
                 self.out(),

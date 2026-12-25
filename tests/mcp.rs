@@ -157,6 +157,20 @@ fn modern(mut params: Value, version: &str) -> Value {
 }
 
 #[test]
+fn its_instructions_name_presets_and_set() {
+    let mut c = Client::new(&folder("instructions"), &[]);
+    let r = c.ask(
+        "initialize",
+        json!({"protocolVersion": "2025-11-25", "capabilities": {},
+        "clientInfo": {"name": "test", "version": "0"}}),
+    );
+    let text = r["result"]["instructions"].as_str().unwrap();
+    for word in ["preset", "`set`", "list_modules", "describe", "check_patch"] {
+        assert!(text.contains(word), "{word}: {text}");
+    }
+}
+
+#[test]
 fn the_tools_are_listed_with_schemas_and_hints() {
     let mut c = Client::ready(&folder("list"));
     let r = c.ask("tools/list", json!({}));
