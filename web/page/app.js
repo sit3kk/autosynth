@@ -1,4 +1,5 @@
 import { Replaced, presets, render, save, showIssues } from "./engine.js";
+import { open, pack } from "./link.js";
 import { Player } from "./player.js";
 
 const $ = (id) => document.getElementById(id);
@@ -8,6 +9,7 @@ let all = [];
 let sound; // {buffer, wav, seconds, name}
 let newPreset = false;
 let wanted = false; // It is to play once there is a sound.
+const SHARED = "shared"; // The id of the patch that a link brought.
 const MOST_MACROS = 16; // Over that the engine refuses the patch.
 
 /** JSON with what is short on one line. */
@@ -37,9 +39,11 @@ function edit(change) {
   if (!patch) return;
   change(patch);
   $("patch").value = pretty(patch);
+  $("copied").textContent = "";
 }
 
 const list = (x) => (Array.isArray(x) ? x : []);
+const number = (x) => (typeof x === "number" ? x : 0);
 const lane = (name) => (l) => l?.target === `macro.${name}`;
 let shown; // The macros that have sliders.
 
@@ -48,8 +52,8 @@ function showMacros(patch) {
   const macros = list(instrument?.macros).filter((m) => typeof m?.name === "string").slice(0, MOST_MACROS);
   const rows = macros.map((m) => ({
     name: m.name,
-    help: m.help,
-    value: Number(performance?.macros?.[m.name] ?? m.default),
+    help: typeof m.help === "string" ? m.help : "",
+    value: number(performance?.macros?.[m.name] ?? m.default),
     moved: list(performance?.automation).some(lane(m.name)),
   }));
   const key = JSON.stringify(rows.map(({ name, help, moved }) => [name, help, moved]));
@@ -129,13 +133,15 @@ function busy(on) {
   }, 100);
 }
 
-async function update() {
+/** Renders the text. `wrong` is what to say of the link that led here. */
+async function update(wrong) {
   clearTimeout(soon);
   showMacros(read());
   const name = $("preset").value;
   const start = performance.now();
   busy(true);
   $("refusal").replaceChildren();
+  if (wrong) showIssues($("refusal"), wrong);
   try {
     const x = await render($("patch").value);
     if (x.issues) return refused("The patch was refused", x.issues);
@@ -218,7 +224,8 @@ function draw() {
   }
 }
 
-function choose() {
+function choose(wrong) {
+  $("copied").textContent = "";
   const { about, patch } = all.find((p) => p.id === $("preset").value);
   $("about").textContent = about.replaceAll("`", "");
   $("patch").value = pretty(patch);
@@ -229,13 +236,81 @@ function choose() {
   sound = undefined;
   draw();
   showPlaying();
-  return update();
+  for (const id of ["preset", "render", "save", "link", "reset"]) $(id).disabled = false;
+  return update(wrong);
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const address = (hash) => history.replaceState(null, "", hash);
+
+/** Puts a link to the patch in the address and on the clipboard. */
+async function copyLink() {
+  $("copied").textContent = "";
+  const before = location.hash;
+  const text = $("patch").value;
+  const id = $("preset").value;
+  const patch = read();
+  if (patch === undefined) return ($("copied").textContent = "There is no link: the text is not JSON.");
+  try {
+    const preset = id !== SHARED && same(patch, all.find((p) => p.id === id).patch);
+    const hash = preset ? `#preset=${id}` : `#patch=${await pack(patch)}`;
+    if ($("patch").value !== text || location.hash !== before) return; // Another patch came meanwhile.
+    address(hash);
+  } catch (e) {
+    return ($("copied").textContent = `There is no link: ${e.message}.`);
+  }
+  try {
+    await navigator.clipboard.writeText(location.href);
+    $("copied").textContent = "Link copied.";
+  } catch {
+    $("copied").textContent = "The link is in the address bar.";
+  }
+}
+
+/** Chooses what the address names, or `acid`. */
+async function follow() {
+  const { hash } = location;
+  const [, kind, value] = hash.match(/^#(preset|patch)=(.*)$/) ?? [];
+  let id = "acid";
+  let wrong;
+  if (kind === "preset") {
+    if (all.some((p) => p.id === value && p.id !== SHARED)) id = value;
+    else wrong = "The link names a preset that is not here.";
+  } else if (kind === "patch") {
+    let patch;
+    try {
+      patch = await open(value);
+    } catch {
+      wrong = "The link holds no patch that can be opened.";
+    }
+    if (location.hash !== hash) return; // Another choice came meanwhile.
+    if (patch) {
+      all = [...all.filter((p) => p.id !== SHARED), { id: SHARED, about: "The patch of the link.", patch, hash }];
+      if (!$("preset").namedItem(SHARED)) {
+        const option = new Option("from the link", SHARED);
+        option.id = SHARED;
+        $("preset").prepend(option);
+      }
+      id = SHARED;
+    }
+  }
+  $("preset").value = id;
+  await choose(wrong);
+}
+
+/** Starts what is chosen from its beginning, with the address that belongs to it. */
+function anew() {
+  const { id, hash } = all.find((p) => p.id === $("preset").value);
+  address(hash ?? `#preset=${id}`);
+  choose();
 }
 
 player.onend = showPlaying;
-$("preset").onchange = choose;
-$("reset").onclick = choose;
-$("render").onclick = update;
+$("preset").onchange = anew;
+$("reset").onclick = anew;
+$("patch").oninput = () => ($("copied").textContent = "");
+$("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
@@ -257,6 +332,7 @@ $("play").onclick = () => {
 };
 $("loop").onchange = () => (player.loop = $("loop").checked);
 $("wav").onclick = () => save(`${sound.name}.wav`, sound.wav, "audio/wav");
+$("link").onclick = copyLink;
 $("save").onclick = () => save(`${$("preset").value}.json`, $("patch").value, "application/json");
 new ResizeObserver(draw).observe($("wave"));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
@@ -264,9 +340,8 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
 try {
   all = await presets();
   $("preset").append(...all.map(({ id }) => new Option(id.replaceAll("_", " "), id)));
-  $("preset").value = "acid";
-  await choose();
-  for (const id of ["preset", "render", "save", "reset"]) $(id).disabled = false;
+  window.onhashchange = follow;
+  await follow();
 } catch (e) {
   $("status").textContent = "The engine did not load.";
   showIssues($("refusal"), e.message);

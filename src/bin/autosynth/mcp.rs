@@ -588,9 +588,15 @@ impl Call {
         let mut all = json!({"modules": t.registry.catalog(), "presets": presets});
         if let Some(dir) = &t.samples {
             let mut names = names_in(dir).map_err(no_samples)?;
-            all["samples"] = json!({"count": names.len()});
-            names.truncate(MOST_LISTED);
-            all["samples"]["names"] = json!(names);
+            all["samples"] = json!({"count": names.usable.len()});
+            names.usable.truncate(MOST_LISTED);
+            all["samples"]["names"] = json!(names.usable);
+            if !names.refused.is_empty() {
+                names.refused.truncate(MOST_LISTED);
+                let refused = names.refused.iter();
+                let refused = refused.map(|(n, why)| json!({"name": n, "problem": why}));
+                all["samples"]["refused"] = refused.collect();
+            }
         }
         Ok(all)
     }

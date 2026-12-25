@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
-<title>autosynth</title>
+<title>autosynth: a modular synthesizer in the browser</title>
+<meta name="description" content="Play and change synthesizer patches written as JSON. The sound is rendered in your browser.">
+<meta property="og:title" content="autosynth">
+<meta property="og:description" content="Play and change synthesizer patches written as JSON, in your browser.">
+<meta property="og:image" content="https://raw.githubusercontent.com/sit3kk/autosynth/main/docs/img/card.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
@@ -46,10 +52,13 @@
     <textarea id="patch" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     <div class="row">
       <button id="render" type="button" disabled>Render the text</button>
+      <button id="link" type="button" disabled>Copy a link</button>
       <button id="save" type="button" disabled>Save the patch</button>
       <span class="hint">Ctrl or ⌘ + Enter renders</span>
     </div>
+    <p id="copied" class="hint" role="status"></p>
   </section>
 </main>
+<footer><p>Made by <a href="https://autodeck.studio">autodeck.studio</a>, where your AI assistant mixes your own tracks.</p></footer>
 </body>
 </html>

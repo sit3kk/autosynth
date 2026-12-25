@@ -1,11 +1,8 @@
 # Architecture
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/engine-dark.svg">
-  <img src="img/engine-light.svg" alt="A patch, with its instrument and performance, is checked, a wrong field is named, and it becomes a plan with the modules in working order. The voice graph runs for each note: here an osc, a filter and an amp, with an lfo on the pitch, an adsr on the cutoff and an adsr on the gain. All voices are summed, or a bus of them. The shared graph runs once on the sums: here a delay, a reverb and a limiter. The sound is a WAV file with measurements and notices." width="100%">
-</picture>
+<img src="img/engine.svg" alt="A patch, with its instrument and performance, is checked, a wrong field is named, and it becomes a plan with the modules in working order. The voice graph runs for each note: here an osc, a filter and an amp, with an lfo on the pitch, an adsr on the cutoff and an adsr on the gain. All voices are summed, or a bus of them. The shared graph runs once on the sums: here a delay, a reverb and a limiter. The sound is a WAV file with measurements and notices." width="100%">
 
-The modules in the picture are an example; a patch picks and wires its own.
+The modules in the picture are an example; a patch picks and wires its own. Blue is audio, green is modulation.
 
 A patch is data. It is checked whole before any audio is made, and a wrong one is refused with the path of the field, the problem and, where there is a list or a range, what is allowed. What passes is a plan: names resolved, graphs in order, limits checked.
 

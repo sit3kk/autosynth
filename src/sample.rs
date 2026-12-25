@@ -203,32 +203,47 @@ fn read_wav(from: &mut (impl Read + Seek), room: usize) -> Result<Sample, String
     Err("it has no sound".into())
 }
 
-/// Whether a name is one plain file name, on every system.
-pub(crate) fn plain(name: &str) -> bool {
+/// Why a name is no plain file name on every system; none when it is one.
+pub(crate) fn fault(name: &str) -> Option<&'static str> {
     let low = name.to_ascii_lowercase();
     // Windows opens a device for these, whatever follows the dot.
     let stem = low.split('.').next().unwrap_or("").trim_end();
-    let device = matches!(stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
-        || (stem.starts_with("com") || stem.starts_with("lpt")) && stem.chars().count() == 4;
-    name.len() <= MOST_NAME
-        && low.ends_with(".wav")
-        && !name.starts_with('.')
-        && !name.contains(|c: char| c.is_control() || "/\\:*?\"<>|".contains(c))
-        && !device
+    let port = stem.strip_prefix("com").or(stem.strip_prefix("lpt"));
+    let mut port = port.unwrap_or("").chars();
+    let port = matches!(
+        (port.next(), port.next()),
+        (Some('0'..='9' | '¹' | '²' | '³'), None)
+    );
+    let device = matches!(stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$");
+    if name.contains(|c: char| c.is_control() || "/\\:*?\"<>|".contains(c)) {
+        Some("it has a character that no plain file name has")
+    } else if name.starts_with('.') {
+        Some("it starts with a dot")
+    } else if !low.ends_with(".wav") {
+        Some("it does not end in .wav")
+    } else if name.len() > MOST_NAME {
+        Some("it is over 100 bytes long")
+    } else if port || device {
+        Some("Windows keeps it for a device")
+    } else {
+        None
+    }
 }
 
 /// What a registry knows of recordings.
 #[derive(Default)]
 pub(crate) struct Samples {
     known: BTreeMap<String, Result<Arc<Sample>, String>>,
-    /// The names of the folder, when one was read.
-    there: Option<Vec<String>>,
+    /// What is in the folder, when one was read.
+    there: Option<Names>,
 }
 
 impl Samples {
     pub fn insert(&mut self, name: &str, s: Sample) -> Result<(), String> {
-        if !plain(name) {
-            return Err(format!("\"{name}\" cannot name a sample: {NAME}"));
+        if let Some(why) = fault(name) {
+            return Err(format!(
+                "{name:?} cannot name a sample: {why}; it takes {NAME}"
+            ));
         }
         self.known.insert(name.into(), Ok(Arc::new(s)));
         Ok(())
@@ -248,7 +263,7 @@ impl Samples {
             None => {}
         }
         let mut names: Vec<&str> = match &self.there {
-            Some(t) => t.iter().map(String::as_str).collect(),
+            Some(t) => t.usable.iter().map(String::as_str).collect(),
             None => self.known.keys().map(String::as_str).collect(),
         };
         if names.is_empty() && self.there.is_none() {
@@ -267,6 +282,13 @@ impl Samples {
         } else if allowed.is_empty() {
             allowed = "a WAV file in the folder of samples, which has none".into();
         }
+        for (k, (name, why)) in self.there.iter().flat_map(|t| &t.refused).enumerate() {
+            if k == LISTED {
+                allowed += "; and more that cannot be used";
+                break;
+            }
+            allowed += &format!("; not {name:?}: {why}");
+        }
         Err((format!("there is no sample \"{name}\"{hint}"), allowed))
     }
 
@@ -276,7 +298,7 @@ impl Samples {
         *self = Samples::default();
         self.there = Some(names_in(dir)?);
         let mut room = MOST_BYTES;
-        for name in names.into_iter().filter(|n| plain(n)) {
+        for name in names.into_iter().filter(|n| fault(n).is_none()) {
             let found = match open(&dir.join(name)) {
                 Ok(None) => continue,
                 Ok(Some(mut f)) => read_wav(&mut f, room),
@@ -291,35 +313,98 @@ impl Samples {
     }
 }
 
-/// The names a patch can use of the files in a folder, in order.
-pub fn names_in(dir: &Path) -> Result<Vec<String>, String> {
-    let mut names = Vec::new();
+/// The WAV files of a folder, by name and in order. Hidden files, with a dot
+/// in front, are left out.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Names {
+    /// Those a patch can name.
+    pub usable: Vec<String>,
+    /// Those it cannot, and why.
+    pub refused: Vec<(String, String)>,
+}
+
+/// Lists the WAV files of a folder.
+pub fn names_in(dir: &Path) -> Result<Names, String> {
+    let mut names = Names::default();
     for f in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
         let Ok(f) = f else { continue };
-        let file = f.file_type().is_ok_and(|t| t.is_file());
-        if let (true, Some(n)) = (file, f.file_name().to_str().filter(|n| plain(n))) {
-            names.push(n.to_string());
+        let name = f.file_name();
+        let shown = name.to_string_lossy().into_owned();
+        if shown.starts_with('.') || !shown.to_ascii_lowercase().ends_with(".wav") {
+            continue;
+        }
+        let kind = f.file_type();
+        let why = if kind.as_ref().is_ok_and(|t| t.is_symlink()) {
+            Some(LINK)
+        } else if !kind.is_ok_and(|t| t.is_file()) {
+            Some(NO_FILE)
+        } else if name.to_str().is_none() {
+            Some("its name is not UTF-8")
+        } else {
+            fault(&shown)
+        };
+        match why {
+            None => names.usable.push(shown),
+            Some(why) => names.refused.push((shown, why.into())),
         }
     }
-    names.sort();
+    names.usable.sort();
+    names.refused.sort();
     Ok(names)
 }
 
+const LINK: &str = "it is a link, and links are not followed";
+const NO_FILE: &str = "it is not a file";
+
+/// Lets a pipe open without a writer; 0 where its number is not known here.
+#[cfg(unix)]
+const NONBLOCK: i32 = if cfg!(any(
+    target_vendor = "apple",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd",
+    target_os = "dragonfly"
+)) {
+    0x4
+} else if cfg!(all(
+    any(target_os = "linux", target_os = "android"),
+    any(
+        target_arch = "x86",
+        target_arch = "x86_64",
+        target_arch = "arm",
+        target_arch = "aarch64",
+        target_arch = "riscv64"
+    )
+)) {
+    0o4000
+} else {
+    0
+};
+
 /// Opens a regular file and follows no link; `None` when there is nothing.
 fn open(path: &Path) -> Result<Option<File>, String> {
+    open_after(path, || {})
+}
+
+/// The same, with something that happens between the look and the opening.
+fn open_after(path: &Path, between: impl FnOnce()) -> Result<Option<File>, String> {
     let failed = |e: std::io::Error| format!("it cannot be read: {e}");
     let before = match path.symlink_metadata() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         x => x.map_err(failed)?,
     };
-    // Checked first: opening a pipe would wait for ever.
     if before.is_symlink() {
-        return Err("it is a link, and links are not followed".into());
+        return Err(LINK.into());
     }
     if !before.is_file() {
-        return Err("it is not a file".into());
+        return Err(NO_FILE.into());
     }
-    let f = File::open(path).map_err(failed)?;
+    between();
+    let mut how = File::options();
+    how.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut how, NONBLOCK);
+    let f = how.open(path).map_err(failed)?;
     let now = f.metadata().map_err(failed)?;
     #[cfg(unix)]
     let same = {
@@ -375,4 +460,49 @@ pub(crate) fn bytes<'a>(settings: impl Iterator<Item = &'a Setting>) -> usize {
         }
     }
     seen.values().sum()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    #[test]
+    fn what_is_swapped_in_while_opening_is_refused() {
+        let d = std::env::temp_dir().join(format!("autosynth-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir(&d).unwrap();
+        let (a, b) = (d.join("a.wav"), d.join("b"));
+        for kind in ["none", "file", "link", "pipe"] {
+            std::fs::write(&a, "a").unwrap();
+            let _ = std::fs::remove_file(&b);
+            match kind {
+                "link" => std::os::unix::fs::symlink("/etc/hosts", &b).unwrap(),
+                "pipe" => {
+                    let made = std::process::Command::new("mkfifo").arg(&b).status();
+                    assert!(made.unwrap().success());
+                }
+                _ => std::fs::write(&b, "b").unwrap(),
+            }
+            let (tx, rx) = channel();
+            let (a, b) = (a.clone(), b.clone());
+            std::thread::spawn(move || {
+                let swap = || {
+                    if kind != "none" {
+                        std::fs::rename(&b, &a).unwrap();
+                    }
+                };
+                tx.send(open_after(&a, swap).map(|f| f.is_some())).unwrap();
+            });
+            let got = rx.recv_timeout(Duration::from_secs(20)).expect("it hangs");
+            if kind == "none" {
+                assert_eq!(got, Ok(true));
+            } else {
+                assert_eq!(got, Err("it changed while it was opened".into()), "{kind}");
+            }
+            let _ = std::fs::remove_file(d.join("a.wav"));
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }

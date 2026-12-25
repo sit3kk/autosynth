@@ -1,5 +1,5 @@
 {
-  "about": "a held chord that comes apart: each overtone rises and sinks by itself, so single tones step out of the sound and go back; specks of dust in a large room",
+  "about": "a held chord that comes apart: each overtone rises and sinks by itself, so single tones step out of the sound and go back; a large room round it",
   "instrument": {
     "format": 1,
     "name": "Drifting tones",
@@ -32,23 +32,9 @@
           "phase_mode": "random"
         }
       },
-      {"id": "out", "type": "amp", "inputs": {"in": "cloud", "gain": "env"}, "params": {"velocity": 0.72}},
-      {"id": "grit", "type": "noise", "params": {"color": "dust", "density": 9, "stereo": true}},
-      {
-        "id": "gt",
-        "type": "filter",
-        "inputs": {"in": "grit"},
-        "params": {"mode": "bandpass", "cutoff_hz": 2600, "resonance": 0.55, "key_track": 0.5}
-      },
-      {"id": "spark", "type": "amp", "inputs": {"in": "gt", "gain": "env"}, "params": {"velocity": 0.6}},
-      {
-        "id": "all",
-        "type": "amp",
-        "inputs": {"in": ["out", {"from": "spark", "gain_db": 20}]},
-        "params": {"velocity": 0}
-      }
+      {"id": "out", "type": "amp", "inputs": {"in": "cloud", "gain": "env"}, "params": {"velocity": 0.72}}
     ],
-    "voice_out": "all",
+    "voice_out": "out",
     "shared_nodes": [
       {
         "id": "dbl",
@@ -99,12 +85,6 @@
         "help": "in tune to loose",
         "default": 0.35,
         "maps": [{"to": "tide.depth", "min": 0, "max": 1}, {"to": "cloud.detune_cents", "min": 0, "max": 22}]
-      },
-      {
-        "name": "Dust",
-        "help": "none to many specks",
-        "default": 0.4,
-        "maps": [{"to": "spark.level_db", "min": -14, "max": 18}]
       },
       {
         "name": "Far",
