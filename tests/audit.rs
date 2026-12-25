@@ -535,34 +535,36 @@ fn the_file_of_a_preset_is_refused_with_what_to_give() {
 
 #[test]
 fn a_string_sounds_one_note_at_a_time() {
-    // Loud enough for one note, and far over the guard for eight.
-    let on = |string: &dyn Fn(usize) -> u32, slide: bool, beats: f64| {
+    // Loud enough for one note, and over the guard for two.
+    let on = |string: &dyn Fn(usize) -> Option<u32>, slide: bool, beats: &dyn Fn(usize) -> f64| {
         let mut v = plain();
+        v["instrument"]["voice_nodes"][1]["params"]["release_ms"] = json!(600);
         v["instrument"]["voice_nodes"][2]["params"]["level_db"] = json!(-3);
         v["instrument"]["macros"] = json!([]);
         v["performance"]["bars"] = json!(4);
         let keys = ["E2", "G2", "A2", "B2", "D3", "E3", "G3", "A3"];
         let notes = keys.iter().enumerate().map(|(k, key)| {
-            json!({"bar": k / 4, "beat": k % 4, "length_beats": beats, "note": key,
+            json!({"bar": k / 4, "beat": k % 4, "length_beats": beats(k), "note": key,
                 "string": string(k), "slide": slide && k > 1})
         });
         v["performance"]["notes"] = notes.collect();
         hear(&v)
     };
-    let a = on(&|_| 1, false, 8.0);
+    let a = on(&|_| Some(1), false, &|_| 8.0);
     assert!(a.pass == Some(true) && a.findings.is_empty(), "{a:?}");
-    let bent = |a: &Audit| a.findings.iter().any(|f| f.kind == Kind::Guard);
-    let a = on(&|k| k as u32 + 1, false, 8.0);
-    assert!(a.pass == Some(false) && bent(&a), "{a:?}");
-    // Short notes on two strings sound together only when slides hold them.
-    let level = |slide| {
-        let a = on(&|k| k as u32 % 2 + 1, slide, 0.2);
-        a.findings.iter().any(|f| {
-            f.at.iter()
-                .any(|at| at == "the notes of the example at once")
-        })
+    let bent = |a: &Audit| {
+        let at_once = |at: &String| at == "the notes of the example at once";
+        let mut guard = a.findings.iter().filter(|f| f.kind == Kind::Guard);
+        guard.any(|f| f.at.iter().any(at_once))
     };
-    assert_eq!((level(false), level(true)), (false, true));
+    assert!(bent(&on(&|k| Some(k as u32 + 1), false, &|_| 8.0)));
+    // The first is on no string, and over before the next.
+    let free = |k| if k == 0 { 0.5 } else { 8.0 };
+    assert!(!bent(&on(&|k| (k > 0).then_some(1), false, &free)));
+    assert!(bent(&on(&|_| None, false, &free)));
+    // Short notes on two strings sound together only when slides hold them.
+    let two = |slide| bent(&on(&|k| Some(k as u32 % 2 + 1), slide, &|_| 0.2));
+    assert_eq!((two(false), two(true)), (false, true));
 }
 
 #[test]
@@ -614,4 +616,10 @@ fn a_click_of_the_source_is_not_put_on_the_envelope() {
     assert_eq!(click(&v).as_deref(), Some("osc.release_s"));
     v["instrument"]["voice_nodes"][0]["params"]["release_s"] = json!(2);
     assert_eq!(click(&v), None);
+    // Here it is the envelope, with a string beside.
+    v["instrument"]["voice_nodes"][1]["params"]["release_ms"] = json!(1);
+    beside(&mut v, json!({"wave": "sine"}));
+    v["instrument"]["voice_nodes"][2]["inputs"]["in"] =
+        json!([{"from": "osc", "gain_db": -30}, "more"]);
+    assert_eq!(click(&v).as_deref(), Some("env.release_ms"));
 }
