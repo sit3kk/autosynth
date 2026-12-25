@@ -17,7 +17,7 @@ What is wrong today, by module, and what to do about it. "Aliases" are false ton
 - `additive`: a partial that glides quickly up out of hearing leaves a faint false tone. Glide slower.
 - `pluck` in `mono`: a tied note can click. Set `mute` to 0.01, or play it in `poly` with both notes on one `string`.
 - `pluck`: at 22.05 kHz a bend on a high note changes its level. Keep `oversample` at 2, or render at 44.1 kHz.
-- `sampler`: a recording whose first frame is already loud clicks at the start, more when played below its `root`. Set `start_ms` to 0.1, and it fades in over 1 ms.
+- `sampler`: a recording whose first frame is already loud clicks at the start, and it stands out more when played below its `root`. Set `start_ms` to 0.1, and it fades in over 1 ms.
 
 ## Filters
 
