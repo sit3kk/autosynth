@@ -44,7 +44,7 @@ fn every_layer_of_the_track_is_within_them_too() {
         assert!(cost.memory_bytes <= MOST_MEMORY, "{}", layer["id"]);
         lengths.push(cost.frames);
     }
-    assert_eq!(lengths.len(), 8);
+    assert_eq!(lengths.len(), 13);
     assert!(lengths.iter().all(|n| *n == lengths[0]), "{lengths:?}");
 }
 

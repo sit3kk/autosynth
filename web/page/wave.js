@@ -2,14 +2,16 @@
 const APART = 6;
 const THICK = 3;
 
-/** The highest level in each bar of a picture that is `wide` pixels wide. */
-export function peaks(buffer, wide, gain = 1) {
+/** The highest level in each bar of a picture that is `wide` pixels wide. The buffer takes `part` of it, `from` there on. */
+export function peaks(buffer, wide, gain = 1, from = 0, part = 1) {
   const all = new Float32Array(Math.floor(wide / APART));
-  const step = buffer.length / all.length;
+  const step = buffer.length / (all.length * part);
+  const first = from * all.length * step;
   for (let c = 0; c < buffer.numberOfChannels; c++) {
     const side = buffer.getChannelData(c);
     for (let k = 0; k < all.length; k++) {
-      for (let i = Math.floor(k * step); i < (k + 1) * step && i < side.length; i++) {
+      const end = Math.min((k + 1) * step - first, side.length);
+      for (let i = Math.max(0, Math.floor(k * step - first)); i < end; i++) {
         all[k] = Math.max(all[k], gain * Math.abs(side[i]));
       }
     }

@@ -41,4 +41,4 @@
 - `web/`: a button copies a link that opens the page with the preset or the patch in it.
 - `sampler`: a recording cut right at its attack keeps it; the 1 ms fade-in is only for a `start_ms` inside it, before it took up to 20 dB off a short click. A loop shorter than the kernel no longer jumps at its first turn. Names such as `comp.wav` are taken, and a refusal says why; `list_modules` tells of WAV files a patch cannot name.
 - `web/`: a new look, in which the controls stay in place when a preset or a slider changes, and buttons for the previous and the next preset.
-- `web/`: a track of eight patches that an AI agent wrote, rendered in the browser, with a switch and the patch of each layer.
+- `web/`: a track of 13 patches that an AI agent wrote, rendered in the browser, with a switch and the patch of each layer.

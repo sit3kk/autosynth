@@ -18,7 +18,7 @@ The samples can differ from a native build in the last bits, as `sin`, `exp` and
 
 ## The track
 
-`page/track.json` holds the layers of the track at the foot of the page: a name, a level and a patch each, all of one length. Up to four workers render them, once someone scrolls near, and Web Audio plays them together through a compressor.
+`page/track.json` holds the layers of the track at the foot of the page: a name, a level and a patch each, all of one length and in the order in which they come in. Up to four workers render them, once the section is near. It can play as soon as the layers of its first 10 s are there; the others join in when they are rendered. Web Audio plays them together through a compressor.
 
 ## Links
 

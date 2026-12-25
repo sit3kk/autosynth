@@ -370,8 +370,8 @@ try {
   all = await presets();
   reserve();
   $("preset").append(...all.map(({ id }) => new Option(capital(id.replaceAll("_", " ")), id)));
-  // Other addresses are places on the page.
-  window.onhashchange = () => /^#(preset|patch)=/.test(location.hash) && follow();
+  // That one is a place on the page.
+  window.onhashchange = () => location.hash !== "#track" && follow();
   await follow();
 } catch (e) {
   $("status").textContent = "The engine did not load.";

@@ -7,16 +7,46 @@ import { bars, peaks } from "./wave.js";
 const $ = (id) => document.getElementById(id);
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const FADE = 0.02;
+const FIRST = 10; // It plays once the layers of its first seconds are there.
 // From the first lane to the last, along the colours of the banner.
-const COLORS = ["#62d9e6", "#66dbd9", "#6cdccb", "#73debb", "#7fe0a4", "#90de8f", "#a3da75", "#b7d65c"];
-let layers; // [{id, name, gain_db, patch, buffer, level, on}]
+const [FROM, TO] = [[98, 217, 230], [183, 214, 92]];
+let layers; // [{id, name, gain_db, patch, enters, sound, level, on}]
+let duration;
 let context;
-let playing; // {sources, start}
+let playing; // {out, press, start, sources, end}
 let wanted = false; // It is to play once it is rendered.
-let made;
+let run; // The rendering, which goes on once.
 
 const factor = (db) => 10 ** (db / 20);
 const say = (text) => ($("track-status").textContent = text);
+
+async function load() {
+  const r = await fetch("track.json");
+  if (!r.ok) throw new Error(`track.json: ${r.status}`);
+  const all = await r.json();
+  const { beats, bpm } = all[0].patch.performance;
+  duration = (beats * 60) / bpm;
+  layers = all.map((l, i) => ({
+    ...l,
+    on: true,
+    color: `rgb(${FROM.map((c, k) => Math.round(c + ((TO[k] - c) * i) / (all.length - 1))).join(" ")})`,
+    enters: (Math.min(...l.patch.performance.notes.map((n) => 4 * n.bar + n.beat)) * 60) / bpm,
+  }));
+  $("layers").replaceChildren(...layers.map(lane));
+}
+
+/** What of a render sounds, as a buffer, and where in the track it begins. */
+function heard({ left, right }) {
+  const silent = (i) => Math.abs(left[i]) < 1e-5 && Math.abs(right[i]) < 1e-5;
+  let from = 0;
+  let to = left.length;
+  while (from < to - 1 && silent(from)) from++;
+  while (to > from + 1 && silent(to - 1)) to--;
+  const sides = left.every((x, i) => x === right[i]) ? [left] : [left, right];
+  const buffer = new AudioBuffer({ numberOfChannels: sides.length, length: to - from, sampleRate: RATE });
+  sides.forEach((side, c) => buffer.copyToChannel(side.subarray(from, to), c));
+  return { buffer, at: from / RATE };
+}
 
 /** Renders one layer after the other until none is left. */
 async function work(rest, done) {
@@ -31,11 +61,11 @@ async function work(rest, done) {
         worker.postMessage({ module: m, call: "render", input });
       });
       if (answer.issues) throw new Error(`${layer.name}: ${answer.issues[0].problem}`);
-      layer.buffer = new AudioBuffer({ numberOfChannels: 2, length: answer.left.length, sampleRate: RATE });
-      layer.buffer.copyToChannel(answer.left, 0);
-      layer.buffer.copyToChannel(answer.right, 1);
-      done(layer);
+      done(layer, heard(answer));
     }
+  } catch (e) {
+    rest.length = 0;
+    throw e;
   } finally {
     worker.terminate();
   }
@@ -43,37 +73,50 @@ async function work(rest, done) {
 
 /** Renders the track, once. */
 function make() {
-  made ??= (async () => {
-    const start = performance.now();
-    const rest = [...layers];
-    let count = 0;
-    say(`Rendering ${layers.length} layers`);
-    const done = (layer) => {
+  run ??= (async () => {
+    const begun = performance.now();
+    if (!layers) await load();
+    const rest = layers.filter((l) => !l.sound);
+    let failed = false;
+    say("Rendering");
+    const done = (layer, sound) => {
+      layer.sound = sound;
       $(`layer-${layer.id}`).disabled = false;
-      say(`Rendered ${++count} of ${layers.length} layers`);
-      draw();
+      draw(layer);
+      if (failed) return;
+      say(`Rendered ${layers.filter((l) => l.sound).length} of ${layers.length} layers`);
+      if (playing) join(layer);
+      else if (wanted && ready()) play();
     };
     // One core is left for the page.
     const workers = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
-    await Promise.all(Array.from({ length: workers }, () => work(rest, done)));
-    say(`Rendered ${layers.length} layers in ${((performance.now() - start) / 1000).toFixed(1)} s`);
-    if (wanted) play();
+    try {
+      await Promise.all(Array.from({ length: workers }, () => work(rest, done)));
+    } catch (e) {
+      failed = true;
+      throw e;
+    }
+    say(`Rendered ${layers.length} layers in ${((performance.now() - begun) / 1000).toFixed(1)} s`);
   })().catch((e) => {
-    made = undefined;
-    wanted = false;
-    show();
+    run = undefined;
+    stop();
     say(`The track did not render. ${e.message}`);
   });
-  return made;
 }
 
-/** Each layer in a lane of its own, all to one scale. */
-function draw() {
-  if (!layers) return;
-  for (const l of layers) {
-    const canvas = $(`lane-${l.id}`);
-    if (l.buffer && canvas.clientWidth) bars(canvas, peaks(l.buffer, canvas.clientWidth, 2.5 * factor(l.gain_db)), l.color);
+const ready = () => layers?.every((l) => l.sound || l.enters > FIRST);
+
+/** Draws a layer in its lane, all to one scale. */
+function draw(layer) {
+  const canvas = $(`lane-${layer.id}`);
+  const wide = canvas.clientWidth;
+  if (!layer.sound || !wide) return;
+  if (layer.wide !== wide) {
+    const { buffer, at } = layer.sound;
+    layer.peaks = peaks(buffer, wide, 2 * factor(layer.gain_db), at / duration, buffer.duration / duration);
+    layer.wide = wide;
   }
+  bars(canvas, layer.peaks, layer.color);
 }
 
 function show() {
@@ -95,40 +138,49 @@ function play() {
   const press = new DynamicsCompressorNode(context, { threshold: -9, knee: 6, ratio: 12, attack: 0.002, release: 0.12 });
   const out = new GainNode(context, { gain: factor(-0.5) });
   press.connect(out).connect(context.destination);
-  const start = context.currentTime + 0.05;
-  const sources = layers.map((l) => {
-    const source = new AudioBufferSourceNode(context, { buffer: l.buffer });
-    l.level = new GainNode(context, { gain: l.on ? factor(l.gain_db) : 0 });
-    source.connect(l.level).connect(press);
-    source.start(start);
-    return source;
-  });
-  playing = { sources, start, out };
-  const mine = playing;
-  sources[0].onended = () => {
-    if (playing === mine) stop();
-  };
+  playing = { out, press, start: context.currentTime + 0.05, sources: [], end: setTimeout(stop, duration * 1000 + 100) };
+  for (const layer of layers) if (layer.sound) join(layer);
   show();
   move();
+}
+
+/** Adds a layer to what plays, at the place where it is by now. */
+function join(layer) {
+  const { buffer, at } = layer.sound;
+  const now = context.currentTime + 0.03;
+  const starts = playing.start + at;
+  const source = new AudioBufferSourceNode(context, { buffer });
+  layer.level = new GainNode(context, { gain: layer.on ? factor(layer.gain_db) : 0 });
+  source.connect(layer.level).connect(playing.press);
+  if (starts >= now) source.start(starts);
+  else if (now - starts < buffer.duration) source.start(now, now - starts);
+  else return;
+  playing.sources.push(source);
 }
 
 function stop() {
   wanted = false;
   if (playing) {
-    const { sources, out } = playing;
+    const { sources, out, end } = playing;
     playing = undefined;
+    clearTimeout(end);
+    clearTimeout(tick);
+    cancelAnimationFrame(frame);
     out.gain.setTargetAtTime(0, context.currentTime, FADE / 4);
     for (const s of sources) s.stop(context.currentTime + 2 * FADE);
   }
   show();
 }
 
+let frame;
+let tick;
+
 function move() {
   if (!playing) return;
   const at = Math.max(0, context.currentTime - playing.start);
-  $("track-head").style.left = `${(100 * (still.matches ? Math.floor(at) : at)) / layers[0].buffer.duration}%`;
-  if (still.matches) setTimeout(move, 1000);
-  else requestAnimationFrame(move);
+  $("track-head").style.left = `${(100 * (still.matches ? Math.floor(at) : at)) / duration}%`;
+  if (still.matches) tick = setTimeout(move, 1000);
+  else frame = requestAnimationFrame(move);
 }
 
 function lane(layer) {
@@ -145,7 +197,7 @@ function lane(layer) {
   mute.onclick = () => {
     layer.on = !layer.on;
     mute.setAttribute("aria-checked", layer.on);
-    if (playing) layer.level.gain.setTargetAtTime(layer.on ? factor(layer.gain_db) : 0, context.currentTime, FADE);
+    if (playing) layer.level?.gain.setTargetAtTime(layer.on ? factor(layer.gain_db) : 0, context.currentTime, FADE);
   };
   const canvas = Object.assign(document.createElement("canvas"), { id: `lane-${layer.id}` });
   canvas.setAttribute("aria-hidden", "true");
@@ -154,8 +206,12 @@ function lane(layer) {
   link.onclick = async (e) => {
     e.preventDefault();
     stop();
-    location.hash = `#patch=${await pack(layer.patch)}`;
+    const hash = `#patch=${await pack(layer.patch)}`;
+    // The same address again brings no event, but the patch may have been changed.
+    if (location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange"));
+    else location.hash = hash;
     $("top").scrollIntoView();
+    $("preset").focus({ preventScroll: true });
   };
   row.append(mute, canvas, link);
   return row;
@@ -164,24 +220,30 @@ function lane(layer) {
 $("track-play").onclick = () => {
   if (playing || wanted) return stop();
   wake();
-  if (layers?.every((l) => l.buffer)) return play();
-  wanted = true;
-  show();
-  ready.then(make);
+  wanted = !ready();
+  if (wanted) show();
+  else play();
+  make();
 };
 $("play").addEventListener("click", stop);
-new ResizeObserver(draw).observe($("layers"));
 
-const ready = fetch("track.json")
-  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`track.json: ${r.status}`))))
-  .then((all) => {
-    layers = all.map((l, i) => ({ ...l, on: true, color: COLORS[i] }));
-    $("layers").append(...layers.map(lane));
+let resized;
+new ResizeObserver(() => {
+  clearTimeout(resized);
+  resized = setTimeout(() => layers?.forEach(draw), 150);
+}).observe($("layers"));
+
+load()
+  .then(() => {
     // Not before someone comes near: it takes some seconds of every core.
-    new IntersectionObserver(([x], self) => {
-      if (!x.isIntersecting) return;
-      self.disconnect();
-      make();
-    }).observe($("track"));
-  });
-ready.catch((e) => say(`The track did not load. ${e.message}`));
+    const near = new IntersectionObserver(
+      ([x]) => {
+        if (!x.isIntersecting) return;
+        near.disconnect();
+        make();
+      },
+      { rootMargin: "300px" },
+    );
+    near.observe($("track"));
+  })
+  .catch((e) => say(`The track did not load. ${e.message}`));

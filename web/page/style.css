@@ -65,8 +65,8 @@ button.play:hover:enabled { background: #fff; }
 button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .loop { color: var(--soft); }
 .loop input { position: absolute; opacity: 0; }
-.loop:has(:checked) { color: var(--text); background: var(--hover); }
-.loop:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+.loop input:checked ~ * { color: var(--text); }
+.loop input:focus-visible ~ span { outline: 2px solid #fff; outline-offset: 2px; }
 
 .title { display: grid; gap: 1rem 3rem; align-items: end; }
 .title p, .about { color: var(--soft); }
@@ -150,11 +150,11 @@ code { font-family: var(--mono); }
 #layers { padding: 0; list-style: none; }
 #layers li { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) var(--open); align-items: center; border-top: 1px solid var(--line); }
 #layers li:last-child { border-bottom: 1px solid var(--line); }
-#layers canvas { width: 100%; height: 3rem; transition: opacity 0.16s; }
-#layers li:has([aria-checked="false"]) canvas { opacity: 0.12; }
+#layers canvas { width: 100%; height: 2.5rem; transition: opacity 0.16s; }
+.mute[aria-checked="false"] + canvas { opacity: 0.12; }
 #layers a { justify-self: end; color: var(--soft); font-size: 0.8125rem; }
 .over { inset: 0 var(--open) 0 var(--name); pointer-events: none; }
-.mute { justify-self: start; min-height: 2.75rem; padding: 0; }
+.mute { justify-self: start; min-height: 2.5rem; padding: 0; }
 .mute:hover:enabled { background: none; }
 /* The lamp of a switch. */
 .mute::before { content: ""; width: 0.5rem; height: 0.5rem; border: 1px solid var(--text); border-radius: 50%; background: var(--text); }
@@ -169,7 +169,8 @@ code { font-family: var(--mono); }
 @media (forced-colors: active) {
   .macro input, .macro input::-webkit-slider-thumb { appearance: auto; }
   .macro input::-moz-range-thumb { border: 1px solid; }
-  .loop:has(:checked) { outline: 1px solid; }
+  .loop input:checked ~ span { text-decoration: underline; }
+  .playhead { forced-color-adjust: none; background: CanvasText; }
   .mute[aria-checked="true"]::before { forced-color-adjust: none; background: Highlight; }
 }
 @media (min-width: 62rem) {
