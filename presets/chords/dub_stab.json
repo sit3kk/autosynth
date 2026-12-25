@@ -32,7 +32,7 @@
         "inputs": {"in": "filt"},
         "params": {"mode": "highpass", "cutoff_hz": 150}
       },
-      {"id": "vca", "type": "amp", "inputs": {"in": "body", "gain": "env"}, "params": {"level_db": -16.4}}
+      {"id": "vca", "type": "amp", "inputs": {"in": "body", "gain": "env"}, "params": {"level_db": -11.4}}
     ],
     "voice_out": "vca",
     "shared_nodes": [
@@ -52,7 +52,7 @@
         "id": "lim",
         "type": "limiter",
         "inputs": {"in": "room"},
-        "params": {"gain_db": 12, "ceiling_db": -3.5, "release_ms": 30}
+        "params": {"ceiling_db": -3.5, "release_ms": 30}
       }
     ],
     "out": "lim",

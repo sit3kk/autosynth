@@ -25,6 +25,15 @@
       }
     ],
     "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "voices"},
+        "params": {"ceiling_db": -3.5, "lookahead_ms": 10, "release_ms": 250}
+      }
+    ],
+    "out": "lim",
     "modulation": [
       {"from": "fenv", "to": "filt.cutoff_hz", "amount": 2.6},
       {"from": "fenv", "to": "filt.cutoff_hz", "amount": 1.4, "via": "note.accent"},
@@ -56,7 +65,7 @@
         "default": 0.3,
         "maps": [
           {"to": "filt.drive_db", "min": 0, "max": 24},
-          {"to": "vca.level_db", "min": -3.7, "max": -10.6}
+          {"to": "vca.level_db", "min": -3.5, "max": -11.1}
         ]
       }
     ]
