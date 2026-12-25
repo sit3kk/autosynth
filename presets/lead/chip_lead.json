@@ -12,7 +12,7 @@
         "params": {
           "points": [
             {"at": 0.0, "value": 0, "curve": "hold"},
-            {"at": 0.0833, "value": 0.42857142857142855, "curve": "hold"},
+            {"at": 0.0833, "value": 0.4286, "curve": "hold"},
             {"at": 0.1667, "value": 1, "curve": "hold"}
           ],
           "every": 0.25,

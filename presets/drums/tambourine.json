@@ -200,7 +200,7 @@
       {"bar": 1, "beat": 3.125, "length_beats": 0.12, "note": "B3", "velocity": 0.37},
       {"bar": 1, "beat": 3.25, "length_beats": 0.12, "note": "C4", "velocity": 0.44},
       {"bar": 1, "beat": 3.375, "length_beats": 0.12, "note": "B3", "velocity": 0.51},
-      {"bar": 1, "beat": 3.5, "length_beats": 0.12, "note": "C4", "velocity": 0.5800000000000001},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.12, "note": "C4", "velocity": 0.58},
       {"bar": 1, "beat": 3.625, "length_beats": 0.12, "note": "B3", "velocity": 0.65},
       {"bar": 1, "beat": 3.75, "length_beats": 0.12, "note": "C4", "velocity": 0.72},
       {"bar": 1, "beat": 3.875, "length_beats": 0.12, "note": "B3", "velocity": 0.79},

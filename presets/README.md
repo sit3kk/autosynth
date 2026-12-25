@@ -73,7 +73,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [nylon_guitar](plucked/nylon_guitar.json) | a nylon-string guitar picked with the fingers: every note falls fast and then rings on, and no two have quite the same overtones | Touch, Ring, Body, Space |
 | [sunny_bowls](plucked/sunny_bowls.json) | a struck tuned pan of metal; round, wavering, with a short clang | Mallet, Shine, Ring, Shimmer |
 | [swarming_pluck](plucked/swarming_pluck.json) | a pluck of five saws that rub against each other as they close over a second, softer and duller under a light touch; it comes back faintly on the next beat | Open, Linger, Swarm, Answer |
-| [tossed_pluck](plucked/tossed_pluck.json) | a wide, bright pluck that snaps shut to a soft hum; each note lands at another place between the sides and bounces back on the half beats | Light, Shut, Toss, Bounce |
+| [tossed_pluck](plucked/tossed_pluck.json) | a wide, bright pluck that snaps shut to a soft hum; each note lands at another place between the sides, with echoes on the half beats | Light, Shut, Toss, Bounce |
 
 ## Chords
 
