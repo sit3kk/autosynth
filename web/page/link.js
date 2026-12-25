@@ -1,11 +1,29 @@
 // A patch in a link: compact JSON, deflated, in base64 for addresses. It stands
 // after the #, which a browser does not send to the server.
 const MOST_TEXT = 1 << 20; // As in src/lib.rs.
+const MOST_DEPTH = 32; // Of lists and objects in each other; a preset has under 10.
 
 const through = (bytes, stream) => new Blob([bytes]).stream().pipeThrough(stream);
 
+/** The patch in the text. Throws when it is none, or one that the page could choke on. */
+function read(text) {
+  let depth = 0;
+  for (const [mark] of text.matchAll(/"(?:[^"\\]|\\.)*"|[[\]{}]/g)) {
+    if (mark === "[" || mark === "{") depth++;
+    else if (mark === "]" || mark === "}") depth--;
+    if (depth > MOST_DEPTH) throw new Error("it is nested too deep");
+  }
+  const patch = JSON.parse(text);
+  if (patch === null || typeof patch !== "object" || Array.isArray(patch)) throw new Error("it is not a patch");
+  return patch;
+}
+
+/** The part of a link after `#patch=`. Throws when `open` would refuse it. */
 export async function pack(patch) {
-  const stream = through(JSON.stringify(patch), new CompressionStream("deflate-raw"));
+  const json = new TextEncoder().encode(JSON.stringify(patch));
+  if (json.length > MOST_TEXT) throw new Error("it is too long");
+  read(JSON.stringify(patch));
+  const stream = through(json, new CompressionStream("deflate-raw"));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   const text = Array.from(bytes, (b) => String.fromCharCode(b)).join("");
   return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -24,11 +42,9 @@ export async function open(packed) {
     size += value.length;
     if (size > MOST_TEXT) {
       reader.cancel();
-      throw new Error("too long");
+      throw new Error("it is too long");
     }
     text += decoder.decode(value, { stream: true });
   }
-  const patch = JSON.parse(text + decoder.decode());
-  if (patch === null || typeof patch !== "object" || Array.isArray(patch)) throw new Error("not a patch");
-  return patch;
+  return read(text + decoder.decode());
 }

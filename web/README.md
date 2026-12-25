@@ -23,7 +23,7 @@ The samples can differ from a native build in the last bits, as `sin`, `exp` and
 | `#preset=acid` | A preset |
 | `#patch=...` | The patch itself: compact JSON, deflated (raw), in base64url |
 
-A browser does not send what follows the `#`, so the patch stays out of the server's logs. The presets take up to 1851 characters.
+A browser does not send what follows the `#`, so the patch stays out of the server's logs.
 
 ## Limits
 
