@@ -1,0 +1,469 @@
+{
+  "about": "a cello under a bow, close in a small room: notes swell in and lean on each other, brighter as they get louder, with a light vibrato that comes in late",
+  "instrument": {
+    "format": 1,
+    "name": "Bowed cello",
+    "voice": {"mode": "poly", "polyphony": 6},
+    "voice_nodes": [
+      {
+        "id": "hand",
+        "type": "lfo",
+        "params": {"shape": "smooth_random", "rate_hz": 3.6, "start": "note"}
+      },
+      {
+        "id": "vibrato",
+        "type": "lfo",
+        "params": {"shape": "sine", "rate_hz": 5.3, "start": "note", "fade_in_ms": 450}
+      },
+      {"id": "hair", "type": "noise", "params": {"color": "pink"}},
+      {
+        "id": "grip",
+        "type": "filter",
+        "inputs": {"in": "hair"},
+        "params": {"mode": "lowpass", "cutoff_hz": 500, "key_track": 0.5, "resonance": 0}
+      },
+      {"id": "gripv", "type": "amp", "inputs": {"in": "grip"}, "params": {"velocity": 0}},
+      {
+        "id": "saw",
+        "type": "osc",
+        "inputs": {"pm": "gripv"},
+        "params": {"wave": "saw", "clean": true, "pm_depth": 4, "phase_mode": "random"}
+      },
+      {
+        "id": "bite",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 1}, {"at": 49, "value": 0.93},
+            {"at": 140, "value": 0}
+          ]
+        }
+      },
+      {
+        "id": "sway",
+        "type": "filter",
+        "inputs": {"in": "hair"},
+        "params": {"mode": "lowpass", "cutoff_hz": 20, "resonance": 0}
+      },
+      {"id": "press", "type": "amp", "inputs": {"in": "sway"}, "params": {"velocity": 0}},
+      {
+        "id": "grain",
+        "type": "ring",
+        "inputs": {"in": ["saw"], "by": "press"},
+        "params": {"mix": 0.5}
+      },
+      {
+        "id": "turn",
+        "type": "osc",
+        "params": {"wave": "sine", "ratio": 0, "phase": 0.75}
+      },
+      {
+        "id": "smear0",
+        "type": "comb",
+        "inputs": {"in": ["grain"]},
+        "params": {
+          "tune_hz": 1680.0,
+          "feedback": -0.61,
+          "damp_hz": 20000,
+          "key_track": 0,
+          "mix": 1
+        }
+      },
+      {
+        "id": "flip0",
+        "type": "ring",
+        "inputs": {"in": "smear0", "by": "turn"},
+        "params": {"mix": 1}
+      },
+      {
+        "id": "smear1",
+        "type": "comb",
+        "inputs": {
+          "in": [
+            {"from": "grain", "gain_db": 4.29},
+            {"from": "flip0", "gain_db": 5.35}
+          ]
+        },
+        "params": {
+          "tune_hz": 675.0,
+          "feedback": -0.64,
+          "damp_hz": 20000,
+          "key_track": 0,
+          "mix": 1
+        }
+      },
+      {
+        "id": "flip1",
+        "type": "ring",
+        "inputs": {"in": "smear1", "by": "turn"},
+        "params": {"mix": 1}
+      },
+      {
+        "id": "lp1",
+        "type": "filter",
+        "inputs": {
+          "in": [
+            {"from": "grain", "gain_db": 8.17},
+            {"from": "flip0", "gain_db": 9.23},
+            {"from": "flip1", "gain_db": 4.88}
+          ]
+        },
+        "params": {"mode": "lowpass", "key_track": 0.527, "resonance": 0}
+      },
+      {
+        "id": "lp2",
+        "type": "filter",
+        "inputs": {"in": "lp1"},
+        "params": {"mode": "lowpass", "cutoff_hz": 11600.0, "resonance": 0}
+      },
+      {
+        "id": "open",
+        "type": "adsr",
+        "params": {"decay_ms": 10, "sustain": 1, "release_ms": 160, "curve": 0.3}
+      },
+      {
+        "id": "airy",
+        "type": "filter",
+        "inputs": {"in": "hair"},
+        "params": {"mode": "highpass", "cutoff_hz": 2500, "resonance": 0}
+      },
+      {"id": "rosin", "type": "amp", "inputs": {"in": "airy"}, "params": {"velocity": 0}},
+      {
+        "id": "bed",
+        "type": "filter",
+        "inputs": {"in": "hair"},
+        "params": {"mode": "lowpass", "cutoff_hz": 130, "resonance": 0}
+      },
+      {
+        "id": "bedv",
+        "type": "amp",
+        "inputs": {"in": "bed", "gain": "env"},
+        "params": {"velocity": 0}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"decay_ms": 100, "sustain": 1, "release_ms": 260, "curve": 0.45}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["lp2", "rosin"], "gain": "env"},
+        "params": {"velocity": 0}
+      }
+    ],
+    "voice_out": "vca",
+    "voice_buses": {"under": "bedv"},
+    "shared_nodes": [
+      {
+        "id": "plate0",
+        "type": "eq",
+        "inputs": {"in": "voices"},
+        "params": {
+          "bell_hz": 77.6,
+          "bell_db": -21.7,
+          "bell_q": 1.37,
+          "lowcut_hz": 100,
+          "low_hz": 107,
+          "low_db": -20,
+          "high_hz": 7399,
+          "high_db": 14
+        }
+      },
+      {
+        "id": "plate1",
+        "type": "eq",
+        "inputs": {"in": "plate0"},
+        "params": {
+          "bell_hz": 150,
+          "bell_db": -19.7,
+          "bell_q": 8,
+          "high_hz": 3125,
+          "high_db": -12.5
+        }
+      },
+      {
+        "id": "plate2",
+        "type": "eq",
+        "inputs": {"in": "plate1"},
+        "params": {
+          "bell_hz": 242.0,
+          "bell_db": -18.5,
+          "bell_q": 5.23,
+          "low_hz": 350,
+          "low_db": 1.2,
+          "high_hz": 3000,
+          "high_db": -0.2
+        }
+      },
+      {
+        "id": "plate3",
+        "type": "eq",
+        "inputs": {"in": "plate2"},
+        "params": {"bell_hz": 288.0, "bell_db": -10, "bell_q": 12}
+      },
+      {
+        "id": "plate4",
+        "type": "eq",
+        "inputs": {"in": "plate3"},
+        "params": {"bell_hz": 438.0, "bell_db": -18.5, "bell_q": 1.13}
+      },
+      {
+        "id": "plate5",
+        "type": "eq",
+        "inputs": {"in": "plate4"},
+        "params": {"bell_hz": 768.0, "bell_db": 13.2, "bell_q": 12}
+      },
+      {
+        "id": "plate6",
+        "type": "eq",
+        "inputs": {"in": "plate5"},
+        "params": {"bell_hz": 668, "bell_db": 11.5, "bell_q": 12}
+      },
+      {
+        "id": "plate7",
+        "type": "eq",
+        "inputs": {"in": "plate6"},
+        "params": {"bell_hz": 760.0, "bell_db": -22, "bell_q": 1.55}
+      },
+      {
+        "id": "plate8",
+        "type": "eq",
+        "inputs": {"in": "plate7"},
+        "params": {"bell_hz": 2000.0, "bell_db": -17.2, "bell_q": 0.6}
+      },
+      {
+        "id": "plate9",
+        "type": "eq",
+        "inputs": {"in": "plate8"},
+        "params": {"bell_hz": 2470.0, "bell_db": 15, "bell_q": 12}
+      },
+      {
+        "id": "box",
+        "type": "eq",
+        "inputs": {"in": "voices.under"},
+        "params": {
+          "lowcut_hz": 30,
+          "bell_hz": 100,
+          "bell_db": 1,
+          "bell_q": 3,
+          "high_hz": 600,
+          "high_db": -12
+        }
+      },
+      {
+        "id": "wood",
+        "type": "body",
+        "inputs": {"in": ["plate9", "box"]},
+        "params": {
+          "model": "violin",
+          "size": 1.9,
+          "spread": 0.5,
+          "mix": 0.3,
+          "resonance": 0.5
+        }
+      },
+      {
+        "id": "sides",
+        "type": "width",
+        "inputs": {"in": "wood"},
+        "params": {"width": 1.32, "mono_below_hz": 200}
+      },
+      {
+        "id": "centre",
+        "type": "amp",
+        "inputs": {"in": "sides"},
+        "params": {"level_db": 10, "pan": -0.1}
+      },
+      {
+        "id": "place",
+        "type": "room",
+        "inputs": {"in": "centre"},
+        "params": {
+          "width_m": 3.5,
+          "depth_m": 4.5,
+          "height_m": 2.8,
+          "absorb_low": 0.35,
+          "absorb_mid": 0.38,
+          "absorb_high": 0.5,
+          "spacing_m": 0.3
+        }
+      },
+      {
+        "id": "limit",
+        "type": "limiter",
+        "inputs": {"in": "place"},
+        "params": {"ceiling_db": -3.5}
+      }
+    ],
+    "out": "limit",
+    "modulation": [
+      {"from": "note.velocity", "to": "gripv.level_db", "amount": -17.6},
+      {
+        "from": "note.velocity",
+        "to": "gripv.level_db",
+        "amount": 4.76,
+        "via": "note.velocity"
+      },
+      {"from": "note.velocity", "to": "bite.scale", "amount": 0.97},
+      {
+        "from": "note.velocity",
+        "to": "bite.scale",
+        "amount": -0.0595,
+        "via": "note.velocity"
+      },
+      {"from": "bite", "to": "gripv.level_db", "amount": 62},
+      {"from": "note.key", "to": "gripv.level_db", "amount": -2.7},
+      {"from": "note.key", "to": "gripv.level_db", "amount": 2.7, "via": "note.key"},
+      {"from": "note.velocity", "to": "press.level_db", "amount": -28.6},
+      {
+        "from": "note.velocity",
+        "to": "press.level_db",
+        "amount": 7.74,
+        "via": "note.velocity"
+      },
+      {"from": "note.velocity", "to": "lp1.cutoff_hz", "amount": 6.37},
+      {
+        "from": "note.velocity",
+        "to": "lp1.cutoff_hz",
+        "amount": -2.52,
+        "via": "note.velocity"
+      },
+      {"from": "note.velocity", "to": "lp2.cutoff_hz", "amount": -5.45},
+      {
+        "from": "note.velocity",
+        "to": "lp2.cutoff_hz",
+        "amount": 4.3,
+        "via": "note.velocity"
+      },
+      {"from": "note.velocity", "to": "open.attack_ms", "amount": 8.45},
+      {"from": "note.velocity", "to": "open.attack_ms", "amount": 8.45},
+      {
+        "from": "note.velocity",
+        "to": "open.attack_ms",
+        "amount": -7.99,
+        "via": "note.velocity"
+      },
+      {
+        "from": "note.velocity",
+        "to": "open.attack_ms",
+        "amount": -7.99,
+        "via": "note.velocity"
+      },
+      {"from": "open", "to": "lp1.cutoff_hz", "amount": 2.82},
+      {"from": "open", "to": "lp1.cutoff_hz", "amount": -1.55, "via": "note.velocity"},
+      {"from": "note.velocity", "to": "rosin.level_db", "amount": -24.1},
+      {
+        "from": "note.velocity",
+        "to": "rosin.level_db",
+        "amount": 11.9,
+        "via": "note.velocity"
+      },
+      {"from": "note.velocity", "to": "bedv.level_db", "amount": 33.7},
+      {
+        "from": "note.velocity",
+        "to": "bedv.level_db",
+        "amount": -22.6,
+        "via": "note.velocity"
+      },
+      {"from": "bite", "to": "bedv.level_db", "amount": 22},
+      {"from": "bite", "to": "saw.tune_st", "amount": -0.25},
+      {"from": "hand", "to": "saw.tune_st", "amount": 0.06},
+      {"from": "note.velocity", "to": "env.attack_ms", "amount": 9.32},
+      {
+        "from": "note.velocity",
+        "to": "env.attack_ms",
+        "amount": -9.45,
+        "via": "note.velocity"
+      },
+      {"from": "note.random", "to": "env.attack_ms", "amount": 0.25},
+      {"from": "hand", "to": "vca.level_db", "amount": 0.8},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 16.7},
+      {
+        "from": "note.velocity",
+        "to": "vca.level_db",
+        "amount": 0.0859,
+        "via": "note.velocity"
+      },
+      {"from": "note.key", "to": "vca.level_db", "amount": -3.17},
+      {"from": "note.key", "to": "vca.level_db", "amount": 2.67, "via": "note.key"},
+      {"from": "note.key", "to": "vca.level_db", "amount": 3.67, "via": "note.velocity"},
+      {"from": "hand", "to": "lp1.cutoff_hz", "amount": 0.3},
+      {"from": "vibrato", "to": "saw.tune_st", "amount": 0.35},
+      {"from": "vibrato", "to": "lp1.cutoff_hz", "amount": 0.12},
+      {"from": "hand", "to": "vibrato.rate_hz", "amount": 0.12},
+      {"from": "note.gate", "to": "bedv.level_db", "amount": 18},
+      {"from": "note.gate", "to": "gripv.level_db", "amount": 18},
+      {"from": "note.gate", "to": "rosin.level_db", "amount": 18}
+    ],
+    "macros": [
+      {
+        "name": "Bow",
+        "help": "a light bow over the fingerboard to a heavy one near the bridge, from dark to bright",
+        "default": 0.5,
+        "maps": [
+          {"to": "lp1.cutoff_hz", "min": 20, "max": 240, "curve": 1.62},
+          {"to": "vca.level_db", "min": -3.5, "max": -5.5, "curve": 1.02}
+        ]
+      },
+      {
+        "name": "Attack",
+        "help": "a note that swells in slowly to one the bow bites into",
+        "default": 0.5,
+        "maps": [
+          {"to": "env.attack_ms", "min": 300, "max": 20, "curve": 1.28},
+          {"to": "open.attack_ms", "min": 60, "max": 2, "curve": 0.963},
+          {"to": "bite.scale", "min": 0.01, "max": 0.35, "curve": 2.1}
+        ]
+      },
+      {
+        "name": "Hair",
+        "help": "the hiss and rub of the bow hair, from none to plain to hear",
+        "default": 0.2,
+        "maps": [
+          {"to": "rosin.level_db", "min": -96, "max": -46, "curve": 1.3},
+          {"to": "gripv.level_db", "min": -96, "max": -42, "curve": 0.761},
+          {"to": "bedv.level_db", "min": -96, "max": -60, "curve": 1.56},
+          {"to": "press.level_db", "min": -60, "max": 7, "curve": 0.442}
+        ]
+      },
+      {
+        "name": "Vibrato",
+        "help": "the left hand, from still to a wide vibrato that comes in after the start of a note",
+        "default": 0.35,
+        "maps": [{"to": "vibrato.depth", "min": 0, "max": 1, "curve": 1}]
+      },
+      {
+        "name": "Room",
+        "help": "from close and dry to the far end of a small room",
+        "default": 0.4,
+        "maps": [{"to": "place.mix", "min": 0, "max": 0.6, "curve": 1.25}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 20,
+    "bpm": 72,
+    "loop": false,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.55, "note": "D3", "velocity": 0.55},
+      {"bar": 0, "beat": 1.514, "length_beats": 0.55, "note": "F3", "velocity": 0.6},
+      {"bar": 0, "beat": 1.99, "length_beats": 1.95, "note": "A3", "velocity": 0.75},
+      {"bar": 0, "beat": 3.95, "length_beats": 0.55, "note": "G3", "velocity": 0.62},
+      {"bar": 1, "beat": 0.511, "length_beats": 0.52, "note": "F3", "velocity": 0.55},
+      {"bar": 1, "beat": 1.017, "length_beats": 1.5, "note": "E3", "velocity": 0.62},
+      {"bar": 1, "beat": 2.493, "length_beats": 0.55, "note": "C3", "velocity": 0.5},
+      {"bar": 1, "beat": 3.012, "length_beats": 1.0, "note": "D3", "velocity": 0.58},
+      {"bar": 2, "beat": 0.05, "length_beats": 1.5, "note": "A2", "velocity": 0.6},
+      {"bar": 2, "beat": 1.51, "length_beats": 0.55, "note": "D3", "velocity": 0.65},
+      {"bar": 2, "beat": 1.988, "length_beats": 1.0, "note": "F3", "velocity": 0.78},
+      {"bar": 2, "beat": 3.007, "length_beats": 1.05, "note": "C4", "velocity": 0.9},
+      {"bar": 3, "beat": 0.014, "length_beats": 1.5, "note": "A#3", "velocity": 0.85},
+      {"bar": 3, "beat": 1.494, "length_beats": 0.55, "note": "A3", "velocity": 0.7},
+      {"bar": 3, "beat": 2.012, "length_beats": 1.0, "note": "G3", "velocity": 0.62},
+      {"bar": 3, "beat": 3.005, "length_beats": 1.0, "note": "E3", "velocity": 0.55},
+      {"bar": 4, "beat": 0.05, "length_beats": 3.4, "note": "D2", "velocity": 0.62}
+    ]
+  }
+}
