@@ -65,19 +65,19 @@
         "name": "Horn",
         "help": "the two upper stops against the low one",
         "default": 0.5,
-        "maps": [{"to": "horn.level_db", "min": -28, "max": -15}, {"to": "drum.level_db", "min": -21, "max": -24}]
+        "maps": [{"to": "horn.level_db", "min": -25, "max": -18}, {"to": "drum.level_db", "min": -21, "max": -24}]
       },
       {
         "name": "Knock",
         "help": "none to a hard, longer knock at the key",
         "default": 0.5,
-        "maps": [{"to": "perc.level_db", "min": -27, "max": 3}, {"to": "kenv.decay_ms", "min": 45, "max": 180}]
+        "maps": [{"to": "perc.level_db", "min": -26, "max": 2}, {"to": "kenv.decay_ms", "min": 45, "max": 180}]
       },
       {
         "name": "Tube",
         "help": "how hard the valve is driven",
         "default": 0.35,
-        "maps": [{"to": "amp1.drive_db", "min": 0, "max": 12}, {"to": "trim.level_db", "min": 1.05, "max": -1.95}]
+        "maps": [{"to": "amp1.drive_db", "min": 0, "max": 12}, {"to": "trim.level_db", "min": 0.7, "max": -1.3}]
       }
     ]
   },
