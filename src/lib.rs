@@ -26,7 +26,8 @@ pub mod convolve;
 #[doc(hidden)]
 pub mod dsp;
 mod issue;
-// Shared with the program and the server in `remote/`; not part of the interface.
+// Shared by the servers of this repository. Not part of the interface: it can
+// change in any version.
 #[doc(hidden)]
 pub mod mcp;
 pub mod measure;
