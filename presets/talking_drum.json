@@ -1,5 +1,5 @@
 {
-  "about": "a drum held under the arm: a curved stick taps it and the arm squeezes its cords, so every stroke bends up and sinks back onto its note, a hard one furthest",
+  "about": "a drum held under the arm: a curved stick taps it and the arm squeezes its cords, so every stroke bends up and sinks back towards its note, a hard one furthest",
   "instrument": {
     "format": 1,
     "name": "Talking drum",
@@ -70,8 +70,8 @@
       {
         "name": "Bend",
         "help": "quick to slow",
-        "default": 0.4,
-        "maps": [{"to": "squeeze.attack_ms", "min": 25, "max": 260}, {"to": "squeeze.decay_ms", "min": 80, "max": 420}]
+        "default": 0.8,
+        "maps": [{"to": "squeeze.attack_ms", "min": 25, "max": 80.6226}, {"to": "squeeze.decay_ms", "min": 80, "max": 183.303}]
       },
       {
         "name": "Head",
