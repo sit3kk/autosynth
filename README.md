@@ -4,9 +4,11 @@
 
 [![CI](https://github.com/sit3kk/autosynth/actions/workflows/ci.yml/badge.svg)](https://github.com/sit3kk/autosynth/actions/workflows/ci.yml)
 
-Modular synthesizer for programs and AI agents. An instrument is a JSON graph of modules, rendered offline to audio.
+Modular synthesizer for AI agents and programs. An instrument is a JSON graph of modules. autosynth names the field that is wrong, renders a WAV file and measures it.
 
 ```text
+$ autosynth check patch.json
+instrument.voice_nodes[0].params.wave: "sawtooth" is not an option (allowed: sine, triangle, saw, pulse)
 $ autosynth render dub_stab stab.wav --set macro.Brightness=0.9
 ```
 
@@ -16,6 +18,8 @@ $ autosynth render dub_stab stab.wav --set macro.Brightness=0.9
 </picture>
 
 Early development: the API, the patch format and the sound can still change.
+
+Made by [autodeck.studio](https://autodeck.studio), where your AI assistant mixes your own tracks.
 
 ## Modules
 
