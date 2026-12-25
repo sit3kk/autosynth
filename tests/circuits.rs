@@ -8,17 +8,18 @@ use common::{at_hz, cents, pitch, rms_db};
 use serde_json::{json, Value};
 use std::f64::consts::TAU;
 
-/// A sine of 120 Hz, or a small impulse after a tenth of a second.
+/// A sine of 120 Hz, a small impulse after a tenth of a second, or the level
+/// itself.
 fn source() -> ModuleDef {
-    struct Source(bool, usize, f64);
+    struct Source(usize, usize, f64);
     impl Module for Source {
         fn run(&mut self, io: &mut Io) {
             for i in 0..io.n {
                 let t = io.frame + i as i64;
-                let x = if self.0 {
-                    f64::from(u8::from(t == (0.1 * self.2) as i64))
-                } else {
-                    (TAU * (120.0 * t as f64 / self.2).fract()).sin()
+                let x = match self.0 {
+                    0 => (TAU * (120.0 * t as f64 / self.2).fract()).sin(),
+                    1 => f64::from(u8::from(t == (0.1 * self.2) as i64)),
+                    _ => 1.0,
                 };
                 io.out.l[i] = x * io.params[self.1].at(i);
             }
@@ -28,10 +29,10 @@ fn source() -> ModuleDef {
         id: "source",
         scope: Scope::Voice,
         params: vec![
-            ParamDef::choice("kind", &["sine", "impulse"], "sine", ""),
-            ParamDef::linear("level", (0.0, 100.0), 1.0, "", ""),
+            ParamDef::choice("kind", &["sine", "impulse", "still"], "sine", ""),
+            ParamDef::linear("level", (0.0, 1e200), 1.0, "", ""),
         ],
-        make: |s| Box::new(Source(s.choice("kind") == 1, s.param("level"), s.rate)),
+        make: |s| Box::new(Source(s.choice("kind"), s.param("level"), s.rate)),
         ..ModuleDef::blank()
     }
 }
@@ -89,6 +90,14 @@ impl Kind {
             Kind::Low => ("sallen_key", "mode", "lowpass"),
             Kind::High => ("sallen_key", "mode", "highpass"),
             Kind::Ota => ("ladder", "circuit", "ota"),
+        }
+    }
+
+    /// The gain at `f` Hz of the coupling that takes off the rest.
+    fn coupled(self, f: f64) -> f64 {
+        match self {
+            Kind::Low => 1.0,
+            _ => 1.0 / (1.0 + (8.0 / f).powi(2)).sqrt(),
         }
     }
 
@@ -207,7 +216,8 @@ fn a_small_sound_meets_the_analogue_response() {
                         if f > 0.4 * f64::from(rate) || f > 10_000.0 {
                             continue;
                         }
-                        let want = 10.0 * kind.power(f / hz, q).log10();
+                        let want =
+                            10.0 * kind.power(f / hz, q).log10() + 20.0 * kind.coupled(f).log10();
                         if want < -80.0 {
                             continue;
                         }
@@ -255,7 +265,8 @@ fn a_loud_sound_meets_the_solved_equations() {
                     let x = render(&patch("sine", level, kind, params), &Options::default());
                     let x = &x[48_000..72_000];
                     let got: Vec<f64> = (1..=PARTIALS)
-                        .map(|p| 10f64.powf(plain(x, 48_000, 120.0 * p as f64) / 20.0))
+                        .map(|p| 120.0 * p as f64)
+                        .map(|f| 10f64.powf(plain(x, 48_000, f) / 20.0) / kind.coupled(f))
                         .collect();
                     let off = apart(&got, &want);
                     println!("{kind:?} {hz} Hz, resonance {q}, {drive} dB: {off:.1} dB");
@@ -381,4 +392,82 @@ fn it_rings_out_to_exact_silence_and_a_part_is_that_of_the_whole() {
         let under = rms_db(&whole[end - 240..end]) - rms_db(&whole[..24_000]);
         assert!(under < -50.0, "{kind:?} is cut at {under:.1} dB");
     }
+}
+
+#[test]
+fn a_saw_leaves_no_rest_behind() {
+    for (kind, note) in [
+        (Kind::High, "C4"),
+        (Kind::Ota, "C4"),
+        (Kind::Ota, "A1"),
+        (Kind::High, "A1"),
+    ] {
+        let params = json!({"cutoff_hz": 500, "resonance": 0.5, "drive_db": 24});
+        let mut p = patch("sine", 0.0, kind, params);
+        p["instrument"]["voice_nodes"][0] = json!({"id": "src", "type": "osc"});
+        p["performance"]["notes"][0]["note"] = json!(note);
+        let x = render(&p, &Options::default());
+        let x = &x[42_000..90_000];
+        let mean = x.iter().map(|x| f64::from(*x)).sum::<f64>() / x.len() as f64;
+        let rest = 20.0 * mean.abs().log10() - rms_db(x);
+        println!("{kind:?} {note}: {rest:.1} dB");
+        assert!(rest < -40.0, "{kind:?} {note}: {rest}");
+    }
+}
+
+#[test]
+fn a_tiny_movement_of_the_drive_makes_a_tiny_change() {
+    for kind in ALL {
+        for drive in [0.0, 33.0, 35.9] {
+            let params = json!({"cutoff_hz": 100, "resonance": 0.8, "drive_db": drive});
+            let mut p = patch("sine", 0.8, kind, params);
+            let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+            nodes.push(json!({"id": "l", "type": "lfo"}));
+            let still = render(&p, &Options::default());
+            p["instrument"]["modulation"] =
+                json!([{"from": "l", "to": "x.drive_db", "amount": 0.01}]);
+            let moved = render(&p, &Options::default());
+            let apart: Vec<f32> = moved.iter().zip(&still).map(|(a, b)| a - b).collect();
+            let apart = rms_db(&apart) - rms_db(&still);
+            println!("{kind:?} {drive}: {apart:.1} dB");
+            assert!(
+                (-120.0..-50.0).contains(&apart),
+                "{kind:?} {drive}: {apart}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_huge_sound_stays_finite() {
+    for kind in ALL {
+        for source in ["sine", "still"] {
+            let params = json!({"cutoff_hz": 1000, "resonance": 0.9, "drive_db": 36});
+            let x = render(&patch(source, 1e150, kind, params), &Options::default());
+            assert!(x.iter().all(|x| x.is_finite()), "{kind:?} {source}");
+            assert!(x.iter().any(|x| *x != 0.0), "{kind:?} {source}");
+        }
+    }
+}
+
+#[test]
+fn a_high_note_driven_hard_into_the_ota_aliases_little() {
+    let params = json!({"circuit": "ota", "cutoff_hz": 7000, "drive_db": 36});
+    let mut p = patch("sine", 0.0, Kind::Ota, params);
+    p["instrument"]["voice_nodes"][0] =
+        json!({"id": "src", "type": "osc", "params": {"wave": "sine"}});
+    p["performance"]["notes"][0]["note"] = json!("A8");
+    let x = render(&p, &Options::default());
+    let x = &x[24_000..72_000];
+    // Odd partials of 7040 Hz, folded at 48 kHz.
+    let alias = (3..100)
+        .step_by(2)
+        .map(|k| (k as f64 * 7040.0).rem_euclid(48_000.0))
+        .map(|f| f.min(48_000.0 - f))
+        .filter(|f| *f < 20_000.0)
+        .map(|f| plain(x, 48_000, f))
+        .fold(f64::MIN, f64::max);
+    let alias = alias - plain(x, 48_000, 7040.0);
+    println!("{alias:.1} dBc");
+    assert!(alias < -75.0, "{alias}");
 }

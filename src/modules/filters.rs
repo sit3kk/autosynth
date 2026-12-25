@@ -7,6 +7,8 @@ use std::f64::consts::{SQRT_2, TAU};
 pub(super) const HOLD: usize = 4;
 /// The feedback of a ladder at resonance 1, against the one it sings from.
 pub(super) const LADDER_FEEDBACK: f64 = 1.0375;
+/// Where the output of a filter that shifts its rest is coupled, in Hz.
+pub(super) const COUPLED: f64 = 8.0;
 /// Time constants in a fall of 60 dB.
 pub(super) const SIXTY_DB: f64 = 6.907_755_278_982_137;
 
@@ -86,7 +88,12 @@ fn ladder_ring(r: &Reach) -> f64 {
         left
     };
     if left > 0.0 {
-        SIXTY_DB / (left * TAU * lowest(r, "cutoff_hz"))
+        let coupled = if r.choice("circuit") == OTA_KIND {
+            SIXTY_DB / (TAU * COUPLED)
+        } else {
+            0.0
+        };
+        SIXTY_DB / (left * TAU * lowest(r, "cutoff_hz")) + coupled
     } else {
         f64::INFINITY
     }
@@ -191,6 +198,8 @@ struct Ladder {
     circuit: usize,
     rate: f64,
     s: Vec<(Oversampler, Rungs)>,
+    /// Takes off the rest that `ota` gives to a sound that is not symmetric.
+    dc: Vec<OnePole>,
     /// The make-up gain a block ago.
     down: f64,
     sweep: Sweep,
@@ -212,6 +221,11 @@ const OTA_KIND: usize = 2;
 /// What the feedback of `ota` bends at, against its stages. At half, the
 /// pitch it sings at falls in step with the feedback, so `loud` can undo it.
 const LIMIT: f64 = 0.5;
+
+/// Steps of `ota` in an oversampled sample.
+const STEPS: usize = 3;
+/// Louder inputs are held here, or their powers overflow.
+pub(super) const LOUDEST: f64 = 1e12;
 
 /// Where a circuit sings.
 struct Circuit {
@@ -366,12 +380,16 @@ impl Rungs {
         y[3]
     }
 
-    /// One sample in two steps, as one lets through more aliases than the
+    /// One sample in [`STEPS`], as one lets through more aliases than the
     /// other circuits do. `g` is for a step.
     #[inline]
     fn tick_ota(&mut self, x: f64, g: f64, k: f64) -> f64 {
+        let x = x.clamp(-LOUDEST, LOUDEST);
         let last = std::mem::replace(&mut self.v[4], x);
-        self.step_ota(0.5 * (last + x), g, k);
+        let by = (x - last) / STEPS as f64;
+        for i in 1..STEPS {
+            self.step_ota(last + by * i as f64, g, k);
+        }
         self.step_ota(x, g, k)
     }
 }
@@ -384,8 +402,9 @@ impl Module for Ladder {
         let c = [&TRANSISTOR, &DIODE, &OTA][self.circuit];
         let ota = self.circuit == OTA_KIND;
         if ota {
-            rate *= 2.0;
+            rate *= STEPS as f64;
         }
+        let couple = OnePole::coef(COUPLED, self.rate);
         let audio = io.params[cutoff].audio();
         let hold = if audio { 1 } else { HOLD };
         let mut i = 0;
@@ -412,7 +431,9 @@ impl Module for Ladder {
             let up = d * (1.0 + io.params[bass].at(j) * k * 0.6);
             // A sine at half scale keeps about its level.
             let down = if ota {
-                1.0 / d
+                // Drive makes this one quieter under a low corner and leaves
+                // its level under a high one: between the two.
+                d.powf(-0.85)
             } else {
                 bend(0.5) / (d * bend(0.5 * d))
             };
@@ -431,10 +452,11 @@ impl Module for Ladder {
                     let mut tuned = tuned.iter();
                     let mut next = || *tuned.next().expect("one for each sample");
                     o[j] = if ota {
-                        over.run(x[j], |x| {
+                        let y = over.run(x[j], |x| {
                             let (g, k) = next();
                             down * s.tick_ota(up * x, g, k)
-                        })
+                        });
+                        y - self.dc[ch].lp(y, couple)
                     } else if self.circuit == DIODE_KIND {
                         over.run(x[j], |x| {
                             let (g, k) = next();
@@ -503,7 +525,7 @@ pub(super) fn ladder() -> ModuleDef {
         settles: |_| 0.3,
         cost: |r| {
             let one = if r.choice("circuit") == OTA_KIND {
-                200
+                270
             } else {
                 108
             };
@@ -522,6 +544,7 @@ pub(super) fn ladder() -> ModuleDef {
                 circuit: s.choice("circuit"),
                 rate: s.rate,
                 s: vec![(Oversampler::new(s.rate), Rungs::default()); s.channels],
+                dc: vec![OnePole::default(); s.channels],
                 down: 1.0,
                 sweep: Sweep::default(),
             })

@@ -7,9 +7,11 @@
 //! transistors are taken as plain resistors, and the diodes as a smooth curve
 //! that closes: the 1/58 of its gain that the amplifier keeps is left out.
 
-use super::filters::{lowest, sweep_cost, tracked, Sweep, HOLD, LADDER_FEEDBACK, SIXTY_DB};
+use super::filters::{
+    lowest, sweep_cost, tracked, Sweep, COUPLED, HOLD, LADDER_FEEDBACK, LOUDEST, SIXTY_DB,
+};
 use super::like_input;
-use crate::dsp::{bend, db, prewarp, rest, Oversampler};
+use crate::dsp::{bend, db, prewarp, rest, OnePole, Oversampler};
 use crate::registry::*;
 use std::f64::consts::TAU;
 
@@ -39,17 +41,10 @@ struct Circuit {
 }
 
 impl Circuit {
-    /// Makes what is heard `by` times as loud: the voltage before the clipper
-    /// that gives this.
+    /// Follows a change of the drive, so what is heard keeps its level.
     fn scale(&mut self, by: f64) {
-        let heard = (by * clip(self.second)).clamp(-0.999, 0.999);
-        let to = heard / (1.0 - heard * heard).sqrt();
-        self.first *= if self.second == 0.0 {
-            by
-        } else {
-            to / self.second
-        };
-        self.second = to;
+        self.first *= by;
+        self.second *= by;
     }
 
     /// One trapezoidal step; the clipper is taken as its mean over the step,
@@ -98,8 +93,11 @@ struct SallenKey {
     high: bool,
     rate: f64,
     s: Vec<(Oversampler, Circuit)>,
-    down: f64,
+    up: f64,
     k: f64,
+    /// Takes off the rest that `highpass` gives to a sound that is not
+    /// symmetric.
+    dc: Vec<OnePole>,
     sweep: Sweep,
 }
 
@@ -110,6 +108,7 @@ impl Module for SallenKey {
         let rate = self.rate * Oversampler::factor(self.rate) as f64;
         let audio = io.params[cutoff].audio();
         let hold = if audio { 1 } else { HOLD };
+        let couple = OnePole::coef(COUPLED, self.rate);
         let mut i = 0;
         while i < io.n {
             let end = (i + hold).min(io.n);
@@ -132,11 +131,11 @@ impl Module for SallenKey {
             let up = db(io.params[drive].at(j));
             // A sine at half scale keeps about its level.
             let down = clip(0.5) / clip(0.5 * up);
-            if down != self.down {
+            if up != self.up {
                 for (_, s) in &mut self.s {
-                    s.scale(self.down / down);
+                    s.scale(up / self.up);
                 }
-                self.down = down;
+                self.up = up;
             }
             for (ch, (over, s)) in self.s.iter_mut().enumerate() {
                 let x = io.ports[0].ch(ch);
@@ -144,12 +143,13 @@ impl Module for SallenKey {
                 for j in i..end {
                     let mut g = g.iter();
                     let mut next = || *g.next().expect("one for each sample");
-                    o[j] = down
-                        * if self.high {
-                            over.run(x[j], |x| s.tick::<true>(x, up, next(), k))
-                        } else {
-                            over.run(x[j], |x| s.tick::<false>(x, up, next(), k))
-                        };
+                    let x = x[j].clamp(-LOUDEST, LOUDEST);
+                    o[j] = if self.high {
+                        let y = down * over.run(x, |x| s.tick::<true>(x, up, next(), k));
+                        y - self.dc[ch].lp(y, couple)
+                    } else {
+                        down * over.run(x, |x| s.tick::<false>(x, up, next(), k))
+                    };
                 }
             }
             i = end;
@@ -164,7 +164,12 @@ fn ring(r: &Reach) -> f64 {
         // Two real poles until the feedback brings them together.
         let d = 0.5 * (DAMPING - k);
         let slowest = d - (d * d - 1.0).max(0.0).sqrt();
-        SIXTY_DB / (slowest * TAU * lowest(r, "cutoff_hz"))
+        let coupled = if r.choice("mode") == 1 {
+            SIXTY_DB / (TAU * COUPLED)
+        } else {
+            0.0
+        };
+        SIXTY_DB / (slowest * TAU * lowest(r, "cutoff_hz")) + coupled
     } else {
         f64::INFINITY
     }
@@ -217,8 +222,9 @@ pub(super) fn sallen_key() -> ModuleDef {
                 high: s.choice("mode") == 1,
                 rate: s.rate,
                 s: vec![(Oversampler::new(s.rate), Circuit::default()); s.channels],
-                down: 1.0,
+                up: 1.0,
                 k: 0.0,
+                dc: vec![OnePole::default(); s.channels],
                 sweep: Sweep::default(),
             })
         },
