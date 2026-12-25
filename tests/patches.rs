@@ -95,8 +95,8 @@ fn a_macro_of_a_preset_is_heard_or_says_why_not() {
         [
             "acid Brightness",
             "pulse_bass Brightness",
-            "rotor_organ Rotor",
             "vowel_lead Vowel",
+            "rotor_organ Rotor",
             "riser Rise"
         ]
     );

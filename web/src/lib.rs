@@ -53,12 +53,17 @@ pub extern "C" fn sound_len() -> usize {
     SOUND.with_borrow(Vec::len)
 }
 
-/// Answers with `[{"id", "file"}]`, the presets as they are in `presets/`.
+/// Answers with `[{"id", "kind", "file"}]`, the presets as they are in `presets/`.
 #[no_mangle]
 pub extern "C" fn list_presets() {
     let all: Vec<String> = presets::PRESETS
         .iter()
-        .map(|p| format!(r#"{{"id":"{}","file":{}}}"#, p.id, p.json))
+        .map(|p| {
+            format!(
+                r#"{{"id":"{}","kind":"{}","file":{}}}"#,
+                p.id, p.kind, p.json
+            )
+        })
         .collect();
     TEXT.set(format!("[{}]", all.join(",")).into_bytes());
 }
