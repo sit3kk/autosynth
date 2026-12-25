@@ -30,7 +30,7 @@
         "id": "out",
         "type": "amp",
         "inputs": {"in": ["lid", {"from": "root", "gain_db": -6}], "gain": "env"},
-        "params": {"velocity": 0.5, "level_db": -13}
+        "params": {"velocity": 0.72, "level_db": -13}
       }
     ],
     "voice_out": "out",
@@ -62,7 +62,7 @@
       },
       {"id": "wd", "type": "width", "inputs": {"in": "hall"}, "params": {"width": 1.1, "mono_below_hz": 200}},
       {"id": "eq", "type": "eq", "inputs": {"in": "wd"}, "params": {"lowcut_hz": 90}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": 2.4}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -0.3}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5}}
     ],
     "out": "lim",

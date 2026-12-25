@@ -7,7 +7,7 @@
     "voice_nodes": [
       {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
       {"id": "env", "type": "adsr", "params": {"attack_ms": 6, "decay_ms": 1200, "sustain": 0.85, "release_ms": 110}},
-      {"id": "low", "type": "amp", "inputs": {"in": "sub", "gain": "env"}, "params": {"velocity": 0.2}},
+      {"id": "low", "type": "amp", "inputs": {"in": "sub", "gain": "env"}, "params": {"velocity": 0.65}},
       {"id": "one", "type": "osc", "params": {"wave": "saw", "phase_mode": "free"}},
       {"id": "two", "type": "osc", "params": {"wave": "saw", "phase": 0.4, "phase_mode": "free"}},
       {"id": "open", "type": "adsr", "params": {"attack_ms": 350, "decay_ms": 1500, "sustain": 0.4, "release_ms": 200}},
@@ -23,12 +23,7 @@
         "inputs": {"in": "lid"},
         "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 95}
       },
-      {
-        "id": "top",
-        "type": "amp",
-        "inputs": {"in": "cut", "gain": "env"},
-        "params": {"velocity": 0.35, "level_db": -5}
-      }
+      {"id": "top", "type": "amp", "inputs": {"in": "cut", "gain": "env"}, "params": {"velocity": 0.7, "level_db": -5}}
     ],
     "voice_out": "low",
     "voice_buses": {"churn": "top"},

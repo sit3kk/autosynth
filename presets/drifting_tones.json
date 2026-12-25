@@ -32,7 +32,7 @@
           "phase_mode": "random"
         }
       },
-      {"id": "out", "type": "amp", "inputs": {"in": "cloud", "gain": "env"}, "params": {"velocity": 0.4}},
+      {"id": "out", "type": "amp", "inputs": {"in": "cloud", "gain": "env"}, "params": {"velocity": 0.72}},
       {"id": "grit", "type": "noise", "params": {"color": "dust", "density": 9, "stereo": true}},
       {
         "id": "gt",
@@ -40,7 +40,7 @@
         "inputs": {"in": "grit"},
         "params": {"mode": "bandpass", "cutoff_hz": 2600, "resonance": 0.55, "key_track": 0.5}
       },
-      {"id": "spark", "type": "amp", "inputs": {"in": "gt", "gain": "env"}, "params": {"velocity": 0.3}},
+      {"id": "spark", "type": "amp", "inputs": {"in": "gt", "gain": "env"}, "params": {"velocity": 0.6}},
       {
         "id": "all",
         "type": "amp",
@@ -75,7 +75,7 @@
         }
       },
       {"id": "eq", "type": "eq", "inputs": {"in": "cave"}, "params": {"lowcut_hz": 70}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -12.5}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -11.5}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 300}}
     ],
     "out": "lim",

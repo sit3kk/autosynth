@@ -73,30 +73,30 @@
         "id": "press",
         "type": "compressor",
         "inputs": {"in": "hall"},
-        "params": {"threshold_db": -20, "ratio": 3, "attack_ms": 6, "release_ms": 110}
+        "params": {"threshold_db": -14, "ratio": 2, "attack_ms": 10, "release_ms": 110}
       },
       {"id": "eq", "type": "eq", "inputs": {"in": "press"}, "params": {"lowcut_hz": 110}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": 14.3}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -2.4}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 60}}
     ],
     "out": "lim",
     "modulation": [
       {"from": "fall", "to": "s1.tune_st", "amount": 7},
       {"from": "fall", "to": "s2.tune_st", "amount": 5},
-      {"from": "note.velocity", "to": "clap.level_db", "amount": 10}
+      {"from": "note.velocity", "to": "clap.level_db", "amount": 12}
     ],
     "macros": [
       {
         "name": "Skin",
         "help": "wires only to a full drum",
         "default": 0.5,
-        "maps": [{"to": "skin.level_db", "min": -24, "max": 2}]
+        "maps": [{"to": "skin.level_db", "min": -22, "max": -3}]
       },
       {
         "name": "Hands",
         "help": "how much a hard hit claps",
         "default": 0.5,
-        "maps": [{"to": "clap.level_db", "min": -30, "max": 0}]
+        "maps": [{"to": "clap.level_db", "min": -9, "max": 10}, {"to": "out.level_db", "min": 2, "max": -4}]
       },
       {
         "name": "Length",

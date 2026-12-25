@@ -1,5 +1,5 @@
 {
-  "about": "a long low drum that is the bass line: each note drops from a knock onto its pitch, starts rough and cools to a plain sine as it dies; `slide` on a note glides up or down to it",
+  "about": "a long low drum that is the bass line: each note drops from a knock onto its pitch, starts rough and cools to a plain sine within a second; `slide` on a note glides up or down to it",
   "instrument": {
     "format": 1,
     "name": "Booming bass",
@@ -18,26 +18,33 @@
         }
       },
       {"id": "env", "type": "adsr", "params": {"attack_ms": 1.5, "sustain": 0.0, "release_ms": 140, "curve": 0.55}},
-      {"id": "heat", "type": "adsr", "params": {"attack_ms": 1, "decay_ms": 700, "sustain": 0.15, "release_ms": 150}},
+      {"id": "heat", "type": "adsr", "params": {"attack_ms": 1, "decay_ms": 1100, "sustain": 0, "release_ms": 150}},
       {"id": "tick", "type": "noise", "params": {"color": "pink"}},
       {"id": "tenv", "type": "adsr", "params": {"attack_ms": 2.5, "decay_ms": 16, "sustain": 0, "release_ms": 12}},
-      {"id": "tap", "type": "filter", "inputs": {"in": "tick"}, "params": {"slope": "24", "cutoff_hz": 1400}},
-      {"id": "click", "type": "amp", "inputs": {"in": "tap", "gain": "tenv"}},
+      {"id": "tap", "type": "filter", "inputs": {"in": "tick"}, "params": {"slope": "24", "cutoff_hz": 2200}},
+      {"id": "click", "type": "amp", "inputs": {"in": "tap", "gain": "tenv"}, "params": {"velocity": 0.5}},
       {"id": "tone", "type": "osc", "params": {"wave": "sine"}},
-      {"id": "tube", "type": "drive", "inputs": {"in": "tone"}, "params": {"shape": "tube"}},
-      {"id": "lid", "type": "filter", "inputs": {"in": "tube"}, "params": {"cutoff_hz": 2200, "key_track": 0.3}},
+      {"id": "tube", "type": "drive", "inputs": {"in": "tone"}, "params": {"shape": "tube", "tone_db": -3}},
       {
-        "id": "out",
-        "type": "amp",
-        "inputs": {"in": "lid", "gain": "env"},
-        "params": {"velocity": 0.35, "level_db": -4}
+        "id": "edge",
+        "type": "filter",
+        "inputs": {"in": "tube"},
+        "params": {"mode": "highpass", "cutoff_hz": 110, "key_track": 1}
       },
-      {"id": "sum", "type": "amp", "inputs": {"in": ["out", "click"]}, "params": {"velocity": 0.2}}
+      {"id": "rough", "type": "amp", "inputs": {"in": "edge", "gain": "heat"}, "params": {"velocity": 0.5}},
+      {
+        "id": "lid",
+        "type": "filter",
+        "inputs": {"in": ["tone", "rough"]},
+        "params": {"cutoff_hz": 2200, "key_track": 0.3}
+      },
+      {"id": "out", "type": "amp", "inputs": {"in": "lid", "gain": "env"}, "params": {"velocity": 0.7}},
+      {"id": "sum", "type": "amp", "inputs": {"in": ["out", "click"]}, "params": {"velocity": 0}}
     ],
     "voice_out": "sum",
     "shared_nodes": [
       {"id": "clean", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 24}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "clean"}, "params": {"level_db": 20}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "clean"}, "params": {"level_db": -7.9}},
       {
         "id": "lim",
         "type": "limiter",
@@ -46,10 +53,7 @@
       }
     ],
     "out": "lim",
-    "modulation": [
-      {"from": "fall", "to": "tone.tune_st", "amount": 19},
-      {"from": "heat", "to": "tube.drive_db", "amount": 12}
-    ],
+    "modulation": [{"from": "fall", "to": "tone.tune_st", "amount": 19}],
     "macros": [
       {
         "name": "Boom",
@@ -61,7 +65,11 @@
         "name": "Dirt",
         "help": "a plain sine to a hot amplifier",
         "default": 0.45,
-        "maps": [{"to": "tube.drive_db", "min": 0, "max": 20}, {"to": "tube.tone_db", "min": -8, "max": 2}]
+        "maps": [
+          {"to": "rough.level_db", "min": -10, "max": 14},
+          {"to": "tube.drive_db", "min": 8, "max": 22},
+          {"to": "out.level_db", "min": 0, "max": -9}
+        ]
       },
       {
         "name": "Knock",
@@ -73,7 +81,7 @@
         "name": "Click",
         "help": "none to a hard tip",
         "default": 0.4,
-        "maps": [{"to": "click.level_db", "min": -20, "max": 16}]
+        "maps": [{"to": "click.level_db", "min": -6, "max": 9}]
       }
     ]
   },

@@ -40,7 +40,7 @@
         "id": "out",
         "type": "amp",
         "inputs": {"in": ["mouth", {"from": "chest", "gain_db": -9}], "gain": "env"},
-        "params": {"velocity": 0.35, "level_db": -9}
+        "params": {"velocity": 0.68, "level_db": -9}
       }
     ],
     "voice_out": "out",
@@ -64,7 +64,7 @@
         }
       },
       {"id": "eq", "type": "eq", "inputs": {"in": "church"}, "params": {"lowcut_hz": 80, "high_db": -2}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -7.8}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -6.9}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 250}}
     ],
     "out": "lim",
@@ -91,7 +91,7 @@
         "name": "Breath",
         "help": "none to airy",
         "default": 0.35,
-        "maps": [{"to": "breath.level_db", "min": -28, "max": 6}]
+        "maps": [{"to": "breath.level_db", "min": -7, "max": 9}]
       },
       {
         "name": "Far",
@@ -102,7 +102,7 @@
     ]
   },
   "example": {
-    "beats": 17,
+    "beats": 19,
     "bpm": 88,
     "seed": 3,
     "notes": [

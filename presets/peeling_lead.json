@@ -21,7 +21,7 @@
         "id": "out",
         "type": "amp",
         "inputs": {"in": ["lid", {"from": "core", "gain_db": -5}, {"from": "under", "gain_db": -12}], "gain": "env"},
-        "params": {"velocity": 0.35, "level_db": -6}
+        "params": {"velocity": 0.68, "level_db": -6}
       }
     ],
     "voice_out": "out",

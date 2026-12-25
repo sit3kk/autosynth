@@ -7,7 +7,7 @@
     "voice_nodes": [
       {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
       {"id": "env", "type": "adsr", "params": {"attack_ms": 3, "decay_ms": 900, "sustain": 0.8, "release_ms": 70}},
-      {"id": "low", "type": "amp", "inputs": {"in": "sub", "gain": "env"}, "params": {"velocity": 0.2}},
+      {"id": "low", "type": "amp", "inputs": {"in": "sub", "gain": "env"}, "params": {"velocity": 0.75}},
       {
         "id": "jaw",
         "type": "lfo",
@@ -29,7 +29,12 @@
         "params": {"voice": "bass", "vowel": 0.95, "sharpness": 0.4, "mix": 0.8}
       },
       {"id": "cut", "type": "filter", "inputs": {"in": "mouth"}, "params": {"mode": "highpass", "slope": "24"}},
-      {"id": "top", "type": "amp", "inputs": {"in": "cut", "gain": "env"}, "params": {"velocity": 0.4, "level_db": -4}}
+      {
+        "id": "top",
+        "type": "amp",
+        "inputs": {"in": "cut", "gain": "env"},
+        "params": {"velocity": 0.85, "level_db": -4}
+      }
     ],
     "voice_out": "low",
     "voice_buses": {"growl": "top"},
@@ -51,7 +56,7 @@
         "id": "sum",
         "type": "amp",
         "inputs": {"in": ["voices", {"from": "trim", "gain_db": 3}]},
-        "params": {"level_db": 3.6}
+        "params": {"level_db": 3.0}
       },
       {
         "id": "lim",

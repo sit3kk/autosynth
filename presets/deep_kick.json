@@ -3,7 +3,7 @@
   "instrument": {
     "format": 1,
     "name": "Deep kick",
-    "voice": {"mode": "mono", "legato": false, "glide_ms": 0},
+    "voice": {"polyphony": 4},
     "voice_nodes": [
       {
         "id": "fall",
@@ -53,7 +53,7 @@
           "mix": 0.45
         }
       },
-      {"id": "sum", "type": "amp", "inputs": {"in": ["voices", "booth"]}, "params": {"level_db": -4.1}},
+      {"id": "sum", "type": "amp", "inputs": {"in": ["voices", "booth"]}, "params": {"level_db": -4.3}},
       {
         "id": "lim",
         "type": "limiter",

@@ -55,7 +55,7 @@
         }
       },
       {"id": "eq", "type": "eq", "inputs": {"in": "booth"}, "params": {"lowcut_hz": 55}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -7.9}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -8.4}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5}}
     ],
     "out": "lim",
@@ -80,7 +80,7 @@
         "name": "Knock",
         "help": "none to a hard key",
         "default": 0.45,
-        "maps": [{"to": "knock.level_db", "min": -10, "max": 18}]
+        "maps": [{"to": "knock.level_db", "min": 0, "max": 24}]
       },
       {
         "name": "Turn",
