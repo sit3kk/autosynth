@@ -1,0 +1,233 @@
+{
+  "about": "a pluck of five saws that rub against each other as they close over a second, softer and duller under a light touch; it comes back faintly on the next beat",
+  "instrument": {
+    "format": 1,
+    "name": "Swarming pluck",
+    "voice": {"mode": "poly", "polyphony": 16},
+    "voice_nodes": [
+      {"id": "start1", "type": "osc", "params": {"wave": "triangle", "fixed_hz": 0.01, "phase_mode": "random"}},
+      {
+        "id": "saw1",
+        "type": "osc",
+        "params": {"wave": "saw", "phase": 0.78, "pm_depth": 1.571},
+        "inputs": {"pm": "start1"}
+      },
+      {
+        "id": "over1",
+        "type": "osc",
+        "params": {"wave": "saw", "ratio": 2, "phase": 0.56, "pm_depth": 3.142},
+        "inputs": {"pm": "start1"}
+      },
+      {"id": "start5", "type": "osc", "params": {"wave": "triangle", "fixed_hz": 0.01, "phase_mode": "random"}},
+      {
+        "id": "saw5",
+        "type": "osc",
+        "params": {"wave": "saw", "phase": 0.78, "pm_depth": 1.571},
+        "inputs": {"pm": "start5"}
+      },
+      {
+        "id": "over5",
+        "type": "osc",
+        "params": {"wave": "saw", "ratio": 2, "phase": 0.56, "pm_depth": 3.142},
+        "inputs": {"pm": "start5"}
+      },
+      {"id": "start2", "type": "osc", "params": {"wave": "triangle", "fixed_hz": 0.01, "phase_mode": "random"}},
+      {
+        "id": "saw2",
+        "type": "osc",
+        "params": {"wave": "saw", "phase": 0.78, "pm_depth": 1.571},
+        "inputs": {"pm": "start2"}
+      },
+      {
+        "id": "over2",
+        "type": "osc",
+        "params": {"wave": "saw", "ratio": 2, "phase": 0.56, "pm_depth": 3.142},
+        "inputs": {"pm": "start2"}
+      },
+      {"id": "start3", "type": "osc", "params": {"wave": "triangle", "fixed_hz": 0.01, "phase_mode": "random"}},
+      {
+        "id": "saw3",
+        "type": "osc",
+        "params": {"wave": "saw", "phase": 0.78, "pm_depth": 1.571},
+        "inputs": {"pm": "start3"}
+      },
+      {
+        "id": "over3",
+        "type": "osc",
+        "params": {"wave": "saw", "ratio": 2, "phase": 0.56, "pm_depth": 3.142},
+        "inputs": {"pm": "start3"}
+      },
+      {"id": "start4", "type": "osc", "params": {"wave": "triangle", "fixed_hz": 0.01, "phase_mode": "random"}},
+      {
+        "id": "saw4",
+        "type": "osc",
+        "params": {"wave": "saw", "phase": 0.78, "pm_depth": 1.571},
+        "inputs": {"pm": "start4"}
+      },
+      {
+        "id": "over4",
+        "type": "osc",
+        "params": {"wave": "saw", "ratio": 2, "phase": 0.56, "pm_depth": 3.142},
+        "inputs": {"pm": "start4"}
+      },
+      {
+        "id": "under",
+        "type": "osc",
+        "params": {"wave": "pulse", "ratio": 0.5, "phase": 0.89, "pm_depth": 0.785},
+        "inputs": {"pm": "start1"}
+      },
+      {
+        "id": "outer",
+        "type": "amp",
+        "params": {"velocity": 0, "level_db": -13.0},
+        "inputs": {
+          "in": [
+            "saw1", "saw5", {"from": "over1", "gain_db": -6.0}, {"from": "over5", "gain_db": -6.0},
+            {"from": "under", "gain_db": -15.9}
+          ]
+        }
+      },
+      {
+        "id": "inner",
+        "type": "amp",
+        "params": {"velocity": 0, "level_db": -12},
+        "inputs": {
+          "in": [
+            "saw2", "saw3", "saw4", {"from": "over2", "gain_db": -13.5}, {"from": "over3", "gain_db": -13.5},
+            {"from": "over4", "gain_db": -13.5}
+          ]
+        }
+      },
+      {
+        "id": "thin",
+        "type": "filter",
+        "params": {"mode": "highpass", "cutoff_hz": 195, "resonance": 0, "key_track": 0.0},
+        "inputs": {"in": ["outer", "inner"]}
+      },
+      {"id": "close", "type": "adsr", "params": {"attack_ms": 0.429, "sustain": 0, "curve": 0.384}},
+      {"id": "fade", "type": "adsr", "params": {"attack_ms": 2.0, "sustain": 0.0593, "curve": 0.0354}},
+      {
+        "id": "lid",
+        "type": "filter",
+        "params": {"slope": "12", "resonance": 0.362, "key_track": 0.633},
+        "inputs": {"in": ["thin", {"from": "outer", "gain_db": -2.6}, {"from": "inner", "gain_db": -2.6}]}
+      },
+      {
+        "id": "lid2",
+        "type": "filter",
+        "params": {"slope": "12", "resonance": 0, "key_track": 0.633},
+        "inputs": {"in": "lid"}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "params": {"velocity": 0},
+        "inputs": {"in": ["lid2", {"from": "lid", "gain_db": -25.4}], "gain": "fade"}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {"id": "colour", "type": "eq", "inputs": {"in": "voices"}, "params": {"high_db": 1.7, "high_hz": 749}},
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "colour"},
+        "params": {"time_beats": 1.0025, "right_beats": 0.9975, "highcut_hz": 4937, "lowcut_hz": 140}
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {"decay_s": 1.8, "predelay_ms": 145, "damping_hz": 4114, "lowcut_hz": 142}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "hall"}, "params": {"level_db": -4}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "close", "to": "lid.cutoff_hz", "amount": 2.03},
+      {"from": "note.velocity", "to": "lid.cutoff_hz", "amount": 1.49},
+      {"from": "note.velocity", "to": "out.level_db", "amount": 11.1},
+      {"from": "close", "to": "lid2.cutoff_hz", "amount": 2.03},
+      {"from": "note.velocity", "to": "lid2.cutoff_hz", "amount": 1.49}
+    ],
+    "macros": [
+      {
+        "name": "Open",
+        "help": "how much light a note keeps: a dark hum to a glaring buzz",
+        "default": 0.4,
+        "maps": [
+          {"to": "lid.cutoff_hz", "min": 50, "max": 700, "curve": 1.1939},
+          {"to": "lid2.cutoff_hz", "min": 269, "max": 3772, "curve": 1.1927},
+          {"to": "lim.gain_db", "min": 7, "max": 0, "curve": 0.9247}
+        ]
+      },
+      {
+        "name": "Linger",
+        "help": "how long a note takes to close and fade: a short tick to a slow fall",
+        "default": 0.5,
+        "maps": [
+          {"to": "close.decay_ms", "min": 170, "max": 4500, "curve": 0.9469},
+          {"to": "close.release_ms", "min": 130, "max": 4500, "curve": 1.0765},
+          {"to": "fade.decay_ms", "min": 250, "max": 6000, "curve": 1.0013},
+          {"to": "fade.release_ms", "min": 200, "max": 6000, "curve": 0.7674},
+          {"to": "out.level_db", "min": -20.0, "max": -28.5, "curve": 1.5025}
+        ]
+      },
+      {
+        "name": "Swarm",
+        "help": "how far apart in pitch the five saws are: one still tone to a churning crowd",
+        "default": 0.5,
+        "maps": [
+          {"to": "saw1.fine_cents", "min": 0, "max": -78},
+          {"to": "over1.fine_cents", "min": 0, "max": -78},
+          {"to": "saw5.fine_cents", "min": 0, "max": 52},
+          {"to": "over5.fine_cents", "min": 0, "max": 52},
+          {"to": "saw2.fine_cents", "min": 0, "max": -16.6},
+          {"to": "over2.fine_cents", "min": 0, "max": -16.6},
+          {"to": "saw3.fine_cents", "min": 0, "max": 12.8},
+          {"to": "over3.fine_cents", "min": 0, "max": 12.8},
+          {"to": "saw4.fine_cents", "min": 0, "max": 44.0},
+          {"to": "over4.fine_cents", "min": 0, "max": 44.0},
+          {"to": "under.fine_cents", "min": 0, "max": -13.0}
+        ]
+      },
+      {
+        "name": "Answer",
+        "help": "the echo on the next beat: dry to a long row in a hall",
+        "default": 0.4,
+        "maps": [
+          {"to": "echo.mix", "min": 0, "max": 0.4, "curve": 1.6405},
+          {"to": "echo.feedback", "min": 0.4, "max": 0.72, "curve": 1.2361},
+          {"to": "hall.mix", "min": 0, "max": 0.3, "curve": 1.7149}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 124,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.6, "note": "D4", "velocity": 0.95},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.4, "note": "A3", "velocity": 0.55},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "F4", "velocity": 0.75},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.4, "note": "A3", "velocity": 0.5},
+      {"bar": 0, "beat": 3, "length_beats": 0.6, "note": "C5", "velocity": 0.9},
+      {"bar": 0, "beat": 3.75, "length_beats": 0.3, "note": "G4", "velocity": 0.6},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.4, "note": "E4", "velocity": 0.75},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.4, "note": "G3", "velocity": 0.5},
+      {"bar": 1, "beat": 2, "length_beats": 1.2, "note": "Bb3", "velocity": 0.9},
+      {"bar": 1, "beat": 2, "length_beats": 1.2, "note": "F4", "velocity": 0.7},
+      {"bar": 2, "beat": 0, "length_beats": 0.6, "note": "D4", "velocity": 0.95},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.4, "note": "A3", "velocity": 0.55},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "F4", "velocity": 0.75},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.4, "note": "C5", "velocity": 0.7},
+      {"bar": 2, "beat": 3, "length_beats": 0.6, "note": "E5", "velocity": 1},
+      {"bar": 2, "beat": 3.75, "length_beats": 0.3, "note": "C5", "velocity": 0.6},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.4, "note": "A4", "velocity": 0.8},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.4, "note": "G4", "velocity": 0.6},
+      {"bar": 3, "beat": 2, "length_beats": 1.6, "note": "D4", "velocity": 0.9},
+      {"bar": 3, "beat": 2, "length_beats": 1.6, "note": "A3", "velocity": 0.6}
+    ]
+  }
+}

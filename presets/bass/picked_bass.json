@@ -1,0 +1,250 @@
+{
+  "about": "an electric bass with a pick: a click of the nail, a wiry string over a firm fundamental, a pushed amplifier; an accent of 1 is a palm on the bridge",
+  "instrument": {
+    "format": 1,
+    "name": "Picked bass",
+    "voice": {"mode": "mono", "legato": false, "glide_ms": 0},
+    "voice_nodes": [
+      {
+        "id": "string",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1.0, "level_db": -2.7, "decay_s": 5.78},
+            {"ratio": 2.0002, "level_db": 0.0, "decay_s": 5.31},
+            {"ratio": 3.0007, "level_db": -3.1, "decay_s": 4.86},
+            {"ratio": 4.0018, "level_db": -20.2, "decay_s": 4.43},
+            {"ratio": 5.0036, "level_db": -8.7, "decay_s": 4.04},
+            {"ratio": 6.0063, "level_db": -6.9, "decay_s": 3.68},
+            {"ratio": 7.0101, "level_db": -12.0, "decay_s": 3.36},
+            {"ratio": 8.0151, "level_db": -28.8, "decay_s": 3.06},
+            {"ratio": 9.0216, "level_db": -45.5, "decay_s": 2.8},
+            {"ratio": 10.0297, "level_db": -20.6, "decay_s": 2.56},
+            {"ratio": 11.0395, "level_db": -16.0, "decay_s": 2.35},
+            {"ratio": 12.0514, "level_db": -21.7, "decay_s": 2.16},
+            {"ratio": 13.0654, "level_db": -21.2, "decay_s": 1.99},
+            {"ratio": 14.0817, "level_db": -13.9, "decay_s": 1.84},
+            {"ratio": 15.1005, "level_db": -15.0, "decay_s": 1.7},
+            {"ratio": 16.1219, "level_db": -23.7, "decay_s": 1.58},
+            {"ratio": 17.1462, "level_db": -34.7, "decay_s": 1.47},
+            {"ratio": 18.1736, "level_db": -40.6, "decay_s": 1.37},
+            {"ratio": 19.2041, "level_db": -26.8, "decay_s": 1.27},
+            {"ratio": 20.238, "level_db": -25.3, "decay_s": 1.19},
+            {"ratio": 21.2754, "level_db": -36.1, "decay_s": 1.11},
+            {"ratio": 22.3165, "level_db": -19.4, "decay_s": 1.05},
+            {"ratio": 23.3615, "level_db": -17.3, "decay_s": 0.98},
+            {"ratio": 24.4105, "level_db": -21.8, "decay_s": 0.92},
+            {"ratio": 25.4637, "level_db": -60, "decay_s": 0.87},
+            {"ratio": 26.5212, "level_db": -29.0, "decay_s": 0.82},
+            {"ratio": 27.5833, "level_db": -39.2, "decay_s": 0.78},
+            {"ratio": 28.6501, "level_db": -33.3, "decay_s": 0.74},
+            {"ratio": 29.7218, "level_db": -42.3, "decay_s": 0.7},
+            {"ratio": 30.7984, "level_db": -26.0, "decay_s": 0.66},
+            {"ratio": 31.8802, "level_db": -20.3, "decay_s": 0.63},
+            {"ratio": 32.9674, "level_db": -21.6, "decay_s": 0.6},
+            {"ratio": 34.06, "level_db": -33.2, "decay_s": 0.57},
+            {"ratio": 35.1583, "level_db": -29.7, "decay_s": 0.54},
+            {"ratio": 36.2624, "level_db": -28.2, "decay_s": 0.52},
+            {"ratio": 37.3724, "level_db": -40.0, "decay_s": 0.5},
+            {"ratio": 38.4884, "level_db": -43.3, "decay_s": 0.47},
+            {"ratio": 39.6108, "level_db": -35.7, "decay_s": 0.45},
+            {"ratio": 40.7395, "level_db": -24.7, "decay_s": 0.43},
+            {"ratio": 41.8748, "level_db": -22.9, "decay_s": 0.42},
+            {"ratio": 43.0167, "level_db": -28.6, "decay_s": 0.4},
+            {"ratio": 44.1654, "level_db": -35.2, "decay_s": 0.38},
+            {"ratio": 45.3211, "level_db": -26.6, "decay_s": 0.37},
+            {"ratio": 46.4839, "level_db": -29.4, "decay_s": 0.35},
+            {"ratio": 47.654, "level_db": -43.8, "decay_s": 0.34},
+            {"ratio": 48.8314, "level_db": -55.8, "decay_s": 0.33},
+            {"ratio": 50.0163, "level_db": -31.6, "decay_s": 0.32},
+            {"ratio": 51.2089, "level_db": -25.9, "decay_s": 0.31},
+            {"ratio": 52.4092, "level_db": -27.6, "decay_s": 0.3},
+            {"ratio": 53.6174, "level_db": -60, "decay_s": 0.28},
+            {"ratio": 54.8337, "level_db": -28.0, "decay_s": 0.28},
+            {"ratio": 56.0581, "level_db": -26.6, "decay_s": 0.27},
+            {"ratio": 57.2908, "level_db": -32.6, "decay_s": 0.26},
+            {"ratio": 58.5319, "level_db": -57.2, "decay_s": 0.25},
+            {"ratio": 59.7815, "level_db": -45.5, "decay_s": 0.24},
+            {"ratio": 61.0397, "level_db": -31.5, "decay_s": 0.23},
+            {"ratio": 62.3067, "level_db": -29.1, "decay_s": 0.23},
+            {"ratio": 63.5826, "level_db": -38.0, "decay_s": 0.22},
+            {"ratio": 64.8675, "level_db": -31.8, "decay_s": 0.21},
+            {"ratio": 66.1614, "level_db": -26.4, "decay_s": 0.21},
+            {"ratio": 67.4646, "level_db": -28.6, "decay_s": 0.2},
+            {"ratio": 68.7771, "level_db": -40.0, "decay_s": 0.19},
+            {"ratio": 70.0991, "level_db": -47.9, "decay_s": 0.19},
+            {"ratio": 71.4306, "level_db": -45.0, "decay_s": 0.18}
+          ]
+        }
+      },
+      {
+        "id": "tick",
+        "type": "points",
+        "params": {"unit": "ms", "points": [{"at": 0, "value": 1}, {"at": 90, "value": 0}]}
+      },
+      {
+        "id": "wire",
+        "type": "pluck",
+        "params": {
+          "brightness": 0.85,
+          "pick": 0.11,
+          "decay_s": 0.5,
+          "hardness": 0.8,
+          "release_s": 0.05
+        }
+      },
+      {"id": "wtop", "type": "filter", "inputs": {"in": "wire"}, "params": {"mode": "highpass"}},
+      {"id": "nail", "type": "noise"},
+      {
+        "id": "nenv",
+        "type": "adsr",
+        "params": {"attack_ms": 0.3, "decay_ms": 14, "sustain": 0, "release_ms": 8}
+      },
+      {"id": "nvca", "type": "amp", "inputs": {"in": "nail", "gain": "nenv"}},
+      {
+        "id": "pick",
+        "type": "filter",
+        "inputs": {"in": "nvca"},
+        "params": {"mode": "bandpass", "cutoff_hz": 2600, "resonance": 0.2}
+      },
+      {
+        "id": "coil",
+        "type": "filter",
+        "inputs": {
+          "in": ["string", {"from": "wtop", "gain_db": 1}, {"from": "pick", "gain_db": 7}]
+        },
+        "params": {"slope": "12", "resonance": 0.25}
+      },
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1.2, "release_ms": 45}},
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": "coil", "gain": "env"},
+        "params": {"velocity": 0.6}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "comp",
+        "type": "compressor",
+        "inputs": {"in": "voices"},
+        "params": {
+          "threshold_db": -20,
+          "ratio": 3,
+          "attack_ms": 12,
+          "release_ms": 140,
+          "makeup_db": 3
+        }
+      },
+      {
+        "id": "amp",
+        "type": "drive",
+        "inputs": {"in": "comp"},
+        "params": {"shape": "tube", "tone_db": -2, "mix": 0.6}
+      },
+      {
+        "id": "cab",
+        "type": "filter",
+        "inputs": {"in": "amp"},
+        "params": {"slope": "24", "cutoff_hz": 5200}
+      },
+      {
+        "id": "eq",
+        "type": "eq",
+        "inputs": {"in": "cab"},
+        "params": {"lowcut_hz": 32, "bell_hz": 900, "bell_db": 2}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -3.5, "lookahead_ms": 10, "release_ms": 200}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.velocity", "to": "string.tilt_db", "amount": 4.5},
+      {"from": "note.velocity", "to": "coil.cutoff_hz", "amount": 0.8},
+      {"from": "tick", "to": "string.tune_st", "amount": 0.18, "via": "note.velocity"},
+      {"from": "note.velocity", "to": "pick.cutoff_hz", "amount": 0.6},
+      {"from": "note.accent", "to": "coil.cutoff_hz", "amount": -1.6},
+      {"from": "note.accent", "to": "env.sustain", "amount": -0.8},
+      {"from": "note.accent", "to": "env.decay_ms", "amount": -1.5}
+    ],
+    "macros": [
+      {
+        "name": "Tone",
+        "help": "the tone knob: flat strings to new round ones",
+        "default": 0.55,
+        "maps": [
+          {"to": "coil.cutoff_hz", "min": 600, "max": 6500, "curve": 1.3},
+          {"to": "string.tilt_db", "min": -9, "max": -1.5}
+        ]
+      },
+      {
+        "name": "Pick",
+        "help": "how hard the plectrum clicks",
+        "default": 0.45,
+        "maps": [
+          {"to": "nvca.level_db", "min": -12, "max": 24},
+          {"to": "wtop.cutoff_hz", "min": 2400, "max": 1100}
+        ]
+      },
+      {
+        "name": "Length",
+        "help": "a palm on the bridge to open strings",
+        "default": 0.7,
+        "maps": [
+          {"to": "env.sustain", "min": 0.12, "max": 1},
+          {"to": "env.decay_ms", "min": 240, "max": 700},
+          {"to": "vca.level_db", "min": -4, "max": -8.5}
+        ]
+      },
+      {
+        "name": "Amp",
+        "help": "clean to a pushed amplifier",
+        "default": 0.4,
+        "maps": [{"to": "amp.drive_db", "min": 0, "max": 20}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 16,
+    "bpm": 138,
+    "seed": 2,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.46, "note": "E1", "velocity": 0.95},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.46, "note": "E1", "velocity": 0.7},
+      {"bar": 0, "beat": 1, "length_beats": 0.46, "note": "E1", "velocity": 0.85},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.46, "note": "G1", "velocity": 0.8},
+      {"bar": 0, "beat": 2, "length_beats": 0.46, "note": "E1", "velocity": 0.92},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.46, "note": "E1", "velocity": 0.68},
+      {"bar": 0, "beat": 3, "length_beats": 0.46, "note": "B1", "velocity": 0.85},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.46, "note": "A1", "velocity": 0.78},
+      {"bar": 1, "beat": 0, "length_beats": 0.46, "note": "C2", "velocity": 0.95},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.46, "note": "C2", "velocity": 0.7},
+      {"bar": 1, "beat": 1, "length_beats": 0.46, "note": "C2", "velocity": 0.85},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.46, "note": "B1", "velocity": 0.78},
+      {"bar": 1, "beat": 2, "length_beats": 0.46, "note": "C2", "velocity": 0.9},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.46, "note": "C2", "velocity": 0.68},
+      {"bar": 1, "beat": 3, "length_beats": 0.46, "note": "G1", "velocity": 0.85},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.46, "note": "F#1", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 0.46, "note": "E1", "velocity": 0.95},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.46, "note": "E1", "velocity": 0.7},
+      {"bar": 2, "beat": 1, "length_beats": 0.46, "note": "E2", "velocity": 0.95},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.46, "note": "E1", "velocity": 0.7},
+      {"bar": 2, "beat": 2, "length_beats": 0.46, "note": "D2", "velocity": 0.9},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.46, "note": "E1", "velocity": 0.68},
+      {"bar": 2, "beat": 3, "length_beats": 0.46, "note": "B1", "velocity": 0.85},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.46, "note": "D2", "velocity": 0.8},
+      {"bar": 3, "beat": 0, "length_beats": 0.46, "note": "A1", "velocity": 0.95},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.46, "note": "A1", "velocity": 0.7},
+      {"bar": 3, "beat": 1, "length_beats": 0.46, "note": "A1", "velocity": 0.85},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.46, "note": "B1", "velocity": 0.8},
+      {"bar": 3, "beat": 2, "length_beats": 0.46, "note": "D2", "velocity": 0.92},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.46, "note": "B1", "velocity": 0.75},
+      {"bar": 3, "beat": 3, "length_beats": 1, "note": "E1", "velocity": 0.95}
+    ]
+  }
+}
