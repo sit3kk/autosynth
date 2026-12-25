@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directories: ["/", "/web"]
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+    groups:
+      cargo:
+        patterns: ["*"]
