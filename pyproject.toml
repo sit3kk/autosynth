@@ -10,8 +10,10 @@ dynamic = ["version", "description", "keywords"]
 readme = { content-type = "text/markdown", text = """
 An instrument is a JSON graph of modules. `autosynth` checks it, names the field that is wrong, renders a WAV file and measures it. This package holds the program, not a Python API.
 
+With [uv](https://docs.astral.sh/uv/) (`pipx` and `pip` work as well):
+
 ```bash
-uv tool install autosynth-audio   # or pipx, or pip
+uv tool install autosynth-audio
 autosynth presets
 autosynth render acid out.wav
 ```
