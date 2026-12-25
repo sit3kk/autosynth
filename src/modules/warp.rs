@@ -1,0 +1,418 @@
+//! The warps of a wavetable. One cycle is bent, its partials are taken, those
+//! that would alias are left out, and it is drawn again: what is played has no
+//! partial but multiples of the pitch.
+
+use crate::convolve::Fft;
+use crate::dsp::{hermite, lagrange, Wave};
+use crate::registry::BLOCK;
+use std::f64::consts::TAU;
+use std::sync::OnceLock;
+
+pub(super) const WARPS: &[&str] = &["none", "sync", "squeeze", "mirror", "fold"];
+
+/// The octaves that `sync` goes up.
+const SYNC: f64 = 4.0;
+/// The part of a cycle that `squeeze` leaves at the least.
+const NARROWEST: f64 = 0.05;
+/// How many times over `fold` drives the wave.
+const FOLD: f64 = 8.0;
+
+/// The part of a cycle of the faster wave in which `sync` starts again.
+const OVER: f64 = 0.25;
+/// The last place in a cycle.
+const ALMOST: f64 = 1.0 - f64::EPSILON;
+
+/// The shortest and the longest cycle that is drawn.
+const SIZES: (usize, usize) = (1024, 4096);
+/// The longest time from one cycle to the next, in seconds.
+const SLOW: f64 = 0.002;
+/// How far a setting may move from one cycle to the next: for `sync`, and for
+/// the other warps.
+const STEPS: [f64; 2] = [0.002, 0.007];
+/// A move of less than this is none.
+const STILL: f64 = 1e-5;
+
+struct Transforms {
+    /// For half of each size, from the shortest.
+    fft: Vec<Fft<f32>>,
+    /// Cosine and sine of each part of the longest cycle.
+    turn: Vec<(f32, f32)>,
+}
+
+fn transforms() -> &'static Transforms {
+    static T: OnceLock<Transforms> = OnceLock::new();
+    T.get_or_init(|| Transforms {
+        fft: (SIZES.0.ilog2()..=SIZES.1.ilog2())
+            .map(|bit| Fft::new(1 << (bit - 1), |x| x as f32))
+            .collect(),
+        turn: (0..SIZES.1)
+            .map(|k| {
+                let (s, c) = (TAU * k as f64 / SIZES.1 as f64).sin_cos();
+                (c as f32, s as f32)
+            })
+            .collect(),
+    })
+}
+
+fn size_for(partials: usize, times: usize) -> usize {
+    (partials * times)
+        .next_power_of_two()
+        .clamp(SIZES.0, SIZES.1)
+}
+
+/// The settings a cycle is drawn for.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Want {
+    pub(super) amount: f64,
+    pub(super) position: f64,
+    /// The table of [`Wave::level`].
+    pub(super) level: f64,
+}
+
+/// One cycle as it is played.
+#[derive(Clone)]
+struct Cycle {
+    want: Want,
+    /// Where the cycle bends: the ratio of `sync`, or the part of the cycle
+    /// before the rest or the way back.
+    shape: f64,
+    /// The samples, with the two before them and the three after them; none
+    /// where the wave is as it was.
+    y: Vec<f32>,
+}
+
+impl Cycle {
+    #[inline]
+    fn read(&self, phase: f64) -> f64 {
+        let size = self.y.len() - 5;
+        let x = phase * size as f64;
+        let i = (x as usize).min(size - 1);
+        let y = &self.y[i..i + 6];
+        lagrange(x - i as f64, |k| f64::from(y[k]))
+    }
+}
+
+/// A cycle of the wave without a warp, with the sample before it and the two
+/// after it.
+struct Plain(Vec<f32>);
+
+impl Plain {
+    #[inline]
+    fn read(&self, phase: f64) -> f64 {
+        let size = self.0.len() - 3;
+        let x = phase * size as f64;
+        let i = (x as usize).min(size - 1);
+        let y = &self.0[i..i + 4];
+        let [a, b, c, d] = [y[0], y[1], y[2], y[3]].map(f64::from);
+        hermite(x - i as f64, a, b, c, d)
+    }
+}
+
+pub(super) struct Warp {
+    kind: usize,
+    from: Cycle,
+    to: Cycle,
+    /// Samples from one to the other, and how many of them have passed.
+    span: f64,
+    at: f64,
+    /// The most blocks from one to the other.
+    slow: f64,
+    started: bool,
+    x: Vec<f64>,
+    re: Vec<f32>,
+    im: Vec<f32>,
+}
+
+impl Warp {
+    pub(super) fn new(kind: usize, rate: f64) -> Self {
+        let none = Cycle {
+            want: Want {
+                amount: 0.0,
+                position: 0.0,
+                level: 0.0,
+            },
+            shape: 1.0,
+            y: Vec::new(),
+        };
+        Warp {
+            kind,
+            from: none.clone(),
+            to: none,
+            span: 1.0,
+            at: 1.0,
+            slow: (rate * SLOW / BLOCK as f64).round().max(1.0),
+            started: false,
+            x: Vec::new(),
+            re: Vec::new(),
+            im: Vec::new(),
+        }
+    }
+
+    /// Gets ready for a block that starts with one setting and ends with
+    /// another. `wave(out, position, level)` gives a cycle of the wave without a
+    /// warp, with the sample before it and the two after it.
+    pub(super) fn aim(&mut self, start: Want, end: Want, wave: &impl Fn(&mut Vec<f32>, f64, f64)) {
+        if !self.started {
+            self.started = true;
+            self.to = self.draw(start, wave);
+            self.at = self.span;
+        }
+        // Half an octave up, the partials of the old pitch would alias.
+        let level = end.level;
+        let still = self.at >= self.span;
+        if level > self.to.want.level + 0.9 || !still && level > self.from.want.level + 0.9 {
+            if !still {
+                let want = self.from.want;
+                self.from = self.draw(Want { level, ..want }, wave);
+            }
+            let want = self.to.want;
+            self.to = self.draw(Want { level, ..want }, wave);
+        }
+        if !still {
+            return;
+        }
+        let was = self.to.want;
+        let moved = (end.amount - was.amount)
+            .abs()
+            .max((end.position - was.position).abs());
+        if moved < STILL
+            && (end.level - was.level).abs() < 0.25
+            && (end.amount == 0.0) == (was.amount == 0.0)
+        {
+            return;
+        }
+        let time = if self.at < self.span + BLOCK as f64 {
+            self.span
+        } else {
+            BLOCK as f64
+        };
+        let to = self.draw(end, wave);
+        self.from = std::mem::replace(&mut self.to, to);
+        self.at = 0.0;
+        // As fast as it moved since the last cycle, or in the last block.
+        let step = STEPS[usize::from(self.kind > 1)];
+        let blocks = step / moved * time / BLOCK as f64;
+        self.span = BLOCK as f64 * blocks.floor().clamp(1.0, self.slow);
+    }
+
+    /// Moves on by a block.
+    pub(super) fn pass(&mut self, n: usize) {
+        self.at += n as f64;
+    }
+
+    /// The sample `i` of the block; `plain` is the wave without a warp.
+    #[inline]
+    pub(super) fn read(&self, phase: f64, i: usize, plain: impl Fn(f64) -> f64) -> f64 {
+        let one = |c: &Cycle, phase: f64| {
+            if c.y.is_empty() {
+                plain(phase)
+            } else {
+                c.read(phase)
+            }
+        };
+        let t = (self.at + (i + 1) as f64) / self.span;
+        if t >= 1.0 || self.from.y.is_empty() && self.to.y.is_empty() {
+            return one(&self.to, phase);
+        }
+        // Both are read where they stand in the cycle as this one does, or
+        // what moves along the cycle would be heard twice.
+        let shape = self.from.shape + (self.to.shape - self.from.shape) * t;
+        let a = one(&self.from, self.along(phase, shape, self.from.shape));
+        let b = one(&self.to, self.along(phase, shape, self.to.shape));
+        a + (b - a) * t
+    }
+
+    /// The place in a cycle of shape `to` that `phase` has in one of `from`.
+    #[inline]
+    fn along(&self, phase: f64, from: f64, to: f64) -> f64 {
+        let (knee, there) = match self.kind {
+            1 => {
+                let knee = 1.0 - OVER / from;
+                (knee, (knee * from / to).min(1.0))
+            }
+            2 | 3 => (from, to),
+            _ => return phase,
+        };
+        let p = if phase < knee {
+            phase * there / knee
+        } else {
+            there + (phase - knee) * (1.0 - there) / (1.0 - knee)
+        };
+        p.min(ALMOST)
+    }
+
+    fn draw(&mut self, want: Want, wave: &impl Fn(&mut Vec<f32>, f64, f64)) -> Cycle {
+        let a = want.amount;
+        let shape = match self.kind {
+            1 => (SYNC * a).exp2(),
+            2 => 1.0 - (1.0 - NARROWEST) * a,
+            3 => 1.0 - 0.5 * a,
+            _ => 1.0,
+        };
+        let mut y = Vec::new();
+        if want.amount > 0.0 {
+            let most = Wave::highest(want.level);
+            let size = size_for(most, 4);
+            self.bend(size, want, shape, wave);
+            let drawn = size_for(most, 8);
+            self.limit(size, drawn, most, want.level);
+            let samples = self.re.iter().zip(&self.im);
+            let round = samples.cycle().skip(drawn / 2 - 1).take(drawn / 2 + 3);
+            y.reserve_exact(drawn + 6);
+            y.extend(round.flat_map(|(a, b)| [*a, *b]));
+            y.truncate(drawn + 5);
+        }
+        Cycle { want, shape, y }
+    }
+
+    /// One cycle of the bent wave in `x`. Each stretch is read from a table
+    /// that holds no more than its speed allows.
+    fn bend(
+        &mut self,
+        size: usize,
+        want: Want,
+        shape: f64,
+        wave: &impl Fn(&mut Vec<f32>, f64, f64),
+    ) {
+        let step = 1.0 / size as f64;
+        let phases = (0..size).map(|i| i as f64 * step);
+        let table = |speed: f64| {
+            let mut y = Vec::new();
+            wave(&mut y, want.position, Wave::level(speed * step));
+            Plain(y)
+        };
+        self.x.clear();
+        match self.kind {
+            1 => {
+                // At the end of the cycle it goes over to the run that leads
+                // into the next one, so that it starts again without a jump.
+                let over = OVER / shape;
+                let y = table(shape);
+                self.x.extend(phases.map(|p| {
+                    let run = p * shape;
+                    let now = y.read(run - run as u32 as f64);
+                    let t = (p - 1.0 + over) / over;
+                    if t <= 0.0 {
+                        return now;
+                    }
+                    let next = y.read(run - shape + 1.0);
+                    now + (next - now) * t * t * (3.0 - 2.0 * t)
+                }));
+            }
+            2 => {
+                let y = table(1.0 / shape);
+                self.x
+                    .extend(phases.map(|p| y.read(if p < shape { p / shape } else { 0.0 })));
+            }
+            3 => {
+                let (out, back) = (table(1.0 / shape), table(1.0 / (1.0 - shape)));
+                self.x.extend(phases.map(|p| {
+                    if p < shape {
+                        out.read(p / shape)
+                    } else {
+                        back.read(((1.0 - p) / (1.0 - shape)).min(ALMOST))
+                    }
+                }));
+            }
+            _ => {
+                let y = table(1.0);
+                self.x.extend(phases.map(|p| y.read(p)));
+                let top = self.x.iter().fold(1e-9f64, |a, x| a.max(x.abs()));
+                let drive = (1.0 + (FOLD - 1.0) * want.amount) / top;
+                for x in &mut self.x {
+                    let u = (*x * drive + 1.0) * 0.25;
+                    *x = top * (1.0 - (4.0 * (u - u.floor()) - 2.0).abs());
+                }
+            }
+        }
+    }
+
+    /// Takes the partials 1 to `most` of `x` and draws them as `drawn`
+    /// samples, even ones in `re` and odd ones in `im`.
+    fn limit(&mut self, size: usize, drawn: usize, most: usize, level: f64) {
+        let t = transforms();
+        let plan = |n: usize| &t.fft[(n.ilog2() - SIZES.0.ilog2()) as usize];
+        let turn = |k: usize, n: usize| t.turn[k * (SIZES.1 / n)];
+        let place = |k: usize, n: usize| k.reverse_bits() >> (usize::BITS - (n / 2).ilog2());
+        let share = Wave::shares(level);
+        let (re, im) = (&mut self.re, &mut self.im);
+        re.clear();
+        im.clear();
+        re.extend(self.x.iter().step_by(2).map(|x| *x as f32));
+        im.extend(self.x.iter().skip(1).step_by(2).map(|x| *x as f32));
+        plan(size).forward(re, im);
+        // Two real samples went in as one complex one: parted here.
+        let partials: [Vec<f32>; 2] = {
+            let mut all = [Vec::with_capacity(most), Vec::with_capacity(most)];
+            for k in 1..=most {
+                let (a, b) = (place(k, size), place(size / 2 - k, size));
+                let (c, s) = turn(k, size);
+                let (er, ei) = (re[a] + re[b], im[a] - im[b]);
+                let (or, oi) = (im[a] + im[b], re[b] - re[a]);
+                let g = (share(k) * 0.5 / size as f64) as f32;
+                all[0].push(g * (er + or * c + oi * s));
+                all[1].push(g * (ei + oi * c - or * s));
+            }
+            all
+        };
+        re.clear();
+        im.clear();
+        re.resize(drawn / 2, 0.0);
+        im.resize(drawn / 2, 0.0);
+        for (k, (r, i)) in (1..).zip(partials[0].iter().zip(&partials[1])) {
+            let (c, s) = turn(k, drawn);
+            let (a, b) = (place(k, drawn), place(drawn / 2 - k, drawn));
+            // The turn by which odd samples differ from even ones.
+            let (or, oi) = (r * c - i * s, r * s + i * c);
+            re[a] += r - oi;
+            im[a] += i + or;
+            re[b] += r + oi;
+            im[b] += or - i;
+        }
+        plan(drawn).inverse(re, im);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dsp::bank;
+
+    #[test]
+    fn a_moving_cycle_is_near_one_drawn_for_every_sample() {
+        const RATE: f64 = 96_000.0;
+        let saw = |out: &mut Vec<f32>, _: f64, level: f64| bank(0)[2].cycle(level, 1.0, out);
+        let step = 110.0 / RATE;
+        let want = |i: usize| Want {
+            amount: 0.2 + 0.5 * i as f64 / RATE,
+            position: 0.0,
+            level: Wave::level(step),
+        };
+        for (kind, name) in WARPS.iter().enumerate().skip(1) {
+            let (mut moving, mut exact) = (Warp::new(kind, RATE), Warp::new(kind, RATE));
+            let (mut off, mut all) = (0.0, 0.0);
+            moving.aim(want(0), want(0), &saw);
+            moving.pass(BLOCK);
+            for start in (0..RATE as usize / 2).step_by(BLOCK) {
+                moving.aim(want(start), want(start + BLOCK - 1), &saw);
+                let i = start / BLOCK % BLOCK;
+                let phase = (step * (start + i) as f64).fract();
+                let is = moving.read(phase, i, |_| 0.0);
+                // A cycle comes after the setting it is drawn for.
+                let t = ((moving.at + (i + 1) as f64) / moving.span).min(1.0);
+                let now = |f: fn(&Cycle) -> f64| f(&moving.from) * (1.0 - t) + f(&moving.to) * t;
+                let amount = match kind {
+                    1 => now(|c| c.shape).log2() / SYNC,
+                    _ => now(|c| c.want.amount),
+                };
+                let there = Want { amount, ..want(0) };
+                let should = exact.draw(there, &saw).read(phase);
+                off += (is - should).powi(2);
+                all += should * should;
+                moving.pass(BLOCK);
+            }
+            let db = 10.0 * (off / all).log10();
+            assert!(db < -48.0, "{name}: {db:.1} dB");
+        }
+    }
+}

@@ -1,4 +1,5 @@
 use crate::dsp::{bank, classic, hermite, random_at, OnePole, Oversampler, Wave, BANKS};
+use crate::modules::warp::{Want, Warp, WARPS};
 use crate::registry::*;
 use std::f64::consts::TAU;
 
@@ -203,6 +204,17 @@ impl Copies {
         } else {
             (cents / 1200.0).exp2() / self.rate
         }
+    }
+
+    /// The step of the highest copy, at most.
+    fn highest_step(&self, io: &Io) -> f64 {
+        let detune = if self.copies.len() == 1 {
+            0.0
+        } else {
+            io.params[self.detune].at(0)
+        };
+        let cents = detune + io.params[self.drift].at(0);
+        (cents / 1200.0).exp2() / self.rate
     }
 
     /// Runs every copy: `wave(phase, level)` gives a sample.
@@ -817,7 +829,23 @@ struct Table {
     copies: Copies,
     bank: &'static [Wave],
     position: usize,
+    amount: usize,
+    warp: Option<Warp>,
+    /// The engine's rate against the highest that a warped cycle is drawn for.
+    spare: f64,
     stereo: bool,
+}
+
+/// The wave of a bank at a position.
+#[inline]
+fn morph(bank: &[Wave], phase: f64, position: f64, level: f64) -> f64 {
+    let x = position * (bank.len() - 1) as f64;
+    let k = (x as usize).min(bank.len() - 2);
+    let f = x - k as f64;
+    let (a, t) = bank[k].around(phase, level);
+    let (b, _) = bank[k + 1].around(phase, level);
+    let mix = |i: usize| a[i] + (b[i] - a[i]) * f;
+    hermite(t, mix(0), mix(1), mix(2), mix(3))
 }
 
 impl Module for Table {
@@ -826,22 +854,48 @@ impl Module for Table {
         self.pitch.fill(io, &mut hz);
         let pos = &io.params[self.position];
         let bank = self.bank;
-        self.copies.run(io, &hz, self.stereo, |p, l, i| {
-            let x = pos.at(i) * (bank.len() - 1) as f64;
-            let k = (x as usize).min(bank.len() - 2);
-            let f = x - k as f64;
-            let (a, t) = bank[k].around(p, l);
-            let (b, _) = bank[k + 1].around(p, l);
-            let mix = |i: usize| a[i] + (b[i] - a[i]) * f;
-            hermite(t, mix(0), mix(1), mix(2), mix(3))
-        });
+        if let Some(warp) = &mut self.warp {
+            let amount = &io.params[self.amount];
+            let last = io.n - 1;
+            let step = hz[0].max(hz[last]) * self.copies.highest_step(io);
+            let level = Wave::level(step * self.spare);
+            let want = |i: usize| Want {
+                amount: amount.at(i),
+                position: pos.at(i),
+                level,
+            };
+            warp.aim(want(0), want(last), &|out, position, level| {
+                let x = position * (bank.len() - 1) as f64;
+                let k = (x as usize).min(bank.len() - 2);
+                bank[k].cycle(level, 1.0 - (x - k as f64), out);
+                bank[k + 1].cycle(level, x - k as f64, out);
+            });
+        }
+        match &self.warp {
+            None => self
+                .copies
+                .run(io, &hz, self.stereo, |p, l, i| morph(bank, p, pos.at(i), l)),
+            Some(warp) => self.copies.run(io, &hz, self.stereo, |p, l, i| {
+                warp.read(p, i, |p| morph(bank, p, pos.at(i), l))
+            }),
+        }
+        if let Some(warp) = &mut self.warp {
+            warp.pass(io.n);
+        }
     }
+}
+
+/// Whether a `wavetable` is ever bent.
+fn warps(r: &Reach) -> bool {
+    r.choice("warp") > 0 && r.bounds("warp_amount").1 > 0.0
 }
 
 pub(super) fn wavetable() -> ModuleDef {
     let mut params = vec![
         ParamDef::choice("bank", BANKS, "classic", "the waves to morph through: classic (sine, triangle, saw, square, thin pulse), vowel (a e i o u), glass (few high partials), digital (uneven spectra)"),
         ParamDef::linear("position", (0.0, 1.0), 0.0, "", "where in the bank; move it for a changing colour"),
+        ParamDef::choice("warp", WARPS, "none", "bends the wave by `warp_amount`: sync (runs faster and starts again with each cycle), squeeze (the wave in a part of the cycle, then a rest), mirror (there and back), fold (peaks folded over)"),
+        ParamDef::linear("warp_amount", (0.0, 1.0), 0.0, "", "how far; at 0 the wave as it is; sync goes 4 octaves up, squeeze down to a twentieth of the cycle, mirror to as long back as there, fold to 8 times the peak"),
     ];
     params.extend(pitch_params());
     params.extend(phase_params());
@@ -849,16 +903,30 @@ pub(super) fn wavetable() -> ModuleDef {
     ModuleDef {
         id: "wavetable",
         group: "source",
-        summary: "oscillator that morphs smoothly through a bank of computed waves",
+        summary: "oscillator that morphs smoothly through a bank of computed waves and bends them: sync, squeeze, mirror, fold",
         params,
         channels: stereo,
-        cost: |r| 10.0 + 19.0 * r.bounds("unison").1,
+        cost: |r| {
+            let unison = r.bounds("unison").1;
+            let moves = |p| r.bounds(p).0 < r.bounds(p).1;
+            // A cycle drawn in every block, at a pitch of about 220 Hz.
+            let drawn = if warps(r) && (moves("warp_amount") || moves("position")) {
+                60_000.0 / BLOCK as f64
+            } else {
+                0.0
+            };
+            10.0 + 19.0 * unison + drawn
+        },
         make: |s| {
+            let bends = s.choice("warp") > 0 && s.highest("warp_amount") > 0.0;
             Box::new(Table {
                 pitch: Pitch::new(s),
                 copies: Copies::new(s),
                 bank: bank(s.choice("bank")),
                 position: s.param("position"),
+                amount: s.param("warp_amount"),
+                warp: bends.then(|| Warp::new(s.choice("warp"), s.rate)),
+                spare: (0.5 * s.oversample).max(1.0),
                 stereo: s.channels == 2,
             })
         },

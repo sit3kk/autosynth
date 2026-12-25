@@ -28,6 +28,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - The limiter, and shared nodes that come out late: `tests/limiter.rs`
 - Formants, and the level of the vowels: `tests/formant.rs`
 - Partials of `additive`: place, level, decay, clicks: `tests/additive.rs`
+- Warps of `wavetable`: shape, aliasing, clicks: `tests/wavetable.rs`
 - The three-band compressor: `tests/multiband.rs`
 - The ensemble of `chorus`: `tests/ensemble.rs`
 - The phaser, against the analogue chain: `tests/phaser.rs`
