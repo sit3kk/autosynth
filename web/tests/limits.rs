@@ -29,6 +29,26 @@ fn every_preset_is_within_the_limits_of_the_page() {
 }
 
 #[test]
+fn every_layer_of_the_track_is_within_them_too() {
+    let track: Value = serde_json::from_str(include_str!("../page/track.json")).unwrap();
+    let r = Registry::standard();
+    let o = Options {
+        most_work: MOST_WORK,
+        ..Options::default()
+    };
+    let mut lengths = Vec::new();
+    for layer in track.as_array().unwrap() {
+        let patch = Patch::from_json(&layer["patch"]).unwrap();
+        let cost = patch.plan(&r).unwrap().cost(&o);
+        let cost = cost.unwrap_or_else(|e| panic!("{}: {e}", layer["id"]));
+        assert!(cost.memory_bytes <= MOST_MEMORY, "{}", layer["id"]);
+        lengths.push(cost.frames);
+    }
+    assert_eq!(lengths.len(), 8);
+    assert!(lengths.iter().all(|n| *n == lengths[0]), "{lengths:?}");
+}
+
+#[test]
 fn the_file_is_that_of_the_engine() {
     let (about, file) = rendered(preset("dry_sub").to_string().as_bytes()).unwrap();
     let r = Registry::standard();

@@ -4,7 +4,7 @@ const MOST_SECONDS = 60;
 
 export class Replaced extends Error {}
 
-const module = fetch("autosynth.wasm")
+export const module = fetch("autosynth.wasm")
   .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`autosynth.wasm: ${r.status}`))))
   .then((b) => WebAssembly.compile(b));
 

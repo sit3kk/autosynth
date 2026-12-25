@@ -1,6 +1,8 @@
 import { Replaced, presets, render, save, showIssues } from "./engine.js";
 import { open, pack } from "./link.js";
 import { Player } from "./player.js";
+import { bars, peaks } from "./wave.js";
+import "./track.js";
 
 const $ = (id) => document.getElementById(id);
 const player = new Player();
@@ -194,7 +196,9 @@ function play(at = 0) {
 }
 
 function showPlaying() {
-  $("play").textContent = player.playing || wanted ? "Stop" : "Play";
+  const on = player.playing || wanted;
+  $("play").setAttribute("aria-label", on ? "Stop" : "Play");
+  $("play").querySelector("use").setAttribute("href", on ? "#i-stop" : "#i-play");
   $("head").hidden = !player.playing;
 }
 
@@ -214,25 +218,7 @@ function draw() {
   const canvas = $("wave");
   for (const x of [canvas, $("facts")]) x.classList.toggle("old", !sound);
   if (!sound || !canvas.clientWidth) return;
-  const width = (canvas.width = canvas.clientWidth * devicePixelRatio);
-  const height = (canvas.height = canvas.clientHeight * devicePixelRatio);
-  const g = canvas.getContext("2d");
-  g.fillStyle = g.createLinearGradient(0, 0, width, 0);
-  ["#62d9e6", "#7fe0a4", "#b7d65c"].forEach((c, i) => g.fillStyle.addColorStop(i / 2, c));
-  const sides = [sound.buffer.getChannelData(0), sound.buffer.getChannelData(1)];
-  const bars = Math.floor(canvas.clientWidth / 6);
-  const step = sides[0].length / bars;
-  const thick = 3 * devicePixelRatio;
-  for (let k = 0; k < bars; k++) {
-    let most = 0;
-    for (const side of sides) {
-      for (let i = Math.floor(k * step); i < (k + 1) * step && i < side.length; i++) {
-        most = Math.max(most, Math.abs(side[i]));
-      }
-    }
-    const tall = Math.max(Math.min(most, 1) * height, thick);
-    g.fillRect((k * width) / bars, (height - tall) / 2, thick, tall);
-  }
+  bars(canvas, peaks(sound.buffer, canvas.clientWidth), "#62d9e6", "#7fe0a4", "#b7d65c");
 }
 
 /** With a capital, for a text that stands alone. */
@@ -341,6 +327,11 @@ function step(by) {
 }
 
 player.onend = showPlaying;
+$("track-play").addEventListener("click", () => {
+  wanted = false;
+  player.stop();
+  showPlaying();
+});
 $("previous").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("preset").onchange = anew;
@@ -379,7 +370,8 @@ try {
   all = await presets();
   reserve();
   $("preset").append(...all.map(({ id }) => new Option(capital(id.replaceAll("_", " ")), id)));
-  window.onhashchange = follow;
+  // Other addresses are places on the page.
+  window.onhashchange = () => /^#(preset|patch)=/.test(location.hash) && follow();
   await follow();
 } catch (e) {
   $("status").textContent = "The engine did not load.";

@@ -16,6 +16,10 @@ python3 -m http.server -d web/dist
 
 The samples can differ from a native build in the last bits, as `sin`, `exp` and the like come from another library.
 
+## The track
+
+`page/track.json` holds the layers of the track at the foot of the page: a name, a level and a patch each, all of one length. Up to four workers render them, once someone scrolls near, and Web Audio plays them together through a compressor.
+
 ## Links
 
 | After the address | Opens |
