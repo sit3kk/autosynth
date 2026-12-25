@@ -64,7 +64,7 @@
         "name": "Box",
         "help": "the knock of the wood",
         "default": 0.5,
-        "maps": [{"to": "knock.level_db", "min": -30, "max": 6}]
+        "maps": [{"to": "knock.level_db", "min": -22, "max": -2}]
       },
       {
         "name": "Space",

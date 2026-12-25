@@ -22,7 +22,7 @@ jobs:
         with:
           options: --component rustfmt,clippy
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - run: cargo doc --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
@@ -38,6 +38,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rust
       - run: cargo test --release --locked
+        env:
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
 
   # The oldest Rust that Cargo.toml promises.
   msrv:

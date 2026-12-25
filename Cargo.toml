@@ -3,9 +3,11 @@ name = "autosynth-audio"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.82"
+default-run = "autosynth"
 license = "MIT OR Apache-2.0"
 description = "Offline modular synthesizer: JSON patches in, WAV files out. Rust library, command line and MCP server."
 readme = "README.md"
+homepage = "https://sit3kk.github.io/autosynth/"
 repository = "https://github.com/sit3kk/autosynth"
 keywords = ["audio", "synthesizer", "dsp", "offline", "modular"]
 categories = ["multimedia::audio"]
@@ -18,6 +20,15 @@ name = "autosynth"
 [[bin]]
 name = "autosynth"
 path = "src/bin/autosynth/main.rs"
+
+# Only in the wheel, where `uvx autosynth-audio` runs the command of that name.
+[[bin]]
+name = "autosynth-audio"
+path = "src/bin/autosynth-audio.rs"
+required-features = ["wheel"]
+
+[features]
+wheel = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
