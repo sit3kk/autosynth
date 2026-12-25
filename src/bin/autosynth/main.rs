@@ -1,6 +1,5 @@
 //! The command line of the library: lists modules and presets; checks, audits,
-//! renders, varies and times patches. Reads patches, writes WAV files, prints
-//! JSON.
+//! renders and varies patches. Reads patches, writes WAV files, prints JSON.
 
 mod mcp;
 
@@ -9,6 +8,7 @@ use autosynth::measure::{measure, Sound};
 use autosynth::variant::{Explore, Patch};
 use autosynth::{presets, wav, Options, Registry, Rejected, Rendered};
 use serde_json::{json, Value};
+use std::io::{ErrorKind, Write};
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -16,14 +16,14 @@ const HELP: &str = "autosynth: an offline modular synthesizer controlled by JSON
 
 autosynth format               how a patch is written
 autosynth modules [ID...]      the module types; with ids, their ports and parameters
-autosynth presets [ID]         the instruments that come with it; with an id, its JSON
+autosynth presets [ID]         the instruments that come with it; with an id, its patch
 autosynth check PATCH          checks a patch and prints it with the defaults that are heard filled in
 autosynth audit PATCH          plays short probes and lists what is likely wrong with the sound; exits with 2 on a fault, 3 when too heavy to play them all
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
-autosynth bench [--runs N]     times a short part, 16 bars, a heavy patch and a series of variants
 autosynth mcp [--out DIR] [--samples DIR]
                                an MCP server on stdin and stdout; writes only into the DIR of --out (autosynth-out)
+autosynth --version            the version of this program
 
 PATCH is a JSON file {\"instrument\": ..., \"performance\": ...}, or the name of
 a preset, which plays its example. VALUE is JSON, or else text.
@@ -73,14 +73,10 @@ fn main() -> ExitCode {
 fn run(args: &[String]) -> Result<(), String> {
     let mut r = Registry::standard();
     let Some((command, rest)) = args.split_first() else {
-        println!("{HELP}");
-        return Ok(());
+        return print(HELP);
     };
     match command.as_str() {
-        "format" => {
-            println!("{}", autosynth::FORMAT);
-            Ok(())
-        }
+        "format" => print(autosynth::FORMAT),
         "modules" if rest.is_empty() => show(&r.catalog()),
         "modules" => {
             for id in rest {
@@ -94,11 +90,12 @@ fn run(args: &[String]) -> Result<(), String> {
                 .iter()
                 .map(presets::Preset::line)
                 .collect::<Vec<_>>())),
-            Some(id) => show(
-                &presets::get(id)
+            Some(id) => {
+                let v = presets::get(id)
                     .ok_or(format!("there is no preset {id}"))?
-                    .value(),
-            ),
+                    .value();
+                show(&json!({"instrument": v["instrument"], "performance": v["example"]}))
+            }
         },
         "check" => {
             let (free, flags) = split(rest, &[SAMPLES])?;
@@ -205,11 +202,6 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             show(&json!(all))
         }
-        "bench" => {
-            let (_, flags) = split(rest, &["--runs"])?;
-            let runs = flags.first().map_or(Ok(5), |f| number(f.1))?;
-            bench(&r, runs)
-        }
         "mcp" => {
             let (free, flags) = split(rest, &["--out", SAMPLES])?;
             if let Some(x) = free.first() {
@@ -218,10 +210,8 @@ fn run(args: &[String]) -> Result<(), String> {
             let of = |flag| flags.iter().rfind(|f| f.0 == flag).map(|f| f.1);
             mcp::serve(of("--out"), of(SAMPLES))
         }
-        "help" | "--help" | "-h" => {
-            println!("{HELP}");
-            Ok(())
-        }
+        "help" | "--help" | "-h" => print(HELP),
+        "--version" | "-V" => print(concat!("autosynth ", env!("CARGO_PKG_VERSION"))),
         other => Err(format!("there is no command {other}\n\n{HELP}")),
     }
 }
@@ -285,8 +275,17 @@ fn pretty(v: &Value) -> Result<String, String> {
 }
 
 fn show(v: &Value) -> Result<(), String> {
-    println!("{}", pretty(v)?);
-    Ok(())
+    print(&pretty(v)?)
+}
+
+/// Writes a text and a line end. A reader that has seen enough, such as `head`,
+/// is no error.
+fn print(text: &str) -> Result<(), String> {
+    let mut out = std::io::stdout().lock();
+    match writeln!(out, "{text}").and_then(|()| out.flush()) {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => Err(format!("stdout: {e}")),
+        _ => Ok(()),
+    }
 }
 
 fn sound(x: &Rendered) -> Sound<'_> {
@@ -306,128 +305,6 @@ fn told(file: &str, took: f64, x: &Rendered) -> Value {
 fn write(file: &str, x: &Rendered) -> Result<(), String> {
     std::fs::write(file, wav::to_bytes(x.rate, &x.left, &x.right))
         .map_err(|e| format!("{file}: {e}"))
-}
-
-/// The most this process has held, where the system says so.
-fn held_mb() -> Option<f64> {
-    let s = std::fs::read_to_string("/proc/self/status").ok()?;
-    let line = s.lines().find(|l| l.starts_with("VmHWM"))?;
-    let kb: f64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kb / 1024.0)
-}
-
-/// A preset over 16 bars: its phrase again and again.
-fn sixteen(id: &str) -> Result<Patch, String> {
-    let mut p = presets::get(id).ok_or("no preset")?.patch().map_err(said)?;
-    let long = p.performance.total_beats();
-    let notes = p.performance.notes.clone();
-    p.performance.beats = None;
-    p.performance.bars = Some(16);
-    p.performance.automation.clear();
-    p.performance.notes.clear();
-    for k in 0..64 / long {
-        for n in &notes {
-            let mut n = n.clone();
-            n.bar += k * long / 4;
-            p.performance.notes.push(n);
-        }
-    }
-    Ok(p)
-}
-
-/// Close to the most that is let through: 8 voices of four oscillators with
-/// five copies each at 4x, through two ladders, a chorus and a room.
-fn heavy() -> Result<Patch, String> {
-    let mut nodes: Vec<Value> = (0..4)
-        .map(|k| {
-            json!({"id": format!("o{k}"), "type": "osc",
-            "params": {"wave": "saw", "unison": 5, "detune_cents": 6 * k + 5}})
-        })
-        .collect();
-    nodes.extend([
-        json!({"id": "f", "type": "ladder", "inputs": {"in": ["o0", "o1", "o2", "o3"]},
-            "params": {"cutoff_hz": 2000, "resonance": 0.5}}),
-        json!({"id": "g", "type": "ladder", "inputs": {"in": "f"}, "params": {"cutoff_hz": 6000}}),
-        json!({"id": "e", "type": "adsr", "params": {"release_ms": 800}}),
-        json!({"id": "v", "type": "amp", "inputs": {"in": "g", "gain": "e"}, "params": {"level_db": -30}}),
-    ]);
-    let notes: Vec<Value> = (0..16)
-        .flat_map(|bar| {
-            [1, 3, 5, 7, 8, 10]
-                .map(|d| json!({"bar": bar, "beat": 0, "length_beats": 3.5, "degree": d}))
-        })
-        .collect();
-    Patch::from_json(&json!({
-        "instrument": {"voice": {"polyphony": 8}, "voice_nodes": nodes, "voice_out": "v",
-            "shared_nodes": [
-                {"id": "c", "type": "chorus", "inputs": {"in": "voices"}},
-                {"id": "r", "type": "reverb", "inputs": {"in": "c"}}],
-            "out": "r", "oversample": 4},
-        "performance": {"bars": 16, "bpm": 132, "key": {"root": "A", "mode": "minor"}, "notes": notes}
-    }))
-    .map_err(said)
-}
-
-fn bench(r: &Registry, runs: usize) -> Result<(), String> {
-    let part = Options {
-        window: Some((8.0, 8.0)),
-        ..Options::default()
-    };
-    let whole = Options::default();
-    let mut series = Vec::new();
-    let bass = sixteen("pulse_bass")?;
-    let e = Explore {
-        count: 8,
-        vary: vec!["macro.*".into()],
-        amount: 0.6,
-        seed: 1,
-    };
-    for s in bass.explore(r, &e, &[]).map_err(said)? {
-        series.push(bass.with(&s, &[]).map_err(said)?.0);
-    }
-    let cases: Vec<(&str, Vec<Patch>, &Options)> = vec![
-        ("2 bars of a mono bass", vec![bass.clone()], &part),
-        ("2 bars of a pad", vec![sixteen("evolving_pad")?], &part),
-        ("16 bars of a mono bass", vec![bass], &whole),
-        ("16 bars of a sequence", vec![sixteen("sequence")?], &whole),
-        ("16 bars of a pad", vec![sixteen("evolving_pad")?], &whole),
-        ("16 bars of a heavy patch", vec![heavy()?], &whole),
-        ("8 variants, 2 bars each", series, &part),
-    ];
-    println!(
-        "{} runs each, one thread, 48 kHz; the median and the slowest",
-        runs.max(1)
-    );
-    println!("| Case | Audio s | Render s | Slowest s | Render / audio | Estimate s | Memory MB |");
-    println!("| --- | ---: | ---: | ---: | ---: | ---: | ---: |");
-    for (name, patches, o) in cases {
-        let mut times = Vec::new();
-        let (mut audio, mut guess, mut memory) = (0.0, 0.0, 0u64);
-        for run in 0..runs.max(1) {
-            let t = Instant::now();
-            for p in &patches {
-                let x = p.plan(r).and_then(|p| p.render(o)).map_err(said)?;
-                if run == 0 {
-                    audio += x.left.len() as f64 / f64::from(x.rate);
-                    guess += x.report.cost.estimated_seconds;
-                    memory = memory.max(x.report.cost.memory_bytes);
-                }
-            }
-            times.push(t.elapsed().as_secs_f64());
-        }
-        times.sort_by(f64::total_cmp);
-        let mid = times[times.len() / 2];
-        println!(
-            "| {name} | {audio:.1} | {mid:.3} | {:.3} | {:.3} | {guess:.2} | {:.0} |",
-            times[times.len() - 1],
-            mid / audio,
-            memory as f64 / 1e6
-        );
-    }
-    if let Some(mb) = held_mb() {
-        println!("\nThe most the process held: {mb:.0} MB");
-    }
-    Ok(())
 }
 
 #[cfg(test)]
