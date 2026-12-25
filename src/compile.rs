@@ -12,12 +12,15 @@
 //! 5. the sum is held inside the parameter's range.
 
 use crate::issue::{closest, Issues, Rejected};
-use crate::patch::{limits, midi_hz, pitch, EnvPoint, Instrument, Node, Partial, Performance};
+use crate::patch::{
+    limits, midi_hz, pitch, EnvPoint, Instrument, Node, NoteName, Partial, Performance, Zone,
+};
 use crate::registry::{
-    valid_id, Ends, Holds, ModuleDef, Moves, Reach, Registry, Scale, Scope, Setting, Signal, BLOCK,
+    valid_id, Ends, Holds, ModuleDef, Moves, Placed, Reach, Registry, Scale, Scope, Setting,
+    Signal, BLOCK,
 };
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The control signals of the note itself.
 pub(crate) const NOTE_SOURCES: &[&str] = &[
@@ -111,6 +114,12 @@ pub(crate) struct NodePlan<'r> {
     pub audio: Vec<bool>,
     /// Whether a note of the performance has a `bend` or a `string`.
     pub bends: bool,
+    /// The lowest and the highest pitch of the performance in Hz.
+    pub hz: (f64, f64),
+    /// The lowest and the highest bend, as ratios.
+    pub bent: (f64, f64),
+    /// Whether a voice can go from one note to another.
+    pub wanders: bool,
 }
 
 impl NodePlan<'_> {
@@ -124,6 +133,10 @@ impl NodePlan<'_> {
             beat,
             inputs: &self.in_channels,
             note_hz: midi_hz(60.0),
+            hz: self.hz,
+            bent: self.bent,
+            wanders: self.wanders,
+            key: None,
             rate: 48_000.0,
         }
     }
@@ -281,6 +294,8 @@ impl<'r> Plan<'r> {
         std::mem::take(&mut is).finish()?;
         let overridden = plan.overridden();
         plan.notices.extend(overridden);
+        let uncovered = plan.uncovered();
+        plan.notices.extend(uncovered);
         Ok(plan)
     }
 
@@ -289,6 +304,11 @@ impl<'r> Plan<'r> {
     fn place(&mut self, is: &mut Issues, nodes: Vec<Named<'_, 'r>>, order: &[usize]) {
         let beat = self.beat();
         let bends = !self.bends.is_empty() || self.notes.iter().any(|n| n.string.is_some());
+        let keys = span(self.notes.iter().map(|n| f64::from(n.midi)));
+        let bent = span(self.bends.iter().flatten().map(|p| p.value).chain([0.0]));
+        let bent = ((bent.0 / 12.0).exp2(), (bent.1 / 12.0).exp2());
+        let hz = (midi_hz(keys.0) * bent.0, midi_hz(keys.1) * bent.1);
+        let wanders = self.instrument.voice.glide_ms > 0.0 || self.ties();
         let find = |id: &str| nodes.iter().position(|n| n.node.id == id);
         let buses = &self.instrument.voice_buses;
         let mut outputs = vec![("instrument.voice_out".into(), &self.instrument.voice_out)];
@@ -515,6 +535,9 @@ impl<'r> Plan<'r> {
                 moving,
                 audio,
                 bends,
+                hz,
+                bent,
+                wanders,
             };
             if n.def.output == Signal::Audio {
                 plan.channels = (n.def.channels)(&plan.reach(beat)).clamp(1, 2);
@@ -553,6 +576,29 @@ impl<'r> Plan<'r> {
         }
         let out = |x: f64| (if p.log { x.exp2() } else { x }).clamp(p.min, p.max);
         (out(lo), out(hi))
+    }
+
+    /// The notes that no zone of a sampler takes.
+    fn uncovered(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for n in &self.voice {
+            for s in &n.settings {
+                let Setting::Zones(z) = s else { continue };
+                let silent = |k: &&NotePlan| !z.iter().any(|z| z.zone.takes(k.midi, k.velocity));
+                let lost: Vec<&NotePlan> = self.notes.iter().filter(silent).collect();
+                if let Some(k) = lost.first() {
+                    out.push(format!(
+                        "{}: no zone takes {} of {} notes, the first {} at velocity {}: they are silent here",
+                        n.id,
+                        lost.len(),
+                        self.notes.len(),
+                        String::from(NoteName(k.midi)),
+                        k.velocity
+                    ));
+                }
+            }
+        }
+        out
     }
 
     /// Seconds of one beat.
@@ -640,8 +686,10 @@ impl<'r> Plan<'r> {
 
     /// The heard outputs that nothing ends.
     pub(crate) fn endless(&self) -> Vec<&str> {
-        let ends = self.ends(1.0, 60, false);
-        let endless = self.taps.iter().filter(|&&k| ends[k].is_infinite());
+        let keys: BTreeSet<i32> = self.notes.iter().map(|n| n.midi).collect();
+        let ends: Vec<Vec<f64>> = keys.iter().map(|k| self.ends(1.0, *k, false)).collect();
+        let endless = |k: &&usize| ends.iter().any(|e| e[**k].is_infinite());
+        let endless = self.taps.iter().filter(endless);
         endless.map(|&k| self.voice[k].id.as_str()).collect()
     }
 
@@ -659,6 +707,11 @@ impl<'r> Plan<'r> {
         for n in &self.voice {
             let mut reach = n.reach(beat);
             reach.note_hz = midi_hz(f64::from(midi));
+            // Else any key can have started the voice.
+            if !n.wanders {
+                reach.key = Some(midi);
+                reach.hz = (reach.note_hz * n.bent.0, reach.note_hz * n.bent.1);
+            }
             let of = |s: &Src| match *s {
                 Src::Node(k) => ends[k],
                 Src::Note(4) => held,
@@ -705,7 +758,7 @@ fn default_of(h: &Holds) -> Value {
             .iter()
             .map(|(a, v)| json!({"at": a, "value": v}))
             .collect(),
-        Holds::Partials => json!([]),
+        Holds::Partials | Holds::Zones => json!([]),
     }
 }
 
@@ -1047,7 +1100,7 @@ fn read_node<'a, 'r>(
     let mut params = Vec::new();
     for p in &def.params {
         let at = format!("{path}.params.{}", p.id);
-        let (s, plan) = read_param(is, at, node.params.get(p.id), &p.holds, p.moves);
+        let (s, plan) = read_param(is, reg, at, node.params.get(p.id), &p.holds, p.moves);
         settings.push(s);
         params.push(plan);
     }
@@ -1064,6 +1117,7 @@ fn read_node<'a, 'r>(
 
 fn read_param(
     is: &mut Issues,
+    reg: &Registry,
     at: String,
     given: Option<&Value>,
     holds: &Holds,
@@ -1155,7 +1209,98 @@ fn read_param(
             }
             (Setting::Partials(x), None)
         }
+        Holds::Zones => {
+            let mut x = Vec::new();
+            match crate::patch::from_value::<Vec<Zone>>(&at, given.unwrap_or(&json!([]))) {
+                Ok(z) => x = place_zones(is, reg, &at, z),
+                Err(e) => is.0.extend(e.issues),
+            }
+            (Setting::Zones(x.into()), None)
+        }
     }
+}
+
+/// Checks zones and finds their recordings.
+fn place_zones(is: &mut Issues, reg: &Registry, at: &str, zones: Vec<Zone>) -> Vec<Placed> {
+    if zones.is_empty() || zones.len() > limits::ZONES {
+        is.allowed(
+            at,
+            format!("{} zones", zones.len()),
+            format!("1 to {}", limits::ZONES),
+        );
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    // A recording that is missing is told once.
+    let mut told = BTreeSet::new();
+    for (i, zone) in zones.into_iter().enumerate() {
+        let at = |field: &str| format!("{at}[{i}].{field}");
+        is.range(
+            at("tune_cents"),
+            zone.tune_cents,
+            Zone::TUNE_CENTS.0,
+            Zone::TUNE_CENTS.1,
+        );
+        is.range(
+            at("level_db"),
+            zone.level_db,
+            Zone::LEVEL_DB.0,
+            Zone::LEVEL_DB.1,
+        );
+        if zone.keys.is_some_and(|[a, b]| a > b) {
+            is.allowed(
+                at("keys"),
+                "the first key is above the second",
+                "[lowest, highest]",
+            );
+        }
+        let [a, b] = zone.velocity;
+        if !(0.0 <= a && a < b && b <= 1.0) {
+            is.allowed(
+                at("velocity"),
+                format!("{a} to {b} is no range"),
+                "[above, up to], from 0 to 1, the first below the second",
+            );
+        }
+        if !crate::sample::plain(&zone.sample) {
+            is.allowed(
+                at("sample"),
+                format!(
+                    "{:?} cannot name a sample",
+                    zone.sample.chars().take(60).collect::<String>()
+                ),
+                crate::sample::NAME,
+            );
+            continue;
+        }
+        let sample = match reg.samples.find(&zone.sample) {
+            Ok(s) => s,
+            Err((problem, allowed)) => {
+                if told.insert(zone.sample) {
+                    is.allowed(at("sample"), problem, allowed);
+                }
+                continue;
+            }
+        };
+        if let Some(l) = zone.looped {
+            let frames = sample.frames();
+            if l.start >= l.end || l.end as usize > frames {
+                is.allowed(
+                    at("loop"),
+                    format!("{} to {} is no part of {frames} frames", l.start, l.end),
+                    format!("0 <= start < end <= {frames}"),
+                );
+            } else if l.crossfade > l.start.min(l.end - l.start) {
+                is.allowed(
+                    at("loop.crossfade"),
+                    format!("{} frames are not there to fade", l.crossfade),
+                    format!("0 to {}", l.start.min(l.end - l.start)),
+                );
+            }
+        }
+        out.push(Placed { zone, sample });
+    }
+    out
 }
 
 fn check_partials(is: &mut Issues, at: &str, p: &[Partial]) {

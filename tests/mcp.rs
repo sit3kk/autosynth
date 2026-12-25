@@ -661,3 +661,62 @@ fn the_patches_of_the_skill_pass_and_stay_under_full_scale() {
     }
     c.close();
 }
+
+#[test]
+fn recordings_come_from_the_folder_the_server_was_given() {
+    let d = folder("samples");
+    let kit = d.join("kit");
+    std::fs::create_dir(&kit).unwrap();
+    let wave: Vec<f32> = (0..9600).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+    std::fs::write(
+        kit.join("kick.wav"),
+        autosynth::wav::to_bytes(48_000, &wave, &wave),
+    )
+    .unwrap();
+    std::fs::write(d.join("out.wav"), "").unwrap();
+    let patch = |name: &str| {
+        json!({"instrument": {"voice_nodes": [{"id": "s", "type": "sampler",
+            "params": {"zones": [{"sample": name}]}}], "voice_out": "s"},
+        "performance": {"beats": 2, "bpm": 120, "notes": [
+            {"bar": 0, "beat": 0, "length_beats": 1, "note": "C4"}]}})
+    };
+    let mut c = Client::new(&d, &["--samples", "kit"]);
+    c.ask("initialize", json!({"protocolVersion": "2025-11-25"}));
+    let all = c.good("list_modules", json!({}));
+    assert_eq!(all["samples"], json!({"count": 1, "names": ["kick.wav"]}));
+    let ok = json!({"patch": patch("kick.wav"), "file": "a.wav"});
+    c.good("render_patch", ok);
+    let good = c.good("check_patch", json!({"patch": patch("kick.wav")}));
+    assert_eq!(good["ok"], true, "{good}");
+    for name in ["../out.wav", "snare.wav"] {
+        let r = c.good("check_patch", json!({"patch": patch(name)}));
+        assert_eq!(r["ok"], false);
+        let i = &r["issues"][0];
+        assert_eq!(
+            i["path"],
+            "instrument.voice_nodes[0].params.zones[0].sample"
+        );
+        assert!(i["problem"].as_str().unwrap().contains(name), "{i}");
+        c.bad("audit_patch", json!({"patch": patch(name)}));
+    }
+    // No call can name another folder.
+    let args = json!({"patch": patch("kick.wav"), "samples": "/"});
+    assert_eq!(c.bad("check_patch", args)["path"], "samples");
+    c.close();
+
+    std::fs::write(d.join("p.json"), patch("kick.wav").to_string()).unwrap();
+    cli(&d, &["render", "p.json", "b.wav", "--samples", "kit"]);
+    let read = |f: &str| std::fs::read(d.join(f)).unwrap();
+    assert!(
+        read("autosynth-out/a.wav") == read("b.wav"),
+        "the files differ"
+    );
+    cli(&d, &["check", "p.json", "--samples", "kit"]);
+
+    let mut c = Client::ready(&d);
+    assert!(c.good("list_modules", json!({}))["samples"].is_null());
+    let r = c.good("check_patch", json!({"patch": patch("kick.wav")}));
+    let allowed = r["issues"][0]["allowed"].as_str().unwrap();
+    assert!(allowed.contains("--samples DIR"), "{r}");
+    c.close();
+}

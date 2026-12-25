@@ -39,6 +39,40 @@ On `pluck`, with the note fields above:
 - A finger that lifts: a `mute` of 0.7 and a route from `note.gate` to it with an `amount` of -0.7, so the hand comes down when the note ends.
 - Pick or finger: `hardness` and `pick`; for the noise of either, a `noise` with a short `adsr` beside the string.
 
+## Samples
+A `sampler` plays recordings. A patch only names them: whoever renders gives the folder, `--samples DIR` for `check`, `audit`, `render`, `variants` and `mcp`. A name is one file of that folder, never a path. Mono or stereo WAV of 16, 24 or 32-bit integers or 32-bit floats, 8 to 192 kHz, up to 12 million frames; 256 MB for a patch, at 4 bytes a sample.
+
+```json
+{
+  "instrument": {
+    "voice": {"mode": "poly", "polyphony": 8},
+    "voice_nodes": [
+      {"id": "keys", "type": "sampler", "params": {"zones": [
+        {"sample": "C3 soft.wav", "root": "C3", "keys": ["C1", "F3"], "velocity": [0, 0.6]},
+        {"sample": "C3 hard.wav", "root": "C3", "keys": ["C1", "F3"], "velocity": [0.6, 1]},
+        {"sample": "C4.wav", "root": "C4", "keys": ["F#3", "C7"], "tune_cents": -4, "level_db": -2,
+         "loop": {"start": 48000, "end": 96000, "crossfade": 4800}}
+      ]}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1, "sustain": 1, "release_ms": 300}},
+      {"id": "vca", "type": "amp", "inputs": {"in": "keys", "gain": "env"}, "params": {"level_db": -6}}
+    ],
+    "voice_out": "vca"
+  },
+  "performance": {"bars": 1, "bpm": 100, "notes": [
+    {"bar": 0, "beat": 0, "length_beats": 1, "note": "C3", "velocity": 0.5},
+    {"bar": 0, "beat": 1, "length_beats": 1, "note": "E3", "velocity": 0.9},
+    {"bar": 0, "beat": 2, "length_beats": 2, "note": "G4"}
+  ]}
+}
+```
+
+- A zone needs only `sample`. `root` is the key that plays it as it was recorded (`C4`). `keys` is the lowest and the highest key, `velocity` above the first number and up to the second; left out, every note plays it.
+- A note plays one zone. When several take it, `repeat` chooses: `round` takes them in turn, counted for each key from the start of the performance, `random` goes by `note.random`. Layers that sound together are two `sampler` nodes. A note that no zone takes is silent and gives a notice.
+- Drums: a zone for each key, `keys` and `root` the same, and `voice_out` the sampler itself: a hit plays to its end, at most 30 s after the note. Behind an `amp` with an `adsr` it is held and released.
+- `loop` counts frames of the file, `end` is the frame after the last; `crossfade` frames before `end` fade into those before `start`. It goes on through the release, so it needs an `amp` with an `adsr`.
+- Velocity only chooses the zone: for loudness, route it to the `amp`. The key chooses once, at the attack: a bend, a glide or a tied note moves the pitch of the recording that plays.
+- A start inside the sound, or on a loud first frame, fades in over 1 ms; a loud last frame fades out over 2 ms. Loop points inside the file are not read.
+
 ## Locks
 `autosynth variants PATCH DIR --vary WHAT --lock WHAT` keeps what it locks: a path (`filt.cutoff_hz`, `macro.Decay`, `notes[0].degree`, `voice.glide_ms`, `bpm`), all of a node (`filt.*`), or a group:
 

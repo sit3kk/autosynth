@@ -9,6 +9,7 @@
 use crate::told;
 use autosynth::audit::audit_until;
 use autosynth::patch::from_value;
+use autosynth::sample::names_in;
 use autosynth::variant::Patch;
 use autosynth::{presets, wav, Issue, Options, Registry, Rejected, FORMAT};
 use serde::Deserialize;
@@ -43,18 +44,26 @@ audit_patch for what is likely wrong with the sound, \
 render_patch for a WAV file and its measurements.";
 
 /// Answers until the input ends and the calls that came in are done.
-pub fn serve(out: Option<&str>) -> Result<(), String> {
+pub fn serve(out: Option<&str>, samples: Option<&str>) -> Result<(), String> {
     let folder = Folder {
         path: PathBuf::from(out.unwrap_or(FOLDER)),
     };
+    let samples = samples.map(PathBuf::from);
+    if let Some(dir) = &samples {
+        names_in(dir)?;
+    }
     let running = Running::default();
     std::thread::scope(|s| {
         let (calls, waiting) = sync_channel::<Call>(MOST_WAITING);
         let running = &running;
         s.spawn(move || {
-            let registry = Registry::standard();
+            let mut tools = Tools {
+                registry: Registry::standard(),
+                folder,
+                samples,
+            };
             for call in waiting {
-                let done = catch_unwind(AssertUnwindSafe(|| call.run(&registry, &folder)));
+                let done = catch_unwind(AssertUnwindSafe(|| call.run(&mut tools)));
                 running.remove(&call.stop);
                 match done {
                     Ok(Some(result)) => send(&reply(&call.id, call.modern, result)),
@@ -515,6 +524,33 @@ impl Given {
     }
 }
 
+/// What the calls work with.
+struct Tools {
+    registry: Registry,
+    folder: Folder,
+    /// The folder of the recordings.
+    samples: Option<PathBuf>,
+}
+
+impl Tools {
+    /// The registry with the recordings a patch names.
+    fn registry(&mut self, p: &Patch) -> Result<&Registry, Rejected> {
+        if let Some(dir) = &self.samples {
+            let read = self.registry.read_samples(dir, &p.instrument);
+            read.map_err(no_samples)?;
+        }
+        Ok(&self.registry)
+    }
+}
+
+fn no_samples(e: String) -> Rejected {
+    issue(
+        "samples",
+        e,
+        "a folder that can be read; the server takes one as --samples",
+    )
+}
+
 struct Call {
     id: Value,
     modern: bool,
@@ -529,16 +565,16 @@ impl Call {
     }
 
     /// The result of the tool; none when the client gave it up.
-    fn run(&self, r: &Registry, folder: &Folder) -> Option<Value> {
+    fn run(&self, t: &mut Tools) -> Option<Value> {
         if self.stopped() {
             return None;
         }
         let done = match self.tool {
-            Tool::List => self.list(r).map(Some),
-            Tool::Describe => self.describe(r).map(Some),
-            Tool::Check => self.check(r).map(Some),
-            Tool::Audit => self.audit(r),
-            Tool::Render => self.render(r, folder),
+            Tool::List => self.list(t).map(Some),
+            Tool::Describe => self.describe(&t.registry).map(Some),
+            Tool::Check => self.check(t).map(Some),
+            Tool::Audit => self.audit(t),
+            Tool::Render => self.render(t),
         };
         match done {
             Ok(v) => v.map(told_as),
@@ -546,10 +582,17 @@ impl Call {
         }
     }
 
-    fn list(&self, r: &Registry) -> Result<Value, Rejected> {
+    fn list(&self, t: &Tools) -> Result<Value, Rejected> {
         let Nothing {} = from_value("", &self.args)?;
         let presets: Vec<Value> = presets::PRESETS.iter().map(presets::Preset::line).collect();
-        Ok(json!({"modules": r.catalog(), "presets": presets}))
+        let mut all = json!({"modules": t.registry.catalog(), "presets": presets});
+        if let Some(dir) = &t.samples {
+            let mut names = names_in(dir).map_err(no_samples)?;
+            all["samples"] = json!({"count": names.len()});
+            names.truncate(MOST_LISTED);
+            all["samples"]["names"] = json!(names);
+        }
+        Ok(all)
     }
 
     fn describe(&self, r: &Registry) -> Result<Value, Rejected> {
@@ -572,25 +615,26 @@ impl Call {
         ))
     }
 
-    fn check(&self, r: &Registry) -> Result<Value, Rejected> {
+    fn check(&self, t: &mut Tools) -> Result<Value, Rejected> {
         let given: Given = from_value("", &self.args)?;
         let checked = given.read().and_then(|p| {
-            let plan = p.plan(r)?;
+            let plan = p.plan(t.registry(&p)?)?;
             let cost = plan.cost(&Options::default())?;
             Ok(json!({"ok": true, "issues": [], "notices": plan.notices(), "cost": cost}))
         });
         Ok(checked.unwrap_or_else(|e| json!({"ok": false, "issues": e.issues})))
     }
 
-    fn audit(&self, r: &Registry) -> Result<Option<Value>, Rejected> {
+    fn audit(&self, t: &mut Tools) -> Result<Option<Value>, Rejected> {
         let given: Given = from_value("", &self.args)?;
-        let done = audit_until(&given.read()?, r, &|| self.stopped())?;
+        let p = given.read()?;
+        let done = audit_until(&p, t.registry(&p)?, &|| self.stopped())?;
         Ok(done.map(|a| json!(a)))
     }
 
-    fn render(&self, r: &Registry, folder: &Folder) -> Result<Option<Value>, Rejected> {
+    fn render(&self, tools: &mut Tools) -> Result<Option<Value>, Rejected> {
         let a: Render = from_value("", &self.args)?;
-        let file = folder.file(&a.file)?;
+        let file = tools.folder.file(&a.file)?;
         let given = Given {
             patch: a.patch,
             preset: a.preset,
@@ -601,19 +645,24 @@ impl Call {
         o.window = a.part.map(|p| (p.from_beat, p.beats));
         let t = Instant::now();
         let p = given.read()?;
-        let Some(x) = p.plan(r)?.render_until(&o, &|| self.stopped())? else {
+        let plan = p.plan(tools.registry(&p)?)?;
+        let Some(x) = plan.render_until(&o, &|| self.stopped())? else {
             return Ok(None);
         };
         let took = t.elapsed().as_secs_f64();
         if self.stopped() {
             return Ok(None);
         }
-        folder.write(&file, &wav::to_bytes(x.rate, &x.left, &x.right))?;
+        tools
+            .folder
+            .write(&file, &wav::to_bytes(x.rate, &x.left, &x.right))?;
         Ok(Some(told(&file.to_string_lossy(), took, &x)))
     }
 }
 
 const MOST_NAME: usize = 100;
+/// Names of recordings that list_modules gives.
+const MOST_LISTED: usize = 500;
 
 /// The one place where files are made.
 struct Folder {

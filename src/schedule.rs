@@ -28,6 +28,8 @@ pub(crate) struct NoteOn {
     pub random: u64,
     /// Its place in [`Plan::bends`].
     pub bend: Option<usize>,
+    /// How many notes on this key came before it.
+    pub nth: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -68,6 +70,7 @@ struct Timed {
     held: i64,
     n: NotePlan,
     random: u64,
+    nth: u32,
 }
 
 /// Lays out the voices of a plan for an engine rate and a length in frames.
@@ -105,6 +108,7 @@ fn timed(plan: &Plan, rate: f64, frames: i64) -> Vec<Timed> {
     let per_beat = plan.beat() * rate;
     let seed = mix64(u64::from(plan.performance.seed) ^ 0xA570_551D);
     let mut notes: Vec<Timed> = Vec::with_capacity(plan.notes.len());
+    let mut struck: BTreeMap<i32, u32> = BTreeMap::new();
     for n in &plan.notes {
         let start = ((n.start * per_beat).round() as i64).min(frames - 1);
         let held = ((n.length * per_beat).round() as i64).clamp(1, frames);
@@ -118,11 +122,15 @@ fn timed(plan: &Plan, rate: f64, frames: i64) -> Vec<Timed> {
             .count() as u64;
         let when = mix64((n.start * 65536.0).round() as u64);
         let random = mix64(seed ^ when ^ mix64((n.midi as u64) << 32 | twin));
+        let count = struck.entry(n.midi).or_default();
+        let nth = *count;
+        *count += 1;
         notes.push(Timed {
             start,
             held,
             n: *n,
             random,
+            nth,
         });
     }
     notes
@@ -153,6 +161,7 @@ fn on(n: &Timed, retrigger: bool, glide: bool) -> What {
         glide,
         random: n.random,
         bend: n.n.bend,
+        nth: n.nth,
     })
 }
 

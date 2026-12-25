@@ -40,5 +40,5 @@
 | Audio-rate modulation of more than `cutoff_hz` | Aliases under −70 dBc |
 | Wavetable import | 1 LU between frames |
 | 12 reference instruments | Blind listening test |
-| Sampler, granular and spectral sources | Pitch within 0.1 cent |
+| Granular and spectral sources | Pitch within 0.1 cent |
 | Macro sensitivity and search towards a target | Half the distance in 64 previews |

@@ -23,6 +23,7 @@ A render comes with measures, not with a verdict. `audit` is the one part that j
 | Check it and make the plan | `src/compile.rs`, errors in `src/issue.rs` |
 | Tell of settings that change nothing | `src/overridden.rs` |
 | Define the modules: parameters, ports, cost | `src/registry.rs`, `src/modules/` |
+| Read recordings, by name from a folder | `src/sample.rs` |
 | Convolve with a long response | `src/convolve.rs` |
 | Turn notes into voices | `src/schedule.rs` |
 | Estimate the cost, run voices, shared graph and guard, make up for latency | `src/render.rs` |

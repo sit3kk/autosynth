@@ -696,7 +696,7 @@ impl Axis {
                 let on = now.and_then(Value::as_bool).unwrap_or(*default);
                 choice(vec![json!(false), json!(true)], usize::from(on), path)
             }
-            Holds::Points { .. } | Holds::Partials => return None,
+            Holds::Points { .. } | Holds::Partials | Holds::Zones => return None,
         })
     }
 

@@ -33,6 +33,8 @@ pub mod limits {
     pub const POINTS: usize = 512;
     /// Partials of one source.
     pub const PARTIALS: usize = 64;
+    /// Zones of one sampler.
+    pub const ZONES: usize = 512;
     /// Notes.
     pub const NOTES: usize = 1024;
     /// The highest `string` of a note.
@@ -398,6 +400,103 @@ pub struct Partial {
     /// How long it rings, to -60 dB, in place of what the module gives it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decay_s: Option<f64>,
+}
+
+/// A key by its name: `C4`, `F#2`, `Bb3`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct NoteName(pub i32);
+
+impl TryFrom<String> for NoteName {
+    type Error = String;
+
+    fn try_from(s: String) -> Result<Self, String> {
+        let wrong = || format!("\"{s}\" is not a note name such as C4, F#2 or Bb3");
+        named(&s).map(NoteName).ok_or_else(wrong)
+    }
+}
+
+impl From<NoteName> for String {
+    fn from(k: NoteName) -> String {
+        const NAMES: [&str; 12] = [
+            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+        ];
+        let name = NAMES[k.0.rem_euclid(12) as usize];
+        format!("{name}{}", k.0.div_euclid(12) - 1)
+    }
+}
+
+/// One zone of a sampler's `zones` parameter: a recording and the notes that
+/// play it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Zone {
+    /// The name of the recording.
+    pub sample: String,
+    /// The key that plays it as it was recorded.
+    #[serde(default = "Zone::c4")]
+    pub root: NoteName,
+    /// Fine tuning.
+    #[serde(default)]
+    pub tune_cents: f64,
+    /// The lowest and the highest key; every key when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<[NoteName; 2]>,
+    /// The velocities: above the first, up to the second. A first of 0 takes
+    /// 0 in.
+    #[serde(default = "Zone::any")]
+    pub velocity: [f64; 2],
+    /// Its level.
+    #[serde(default)]
+    pub level_db: f64,
+    /// What is repeated while the voice sounds.
+    #[serde(default, rename = "loop", skip_serializing_if = "Option::is_none")]
+    pub looped: Option<ZoneLoop>,
+}
+
+/// The loop of a zone, in frames of the recording.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ZoneLoop {
+    /// The first frame.
+    pub start: u32,
+    /// The frame after the last.
+    pub end: u32,
+    /// Frames before `end` that fade into those before `start`.
+    #[serde(default)]
+    pub crossfade: u32,
+}
+
+impl Zone {
+    /// Range of `tune_cents`.
+    pub const TUNE_CENTS: (f64, f64) = (-1200.0, 1200.0);
+    /// Range of `level_db`.
+    pub const LEVEL_DB: (f64, f64) = (-60.0, 24.0);
+
+    fn c4() -> NoteName {
+        NoteName(60)
+    }
+
+    fn any() -> [f64; 2] {
+        [0.0, 1.0]
+    }
+
+    /// Whether a key plays it, at some velocity.
+    pub(crate) fn on(&self, key: i32) -> bool {
+        self.keys.is_none_or(|[a, b]| (a.0..=b.0).contains(&key))
+    }
+
+    /// Whether a note plays it.
+    pub(crate) fn takes(&self, key: i32, velocity: f64) -> bool {
+        let [a, b] = self.velocity;
+        self.on(key) && velocity <= b && (velocity > a || a == 0.0)
+    }
+
+    /// Frames of the recording in a second of the note, for one of `rate`.
+    pub(crate) fn speed(&self, rate: f64, hz: f64, tune_st: f64) -> f64 {
+        let root = midi_hz(f64::from(self.root.0));
+        rate * hz / root * ((tune_st + self.tune_cents * 0.01) / 12.0).exp2()
+    }
 }
 
 impl Partial {

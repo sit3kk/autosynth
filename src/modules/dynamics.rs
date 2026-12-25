@@ -582,6 +582,9 @@ mod tests {
                 starts: false,
                 velocity: 1.0,
                 accent: 0.0,
+                midi: 69,
+                random: 0.0,
+                nth: 0,
             };
             // Four seconds; the slowest gain has a time constant of 2 ms.
             for block in 0..6000 {

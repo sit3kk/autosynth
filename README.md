@@ -21,7 +21,7 @@ Early development: the API, the patch format and the sound can still change.
 
 | | |
 |---|---|
-| Sources | `osc` `wavetable` `additive` `noise` `grains` `pluck` `resonator` |
+| Sources | `osc` `wavetable` `additive` `noise` `grains` `sampler` `pluck` `resonator` |
 | Filters | `filter` `ladder` `svf` `sallen_key` `comb` `formant` `eq` |
 | Colour | `drive` `ring` |
 | Modulation | `adsr` `lfo` `points` |
@@ -74,6 +74,7 @@ autosynth modules ladder
 autosynth check patch.json
 autosynth audit patch.json
 autosynth render patch.json out.wav
+autosynth render drums.json out.wav --samples kit   # the WAV files a sampler names
 autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 ```
 
@@ -99,7 +100,7 @@ autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 | `audit_patch` | What is likely wrong with the sound, and what to change |
 | `render_patch` | A new WAV file and its measurements |
 
-It writes only into the folder of `--out`, `autosynth-out` in the working directory without it, and never replaces a file. Patches come in the call or as the name of a preset; it reads no files.
+It writes only into the folder of `--out`, `autosynth-out` in the working directory without it, and never replaces a file. Patches come in the call or as the name of a preset. It reads no files, except for the WAV files of `--samples DIR`, when that is given: a patch names them, `list_modules` lists them.
 
 For Claude Code, a plugin adds the server and a [skill](plugins/autosynth/skills/write-patch/SKILL.md) on writing patches. It writes to `autosynth-out` in the project.
 

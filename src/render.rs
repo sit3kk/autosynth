@@ -242,6 +242,9 @@ impl Plan<'_> {
                 }
             }
         }
+        // Every voice reads the same recordings.
+        let nodes = self.voice.iter().chain(&self.shared);
+        fixed[1] += crate::sample::bytes(nodes.flat_map(|n| &n.settings)) as f64;
         fixed
     }
 
@@ -272,7 +275,7 @@ impl Plan<'_> {
             return Err(Rejected::one(
                 "instrument",
                 format!(
-                    "the modules would hold about {:.0} MB, over {:.0} MB; lower oversample or the rate, take out a room, or make one smaller or its absorb higher",
+                    "the modules would hold about {:.0} MB, over {:.0} MB; lower oversample or the rate, take out a room, make one smaller or its absorb higher, or use fewer samples",
                     held * 1e-6,
                     MOST_HELD * 1e-6
                 ),
@@ -718,6 +721,9 @@ impl Plan<'_> {
                         };
                         note.velocity = on.velocity;
                         note.accent = on.accent;
+                        note.midi = on.midi;
+                        note.random = 0.5 + 0.5 * random_at(on.random, 7);
+                        note.nth = on.nth;
                         note.gate = true;
                         if on.retrigger {
                             note.on = Some(at > 0);
@@ -915,6 +921,9 @@ fn held() -> NoteNow {
         starts: false,
         velocity: 1.0,
         accent: 0.0,
+        midi: 60,
+        random: 0.0,
+        nth: 0,
     }
 }
 
