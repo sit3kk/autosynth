@@ -337,6 +337,22 @@ pub struct Reach<'a> {
     /// The engine's rate, where the cost or the latency is asked for; else
     /// 48 kHz.
     pub rate: f64,
+    /// What a voice plays, where its cost is asked for.
+    pub sung: Option<Sung>,
+}
+
+/// What a voice plays from one attack to the next or to its end.
+#[derive(Debug, Clone, Copy)]
+pub struct Sung {
+    /// The key that is struck. When [`Reach::wanders`], the pitch may leave
+    /// it.
+    pub key: i32,
+    /// Its velocity.
+    pub velocity: f64,
+    /// For how long it is rendered.
+    pub seconds: f64,
+    /// The oversampling factor.
+    pub oversample: f64,
 }
 
 impl Reach<'_> {
@@ -532,7 +548,8 @@ pub enum Holds {
         /// The `at` and `value` of the default points.
         default: &'static [(f64, f64)],
     },
-    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`.
+    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`,
+    /// `slow_s`, `slow_db`.
     Partials,
     /// A list of zones, each a recording and the notes that play it; at least
     /// one.
@@ -838,7 +855,7 @@ impl ModuleDef {
                     Holds::Partials => {
                         o.insert(
                             "partials".into(),
-                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "most": limits::PARTIALS}),
+                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "slow_s": Partial::DECAY_S, "slow_db": Partial::SLOW_DB, "most": limits::PARTIALS}),
                         );
                         o.insert("default".into(), json!([]));
                     }

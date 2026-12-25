@@ -94,7 +94,7 @@ impl NodePlan<'_> {
             }
         }
         match param {
-            "tilt_db" | "stretch" if on_pitch => over(
+            "tilt_db" | "stretch" | "inharmonicity" if on_pitch => over(
                 "no partial is above or below the pitch",
                 "raise `count`, or give `partials` another `ratio`",
             ),
@@ -304,8 +304,10 @@ impl Plan<'_> {
                             )
                             || matches!(
                                 (p.def.id, param.as_str()),
-                                ("additive", "tilt_db" | "stretch" | "detune_cents")
-                                    | ("wavetable", "warp" | "warp_amount")
+                                (
+                                    "additive",
+                                    "tilt_db" | "stretch" | "inharmonicity" | "detune_cents"
+                                ) | ("wavetable", "warp" | "warp_amount")
                             ) && p.unread(param).is_some())
                             && all.any(|d| d.id == param && is_default(d, v))
                     });

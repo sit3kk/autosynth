@@ -11,7 +11,7 @@ use crate::compile::{Base, NodePlan, ParamPlan, Plan, Src};
 use crate::dsp::{db, decimator, mix64, name_key, random_at};
 use crate::issue::Rejected;
 use crate::patch::{limits, midi_hz, EnvPoint, Guard, Tail};
-use crate::registry::{Buf, Io, Module, NoteNow, Setup, Track, Turns, BLOCK, TICK};
+use crate::registry::{Buf, Io, Module, NoteNow, Setup, Sung, Track, Turns, BLOCK, TICK};
 use crate::schedule::{schedule, NoteOn, Schedule, VoicePlan, What};
 use serde::Serialize;
 
@@ -194,27 +194,40 @@ impl Plan<'_> {
         // The first output is in the 12.
         let more = 5.0 * self.taps.len().saturating_sub(1) as f64;
         let bend = if self.bends.is_empty() { 0.0 } else { 13.0 };
-        let voice: f64 =
-            bend + self.voice.iter().map(|n| n.cost(beat, f.rate)).sum::<f64>() + 12.0 + more;
+        let voice = |sung: Sung| -> f64 {
+            let nodes = self.voice.iter().map(|n| n.cost(beat, f.rate, Some(sung)));
+            bend + nodes.sum::<f64>() + 12.0 + more
+        };
         let shared: f64 = self
             .shared
             .iter()
-            .map(|n| n.cost(beat, f.rate))
+            .map(|n| n.cost(beat, f.rate, None))
             .sum::<f64>()
             + 4.0;
         let global: f64 = self
             .globals
             .iter()
-            .map(|n| n.cost(beat, f.rate) + 2.0)
+            .map(|n| n.cost(beat, f.rate, None) + 2.0)
             .sum();
         let fixed = self.fixed(f, s);
         let turns = self.voice.iter().chain(&self.shared);
         let turns = turns.filter(|n| n.turns(beat).is_some()).count();
         let lanes = (self.lanes.len() * 20 + turns * 80) as f64;
-        let sung: i64 = s.voices.iter().map(|v| bus.needed(v)).sum();
+        let strikes = |v: &VoicePlan| v.strikes(bus.needed(v));
+        let sung: f64 = (s.voices.iter().flat_map(strikes))
+            .map(|(on, frames)| {
+                frames as f64
+                    * voice(Sung {
+                        key: on.midi,
+                        velocity: on.velocity,
+                        seconds: frames as f64 / f.rate,
+                        oversample: f.over as f64,
+                    })
+            })
+            .sum();
         let ticks = (f.total * f.over / TICK) as f64;
         let ns = fixed[0]
-            + voice * sung as f64
+            + sung
             + shared * bus.shared_frames as f64
             + (global + lanes) * ticks
             + 60.0 * ((f.to - f.from) * f.over) as f64;

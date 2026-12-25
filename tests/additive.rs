@@ -587,3 +587,197 @@ fn the_estimate_grows_with_the_partials() {
     assert!(many - few > 56.0 * 1.2e-9 * 3.9 * 96_000.0, "{few} {many}");
     assert!(cost(json!({"count": 64, "motion_db": 3})) > many);
 }
+
+/// Partials with two decays: some short, some of nearly one, some of nearly
+/// the other.
+fn strings(count: u32) -> Vec<(f64, f64, f64, f64, f64)> {
+    let of = |n: u32| {
+        let k = f64::from(n);
+        let uneven = 1.0 + 0.5 * (k * 2.4).sin();
+        (
+            k * (1.0 + 1e-4 * k * k).sqrt(),
+            -5.0 * k.log2() - 12.0,
+            1.5 * uneven / (1.0 + 0.1 * k),
+            5.0 * uneven / (1.0 + 0.05 * k),
+            -20.0 + 8.0 * (k * 1.7).sin(),
+        )
+    };
+    (1..=count).map(of).collect()
+}
+
+fn listed(list: &[(f64, f64, f64, f64, f64)]) -> Value {
+    let one = |&(ratio, level, fast, slow, under): &(f64, f64, f64, f64, f64)| json!({"ratio": ratio, "level_db": level, "decay_s": fast, "slow_s": slow, "slow_db": under});
+    list.iter().map(one).collect()
+}
+
+/// What is left of a level after a time with two decays.
+fn left(t: f64, (_, level, fast, slow, under): (f64, f64, f64, f64, f64)) -> f64 {
+    let at = |db: f64| 10f64.powf(db / 20.0);
+    let share = at(under);
+    at(level) * ((1.0 - share) * at(-60.0 * t / fast) + share * at(-60.0 * t / slow))
+}
+
+#[test]
+fn a_partial_rings_on_with_its_slow_part() {
+    let list = [
+        (1.0, 0.0, 2.0, 9.0, -21.0),
+        (3.0, -6.0, 0.5, 4.0, -12.0),
+        (7.0, -10.0, 0.3, 2.0, 0.0),
+        (11.0, -10.0, 1.0, 60.0, -30.0),
+    ];
+    for rate in RATES {
+        let x = at_rate(
+            &note("additive", json!({"partials": listed(&list)}), "A4"),
+            rate,
+        );
+        let (one, mut worst) = (unit(rate), 0.0f64);
+        for p in list {
+            for t in [0.1, 0.4, 0.9, 1.7, 3.0] {
+                // Over so short a window the level is that of its middle.
+                let (from, n) = (((t - 0.025) * f64::from(rate)) as usize, rate as usize / 20);
+                let want = 20.0 * left(t, p).log10();
+                if want < -70.0 {
+                    continue;
+                }
+                let got = at_hz(&x[from..from + n], rate, 440.0 * p.0) - one;
+                worst = worst.max((got - want).abs());
+                assert!(
+                    (got - want).abs() < 0.15,
+                    "{rate}, {p:?}, {t} s: {got} dB for {want}"
+                );
+            }
+        }
+        println!("{rate}: {worst:.3} dB off at most");
+    }
+}
+
+#[test]
+fn a_bank_that_drops_partials_is_still_their_sum() {
+    for count in [40, 128] {
+        let list = strings(count);
+        let p = note("additive", json!({"partials": listed(&list)}), "A1");
+        let x = render(&p).left;
+        let mut worst = 0.0f64;
+        for i in (200..x.len() - 1000).step_by(7) {
+            let t = i as f64 / 48_000.0;
+            let one = |p: &(f64, f64, f64, f64, f64)| {
+                (std::f64::consts::TAU * (55.0 * p.0 * t).fract()).sin() * left(t, *p)
+            };
+            // The amp is at -20 dB.
+            let want = 0.1 * list.iter().map(one).sum::<f64>();
+            worst = worst.max((f64::from(x[i]) - want).abs());
+        }
+        println!("{count}: {:.1} dBFS off at most", 20.0 * worst.log10());
+        assert!(worst < 2e-5, "{count}: {worst}");
+    }
+}
+
+#[test]
+fn all_128_partials_are_exact() {
+    let place = |n: u32| (440.0 * f64::from(n), -20.0 * f64::from(n).log10());
+    let mut want: Vec<(f64, f64)> = (1..=40).map(place).collect();
+    want.extend((41..=128).map(place));
+    holds(json!({"count": 128}), &want);
+}
+
+#[test]
+fn a_stiff_string_has_its_partials_apart() {
+    let hz = |key: f64, b: f64, n: u32| {
+        let n = f64::from(n);
+        key * n * ((1.0 + b * n * n) / (1.0 + b)).sqrt()
+    };
+    for b in [1.2e-4, 3.1e-4, 8e-3] {
+        let place = |n| (hz(440.0, b, n), -20.0 * f64::from(n).log10());
+        holds(
+            json!({"inharmonicity": b}),
+            &(1..=32).map(place).collect::<Vec<_>>(),
+        );
+    }
+    // By the key: 1.5 octaves of it for each octave.
+    for (key, f0, b) in [
+        ("C3", 130.812_782_650_299_3, 3e-4 / 1.5f64.exp2()),
+        ("C6", 1_046.502_261_202_394_6, 3e-4 * 3f64.exp2()),
+    ] {
+        let mut p = note("additive", json!({"count": 12, "inharmonicity": 3e-4}), key);
+        p["instrument"]["modulation"] =
+            json!([{"from": "note.key", "to": "x.inharmonicity", "amount": 1.5}]);
+        let x = render(&p).left;
+        for n in 1..=12 {
+            let c = off_pitch(&x[24_000..120_000], 48_000, hz(f0, b, n));
+            assert!(c.abs() < 0.01, "{key}, {n}: {c} cents");
+        }
+    }
+    let none = render(&note("additive", json!({}), "A4")).left;
+    let lowest = note("additive", json!({"inharmonicity": 1e-7}), "A4");
+    assert!(render(&lowest).left == none);
+}
+
+#[test]
+fn dropped_partials_leave_without_a_click_and_come_back() {
+    let list = strings(16);
+    let mut p = note("additive", json!({"partials": listed(&list)}), "A2");
+    p["performance"]["beats"] = json!(24);
+    let x = render(&p).left;
+    // 16 partials up to 1.8 kHz: what is far above them is a click.
+    let peak = |x: &[f32]| x.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+    let high = above(&x[4_800..], 6_000.0);
+    println!("above 6 kHz: {high:.1e} of {:.2}", peak(&x));
+    assert!(high < 1e-3 * peak(&x), "{high}");
+    // It ends by itself, under -100 dB before the amp.
+    let end = x.iter().rposition(|x| *x != 0.0).unwrap();
+    println!("the end is at {:.2} s", end as f64 / 48_000.0);
+    assert!(end < 11 * 48_000 && peak(&x[end - 480..end]) < 4e-6);
+
+    p["instrument"]["voice"] = json!({"mode": "mono"});
+    p["performance"]["notes"] = json!([
+        {"bar": 0, "beat": 0, "length_beats": 2, "note": "A2"},
+        {"bar": 1, "beat": 2, "length_beats": 2, "note": "A2"}
+    ]);
+    let y = render(&p).left;
+    let again = 3 * 48_000;
+    for n in [1, 5, 9, 16] {
+        let hz = 110.0 * list[n - 1].0;
+        let at = |from: usize| at_hz(&y[from + 480..from + 5_280], 48_000, hz);
+        let d = at(again) - at(0);
+        assert!(d.abs() < 1.0, "{n}: {d} dB");
+    }
+}
+
+#[test]
+fn a_part_of_a_bank_that_drops_is_the_whole() {
+    let mut p = note(
+        "additive",
+        json!({"partials": listed(&strings(100)), "phase_mode": "random", "inharmonicity": 1e-4, "motion_db": 6}),
+        "A2",
+    );
+    lane(
+        &mut p,
+        "x.tune_st",
+        5.0,
+        json!([{"beat": 0, "value": 0}, {"beat": 3, "value": 12}, {"beat": 8, "value": 12}]),
+    );
+    let mut o = Options::default();
+    let whole = render_with(&p, &o).left;
+    o.window = Some((3.0, 2.0));
+    let part = render_with(&p, &o).left;
+    assert_eq!(part, whole[72_000..72_000 + part.len()]);
+}
+
+#[test]
+fn the_estimate_leaves_out_what_is_not_heard() {
+    let cost = |params: Value, key: &str| {
+        let p = autosynth::variant::Patch::from_json(&note("additive", params, key)).unwrap();
+        let r = autosynth::Registry::standard();
+        let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
+        c.estimated_seconds
+    };
+    let none = cost(json!({"count": 1}), "A1");
+    let held = cost(json!({"count": 128}), "A1") - none;
+    // 4 s at twice 48 kHz.
+    assert!(held > 127.0 * 0.6e-9 * 4.0 * 96_000.0, "{held}");
+    // Over the band there is nothing to render, and nothing after the end.
+    let high = cost(json!({"count": 128}), "A6") - none;
+    assert!(high < 0.2 * held, "{high} of {held}");
+    let short = cost(json!({"count": 128, "decay_s": 2, "damping": 1}), "A1") - none;
+    assert!(short < 0.2 * held, "{short} of {held}");
+}

@@ -32,7 +32,7 @@ pub mod limits {
     /// Points of one automation lane or envelope.
     pub const POINTS: usize = 512;
     /// Partials of one source.
-    pub const PARTIALS: usize = 64;
+    pub const PARTIALS: usize = 128;
     /// Zones of one sampler.
     pub const ZONES: usize = 512;
     /// Notes.
@@ -400,6 +400,13 @@ pub struct Partial {
     /// How long it rings, to -60 dB, in place of what the module gives it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decay_s: Option<f64>,
+    /// How long its slow part rings, to 60 dB under where that starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slow_s: Option<f64>,
+    /// Where the slow part starts, against `level_db`; the rest of the level
+    /// rings for `decay_s`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slow_db: Option<f64>,
 }
 
 /// A key by its name: `C4`, `F#2`, `Bb3`.
@@ -506,6 +513,27 @@ impl Partial {
     pub const LEVEL_DB: (f64, f64) = (-96.0, 0.0);
     /// Range of `decay_s`; at the top it holds.
     pub const DECAY_S: (f64, f64) = (0.01, 100.0);
+    /// Range of `slow_db`; that of `slow_s` is the one of `decay_s`.
+    pub const SLOW_DB: (f64, f64) = (-96.0, 0.0);
+
+    /// One at a ratio, at full level and with the decay of the module.
+    pub fn at(ratio: f64) -> Self {
+        Partial {
+            ratio,
+            level_db: 0.0,
+            decay_s: None,
+            slow_s: None,
+            slow_db: None,
+        }
+    }
+
+    /// The share of the slow part at the start, 0 without one.
+    pub(crate) fn share(&self) -> f64 {
+        match self.slow_s {
+            Some(_) => crate::dsp::db(self.slow_db.unwrap_or(0.0)),
+            None => 0.0,
+        }
+    }
 
     /// Whether a decay is at the top; a logarithm and back leaves it just
     /// under.

@@ -17,7 +17,7 @@ use crate::patch::{
 };
 use crate::registry::{
     valid_id, Ends, Holds, ModuleDef, Moves, Placed, Reach, Registry, Scale, Scope, Setting,
-    Signal, BLOCK,
+    Signal, Sung, BLOCK,
 };
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -138,6 +138,7 @@ impl NodePlan<'_> {
             wanders: self.wanders,
             key: None,
             rate: 48_000.0,
+            sung: None,
         }
     }
 
@@ -158,8 +159,9 @@ impl NodePlan<'_> {
     }
 
     /// Nanoseconds a sample, moving parameters included.
-    pub fn cost(&self, beat: f64, rate: f64) -> f64 {
+    pub fn cost(&self, beat: f64, rate: f64, sung: Option<Sung>) -> f64 {
         let mut reach = self.reach(beat);
+        reach.sung = sung;
         reach.rate = rate;
         let moving = self.moving.iter().filter(|m| **m).count();
         let ports: usize = self.inputs.iter().map(Vec::len).sum();
@@ -1329,16 +1331,30 @@ fn check_partials(is: &mut Issues, at: &str, p: &[Partial]) {
         return;
     }
     for (i, x) in p.iter().enumerate() {
-        let decay = x.decay_s.map(|t| ("decay_s", t, Partial::DECAY_S));
+        let decays = [
+            x.decay_s.map(|t| ("decay_s", t, Partial::DECAY_S)),
+            x.slow_s.map(|t| ("slow_s", t, Partial::DECAY_S)),
+            x.slow_db.map(|db| ("slow_db", db, Partial::SLOW_DB)),
+        ];
         for (field, v, (min, max)) in [
             ("ratio", x.ratio, Partial::RATIO),
             ("level_db", x.level_db, Partial::LEVEL_DB),
         ]
         .into_iter()
-        .chain(decay)
+        .chain(decays.into_iter().flatten())
         {
             is.range(format!("{at}[{i}].{field}"), v, min, max);
         }
+        let (missing, given) = match (x.slow_s, x.slow_db) {
+            (None, Some(_)) => ("slow_s", "slow_db"),
+            (Some(_), None) => ("slow_db", "slow_s"),
+            _ => continue,
+        };
+        is.allowed(
+            format!("{at}[{i}].{missing}"),
+            format!("`{given}` is given without it"),
+            "both, or neither",
+        );
     }
 }
 

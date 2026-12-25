@@ -54,6 +54,30 @@ pub(crate) struct VoicePlan {
     pub skip: i64,
 }
 
+impl VoicePlan {
+    /// The notes that start the envelopes within its first `frames`, each
+    /// with the frames until the next.
+    pub fn strikes(&self, frames: i64) -> Vec<(NoteOn, i64)> {
+        let mut out: Vec<(NoteOn, i64)> = Vec::new();
+        let mut from = 0;
+        for (at, what) in self.events.iter().take_while(|(at, _)| *at < frames) {
+            if let What::On(on) = what {
+                if let Some(last) = out.last_mut().filter(|_| on.retrigger) {
+                    last.1 = at - from;
+                }
+                if out.is_empty() || on.retrigger {
+                    out.push((*on, 0));
+                    from = *at;
+                }
+            }
+        }
+        if let Some(last) = out.last_mut() {
+            last.1 = frames - from;
+        }
+        out
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Schedule {
     pub voices: Vec<VoicePlan>,

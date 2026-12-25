@@ -284,18 +284,30 @@ fn a_wrong_partial_names_its_place() {
             "[0].decay_s",
             "0.01 to 100",
         ),
+        (
+            json!([{"ratio": 1, "slow_s": 200, "slow_db": -20}]),
+            "[0].slow_s",
+            "0.01 to 100",
+        ),
+        (
+            json!([{"ratio": 1, "slow_s": 2, "slow_db": 1}]),
+            "[0].slow_db",
+            "-96 to 0",
+        ),
+        (json!([{"ratio": 1, "slow_s": 2}]), "[0].slow_db", "both"),
+        (json!([{"ratio": 1, "slow_db": -9}]), "[0].slow_s", "both"),
         (json!([{"level_db": -3}]), "[0].ratio", "missing"),
         (json!([{"ratio": 1, "level": -3}]), "[0].level", "level_db"),
-        (json!(vec![json!({"ratio": 1}); 65]), "", "up to 64"),
+        (json!(vec![json!({"ratio": 1}); 129]), "", "up to 128"),
         (json!("saw"), "", "saw"),
     ] {
         wrong(with(partials), &format!("{at}{path}"), word);
     }
     let count = |p: &mut Value| {
         p["instrument"]["voice_nodes"][0] =
-            json!({"id": "osc", "type": "additive", "params": {"count": 65}});
+            json!({"id": "osc", "type": "additive", "params": {"count": 129}});
     };
-    wrong(count, "instrument.voice_nodes[0].params.count", "1 to 64");
+    wrong(count, "instrument.voice_nodes[0].params.count", "1 to 128");
 }
 
 #[test]
