@@ -7,7 +7,7 @@ import { bars, peaks } from "./wave.js";
 const $ = (id) => document.getElementById(id);
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const FADE = 0.02;
-// From the drums to the air, along the colours of the banner.
+// From the first lane to the last, along the colours of the banner.
 const COLORS = ["#62d9e6", "#66dbd9", "#6cdccb", "#73debb", "#7fe0a4", "#90de8f", "#a3da75", "#b7d65c"];
 let layers; // [{id, name, gain_db, patch, buffer, level, on}]
 let context;
@@ -72,7 +72,7 @@ function draw() {
   if (!layers) return;
   for (const l of layers) {
     const canvas = $(`lane-${l.id}`);
-    if (l.buffer && canvas.clientWidth) bars(canvas, peaks(l.buffer, canvas.clientWidth, 1.3 * factor(l.gain_db)), l.color);
+    if (l.buffer && canvas.clientWidth) bars(canvas, peaks(l.buffer, canvas.clientWidth, 2.5 * factor(l.gain_db)), l.color);
   }
 }
 
@@ -93,7 +93,7 @@ function play() {
   wake();
   // Holds the sum of the layers under full scale.
   const press = new DynamicsCompressorNode(context, { threshold: -9, knee: 6, ratio: 12, attack: 0.002, release: 0.12 });
-  const out = new GainNode(context, { gain: factor(-1) });
+  const out = new GainNode(context, { gain: factor(-0.5) });
   press.connect(out).connect(context.destination);
   const start = context.currentTime + 0.05;
   const sources = layers.map((l) => {

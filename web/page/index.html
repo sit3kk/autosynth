@@ -91,11 +91,11 @@
 
   <section id="track" aria-labelledby="track-title">
     <h2 id="track-title">Written by an agent</h2>
-    <p class="about">The request was: “a melody at full power, I want a wow effect”. The agent wrote eight patches and 1067 notes. Nothing is recorded; your browser renders it all.</p>
+    <p class="about">The request was for the music of a film in space: an organ, slow, growing to full power. The agent wrote eight patches and 528 notes. Nothing is recorded; your browser renders it all.</p>
 
     <div class="bar">
       <button id="track-play" class="play" type="button" aria-label="Play the track"><svg><use href="#i-play"/></svg></button>
-      <p id="track-status" class="hint" role="status">128 BPM, F minor, 31 s</p>
+      <p id="track-status" class="hint" role="status">48 s in D minor</p>
     </div>
     <div class="lanes">
       <ul id="layers" aria-label="Layers"></ul>
@@ -104,9 +104,9 @@
 
     <h3>How it went</h3>
     <dl class="log">
-      <dt>Check</dt><dd>All eight patches passed at the first try, with a notice on the lead: <code>instrument.voice_nodes[6].params.cutoff_hz: 2600 is not heard: the macro Light sets it; …</code> The agent took the setting out.</dd>
-      <dt>Render</dt><dd>The report gives the work of a render. Chords and pluck were heavy for a browser, so they got simpler filters and less oversampling: four to six times less work.</dd>
-      <dt>Audit</dt><dd>An agent cannot hear. <code>autosynth audit</code> plays each patch and looks for clicks, wrong pitch, bent peaks and silence. It found no fault.</dd>
+      <dt>Check</dt><dd>One patch was refused: <code>performance.notes[1].velocity: 0 is out of range (allowed: above 0 to 1)</code> Others passed with a notice, as this one on the piano: <code>instrument.voice_nodes[0].params.damping: 0 is not heard: every one of `partials` has a `decay_s` of its own; …</code> The agent repaired them all.</dd>
+      <dt>Measure</dt><dd>An agent cannot hear, but it gets the loudness of each render. The first version began too loud to grow. This one rises by 18 LU, from a piano and a flute to all eight layers.</dd>
+      <dt>Audit</dt><dd><code>autosynth audit</code> plays a patch and looks for clicks, wrong pitch, bent peaks and silence. It called the choir silent, as it hears 20 s of a patch and the choir comes in later. Heard from its entry, the choir passed like the rest.</dd>
     </dl>
   </section>
 </main>
