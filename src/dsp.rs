@@ -293,6 +293,22 @@ impl Delay {
             self.back(i + 2),
         )
     }
+
+    /// The same at a distance of at least 2, on the curve through six points:
+    /// for a reading that moves fast, which a shorter curve makes noisy.
+    #[inline]
+    pub fn read_fine(&self, d: f64) -> f64 {
+        let d = d.max(2.0);
+        let i = d as usize;
+        let t = d - i as f64;
+        let x: [f64; 6] = std::array::from_fn(|k| t + 2.0 - k as f64);
+        let y = |k: usize| self.back(i + k - 2);
+        // Lagrange's weights, the products they share taken once.
+        let (a, b, c) = (x[0] * x[1], x[2] * x[3], x[4] * x[5]);
+        b * c * (5.0 * x[0] * y(1) - x[1] * y(0)) / 120.0
+            + a * c * (x[2] * y(3) - x[3] * y(2)) / 12.0
+            + a * b * (x[4] * y(5) - 5.0 * x[5] * y(4)) / 120.0
+    }
 }
 
 /// 6-point, 5th-order Lagrange interpolation between `y[2]` and `y[3]`: it
