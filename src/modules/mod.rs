@@ -11,6 +11,7 @@ mod formant;
 mod mixing;
 mod motion;
 mod oscillators;
+mod room;
 mod shapers;
 mod space;
 mod struck;
@@ -46,6 +47,7 @@ pub(crate) fn all() -> Vec<ModuleDef> {
         space::chorus(),
         space::delay(),
         space::reverb(),
+        room::room(),
     ]
 }
 

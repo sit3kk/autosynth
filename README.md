@@ -26,7 +26,7 @@ Early development: the API, the patch format and the sound can still change.
 | Colour | `drive` `ring` |
 | Modulation | `adsr` `lfo` `points` |
 | Dynamics | `compressor` `multiband` `limiter` `duck` |
-| Space | `chorus` `delay` `reverb` |
+| Space | `chorus` `delay` `reverb` `room` |
 | Level | `amp` `width` `to_mono` |
 
 32 [presets](presets) with macros show how they fit together.

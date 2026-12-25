@@ -200,12 +200,21 @@ impl Plan<'_> {
             .iter()
             .map(|n| n.cost(beat, f.rate) + 2.0)
             .sum();
+        let mut fixed = [0.0; 2];
+        for (nodes, times) in [(&self.voice, s.voices.len()), (&self.shared, 1)] {
+            for n in nodes {
+                for (all, x) in fixed.iter_mut().zip(n.fixed(beat, f.rate)) {
+                    *all += x * times as f64;
+                }
+            }
+        }
         let turns = self.voice.iter().chain(&self.shared);
         let turns = turns.filter(|n| n.turns(beat).is_some()).count();
         let lanes = (self.lanes.len() * 20 + turns * 80) as f64;
         let sung: i64 = s.voices.iter().map(|v| bus.needed(v)).sum();
         let ticks = (f.total * f.over / TICK) as f64;
-        let ns = voice * sung as f64
+        let ns = fixed[0]
+            + voice * sung as f64
             + shared * bus.shared_frames as f64
             + (global + lanes) * ticks
             + 60.0 * ((f.to - f.from) * f.over) as f64;
@@ -217,6 +226,7 @@ impl Plan<'_> {
             estimated_seconds: ns * 1e-9,
             memory_bytes: (bus.len as usize * self.taps.len()) as u64 * 8
                 + tables as u64
+                + fixed[1] as u64
                 + bus.shared_out as u64 * 8
                 + (f.to - f.from) as u64 * 8,
         }

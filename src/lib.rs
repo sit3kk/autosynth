@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod compile;
+pub mod convolve;
 pub mod dsp;
 mod issue;
 pub mod measure;

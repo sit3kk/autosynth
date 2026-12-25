@@ -23,6 +23,7 @@ The library measures a sound and does not judge it. What to change next is up to
 | Check it and make the plan | `src/compile.rs`, errors in `src/issue.rs` |
 | Tell of settings that change nothing | `src/overridden.rs` |
 | Define the modules: parameters, ports, cost | `src/registry.rs`, `src/modules/` |
+| Convolve with a long response | `src/convolve.rs` |
 | Turn notes into voices | `src/schedule.rs` |
 | Estimate the cost, run voices, shared graph and guard, make up for latency | `src/render.rs` |
 | Write the WAV | `src/wav.rs` |

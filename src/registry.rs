@@ -668,6 +668,10 @@ pub struct ModuleDef {
     /// Its cost in nanoseconds a sample at the engine's rate, measured on one
     /// machine; used for limits, not promises.
     pub cost: fn(&Reach) -> f64,
+    /// Nanoseconds it takes to make one, when that is worth counting.
+    pub once: fn(&Reach) -> f64,
+    /// Bytes one holds, when that is worth counting.
+    pub memory: fn(&Reach) -> f64,
     /// Something worth telling about its settings in a performance of so many
     /// beats that is played round.
     pub notice: fn(&Reach, f64) -> Option<String>,
@@ -702,6 +706,8 @@ impl ModuleDef {
             latency: |_| 0.0,
             turns: |_| None,
             cost: |_| 10.0,
+            once: |_| 0.0,
+            memory: |_| 0.0,
             notice: |_, _| None,
             make: |_| Box::new(Silent),
         }

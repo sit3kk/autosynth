@@ -149,6 +149,13 @@ impl NodePlan<'_> {
         let ports: usize = self.inputs.iter().map(Vec::len).sum();
         (self.def.cost)(&reach) + 4.0 * moving as f64 + 1.0 * ports as f64
     }
+
+    /// Nanoseconds to make one and the bytes it holds.
+    pub fn fixed(&self, beat: f64, rate: f64) -> [f64; 2] {
+        let mut reach = self.reach(beat);
+        reach.rate = rate;
+        [self.def.once, self.def.memory].map(|f| f(&reach))
+    }
 }
 
 /// An automation lane with its values as they are added up: log2 on a
