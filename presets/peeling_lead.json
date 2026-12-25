@@ -1,0 +1,112 @@
+{
+  "about": "a mono lead that tears open on every note and heals: over a plain tone, a square wave runs several times faster inside its own cycle and falls back; harder notes tear further, overlapping notes glide, vibrato comes in late",
+  "instrument": {
+    "format": 1,
+    "name": "Peeling lead",
+    "voice": {"mode": "mono", "legato": false, "glide_ms": 55},
+    "voice_nodes": [
+      {"id": "vib", "type": "lfo", "params": {"rate_hz": 5.4, "fade_in_ms": 550, "fade_from": "note", "depth": 0.18}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 6, "decay_ms": 900, "sustain": 0.75, "release_ms": 140}},
+      {"id": "peel", "type": "adsr", "params": {"attack_ms": 3, "release_ms": 180}},
+      {"id": "core", "type": "osc", "params": {"wave": "triangle"}},
+      {"id": "under", "type": "osc", "params": {"wave": "sine", "ratio": 0.5}},
+      {"id": "edge", "type": "osc", "params": {"wave": "pulse"}},
+      {
+        "id": "lid",
+        "type": "svf",
+        "inputs": {"in": "edge"},
+        "params": {"slope": "12", "resonance": 0.15, "drive_db": 3, "key_track": 0.4}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["lid", {"from": "core", "gain_db": -5}, {"from": "under", "gain_db": -12}], "gain": "env"},
+        "params": {"velocity": 0.35, "level_db": -6}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "dbl",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"mix": 0.18, "rate_hz": 0.45, "depth_ms": 2}
+      },
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "dbl"},
+        "params": {
+          "time_beats": 0.75,
+          "right_beats": 1,
+          "feedback": 0.36,
+          "cross": 0.3,
+          "highcut_hz": 3800,
+          "lowcut_hz": 300
+        }
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {"character": "plate", "decay_s": 1.7, "lowcut_hz": 300}
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "hall"}, "params": {"lowcut_hz": 90}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -6.7}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "vib", "to": "core.tune_st", "amount": 1},
+      {"from": "vib", "to": "under.tune_st", "amount": 1},
+      {"from": "vib", "to": "edge.tune_st", "amount": 1},
+      {"from": "peel", "to": "edge.sync_st", "amount": 32, "via": "note.velocity"},
+      {"from": "peel", "to": "lid.cutoff_hz", "amount": 1.2}
+    ],
+    "macros": [
+      {
+        "name": "Peel",
+        "help": "how much of the tear is left while a note is held",
+        "default": 0.4,
+        "maps": [{"to": "peel.sustain", "min": 0.0, "max": 0.45}, {"to": "edge.sync_st", "min": 0, "max": 14}]
+      },
+      {
+        "name": "Heal",
+        "help": "quick to slow",
+        "default": 0.5,
+        "maps": [{"to": "peel.decay_ms", "min": 140, "max": 2600, "curve": 1.6}]
+      },
+      {
+        "name": "Light",
+        "help": "covered to bright",
+        "default": 0.55,
+        "maps": [{"to": "lid.cutoff_hz", "min": 1100, "max": 6000, "curve": 1.4}]
+      },
+      {
+        "name": "Space",
+        "help": "dry to far",
+        "default": 0.4,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.36}, {"to": "hall.mix", "min": 0.02, "max": 0.28}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 126,
+    "seed": 6,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "A3", "velocity": 0.85},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.55, "note": "C4", "velocity": 0.7},
+      {"bar": 0, "beat": 2, "length_beats": 1.55, "note": "E4", "velocity": 0.95},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.5, "note": "D4", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 2.6, "note": "G4", "velocity": 1},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.55, "note": "E4", "velocity": 0.7},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "note": "D4", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "F4", "velocity": 0.9},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.55, "note": "E4", "velocity": 0.65},
+      {"bar": 2, "beat": 2, "length_beats": 1.55, "note": "C4", "velocity": 0.85},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.5, "note": "D4", "velocity": 0.7},
+      {"bar": 3, "beat": 0, "length_beats": 3.4, "note": "A4", "velocity": 1}
+    ]
+  }
+}

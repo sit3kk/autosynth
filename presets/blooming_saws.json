@@ -1,0 +1,152 @@
+{
+  "about": "big chords that widen while they are held: one saw in the middle at the strike, six more coming in at its sides over the first second",
+  "instrument": {
+    "format": 1,
+    "name": "Blooming saws",
+    "voice": {"polyphony": 12},
+    "voice_nodes": [
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 4, "decay_ms": 1600, "sustain": 0.6, "release_ms": 260}},
+      {"id": "open", "type": "adsr", "params": {"attack_ms": 4, "decay_ms": 800, "sustain": 0.35, "release_ms": 250}},
+      {
+        "id": "grow",
+        "type": "points",
+        "params": {"unit": "ms", "points": [{"at": 0, "value": 0, "curve": "smooth"}, {"at": 900, "value": 1}]}
+      },
+      {"id": "one", "type": "osc", "params": {"wave": "saw"}},
+      {
+        "id": "six",
+        "type": "osc",
+        "params": {"wave": "saw", "unison": 6, "spread": 1, "detune_cents": 17, "phase_mode": "random"}
+      },
+      {"id": "stack", "type": "amp", "inputs": {"in": "six", "gain": "grow"}, "params": {"velocity": 0}},
+      {"id": "root", "type": "osc", "params": {"wave": "triangle"}},
+      {
+        "id": "lid",
+        "type": "filter",
+        "inputs": {"in": ["stack", "one"]},
+        "params": {"slope": "12", "resonance": 0.1, "key_track": 0.5}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["lid", {"from": "root", "gain_db": -6}], "gain": "env"},
+        "params": {"velocity": 0.5, "level_db": -13}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "press",
+        "type": "multiband",
+        "inputs": {"in": "voices"},
+        "params": {"level_db": -20, "up": 0.3, "down": 0.4, "up_limit_db": 8, "low_hz": 180, "high_hz": 3000}
+      },
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "press"},
+        "params": {
+          "time_beats": 0.75,
+          "right_beats": 0.5,
+          "feedback": 0.3,
+          "cross": 0.5,
+          "highcut_hz": 4500,
+          "lowcut_hz": 350
+        }
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {"decay_s": 2.2, "lowcut_hz": 300, "damping_hz": 5000}
+      },
+      {"id": "wd", "type": "width", "inputs": {"in": "hall"}, "params": {"width": 1.1, "mono_below_hz": 200}},
+      {"id": "eq", "type": "eq", "inputs": {"in": "wd"}, "params": {"lowcut_hz": 90}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": 2.4}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "lim",
+    "modulation": [{"from": "open", "to": "lid.cutoff_hz", "amount": 1.4, "via": "note.velocity"}],
+    "macros": [
+      {
+        "name": "Bloom",
+        "help": "one saw to a wide wall",
+        "default": 0.6,
+        "maps": [{"to": "stack.level_db", "min": -24, "max": 5, "curve": 0.6}]
+      },
+      {
+        "name": "Light",
+        "help": "dark to bright",
+        "default": 0.45,
+        "maps": [{"to": "lid.cutoff_hz", "min": 700, "max": 6500, "curve": 1.5}]
+      },
+      {
+        "name": "Press",
+        "help": "loose to dense",
+        "default": 0.5,
+        "maps": [{"to": "press.amount", "min": 0, "max": 1}, {"to": "lim.gain_db", "min": 0, "max": 2.5}]
+      },
+      {
+        "name": "Space",
+        "help": "dry to far",
+        "default": 0.4,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.32}, {"to": "hall.mix", "min": 0.02, "max": 0.36}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 18,
+    "bpm": 132,
+    "seed": 8,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.6, "note": "D3", "velocity": 0.95},
+      {"bar": 0, "beat": 0, "length_beats": 0.6, "note": "A3", "velocity": 0.89},
+      {"bar": 0, "beat": 0, "length_beats": 0.6, "note": "D4", "velocity": 0.89},
+      {"bar": 0, "beat": 0, "length_beats": 0.6, "note": "F4", "velocity": 0.89},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.35, "note": "D3", "velocity": 0.6},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.35, "note": "A3", "velocity": 0.54},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.35, "note": "D4", "velocity": 0.54},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.35, "note": "F4", "velocity": 0.54},
+      {"bar": 0, "beat": 1.5, "length_beats": 2.2, "note": "D3", "velocity": 0.85},
+      {"bar": 0, "beat": 1.5, "length_beats": 2.2, "note": "A3", "velocity": 0.79},
+      {"bar": 0, "beat": 1.5, "length_beats": 2.2, "note": "E4", "velocity": 0.79},
+      {"bar": 0, "beat": 1.5, "length_beats": 2.2, "note": "F4", "velocity": 0.79},
+      {"bar": 1, "beat": 0, "length_beats": 0.6, "note": "A#2", "velocity": 0.95},
+      {"bar": 1, "beat": 0, "length_beats": 0.6, "note": "A#3", "velocity": 0.89},
+      {"bar": 1, "beat": 0, "length_beats": 0.6, "note": "D4", "velocity": 0.89},
+      {"bar": 1, "beat": 0, "length_beats": 0.6, "note": "F4", "velocity": 0.89},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.35, "note": "A#2", "velocity": 0.6},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.35, "note": "A#3", "velocity": 0.54},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.35, "note": "D4", "velocity": 0.54},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.35, "note": "F4", "velocity": 0.54},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "A#2", "velocity": 0.85},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "F3", "velocity": 0.79},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "D4", "velocity": 0.79},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "A4", "velocity": 0.79},
+      {"bar": 2, "beat": 0, "length_beats": 0.6, "note": "F3", "velocity": 0.95},
+      {"bar": 2, "beat": 0, "length_beats": 0.6, "note": "C4", "velocity": 0.89},
+      {"bar": 2, "beat": 0, "length_beats": 0.6, "note": "F4", "velocity": 0.89},
+      {"bar": 2, "beat": 0, "length_beats": 0.6, "note": "A4", "velocity": 0.89},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.35, "note": "F3", "velocity": 0.6},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.35, "note": "C4", "velocity": 0.54},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.35, "note": "F4", "velocity": 0.54},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.35, "note": "A4", "velocity": 0.54},
+      {"bar": 2, "beat": 1.5, "length_beats": 2.2, "note": "F3", "velocity": 0.88},
+      {"bar": 2, "beat": 1.5, "length_beats": 2.2, "note": "C4", "velocity": 0.82},
+      {"bar": 2, "beat": 1.5, "length_beats": 2.2, "note": "G4", "velocity": 0.82},
+      {"bar": 2, "beat": 1.5, "length_beats": 2.2, "note": "A4", "velocity": 0.82},
+      {"bar": 3, "beat": 0, "length_beats": 0.6, "note": "C3", "velocity": 0.95},
+      {"bar": 3, "beat": 0, "length_beats": 0.6, "note": "G3", "velocity": 0.89},
+      {"bar": 3, "beat": 0, "length_beats": 0.6, "note": "E4", "velocity": 0.89},
+      {"bar": 3, "beat": 0, "length_beats": 0.6, "note": "G4", "velocity": 0.89},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.35, "note": "C3", "velocity": 0.6},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.35, "note": "G3", "velocity": 0.54},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.35, "note": "E4", "velocity": 0.54},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.35, "note": "G4", "velocity": 0.54},
+      {"bar": 3, "beat": 1.5, "length_beats": 3.2, "note": "C3", "velocity": 0.9},
+      {"bar": 3, "beat": 1.5, "length_beats": 3.2, "note": "G3", "velocity": 0.84},
+      {"bar": 3, "beat": 1.5, "length_beats": 3.2, "note": "D4", "velocity": 0.84},
+      {"bar": 3, "beat": 1.5, "length_beats": 3.2, "note": "E4", "velocity": 0.84}
+    ]
+  }
+}

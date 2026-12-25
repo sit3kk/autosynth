@@ -1,0 +1,110 @@
+{
+  "about": "a mono bass with a jaw: a sine an octave under the note shakes the filter into a growl, and a mouth opens and shuts every three quarters of a beat, starting with each note; the low sine under it stays plain",
+  "instrument": {
+    "format": 1,
+    "name": "Growling bass",
+    "voice": {"mode": "mono", "legato": false, "glide_ms": 35},
+    "voice_nodes": [
+      {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 3, "decay_ms": 900, "sustain": 0.8, "release_ms": 70}},
+      {"id": "low", "type": "amp", "inputs": {"in": "sub", "gain": "env"}, "params": {"velocity": 0.2}},
+      {
+        "id": "jaw",
+        "type": "lfo",
+        "params": {"shape": "sine", "every": 0.75, "start": "note", "phase": 0.75, "positive": true}
+      },
+      {"id": "buzz", "type": "osc", "params": {"wave": "saw"}},
+      {"id": "throat", "type": "osc", "params": {"wave": "sine", "ratio": 0.5}},
+      {"id": "rasp", "type": "amp", "inputs": {"in": "throat"}, "params": {"velocity": 0.3}},
+      {
+        "id": "teeth",
+        "type": "svf",
+        "inputs": {"in": "buzz"},
+        "params": {"slope": "12", "resonance": 0.72, "cutoff_hz": 700, "drive_db": 8, "key_track": 0.3}
+      },
+      {
+        "id": "mouth",
+        "type": "formant",
+        "inputs": {"in": "teeth"},
+        "params": {"voice": "bass", "vowel": 0.95, "sharpness": 0.4, "mix": 0.8}
+      },
+      {"id": "cut", "type": "filter", "inputs": {"in": "mouth"}, "params": {"mode": "highpass", "slope": "24"}},
+      {"id": "top", "type": "amp", "inputs": {"in": "cut", "gain": "env"}, "params": {"velocity": 0.4, "level_db": -4}}
+    ],
+    "voice_out": "low",
+    "voice_buses": {"growl": "top"},
+    "shared_nodes": [
+      {
+        "id": "press",
+        "type": "multiband",
+        "inputs": {"in": "voices.growl"},
+        "params": {"level_db": -22, "up": 0.35, "down": 0.6, "up_limit_db": 9, "time_ms": 80}
+      },
+      {
+        "id": "wide",
+        "type": "chorus",
+        "inputs": {"in": "press"},
+        "params": {"mix": 0.22, "rate_hz": 0.6, "depth_ms": 1.5}
+      },
+      {"id": "trim", "type": "eq", "inputs": {"in": "wide"}, "params": {"lowcut_hz": 70, "high_db": -2}},
+      {
+        "id": "sum",
+        "type": "amp",
+        "inputs": {"in": ["voices", {"from": "trim", "gain_db": 3}]},
+        "params": {"level_db": 3.6}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "sum"},
+        "params": {"ceiling_db": -4, "lookahead_ms": 10, "release_ms": 250}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "rasp", "to": "teeth.cutoff_hz", "amount": 3.5},
+      {"from": "jaw", "to": "mouth.vowel", "amount": -0.6},
+      {"from": "jaw", "to": "teeth.cutoff_hz", "amount": 1.8}
+    ],
+    "macros": [
+      {
+        "name": "Growl",
+        "help": "a clear vowel to a rough throat",
+        "default": 0.5,
+        "maps": [{"to": "rasp.level_db", "min": -24, "max": 0, "curve": 0.6}]
+      },
+      {"name": "Jaw", "help": "still to wide open", "default": 0.7, "maps": [{"to": "jaw.depth", "min": 0, "max": 1}]},
+      {
+        "name": "Press",
+        "help": "loose to dense",
+        "default": 0.5,
+        "maps": [{"to": "press.amount", "min": 0, "max": 1}, {"to": "cut.cutoff_hz", "min": 105, "max": 85}]
+      },
+      {
+        "name": "Weight",
+        "help": "how much of the plain low tone is under it",
+        "default": 0.5,
+        "maps": [{"to": "low.level_db", "min": -20, "max": -8}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 16,
+    "bpm": 140,
+    "seed": 4,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "F1", "velocity": 0.95},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "F1", "velocity": 0.6},
+      {"bar": 0, "beat": 2, "length_beats": 1.6, "note": "G#1", "velocity": 0.85},
+      {"bar": 0, "beat": 3.75, "length_beats": 0.22, "note": "C2", "velocity": 0.6},
+      {"bar": 1, "beat": 0, "length_beats": 2.3, "note": "F1", "velocity": 1},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.45, "note": "D#2", "velocity": 0.7},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "note": "C2", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "F1", "velocity": 0.95},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "F1", "velocity": 0.6},
+      {"bar": 2, "beat": 2, "length_beats": 1.6, "note": "C#2", "velocity": 0.85},
+      {"bar": 2, "beat": 3.75, "length_beats": 0.22, "note": "C2", "velocity": 0.6},
+      {"bar": 3, "beat": 0, "length_beats": 3.2, "note": "D#1", "velocity": 1}
+    ]
+  }
+}

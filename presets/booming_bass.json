@@ -1,0 +1,97 @@
+{
+  "about": "a long low drum that is the bass line: each note drops from a knock onto its pitch, starts rough and cools to a plain sine as it dies; `slide` on a note glides up or down to it",
+  "instrument": {
+    "format": 1,
+    "name": "Booming bass",
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 90, "glide": "slide"},
+    "voice_nodes": [
+      {
+        "id": "fall",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 1, "curve": "ease_out"},
+            {"at": 22, "value": 0.32, "curve": "ease_out"},
+            {"at": 110, "value": 0}
+          ]
+        }
+      },
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1.5, "sustain": 0.0, "release_ms": 140, "curve": 0.55}},
+      {"id": "heat", "type": "adsr", "params": {"attack_ms": 1, "decay_ms": 700, "sustain": 0.15, "release_ms": 150}},
+      {"id": "tick", "type": "noise", "params": {"color": "pink"}},
+      {"id": "tenv", "type": "adsr", "params": {"attack_ms": 2.5, "decay_ms": 16, "sustain": 0, "release_ms": 12}},
+      {"id": "tap", "type": "filter", "inputs": {"in": "tick"}, "params": {"slope": "24", "cutoff_hz": 1400}},
+      {"id": "click", "type": "amp", "inputs": {"in": "tap", "gain": "tenv"}},
+      {"id": "tone", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "tube", "type": "drive", "inputs": {"in": "tone"}, "params": {"shape": "tube"}},
+      {"id": "lid", "type": "filter", "inputs": {"in": "tube"}, "params": {"cutoff_hz": 2200, "key_track": 0.3}},
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": "lid", "gain": "env"},
+        "params": {"velocity": 0.35, "level_db": -4}
+      },
+      {"id": "sum", "type": "amp", "inputs": {"in": ["out", "click"]}, "params": {"velocity": 0.2}}
+    ],
+    "voice_out": "sum",
+    "shared_nodes": [
+      {"id": "clean", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 24}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "clean"}, "params": {"level_db": 20}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "trim"},
+        "params": {"ceiling_db": -4, "lookahead_ms": 10, "release_ms": 300}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "fall", "to": "tone.tune_st", "amount": 19},
+      {"from": "heat", "to": "tube.drive_db", "amount": 12}
+    ],
+    "macros": [
+      {
+        "name": "Boom",
+        "help": "a thud to a long tail",
+        "default": 0.55,
+        "maps": [{"to": "env.decay_ms", "min": 700, "max": 5000, "curve": 1.5}]
+      },
+      {
+        "name": "Dirt",
+        "help": "a plain sine to a hot amplifier",
+        "default": 0.45,
+        "maps": [{"to": "tube.drive_db", "min": 0, "max": 20}, {"to": "tube.tone_db", "min": -8, "max": 2}]
+      },
+      {
+        "name": "Knock",
+        "help": "how far each note drops at the start",
+        "default": 0.6,
+        "maps": [{"to": "fall.scale", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Click",
+        "help": "none to a hard tip",
+        "default": 0.4,
+        "maps": [{"to": "click.level_db", "min": -20, "max": 16}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 140,
+    "seed": 2,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 2.4, "note": "F1", "velocity": 1},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.4, "note": "F1", "velocity": 0.7},
+      {"bar": 0, "beat": 3, "length_beats": 0.9, "note": "G#1", "velocity": 0.85},
+      {"bar": 1, "beat": 0.5, "length_beats": 1.9, "note": "C1", "velocity": 0.95},
+      {"bar": 1, "beat": 2.5, "length_beats": 1.2, "note": "C2", "velocity": 0.85, "slide": true},
+      {"bar": 2, "beat": 0, "length_beats": 2.4, "note": "F1", "velocity": 1},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.4, "note": "D#1", "velocity": 0.7},
+      {"bar": 2, "beat": 3, "length_beats": 0.9, "note": "F1", "velocity": 0.8},
+      {"bar": 3, "beat": 0, "length_beats": 2.2, "note": "C#1", "velocity": 1},
+      {"bar": 3, "beat": 2, "length_beats": 2, "note": "C#2", "velocity": 0.9, "slide": true}
+    ]
+  }
+}

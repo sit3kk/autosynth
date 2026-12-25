@@ -1,0 +1,134 @@
+{
+  "about": "keys that are full when struck and hollow when held: the even partials fall away and leave a reed; a slow phaser and a small room round it",
+  "instrument": {
+    "format": 1,
+    "name": "Hollow keys",
+    "voice": {"polyphony": 12},
+    "voice_nodes": [
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 2, "decay_ms": 2600, "sustain": 0.5, "release_ms": 170}},
+      {
+        "id": "hol",
+        "type": "adsr",
+        "params": {"attack_ms": 1.5, "decay_ms": 900, "sustain": 0.0, "release_ms": 200, "curve": 0.4}
+      },
+      {"id": "reed", "type": "additive", "params": {"count": 18, "damping": 0.45}},
+      {"id": "felt", "type": "noise", "params": {"color": "pink"}},
+      {"id": "fenv", "type": "adsr", "params": {"attack_ms": 0.5, "decay_ms": 28, "sustain": 0, "release_ms": 24}},
+      {
+        "id": "ftone",
+        "type": "filter",
+        "inputs": {"in": "felt"},
+        "params": {"cutoff_hz": 1400, "mode": "bandpass", "key_track": 0.4}
+      },
+      {"id": "knock", "type": "amp", "inputs": {"in": "ftone", "gain": "fenv"}},
+      {"id": "tone", "type": "amp", "inputs": {"in": "reed", "gain": "env"}, "params": {"velocity": 0.6}},
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["tone", {"from": "knock", "gain_db": 14}]},
+        "params": {"velocity": 0.3, "level_db": -8}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "turn",
+        "type": "phaser",
+        "inputs": {"in": "voices"},
+        "params": {"stages": "4", "rate_hz": 0.5, "center_hz": 850, "depth_oct": 1.1, "feedback": 0.25, "spread": 0.2}
+      },
+      {"id": "spk", "type": "drive", "inputs": {"in": "turn"}, "params": {"shape": "tape", "drive_db": 5}},
+      {
+        "id": "booth",
+        "type": "room",
+        "inputs": {"in": "spk"},
+        "params": {
+          "width_m": 4.5,
+          "depth_m": 6,
+          "height_m": 2.7,
+          "source_x": 0.5,
+          "spacing_m": 0.35,
+          "absorb_low": 0.45,
+          "absorb_mid": 0.25,
+          "absorb_high": 0.45,
+          "mix": 0.16
+        }
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "booth"}, "params": {"lowcut_hz": 55}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -7.9}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "hol", "to": "reed.odd_even", "amount": -1.0},
+      {"from": "note.velocity", "to": "reed.tilt_db", "amount": 4}
+    ],
+    "macros": [
+      {
+        "name": "Hollow",
+        "help": "how much of the even partials is gone from a held note",
+        "default": 0.75,
+        "maps": [{"to": "reed.odd_even", "min": 0.1, "max": 1}, {"to": "reed.decay_s", "min": 24, "max": 14}]
+      },
+      {
+        "name": "Light",
+        "help": "soft to bright",
+        "default": 0.5,
+        "maps": [{"to": "reed.tilt_db", "min": -9, "max": 1}, {"to": "tone.level_db", "min": 1.5, "max": -1.5}]
+      },
+      {
+        "name": "Knock",
+        "help": "none to a hard key",
+        "default": 0.45,
+        "maps": [{"to": "knock.level_db", "min": -10, "max": 18}]
+      },
+      {
+        "name": "Turn",
+        "help": "still to a swirl",
+        "default": 0.4,
+        "maps": [{"to": "turn.mix", "min": 0, "max": 0.8}, {"to": "lim.gain_db", "min": 0, "max": 3.5}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 18,
+    "bpm": 104,
+    "seed": 4,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "C3", "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 0.7, "note": "D#4", "velocity": 0.8},
+      {"bar": 0, "beat": 0, "length_beats": 0.7, "note": "G4", "velocity": 0.74},
+      {"bar": 0, "beat": 0, "length_beats": 0.7, "note": "A#4", "velocity": 0.74},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "D#4", "velocity": 0.5},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "G4", "velocity": 0.44},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "A#4", "velocity": 0.44},
+      {"bar": 0, "beat": 2.25, "length_beats": 1.6, "note": "D4", "velocity": 0.85},
+      {"bar": 0, "beat": 2.25, "length_beats": 1.6, "note": "G4", "velocity": 0.79},
+      {"bar": 0, "beat": 2.25, "length_beats": 1.6, "note": "C5", "velocity": 0.79},
+      {"bar": 1, "beat": 0, "length_beats": 1.4, "note": "G#2", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 0.7, "note": "C4", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 0.7, "note": "D#4", "velocity": 0.74},
+      {"bar": 1, "beat": 0, "length_beats": 0.7, "note": "G4", "velocity": 0.74},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.4, "note": "C4", "velocity": 0.5},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.4, "note": "D#4", "velocity": 0.44},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.4, "note": "G4", "velocity": 0.44},
+      {"bar": 1, "beat": 2.25, "length_beats": 1.6, "note": "C4", "velocity": 0.88},
+      {"bar": 1, "beat": 2.25, "length_beats": 1.6, "note": "F4", "velocity": 0.82},
+      {"bar": 1, "beat": 2.25, "length_beats": 1.6, "note": "G#4", "velocity": 0.82},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "F2", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 0.7, "note": "C4", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 0.7, "note": "D#4", "velocity": 0.74},
+      {"bar": 2, "beat": 0, "length_beats": 0.7, "note": "G#4", "velocity": 0.74},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "C4", "velocity": 0.5},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "D#4", "velocity": 0.44},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "G#4", "velocity": 0.44},
+      {"bar": 2, "beat": 2.25, "length_beats": 1.6, "note": "A#3", "velocity": 0.85},
+      {"bar": 2, "beat": 2.25, "length_beats": 1.6, "note": "D4", "velocity": 0.79},
+      {"bar": 2, "beat": 2.25, "length_beats": 1.6, "note": "G4", "velocity": 0.79},
+      {"bar": 3, "beat": 0, "length_beats": 3.6, "note": "C3", "velocity": 0.85},
+      {"bar": 3, "beat": 0, "length_beats": 3.6, "note": "D#4", "velocity": 0.9},
+      {"bar": 3, "beat": 0, "length_beats": 3.6, "note": "G4", "velocity": 0.84},
+      {"bar": 3, "beat": 0, "length_beats": 3.6, "note": "D5", "velocity": 0.84}
+    ]
+  }
+}

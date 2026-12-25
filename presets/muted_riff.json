@@ -1,0 +1,170 @@
+{
+  "about": "a riff on a string under the palm: plain notes are damped, an accent lifts the hand and lets the note ring and waver; `string`, `slide` and `bend` play it like a hand would",
+  "instrument": {
+    "format": 1,
+    "name": "Muted riff",
+    "voice": {"polyphony": 8, "glide_ms": 35},
+    "voice_nodes": [
+      {
+        "id": "s1",
+        "type": "pluck",
+        "params": {"decay_s": 3.2, "brightness": 0.6, "pick": 0.14, "hammer": 0.45, "release_s": 0.12}
+      },
+      {
+        "id": "s2",
+        "type": "pluck",
+        "params": {
+          "decay_s": 2.8,
+          "brightness": 0.5,
+          "pick": 0.27,
+          "hardness": 0.4,
+          "hammer": 0.45,
+          "release_s": 0.12,
+          "fine_cents": 5
+        }
+      },
+      {"id": "sway", "type": "lfo", "params": {"rate_hz": 5.2, "start": "note", "fade_in_ms": 450, "depth": 0.12}},
+      {"id": "under", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "uenv", "type": "adsr", "params": {"attack_ms": 4, "decay_ms": 700, "sustain": 0, "release_ms": 80}},
+      {
+        "id": "body",
+        "type": "amp",
+        "inputs": {"in": "under", "gain": "uenv"},
+        "params": {"level_db": -9, "velocity": 0.6}
+      },
+      {
+        "id": "tube",
+        "type": "drive",
+        "inputs": {"in": ["s1", {"from": "s2", "gain_db": -2}, "body"]},
+        "params": {"shape": "tube", "tone_db": -2}
+      },
+      {"id": "lid", "type": "filter", "inputs": {"in": "tube"}, "params": {"key_track": 0.3}},
+      {"id": "out", "type": "amp", "inputs": {"in": "lid"}, "params": {"velocity": 0.35}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "voices"},
+        "params": {
+          "time_beats": 0.75,
+          "right_beats": 0.5,
+          "feedback": 0.28,
+          "cross": 0.4,
+          "highcut_hz": 2800,
+          "lowcut_hz": 260
+        }
+      },
+      {
+        "id": "booth",
+        "type": "room",
+        "inputs": {"in": "echo"},
+        "params": {
+          "width_m": 3.4,
+          "depth_m": 4.2,
+          "height_m": 2.5,
+          "absorb_low": 0.3,
+          "absorb_mid": 0.3,
+          "absorb_high": 0.45,
+          "mix": 0.14
+        }
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "booth"}, "params": {"lowcut_hz": 45}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -2.6}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.accent", "to": "s1.mute", "amount": -0.42},
+      {"from": "note.accent", "to": "s2.mute", "amount": -0.42},
+      {"from": "sway", "to": "s1.bend_st", "amount": 1, "via": "note.accent"},
+      {"from": "sway", "to": "s2.bend_st", "amount": 1, "via": "note.accent"}
+    ],
+    "macros": [
+      {
+        "name": "Palm",
+        "help": "how much the hand damps the plain notes; accents stay open up to the middle",
+        "default": 0.5,
+        "maps": [
+          {"to": "s1.mute", "min": 0.05, "max": 0.75},
+          {"to": "s2.mute", "min": 0.05, "max": 0.75},
+          {"to": "lim.gain_db", "min": 0, "max": 2}
+        ]
+      },
+      {
+        "name": "Tone",
+        "help": "dark to wiry",
+        "default": 0.45,
+        "maps": [
+          {"to": "lid.cutoff_hz", "min": 900, "max": 7000, "curve": 1.6},
+          {"to": "s1.hardness", "min": 0.3, "max": 0.85}
+        ]
+      },
+      {
+        "name": "Amp",
+        "help": "clean to a pushed amplifier",
+        "default": 0.4,
+        "maps": [{"to": "tube.drive_db", "min": 1, "max": 20}, {"to": "out.level_db", "min": 1, "max": -4}]
+      },
+      {
+        "name": "Echo",
+        "help": "dry to two echoes that cross",
+        "default": 0.35,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.42}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 18,
+    "bpm": 112,
+    "seed": 5,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.45, "note": "E2", "velocity": 0.85, "string": 1},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.45, "note": "E2", "velocity": 0.55, "string": 1},
+      {"bar": 0, "beat": 1, "length_beats": 0.24, "note": "E2", "velocity": 0.6, "string": 1},
+      {"bar": 0, "beat": 1.25, "length_beats": 0.7, "note": "B2", "velocity": 0.95, "string": 2, "accent": 1},
+      {"bar": 0, "beat": 2, "length_beats": 0.45, "note": "E2", "velocity": 0.75, "string": 1},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.24, "note": "G2", "velocity": 0.6, "string": 1},
+      {"bar": 0, "beat": 2.75, "length_beats": 1.2, "note": "D3", "velocity": 0.9, "string": 2, "accent": 1},
+      {"bar": 1, "beat": 0, "length_beats": 0.45, "note": "E2", "velocity": 0.85, "string": 1},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.45, "note": "E2", "velocity": 0.55, "string": 1},
+      {"bar": 1, "beat": 1, "length_beats": 0.24, "note": "E2", "velocity": 0.6, "string": 1},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.45, "note": "A2", "velocity": 0.9, "string": 2, "accent": 1},
+      {
+        "bar": 1,
+        "beat": 1.75,
+        "length_beats": 0.7,
+        "note": "B2",
+        "velocity": 0.7,
+        "slide": true,
+        "string": 2,
+        "accent": 1
+      },
+      {
+        "bar": 1,
+        "beat": 2.5,
+        "length_beats": 1.4,
+        "note": "G3",
+        "velocity": 0.95,
+        "bend": [{"beat": 0, "value": -2}, {"beat": 0.4, "value": -2, "curve": "smooth"}, {"beat": 0.7, "value": 0}],
+        "string": 3,
+        "accent": 1
+      },
+      {"bar": 2, "beat": 0, "length_beats": 0.45, "note": "C2", "velocity": 0.9, "string": 1},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.45, "note": "C2", "velocity": 0.55, "string": 1},
+      {"bar": 2, "beat": 1, "length_beats": 0.24, "note": "C2", "velocity": 0.6, "string": 1},
+      {"bar": 2, "beat": 1.25, "length_beats": 0.7, "note": "G2", "velocity": 0.95, "string": 2, "accent": 1},
+      {"bar": 2, "beat": 2, "length_beats": 0.45, "note": "D2", "velocity": 0.8, "string": 1},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.24, "note": "D2", "velocity": 0.55, "string": 1},
+      {"bar": 2, "beat": 2.75, "length_beats": 1.2, "note": "A2", "velocity": 0.9, "string": 2, "accent": 1},
+      {"bar": 3, "beat": 0, "length_beats": 0.45, "note": "E2", "velocity": 0.9, "string": 1},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.45, "note": "E2", "velocity": 0.55, "string": 1},
+      {"bar": 3, "beat": 1, "length_beats": 0.45, "note": "E3", "velocity": 0.75, "string": 3},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.24, "note": "D3", "velocity": 0.6, "string": 2},
+      {"bar": 3, "beat": 1.75, "length_beats": 0.45, "note": "B2", "velocity": 0.7, "string": 2},
+      {"bar": 3, "beat": 2.25, "length_beats": 2.6, "note": "E2", "velocity": 1, "string": 1, "accent": 1},
+      {"bar": 3, "beat": 2.29, "length_beats": 2.5, "note": "B2", "velocity": 0.8, "string": 2, "accent": 1}
+    ]
+  }
+}

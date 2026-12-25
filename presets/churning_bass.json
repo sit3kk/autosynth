@@ -1,0 +1,103 @@
+{
+  "about": "a dark, held bass for fast drums: two saws a little apart beat against each other while notches roll through them; the lows are one plain sine that does not beat",
+  "instrument": {
+    "format": 1,
+    "name": "Churning bass",
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 70},
+    "voice_nodes": [
+      {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 6, "decay_ms": 1200, "sustain": 0.85, "release_ms": 110}},
+      {"id": "low", "type": "amp", "inputs": {"in": "sub", "gain": "env"}, "params": {"velocity": 0.2}},
+      {"id": "one", "type": "osc", "params": {"wave": "saw", "phase_mode": "free"}},
+      {"id": "two", "type": "osc", "params": {"wave": "saw", "phase": 0.4, "phase_mode": "free"}},
+      {"id": "open", "type": "adsr", "params": {"attack_ms": 350, "decay_ms": 1500, "sustain": 0.4, "release_ms": 200}},
+      {
+        "id": "lid",
+        "type": "svf",
+        "inputs": {"in": ["one", "two"]},
+        "params": {"slope": "12", "resonance": 0.12, "drive_db": 8, "key_track": 0.3}
+      },
+      {
+        "id": "cut",
+        "type": "filter",
+        "inputs": {"in": "lid"},
+        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 95}
+      },
+      {
+        "id": "top",
+        "type": "amp",
+        "inputs": {"in": "cut", "gain": "env"},
+        "params": {"velocity": 0.35, "level_db": -5}
+      }
+    ],
+    "voice_out": "low",
+    "voice_buses": {"churn": "top"},
+    "shared_nodes": [
+      {
+        "id": "turn",
+        "type": "phaser",
+        "inputs": {"in": "voices.churn"},
+        "params": {"stages": "6", "rate_hz": 0.35, "center_hz": 500, "depth_oct": 1.6, "spread": 0.12}
+      },
+      {"id": "wide", "type": "width", "inputs": {"in": "turn"}, "params": {"width": 1.2, "mono_below_hz": 160}},
+      {
+        "id": "sum",
+        "type": "amp",
+        "inputs": {"in": ["voices", {"from": "wide", "gain_db": 4}]},
+        "params": {"level_db": -0.2}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "sum"},
+        "params": {"ceiling_db": -4, "lookahead_ms": 10, "release_ms": 250}
+      }
+    ],
+    "out": "lim",
+    "modulation": [{"from": "open", "to": "lid.cutoff_hz", "amount": 1.1}],
+    "macros": [
+      {
+        "name": "Churn",
+        "help": "how fast the tones beat",
+        "default": 0.5,
+        "maps": [{"to": "one.fine_cents", "min": -1, "max": -18}, {"to": "two.fine_cents", "min": 1, "max": 18}]
+      },
+      {
+        "name": "Light",
+        "help": "dark to open",
+        "default": 0.5,
+        "maps": [{"to": "lid.cutoff_hz", "min": 400, "max": 4200, "curve": 1.4}]
+      },
+      {
+        "name": "Roll",
+        "help": "how deep the notches go",
+        "default": 0.6,
+        "maps": [
+          {"to": "turn.mix", "min": 0, "max": 1},
+          {"to": "turn.feedback", "min": 0.1, "max": 0.6},
+          {"to": "lim.gain_db", "min": 0, "max": 3.5}
+        ]
+      },
+      {
+        "name": "Weight",
+        "help": "how much of the plain low tone is under it",
+        "default": 0.5,
+        "maps": [{"to": "low.level_db", "min": -20, "max": -8}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 24,
+    "bpm": 172,
+    "seed": 7,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 5.7, "note": "E1", "velocity": 0.9},
+      {"bar": 1, "beat": 2, "length_beats": 1.7, "note": "G1", "velocity": 0.75},
+      {"bar": 2, "beat": 0, "length_beats": 3.6, "note": "D1", "velocity": 0.9},
+      {"bar": 3, "beat": 0, "length_beats": 1.8, "note": "A1", "velocity": 0.7},
+      {"bar": 3, "beat": 2, "length_beats": 1.8, "note": "B1", "velocity": 0.8},
+      {"bar": 4, "beat": 0, "length_beats": 5.8, "note": "E1", "velocity": 0.95},
+      {"bar": 5, "beat": 2, "length_beats": 1.2, "note": "E2", "velocity": 0.6}
+    ]
+  }
+}

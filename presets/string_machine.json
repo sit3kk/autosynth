@@ -1,0 +1,111 @@
+{
+  "about": "the strings of an electric keyboard: a crowd of wavering copies with one slow turn of a phaser through all of them; the octave above comes in after the note",
+  "instrument": {
+    "format": 1,
+    "name": "String machine",
+    "voice": {"polyphony": 12},
+    "voice_nodes": [
+      {"id": "env", "type": "adsr", "params": {"decay_ms": 1500, "sustain": 0.85, "release_ms": 700}},
+      {"id": "uenv", "type": "adsr", "params": {"decay_ms": 2000, "sustain": 0.9, "release_ms": 600}},
+      {"id": "eight", "type": "osc", "params": {"wave": "saw", "phase_mode": "free"}},
+      {"id": "four", "type": "osc", "params": {"wave": "saw", "ratio": 2, "phase_mode": "free", "fine_cents": 2}},
+      {"id": "low", "type": "amp", "inputs": {"in": "eight", "gain": "env"}, "params": {"velocity": 0.3}},
+      {"id": "high", "type": "amp", "inputs": {"in": "four", "gain": "uenv"}, "params": {"velocity": 0.3}},
+      {"id": "wood", "type": "filter", "inputs": {"in": ["low", "high"]}, "params": {"slope": "12", "key_track": 0.35}},
+      {"id": "out", "type": "amp", "inputs": {"in": "wood"}, "params": {"velocity": 0, "level_db": -14}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "crowd",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"character": "ensemble", "mix": 0.55, "rate_hz": 0.6, "depth_ms": 2.4, "delay_ms": 8}
+      },
+      {
+        "id": "turn",
+        "type": "phaser",
+        "inputs": {"in": "crowd"},
+        "params": {"stages": "6", "rate_hz": 0.2, "center_hz": 900, "depth_oct": 1.8, "spread": 0.15}
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "turn"},
+        "params": {"decay_s": 2.4, "mix": 0.2, "lowcut_hz": 250, "damping_hz": 4500}
+      },
+      {
+        "id": "eq",
+        "type": "eq",
+        "inputs": {"in": "hall"},
+        "params": {"lowcut_hz": 80, "bell_db": 2, "bell_hz": 350, "bell_q": 0.8}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -2.9}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 250}}
+    ],
+    "out": "lim",
+    "modulation": [{"from": "env", "to": "wood.cutoff_hz", "amount": 0.7}],
+    "macros": [
+      {
+        "name": "Octave",
+        "help": "how much of the octave above comes in",
+        "default": 0.5,
+        "maps": [{"to": "high.level_db", "min": -26, "max": -2}]
+      },
+      {
+        "name": "Turn",
+        "help": "still to a deep slow sweep",
+        "default": 0.5,
+        "maps": [
+          {"to": "turn.mix", "min": 0, "max": 0.75},
+          {"to": "turn.feedback", "min": 0.1, "max": 0.45},
+          {"to": "lim.gain_db", "min": 0, "max": 4}
+        ]
+      },
+      {
+        "name": "Bow",
+        "help": "quick to slow",
+        "default": 0.35,
+        "maps": [
+          {"to": "env.attack_ms", "min": 30, "max": 1400, "curve": 1.5},
+          {"to": "uenv.attack_ms", "min": 120, "max": 2800, "curve": 1.5}
+        ]
+      },
+      {
+        "name": "Light",
+        "help": "dark to bright",
+        "default": 0.45,
+        "maps": [{"to": "wood.cutoff_hz", "min": 800, "max": 5500, "curve": 1.4}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 19,
+    "bpm": 84,
+    "seed": 9,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 3.9, "note": "A2", "velocity": 0.75},
+      {"bar": 0, "beat": 0, "length_beats": 3.9, "note": "E3", "velocity": 0.69},
+      {"bar": 0, "beat": 0, "length_beats": 3.9, "note": "C4", "velocity": 0.69},
+      {"bar": 0, "beat": 0, "length_beats": 3.9, "note": "G4", "velocity": 0.69},
+      {"bar": 0, "beat": 2, "length_beats": 1.9, "note": "B4", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 3.9, "note": "F2", "velocity": 0.75},
+      {"bar": 1, "beat": 0, "length_beats": 3.9, "note": "F3", "velocity": 0.69},
+      {"bar": 1, "beat": 0, "length_beats": 3.9, "note": "C4", "velocity": 0.69},
+      {"bar": 1, "beat": 0, "length_beats": 3.9, "note": "A4", "velocity": 0.69},
+      {"bar": 2, "beat": 0, "length_beats": 3.9, "note": "D3", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 3.9, "note": "A3", "velocity": 0.74},
+      {"bar": 2, "beat": 0, "length_beats": 3.9, "note": "F4", "velocity": 0.74},
+      {"bar": 2, "beat": 0, "length_beats": 3.9, "note": "C5", "velocity": 0.74},
+      {"bar": 2, "beat": 2, "length_beats": 1.9, "note": "E5", "velocity": 0.7},
+      {"bar": 3, "beat": 0, "length_beats": 1.95, "note": "E3", "velocity": 0.75},
+      {"bar": 3, "beat": 0, "length_beats": 1.95, "note": "B3", "velocity": 0.69},
+      {"bar": 3, "beat": 0, "length_beats": 1.95, "note": "G4", "velocity": 0.69},
+      {"bar": 3, "beat": 0, "length_beats": 1.95, "note": "D5", "velocity": 0.69},
+      {"bar": 3, "beat": 2, "length_beats": 2.6, "note": "E2", "velocity": 0.8},
+      {"bar": 3, "beat": 2, "length_beats": 2.6, "note": "G#3", "velocity": 0.74},
+      {"bar": 3, "beat": 2, "length_beats": 2.6, "note": "E4", "velocity": 0.74},
+      {"bar": 3, "beat": 2, "length_beats": 2.6, "note": "B4", "velocity": 0.74}
+    ]
+  }
+}
