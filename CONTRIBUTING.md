@@ -3,7 +3,8 @@
 ```bash
 git config core.hooksPath .githooks
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
+cargo clippy --all-targets --all-features -- -D warnings
+cargo doc --no-deps
 cargo test --release
 ```
 
