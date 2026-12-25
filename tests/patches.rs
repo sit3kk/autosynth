@@ -201,7 +201,8 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
     let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
     nodes.push(json!({"id": "slow", "type": "lfo", "params": {"every": 2, "rate_hz": 3}}));
     p["instrument"]["shared_nodes"] = json!([
-        {"id": "echo", "type": "delay", "inputs": {"in": "voices"}, "params": {"time_ms": 90}},
+        {"id": "echo", "type": "delay", "inputs": {"in": "voices"}, "params": {"time_ms": 90,
+            "right_ms": 80, "right_beats": 0.5, "cross": 0.5, "ping_pong": true}},
         {"id": "dip", "type": "duck", "inputs": {"in": "echo"},
             "params": {"on": "triggers", "every_beats": 2, "offset_beats": 1}},
         {"id": "wave", "type": "lfo", "params": {"every": 4, "start": "note", "fade_in_ms": 500, "fade_from": "note"}},
@@ -216,6 +217,8 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
     let of = |i: usize, p: &str| format!("/instrument/shared_nodes/{i}/params/{p}");
     let shared = [
         of(0, "time_ms"),
+        of(0, "right_ms"),
+        of(0, "cross"),
         of(1, "every_beats"),
         of(1, "offset_beats"),
         of(2, "start"),
@@ -234,6 +237,11 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         &[
             ("instrument.voice_nodes[0].params.ratio", "`fixed_hz`"),
             ("instrument.voice_nodes[3].params.rate_hz", "`every`"),
+            ("instrument.shared_nodes[0].params.cross", "`ping_pong`"),
+            (
+                "instrument.shared_nodes[0].params.right_ms",
+                "`right_beats`",
+            ),
             ("instrument.shared_nodes[0].params.time_ms", "`time_beats`"),
             ("instrument.shared_nodes[1].params.every_beats", "triggers"),
             ("instrument.shared_nodes[1].params.offset_beats", "triggers"),

@@ -168,19 +168,28 @@ fn delay_seconds(beats: f64, ms: f64, beat: f64) -> f64 {
     .clamp(0.001, LONGEST)
 }
 
+/// The time of the right: as the left where neither setting is above 0.
+fn right_seconds(beats: f64, ms: f64, beat: f64, left: f64) -> f64 {
+    if beats > 0.0 || ms > 0.0 {
+        delay_seconds(beats, ms, beat)
+    } else {
+        left
+    }
+}
+
 struct Echo {
     lines: [Delay; 2],
     filters: [[OnePole; 2]; 2],
-    p: [usize; 4],
-    late: f64,
+    p: [usize; 5],
+    late: [f64; 2],
     rate: f64,
-    cross: bool,
+    ping_pong: bool,
     stereo_in: bool,
 }
 
 impl Module for Echo {
     fn run(&mut self, io: &mut Io) {
-        let [feedback, low, high, mix] = self.p;
+        let [feedback, low, high, mix, cross] = self.p;
         let lo = OnePole::coef(io.params[low].at(0), self.rate);
         let hi = OnePole::coef(io.params[high].at(0), self.rate);
         for i in 0..io.n {
@@ -190,16 +199,17 @@ impl Module for Echo {
             // Read one sample early: this sample is written after.
             let mut w = [0.0; 2];
             for (c, w) in w.iter_mut().enumerate() {
-                let x = self.lines[c].read(self.late - 1.0);
+                let x = self.lines[c].read(self.late[c] - 1.0);
                 let x = x - self.filters[c][0].lp(x, lo);
                 *w = self.filters[c][1].lp(x, hi);
             }
-            if self.cross {
+            if self.ping_pong {
                 self.lines[0].push(0.5 * (l + r) + fb * w[1]);
                 self.lines[1].push(w[0]);
             } else {
-                self.lines[0].push(l + fb * w[0]);
-                self.lines[1].push(r + fb * w[1]);
+                let c = io.params[cross].at(i);
+                self.lines[0].push(l + fb * ((1.0 - c) * w[0] + c * w[1]));
+                self.lines[1].push(r + fb * ((1.0 - c) * w[1] + c * w[0]));
             }
             let m = io.params[mix].at(i);
             io.out.l[i] = blend(l, w[0], m);
@@ -213,38 +223,43 @@ pub(super) fn delay() -> ModuleDef {
         id: "delay",
         group: "space",
         scope: Scope::Shared,
-        summary: "echoes in beats or milliseconds, darker each time, straight or from side to side; stereo out",
+        summary: "echoes in beats or milliseconds, darker each time, with a time for each side, straight or from side to side; stereo out",
         inputs: vec![PortDef::audio("in", "what is echoed")],
         params: vec![
             ParamDef::linear("time_beats", (0.0, 8.0), 0.75, "beats", "the time between echoes; 0 uses time_ms; at most 4 s").fixed(),
             ParamDef::linear("time_ms", (1.0, 4000.0), 250.0, "ms", "the same without the tempo").fixed(),
+            ParamDef::linear("right_beats", (0.0, 8.0), 0.0, "beats", "the time of the right; 0 uses right_ms; at most 4 s").fixed(),
+            ParamDef::linear("right_ms", (0.0, 4000.0), 0.0, "ms", "the same without the tempo; 0 is as the left").fixed(),
             ParamDef::linear("feedback", (0.0, 0.95), 0.4, "", "how much of an echo comes back"),
             ParamDef::log("lowcut_hz", (10.0, 4000.0), 150.0, "Hz", "each echo loses what is below"),
             ParamDef::log("highcut_hz", (200.0, 20000.0), 5000.0, "Hz", "each echo loses what is above"),
             ParamDef::linear("mix", (0.0, 1.0), 0.3, "", "dry to wet"),
             ParamDef::switch("ping_pong", false, "echoes go from left to right and back"),
+            ParamDef::linear("cross", (0.0, 1.0), 0.0, "", "how much of what comes back changes sides; not with ping_pong"),
         ],
         channels: |_| 2,
         ends: Ends::After(|_| LONGEST),
         settles: |r| {
             let t = delay_seconds(r.bounds("time_beats").1, r.bounds("time_ms").1, r.beat);
             let fb = r.bounds("feedback").1;
-            let laps = if r.switch("ping_pong") { 2.0 } else { 1.0 };
+            let right = right_seconds(r.bounds("right_beats").1, r.bounds("right_ms").1, r.beat, t);
+            let lap = if r.switch("ping_pong") { t + right } else { t.max(right) };
             // Until the echoes are 70 dB down.
             let n = if fb > 0.0 { (3.2e-4f64).ln() / fb.ln() } else { 0.0 };
-            t * laps * (n + 1.0)
+            lap * (n + 1.0)
         },
         cost: |_| 30.0,
         make: |s| {
-            let late = delay_seconds(s.number("time_beats"), s.number("time_ms"), s.beat) * s.rate;
-            let line = || Delay::new(late as usize + 4);
+            let left = delay_seconds(s.number("time_beats"), s.number("time_ms"), s.beat);
+            let right = right_seconds(s.number("right_beats"), s.number("right_ms"), s.beat, left);
+            let late = [left, right].map(|t| t * s.rate);
             Box::new(Echo {
-                lines: [line(), line()],
+                lines: late.map(|t| Delay::new(t as usize + 4)),
                 filters: Default::default(),
-                p: ["feedback", "lowcut_hz", "highcut_hz", "mix"].map(|p| s.param(p)),
+                p: ["feedback", "lowcut_hz", "highcut_hz", "mix", "cross"].map(|p| s.param(p)),
                 late,
                 rate: s.rate,
-                cross: s.switch("ping_pong"),
+                ping_pong: s.switch("ping_pong"),
                 stereo_in: s.inputs[0] == 2,
             })
         },
