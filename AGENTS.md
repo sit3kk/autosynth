@@ -25,6 +25,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - Formants, and the level of the vowels: `tests/formant.rs`
 - Partials of `additive`: place, level, decay, clicks: `tests/additive.rs`
 - The three-band compressor: `tests/multiband.rs`
+- The ensemble of `chorus`: `tests/ensemble.rs`
 - Outputs of a voice beside `voice_out`: `tests/buses.rs`
 - Error messages and limits: `tests/refusals.rs`
 - Presets, repeatability, variants, measures: `tests/patches.rs`
