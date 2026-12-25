@@ -83,7 +83,7 @@
       {"id": "grit", "type": "noise", "params": {"color": "white"}},
       {"id": "air", "type": "noise", "params": {"color": "white", "stereo": true}},
       {"id": "env", "type": "adsr", "params": {"sustain": 0, "curve": 0.75}},
-      {"id": "wenv", "type": "adsr", "params": {"attack_ms": 18, "decay_ms": 1500, "sustain": 0, "release_ms": 700}},
+      {"id": "wenv", "type": "adsr", "params": {"attack_ms": 18, "sustain": 0}},
       {"id": "tick", "type": "adsr", "params": {"attack_ms": 0.1, "decay_ms": 16, "sustain": 0, "release_ms": 16}},
       {"id": "tap", "type": "filter", "inputs": {"in": "grit"}, "params": {"mode": "bandpass", "resonance": 0.25}},
       {"id": "stick", "type": "amp", "inputs": {"in": "tap", "gain": "tick"}, "params": {"velocity": 0.8}},
@@ -135,7 +135,9 @@
         "default": 0.55,
         "maps": [
           {"to": "env.decay_ms", "min": 250, "max": 6000, "curve": 1.6},
-          {"to": "env.release_ms", "min": 120, "max": 2600, "curve": 1.6}
+          {"to": "env.release_ms", "min": 120, "max": 2600, "curve": 1.6},
+          {"to": "wenv.decay_ms", "min": 150, "max": 2999.03, "curve": 0.44},
+          {"to": "wenv.release_ms", "min": 80, "max": 1344.43, "curve": 0.44}
         ]
       }
     ]
