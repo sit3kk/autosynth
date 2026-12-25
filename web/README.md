@@ -1,6 +1,6 @@
 # autosynth in a browser
 
-A static page: choose a preset, move its macros, edit the patch, play it, download the WAV. A second page, `blind.html`, is a blind test. Both read only their own files and send nothing.
+A static page: choose a preset, move its macros, edit the patch, play it, download the WAV, copy a link to it. A second page, `blind.html`, is a blind test. Both read only their own files and send nothing.
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -16,6 +16,15 @@ python3 -m http.server -d web/dist
 
 The samples can differ from a native build in the last bits, as `sin`, `exp` and the like come from another library.
 
+## Links
+
+| After the address | Opens |
+|---|---|
+| `#preset=acid` | A preset |
+| `#patch=...` | The patch itself: compact JSON, deflated (raw), in base64url |
+
+A browser does not send what follows the `#`, so the patch stays out of the server's logs.
+
 ## Limits
 
 Beside the engine's own:
@@ -25,6 +34,7 @@ Beside the engine's own:
 | Estimated work of a render | 10 s | 60 s |
 | Working buffers, estimated | 384 MB | the modules, 512 MB |
 | Text of a patch | 1 MiB | |
+| Text of a patch in a link | 64 KiB, nested 16 deep | |
 | Time of a render | 60 s | |
 
 The work is estimated in seconds of the machine the costs were measured on; a browser takes longer.
