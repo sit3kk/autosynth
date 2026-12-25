@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 936 576" role="img" aria-labelledby="t"><title id="t">Inside the engine: a patch is checked and becomes a plan. The voice graph runs for each note, the voices are summed, the shared graph runs on the sum, and a WAV file with measurements comes out.</title>
-<rect width="936" height="576" fill="#1c1d1d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 916 556" role="img" aria-labelledby="t"><title id="t">Inside the engine: a patch is checked and becomes a plan. The voice graph runs for each note, the voices are summed, the shared graph runs on the sum, and a WAV file with measurements comes out.</title>
+<rect width="916" height="556" fill="#1c1d1d"/>
 <g font-family="-apple-system,BlinkMacSystemFont,Inter,Segoe UI,Helvetica,Arial,sans-serif">
-<g transform="translate(28 28)"><rect x="0" y="0" width="272" height="88" rx="14" fill="#262727" stroke="#47484a"/>
+<g transform="translate(18 18)"><rect x="0" y="0" width="272" height="88" rx="14" fill="#262727" stroke="#47484a"/>
 <text x="20" y="36" font-size="22" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.66">Patch</text>
 <text x="20" y="63" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">instrument, performance</text>
 <rect x="304" y="0" width="272" height="88" rx="14" fill="#262727" stroke="#47484a"/>
@@ -16,26 +16,25 @@
 <rect x="12" y="162" width="562" height="214" rx="14" fill="#262727" stroke="#47484a" opacity=".45"/>
 <rect x="6" y="156" width="562" height="214" rx="14" fill="#262727" stroke="#47484a" opacity=".7"/>
 <rect x="0" y="150" width="562" height="214" rx="14" fill="#262727" stroke="#47484a"/>
-<text x="20" y="183" font-size="22" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.66">Voice graph</text>
-<text x="148" y="183" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">runs for each note</text>
+<text x="20" y="183" font-size="22" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.66">Voice graph<tspan dx="9" font-size="17" font-weight="400" letter-spacing="0" fill="#b4b7bb">runs for each note</tspan></text>
 <rect x="20" y="206" width="130" height="46" rx="9" fill="#1c1d1d" stroke="#62d9e6"/>
 <text x="85" y="235" font-size="18" font-weight="600" fill="#ecedef" text-anchor="middle" font-family="ui-monospace,SF Mono,Menlo,Consolas,monospace">osc</text>
 <rect x="20" y="300" width="130" height="46" rx="23" fill="#1c1d1d" stroke="#b7d65c"/>
 <text x="85" y="329" font-size="18" font-weight="600" fill="#ecedef" text-anchor="middle" font-family="ui-monospace,SF Mono,Menlo,Consolas,monospace">lfo</text>
 <path d="M85 294v-33m-6 6 6-6 6 6" fill="none" stroke="#b7d65c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="97" y="283" font-size="16" font-weight="400" fill="#b4b7bb" text-anchor="start">pitch</text>
+<text x="97" y="283" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">pitch</text>
 <rect x="216" y="206" width="130" height="46" rx="9" fill="#1c1d1d" stroke="#62d9e6"/>
 <text x="281" y="235" font-size="18" font-weight="600" fill="#ecedef" text-anchor="middle" font-family="ui-monospace,SF Mono,Menlo,Consolas,monospace">filter</text>
 <rect x="216" y="300" width="130" height="46" rx="23" fill="#1c1d1d" stroke="#b7d65c"/>
 <text x="281" y="329" font-size="18" font-weight="600" fill="#ecedef" text-anchor="middle" font-family="ui-monospace,SF Mono,Menlo,Consolas,monospace">adsr</text>
 <path d="M281 294v-33m-6 6 6-6 6 6" fill="none" stroke="#b7d65c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="293" y="283" font-size="16" font-weight="400" fill="#b4b7bb" text-anchor="start">cutoff</text>
+<text x="293" y="283" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">cutoff</text>
 <rect x="412" y="206" width="130" height="46" rx="9" fill="#1c1d1d" stroke="#62d9e6"/>
 <text x="477" y="235" font-size="18" font-weight="600" fill="#ecedef" text-anchor="middle" font-family="ui-monospace,SF Mono,Menlo,Consolas,monospace">amp</text>
 <rect x="412" y="300" width="130" height="46" rx="23" fill="#1c1d1d" stroke="#b7d65c"/>
 <text x="477" y="329" font-size="18" font-weight="600" fill="#ecedef" text-anchor="middle" font-family="ui-monospace,SF Mono,Menlo,Consolas,monospace">adsr</text>
 <path d="M477 294v-33m-6 6 6-6 6 6" fill="none" stroke="#b7d65c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="489" y="283" font-size="16" font-weight="400" fill="#b4b7bb" text-anchor="start">gain</text>
+<text x="489" y="283" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">gain</text>
 <path d="M156 229H209m-6-6 6 6-6 6" fill="none" stroke="#62d9e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M352 229H405m-6-6 6 6-6 6" fill="none" stroke="#62d9e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M548 229H641m-6-6 6 6-6 6" fill="none" stroke="#62d9e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -44,8 +43,7 @@
 <text x="670" y="248" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">all voices, or a bus</text>
 <path d="M765 280v96a12 12 0 0 1-12 12H307a12 12 0 0 0-12 12v7m-6-6 6 6 6-6" fill="none" stroke="#62d9e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="0" y="415" width="562" height="104" rx="14" fill="#262727" stroke="#47484a"/>
-<text x="20" y="446" font-size="22" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.66">Shared graph</text>
-<text x="162" y="446" font-size="17" font-weight="400" fill="#b4b7bb" text-anchor="start">runs once, on the sums</text>
+<text x="20" y="446" font-size="22" font-weight="600" fill="#ecedef" text-anchor="start" letter-spacing="-0.66">Shared graph<tspan dx="9" font-size="17" font-weight="400" letter-spacing="0" fill="#b4b7bb">runs once, on the sums</tspan></text>
 <rect x="20" y="461" width="130" height="46" rx="9" fill="#1c1d1d" stroke="#62d9e6"/>
 <text x="85" y="490" font-size="18" font-weight="600" fill="#ecedef" text-anchor="middle" font-family="ui-monospace,SF Mono,Menlo,Consolas,monospace">delay</text>
 <rect x="216" y="461" width="130" height="46" rx="9" fill="#1c1d1d" stroke="#62d9e6"/>
