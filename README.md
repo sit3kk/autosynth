@@ -29,7 +29,7 @@ Early development: the API, the patch format and the sound can still change.
 | Space | `chorus` `phaser` `delay` `reverb` `room` |
 | Level | `amp` `width` `to_mono` |
 
-45 [presets](presets) with macros show how they fit together.
+55 [presets](presets) with macros show how they fit together.
 
 ## Install
 

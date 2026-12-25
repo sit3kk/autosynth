@@ -1,0 +1,117 @@
+{
+  "about": "a stick laid across a drum and knocked on its rim: a dry, hollow note with a hard edge and a small room behind it",
+  "instrument": {
+    "format": 1,
+    "name": "Side stick",
+    "voice": {"polyphony": 4},
+    "voice_nodes": [
+      {"id": "s1", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "s2", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "s3", "type": "osc", "params": {"wave": "sine", "ratio": 0.47}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 0.8, "sustain": 0, "curve": 0.8}},
+      {"id": "fast", "type": "adsr", "params": {"attack_ms": 0.6, "decay_ms": 18, "sustain": 0, "release_ms": 18}},
+      {"id": "grit", "type": "noise", "params": {"color": "white"}},
+      {
+        "id": "tick",
+        "type": "adsr",
+        "params": {"attack_ms": 1.2, "decay_ms": 18, "sustain": 0, "release_ms": 18, "curve": 0.6}
+      },
+      {
+        "id": "wood",
+        "type": "amp",
+        "inputs": {"in": ["s1", {"from": "s3", "gain_db": -7}], "gain": "env"},
+        "params": {"velocity": 0.6}
+      },
+      {"id": "rim", "type": "amp", "inputs": {"in": "s2", "gain": "fast"}, "params": {"velocity": 0.8}},
+      {
+        "id": "chip",
+        "type": "filter",
+        "inputs": {"in": "grit"},
+        "params": {"mode": "bandpass", "cutoff_hz": 3800, "resonance": 0.2}
+      },
+      {"id": "snap", "type": "amp", "inputs": {"in": "chip", "gain": "tick"}, "params": {"velocity": 0.9}},
+      {
+        "id": "push",
+        "type": "drive",
+        "inputs": {"in": ["wood", "rim", "snap"]},
+        "params": {"shape": "tape", "drive_db": 4}
+      },
+      {"id": "out", "type": "amp", "inputs": {"in": "push"}, "params": {"velocity": 0.5}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "booth",
+        "type": "room",
+        "inputs": {"in": "voices"},
+        "params": {
+          "width_m": 4,
+          "depth_m": 5,
+          "height_m": 2.7,
+          "source_x": 0.5,
+          "spacing_m": 0.6,
+          "absorb_low": 0.5,
+          "absorb_mid": 0.3,
+          "absorb_high": 0.35
+        }
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "booth"}, "params": {"level_db": -1.9}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 60}}
+    ],
+    "out": "lim",
+    "macros": [
+      {
+        "name": "Rim",
+        "help": "wood to a bright rim",
+        "default": 0.5,
+        "maps": [{"to": "rim.level_db", "min": -14, "max": 4}, {"to": "s2.ratio", "min": 2.3, "max": 3.4}]
+      },
+      {
+        "name": "Snap",
+        "help": "dull to a hard edge",
+        "default": 0.45,
+        "maps": [{"to": "snap.level_db", "min": -8, "max": 14}]
+      },
+      {
+        "name": "Length",
+        "help": "a click to a knock that rings",
+        "default": 0.35,
+        "maps": [
+          {"to": "env.decay_ms", "min": 12, "max": 170, "curve": 1.5},
+          {"to": "env.release_ms", "min": 12, "max": 170, "curve": 1.5}
+        ]
+      },
+      {
+        "name": "Room",
+        "help": "dry to a tiled room",
+        "default": 0.35,
+        "maps": [{"to": "booth.mix", "min": 0, "max": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 120,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0.75, "length_beats": 0.12, "note": "G4", "velocity": 0.9},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.12, "note": "G4", "velocity": 0.45},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.12, "note": "G4", "velocity": 0.95},
+      {"bar": 0, "beat": 3, "length_beats": 0.12, "note": "G4", "velocity": 0.6},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.12, "note": "G4", "velocity": 0.9},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.12, "note": "G4", "velocity": 0.45},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.12, "note": "G4", "velocity": 0.95},
+      {"bar": 1, "beat": 3, "length_beats": 0.12, "note": "G4", "velocity": 0.6},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.12, "note": "G4", "velocity": 0.9},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.12, "note": "G4", "velocity": 0.45},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.12, "note": "G4", "velocity": 0.95},
+      {"bar": 2, "beat": 3, "length_beats": 0.12, "note": "G4", "velocity": 0.6},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.12, "note": "G4", "velocity": 0.9},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.12, "note": "G4", "velocity": 0.45},
+      {"bar": 3, "beat": 2.25, "length_beats": 0.12, "note": "G4", "velocity": 0.95},
+      {"bar": 3, "beat": 3, "length_beats": 0.12, "note": "G4", "velocity": 0.6},
+      {"bar": 3, "beat": 3.5, "length_beats": 0.12, "note": "G4", "velocity": 0.7},
+      {"bar": 3, "beat": 3.75, "length_beats": 0.12, "note": "G4", "velocity": 1}
+    ]
+  }
+}
