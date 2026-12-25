@@ -20,11 +20,13 @@ fn over(why: impl Into<String>, instead: impl Into<String>) -> Option<Over> {
 }
 
 /// The parameter of the same module that is used in place of this one: when
-/// it is above 0, or not at its first option.
+/// it is above 0, on, or not at its first option.
 pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
     match (kind, param) {
         ("lfo", "rate_hz") => Some("every"),
         ("delay", "time_ms") => Some("time_beats"),
+        ("delay", "right_ms") => Some("right_beats"),
+        ("delay", "cross") => Some("ping_pong"),
         ("osc" | "wavetable" | "grains" | "additive", "ratio") => Some("fixed_hz"),
         ("additive", "count") => Some("partials"),
         ("duck", "every_beats" | "offset_beats") => Some("on"),
@@ -64,6 +66,7 @@ impl NodePlan<'_> {
         k.map_or(0.0, |k| match self.settings[k] {
             Setting::Number(_) => self.bounds[k].0,
             Setting::Choice(i) => i as f64,
+            Setting::Switch(on) => f64::from(u8::from(on)),
             Setting::Partials(ref x) => x.len() as f64,
             _ => 0.0,
         })
@@ -120,6 +123,11 @@ impl NodePlan<'_> {
             None
         } else if by == "partials" {
             over("`partials` lists them", "change `partials`, or take it out")
+        } else if by == "ping_pong" {
+            over(
+                "`ping_pong` sends every echo across",
+                "turn `ping_pong` off",
+            )
         } else if by == "on" {
             over(
                 "`on` is triggers, which replace it",
