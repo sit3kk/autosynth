@@ -44,6 +44,29 @@ fn test_signal() -> ModuleDef {
     }
 }
 
+/// A click on both sides, the right one turned over and half as high.
+struct Pair;
+
+impl Module for Pair {
+    fn run(&mut self, io: &mut Io) {
+        for i in 0..io.n {
+            let x = f64::from(u8::from(io.age + i as u64 == 0));
+            (io.out.l[i], io.out.r[i]) = (x, -0.5 * x);
+        }
+    }
+}
+
+fn pair() -> ModuleDef {
+    ModuleDef {
+        id: "pair",
+        scope: Scope::Voice,
+        channels: |_| 2,
+        ends: Ends::At(|_, held| held),
+        make: |_| Box::new(Pair),
+        ..ModuleDef::blank()
+    }
+}
+
 /// `params` over a wet room, one beat a second.
 fn patch(noise_s: f64, params: &Value, seconds: u32) -> Value {
     let mut all = json!({"mix": 1});
@@ -65,6 +88,7 @@ fn patch(noise_s: f64, params: &Value, seconds: u32) -> Value {
 fn play(p: &Value, o: &Options) -> Rendered {
     let mut r = Registry::standard();
     r.register(test_signal()).unwrap();
+    r.register(pair()).unwrap();
     let p = Patch::from_json(p).unwrap_or_else(|e| panic!("{e}"));
     p.plan(&r).unwrap().render(o).unwrap()
 }
@@ -120,23 +144,32 @@ impl Room {
 
     /// The same of every image nearer than `most`.
     fn all(&self, ear: usize, most: f64) -> Vec<f64> {
+        self.images(ear, most).into_iter().map(|i| i.0).collect()
+    }
+
+    /// Every image nearer than `most`: its distance and its reflections.
+    fn images(&self, ear: usize, most: f64) -> Vec<(f64, i32)> {
         let axis = |k: usize| {
             let turns = (most / self.size[k]) as i32 + 1;
             (-turns..=turns)
                 .flat_map(|i| {
                     let room = 2.0 * f64::from(i) * self.size[k];
-                    [room + self.source[k], room - self.source[k]]
+                    let [even, odd] = [room + self.source[k], room - self.source[k]];
+                    [(even, (2 * i).abs()), (odd, (2 * i - 1).abs())]
                 })
-                .collect::<Vec<f64>>()
+                .collect::<Vec<_>>()
         };
         let [xs, ys, zs] = [0, 1, 2].map(axis);
         let mut all = Vec::new();
         for x in &xs {
             for y in &ys {
-                all.extend(zs.iter().map(|z| distance([*x, *y, *z], self.ears[ear])));
+                all.extend(zs.iter().map(|z| {
+                    let at = [x.0, y.0, z.0];
+                    (distance(at, self.ears[ear]), x.1 + y.1 + z.1)
+                }));
             }
         }
-        all.retain(|d| *d < most);
+        all.retain(|i| i.0 < most);
         all
     }
 
@@ -417,6 +450,104 @@ fn two_receivers_hear_two_sounds_and_one_place_is_mono() {
     let both: f64 = l.iter().zip(&r).map(|(l, r)| l * r).sum();
     let alike = both / (power(&l) * power(&r)).sqrt();
     assert!(alike > 0.8, "{alike:.2}");
+}
+
+#[test]
+fn the_sides_of_the_tail_differ_as_two_places_do() {
+    let p = json!({"spacing_m": 1, "absorb_low": 0.05, "absorb_mid": 0.05, "absorb_high": 0.05});
+    let [l, r] = click(&p, 4, 48_000).map(|x| x[9600..72_000].to_vec());
+    // The mean of sin(kd) / kd, where kd is 18 to 73, is near 0.
+    let [l, r] = [l, r].map(|x| band(&x, (1000.0, 4000.0), 48e3));
+    let both: f64 = l.iter().zip(&r).map(|(l, r)| l * r).sum();
+    let alike = both / (power(&l) * power(&r)).sqrt();
+    println!("{alike:+.3}");
+    assert!(alike.abs() < 0.1, "{alike:+.3}");
+}
+
+#[test]
+fn the_tail_goes_on_as_loud_as_the_images() {
+    let absorb: f64 = 0.05;
+    for size in [[7.0, 9.0, 3.0], [5.0, 6.0, 4.0], [20.0, 25.0, 12.0]] {
+        let p = json!({"width_m": size[0], "depth_m": size[1], "height_m": size[2],
+            "absorb_low": absorb, "absorb_mid": absorb, "absorb_high": absorb,
+            "source_x": 0.3, "source_y": 0.7, "listen_x": 0.5, "listen_y": 0.35,
+            "spacing_m": 0.5, "direct": true});
+        let room = Room::new(&p);
+        let ways = [0, 1].map(|ear| room.first(ear)[0]);
+        let near = ways[0].min(ways[1]);
+        let out = click(&p, 2, 48_000);
+        // Past 1.5 times the distance of 100 images there is only the tail.
+        let far = room.first(0).into_iter().chain(room.first(1));
+        let volume: f64 = size.iter().product();
+        let from = 1.5 * far.fold((75.0 * volume / PI).cbrt(), f64::max);
+        let to = 1.5 * from;
+        let at = |d: f64| ((d - near) / SOUND * 48_000.0).round() as usize;
+        let (mut got, mut want) = (0.0, 0.0);
+        for ear in 0..2 {
+            // The direct sound gives the level of a click from 1 m.
+            let one = out[ear][at(ways[ear])] * ways[ear];
+            got += power(&out[ear][at(from)..at(to)]) / (one * one);
+            want += room
+                .images(ear, to)
+                .iter()
+                .filter(|(d, _)| *d >= from)
+                .map(|(d, n)| (1.0 - absorb).powi(*n) / (d * d))
+                .sum::<f64>();
+        }
+        let off = in_db(got / want);
+        println!("{size:?}: {off:+.2} dB");
+        assert!(off.abs() < 1.0, "{size:?}: {off:+.2} dB");
+    }
+}
+
+#[test]
+fn each_dry_side_stays_on_its_side() {
+    let mut p = patch(0.0, &json!({"mix": 0}), 1);
+    p["instrument"]["voice_nodes"] = json!([{"id": "t", "type": "pair"}]);
+    let o = play(&p, &Options::default());
+    assert!(o.left[0] != 0.0);
+    for (l, r) in o.left.iter().zip(&o.right) {
+        assert!((r + 0.5 * l).abs() < 1e-7, "{l} {r}");
+    }
+}
+
+#[test]
+fn rooms_that_hold_too_much_are_refused() {
+    // The slowest decay of the largest room, on one after another.
+    let try_rooms = |rooms: usize, rate: u32, over: u32| {
+        let mut p = patch(0.0, &json!({}), 1);
+        let nodes = (0..rooms).map(|k| {
+            let from = if k == 0 {
+                "voices".into()
+            } else {
+                format!("r{}", k - 1)
+            };
+            json!({"id": format!("r{k}"), "type": "room", "inputs": {"in": from}, "params": {
+                "width_m": 50, "depth_m": 50, "height_m": 20,
+                "absorb_low": 0.02, "absorb_mid": 0.02, "absorb_high": 0.02}})
+        });
+        p["instrument"]["shared_nodes"] = nodes.collect();
+        p["instrument"]["out"] = json!(format!("r{}", rooms - 1));
+        p["instrument"]["oversample"] = json!(over);
+        let mut r = Registry::standard();
+        r.register(test_signal()).unwrap();
+        let o = Options {
+            rate,
+            ..Options::default()
+        };
+        let p = Patch::from_json(&p).unwrap();
+        let cost = p.plan(&r).unwrap().cost(&o);
+        cost.map_err(|e| e.to_string())
+    };
+    for (rooms, rate, over) in [(16, 192_000, 4), (16, 48_000, 4), (3, 192_000, 4)] {
+        let e = try_rooms(rooms, rate, over).expect_err("too much");
+        println!("{e}");
+        assert!(e.contains("would hold") && e.contains("over 512 MB"), "{e}");
+        assert!(e.contains("lower oversample"), "{e}");
+    }
+    for (rooms, rate, over) in [(2, 192_000, 4), (16, 48_000, 2)] {
+        try_rooms(rooms, rate, over).unwrap_or_else(|e| panic!("{e}"));
+    }
 }
 
 #[test]

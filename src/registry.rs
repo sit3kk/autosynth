@@ -670,7 +670,8 @@ pub struct ModuleDef {
     pub cost: fn(&Reach) -> f64,
     /// Nanoseconds it takes to make one, when that is worth counting.
     pub once: fn(&Reach) -> f64,
-    /// Bytes one holds, when that is worth counting.
+    /// Bytes one holds, when that is worth counting; a render is refused when
+    /// they add up to more than [`crate::MOST_HELD`].
     pub memory: fn(&Reach) -> f64,
     /// Something worth telling about its settings in a performance of so many
     /// beats that is played round.
