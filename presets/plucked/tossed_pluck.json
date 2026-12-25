@@ -32,13 +32,13 @@
       {
         "id": "tossed_l",
         "type": "amp",
-        "inputs": {"in": ["tossed", "throw"]},
+        "inputs": {"in": [{"from": "tossed", "gain_db": -6}, {"from": "throw", "gain_db": 1.4}]},
         "params": {"pan": -1, "level_db": 3.01, "velocity": 0}
       },
       {
         "id": "tossed_r",
         "type": "amp",
-        "inputs": {"in": "throw_back"},
+        "inputs": {"in": [{"from": "tossed", "gain_db": -6}, {"from": "throw_back", "gain_db": 1.4}]},
         "params": {"pan": 1, "level_db": 3.01, "velocity": 0}
       },
       {
@@ -153,7 +153,7 @@
   "example": {
     "bars": 4,
     "bpm": 127,
-    "seed": 2,
+    "seed": 4,
     "notes": [
       {"bar": 0, "beat": 0, "length_beats": 0.7, "note": "B2", "velocity": 0.95},
       {"bar": 0, "beat": 0.0, "length_beats": 0.3, "note": "F#4", "velocity": 0.85},
