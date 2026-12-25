@@ -436,7 +436,7 @@ pub(super) fn room() -> ModuleDef {
         id: "room",
         group: "space",
         scope: Scope::Shared,
-        summary: "a box room worked out from its size and walls: one source, a receiver for each side; mono in, stereo out",
+        summary: "a box-shaped room computed from its size and walls: one source, a receiver for each side; mono in, stereo out",
         inputs: vec![PortDef::audio("in", "what the source plays; both sides are added up, so opposite ones cancel")],
         params: vec![
             metres("width_m", 50.0, 7.0, "from the left wall to the right"),

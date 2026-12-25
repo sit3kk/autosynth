@@ -331,7 +331,7 @@ pub(super) fn drive() -> ModuleDef {
             ParamDef::choice("shape", &["tanh", "uneven", "hard", "fold", "tube", "diode", "tape"], "tanh", "tanh is warm; uneven adds even harmonics; hard clips; fold turns peaks back, metallic and moving; tube adds even harmonics that stay under hard drive; diode clips at a sharp edge, highs later; tape bends softest and loses highs when it is loud"),
             ParamDef::linear("drive_db", (0.0, 48.0), 6.0, "dB", "how hard it is pushed; on fold, how many folds"),
             ParamDef::linear("bias", (-1.0, 1.0), 0.0, "", "pushes the wave to one side for more even harmonics"),
-            ParamDef::linear("tone_db", (-24.0, 24.0), 0.0, "dB", "tilts what is distorted round 1 kHz: highs against lows, half of it each; under 0 darker"),
+            ParamDef::linear("tone_db", (-24.0, 24.0), 0.0, "dB", "tilts the distorted sound around 1 kHz, half of the value on each side; below 0 is darker"),
             ParamDef::linear("mix", (0.0, 1.0), 1.0, "", "clean to distorted; use it rather than a dry path beside the node, which the highs would cancel against"),
         ],
         channels: like_input,

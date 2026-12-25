@@ -182,7 +182,7 @@ pub(super) fn sallen_key() -> ModuleDef {
         id: "sallen_key",
         group: "filter",
         scope: Scope::Both,
-        summary: "a 12 dB low-pass or 6 dB high-pass that clips after the corner, so a driven sound stays bright under a low corner and a loud one pushes the resonance away: screams",
+        summary: "a 12 dB low-pass or 6 dB high-pass that clips after the corner, so a driven sound stays bright under a low corner, and a loud one has less resonance",
         inputs: vec![PortDef::audio("in", "what is filtered")],
         params: vec![
             ParamDef::choice(

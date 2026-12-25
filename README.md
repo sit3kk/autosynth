@@ -118,7 +118,7 @@ claude plugin install autosynth@autosynth
 | [Audit](docs/audit.md) | What `audit` plays, its limits and why they are there |
 | [Architecture](docs/architecture.md) | From a patch to a sound, and which file does what |
 | [Custom module](tests/custom_module.rs) | Add a module from outside the crate |
-| [Roadmap](docs/roadmap.md) | Known issues and what is next |
+| [Known issues](docs/known-issues.md) | What to expect and how to work around it |
 
 ## Contributing
 
