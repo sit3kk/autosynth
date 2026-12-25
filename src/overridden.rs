@@ -160,7 +160,7 @@ impl Plan<'_> {
         let n = self.voice.iter().find(|n| n.id == id)?;
         if n.def.id != "lfo" {
             None
-        } else if self.instrument.voice.mode == VoiceMode::Poly {
+        } else if self.instrument.voice.mode == VoiceMode::Poly && !self.ties() {
             over(
                 "voice.mode is poly, where every note has a voice of its own",
                 "set voice.mode to mono",
@@ -178,6 +178,12 @@ impl Plan<'_> {
             if let Some(o) = self.fade_from_over(id) {
                 return Some(o);
             }
+        }
+        if param == "hammer" && !self.ties() {
+            return over(
+                "no note is tied to the one before",
+                "give a note `slide`, in `poly` with the `string` of the one before",
+            );
         }
         let to = format!("{id}.{param}");
         self.map_over(&to).or_else(|| {
@@ -240,7 +246,10 @@ impl Plan<'_> {
                     let rests = plan.is_some_and(|p| {
                         let mut all = p.def.params.iter();
                         (p.missing(param).is_some()
-                            || (p.def.id, param.as_str()) == ("lfo", "fade_from"))
+                            || matches!(
+                                (p.def.id, param.as_str()),
+                                ("lfo", "fade_from") | ("pluck", "hammer")
+                            ))
                             && all.any(|d| d.id == param && is_default(d, v))
                     });
                     if rests {
@@ -265,7 +274,12 @@ impl Plan<'_> {
         for (field, is, was, read) in [
             ("polyphony", json!(v.polyphony), json!(d.polyphony), !mono),
             ("legato", json!(v.legato), json!(d.legato), mono),
-            ("glide_ms", json!(v.glide_ms), json!(d.glide_ms), mono),
+            (
+                "glide_ms",
+                json!(v.glide_ms),
+                json!(d.glide_ms),
+                mono || self.ties(),
+            ),
             ("glide", json!(v.glide), json!(d.glide), mono),
         ] {
             if !read && is != was {

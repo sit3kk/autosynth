@@ -463,3 +463,51 @@ fn hostile_json_is_refused_and_never_panics() {
     println!("{refused} of {} refused", all.len() * odd.len());
     assert!(refused > all.len() * odd.len() / 2);
 }
+
+#[test]
+fn a_wrong_string_or_bend_names_its_place() {
+    let note = |field: &str, v: Value| {
+        let field = field.to_string();
+        move |p: &mut Value| p["performance"]["notes"][0][&field] = v.clone()
+    };
+    let at = |field: &str| format!("performance.notes[0].{field}");
+    wrong(note("slide", json!(true)), &at("slide"), "a string");
+    wrong(note("string", json!(0)), &at("string"), "1 to 32");
+    wrong(note("string", json!(33)), &at("string"), "1 to 32");
+    wrong(
+        |p| {
+            p["instrument"]["voice"] = json!({"mode": "mono"});
+            p["performance"]["notes"][0]["string"] = json!(1);
+        },
+        &at("string"),
+        "one string",
+    );
+    wrong(
+        |p| {
+            let mut n = p["performance"]["notes"][0].clone();
+            n["string"] = json!(2);
+            p["performance"]["notes"] = json!([n, n]);
+        },
+        "performance.notes[1].string",
+        "another note",
+    );
+    let bend = |points: Value| note("bend", points);
+    wrong(
+        bend(json!([{"beat": 0, "value": 25}])),
+        "performance.notes[0].bend[0].value",
+        "24",
+    );
+    wrong(
+        bend(json!([{"beat": 0.5, "value": 1}, {"beat": 0.2, "value": 0}])),
+        "performance.notes[0].bend[1].beat",
+        "",
+    );
+    wrong(
+        |p| {
+            p["performance"]["notes"][0]["note"] = json!("C0");
+            p["performance"]["notes"][0]["bend"] = json!([{"beat": 0, "value": -12}]);
+        },
+        &at("bend"),
+        "16 to 8000 Hz",
+    );
+}

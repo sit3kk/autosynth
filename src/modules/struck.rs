@@ -1,12 +1,38 @@
-use crate::dsp::{random_at, Delay, OnePole};
+use crate::dsp::{lagrange6, random_at, Delay, OnePole};
 use crate::registry::*;
 use std::f64::consts::{PI, TAU};
+
+/// The lowest pitch a string is bent to.
+const LOWEST_HZ: f64 = 7.0;
+/// How long the lowest partial of a dead string rings, to -60 dB. Chosen.
+const DEAD_S: f64 = 0.06;
+/// Where the hand lies, in parts of the string from the bridge. Chosen, and
+/// apart so that no partial has a node at all of them.
+const HAND: [f64; 3] = [0.05, 0.031, 0.019];
+
+/// The time constant of a hand that comes down or a finger that lifts. Chosen.
+const HAND_S: f64 = 0.002;
+
+/// The decay of the lowest partial under a hand.
+fn muted(t60: f64, mute: f64) -> f64 {
+    if t60 > DEAD_S {
+        t60 * (DEAD_S / t60).powf(mute)
+    } else {
+        t60
+    }
+}
+
+/// Whether the pitch holds for as long as a note rings and no hand comes.
+fn still(bends: bool, bounds: impl Fn(&str) -> (f64, f64)) -> bool {
+    let off = |p: &&str| bounds(p) == (0.0, 0.0);
+    !bends && ["mute", "bend_st", "hammer"].iter().all(off)
+}
 
 struct Pluck {
     line: Delay,
     key: u64,
     rate: f64,
-    p: [usize; 6],
+    p: [usize; 9],
     lp: f64,
     burst: OnePole,
     dc: OnePole,
@@ -15,20 +41,55 @@ struct Pluck {
     fed: i64,
     loop_a: f64,
     gain: f64,
-    delay: f64,
+    late: f64,
     level: f64,
+    /// Set when the pitch can move while the string rings, or a hand lies on
+    /// it.
+    played: Option<Played>,
 }
 
-impl Module for Pluck {
-    fn run(&mut self, io: &mut Io) {
-        let [decay, bright, pick, release, fine, hard] = self.p.map(|p| io.params[p].at(0));
-        let hz = (io.note.hz[0] * (fine / 1200.0).exp2()).min(self.rate * 0.2);
-        self.period = self.rate / hz;
-        if io.note.on.is_some() {
-            self.left = self.period.round() as i64;
-            self.fed = 0;
-            self.level = io.note.velocity;
+/// What a string needs to be bent: the cycles it has run at every sample.
+/// What comes back into it was there one cycle ago, however the pitch moved
+/// since, so all of the wave changes its pitch at once.
+struct Played {
+    cycles: Delay,
+    now: f64,
+    /// Samples back to the last one that is a whole cycle old.
+    back: usize,
+    /// These three follow what is asked, so that a step does not click.
+    late: f64,
+    hand: f64,
+    gain: f64,
+}
+
+impl Played {
+    /// The samples in the cycle that ends now, at a pitch in cycles a sample.
+    #[inline]
+    fn period(&mut self, step: f64) -> f64 {
+        self.now += step;
+        self.cycles.push(self.now);
+        let then = self.now - 1.0;
+        self.back += 1;
+        while self.back > 1 && self.cycles.back(self.back - 1) <= then {
+            self.back -= 1;
         }
+        let (a, b) = (self.cycles.back(self.back), self.cycles.back(self.back - 1));
+        self.back as f64 - (then - a) / (b - a)
+    }
+
+    /// As if the string had always had this pitch.
+    fn start(&mut self, step: f64) {
+        self.back = (1.0 / step) as usize + 2;
+        for k in (0..=self.back).rev() {
+            self.cycles.push(-(k as f64) * step);
+        }
+        self.now = 0.0;
+    }
+}
+
+impl Pluck {
+    /// Tunes the string's own filter and gives the decay a round.
+    fn tune(&mut self, hz: f64, bright: f64, t60: f64) {
         // The string's own filter: bright strings lose their highs slowly.
         let w = TAU * hz / self.rate;
         let cut = (hz * (1.5 + 7.0 * bright).exp2()).min(self.rate * 0.3);
@@ -36,14 +97,120 @@ impl Module for Pluck {
         let b = 1.0 - self.loop_a;
         let (s, c) = w.sin_cos();
         let mag = self.loop_a / ((1.0 - b * c).powi(2) + (b * s).powi(2)).sqrt();
-        let late = (b * s).atan2(1.0 - b * c) / w;
+        self.late = (b * s).atan2(1.0 - b * c) / w;
+        self.gain = (10f64.powf(-3.0 / (hz * t60)) / mag).min(0.999_995);
+    }
+
+    /// The next sample of the pick, with a node at `notch`.
+    #[inline]
+    fn strike(&mut self, notch: i64) -> f64 {
+        if self.fed >= self.left + notch {
+            return 0.0;
+        }
+        let at = |k: i64| {
+            if (0..self.left).contains(&k) {
+                random_at(self.key, k)
+            } else {
+                0.0
+            }
+        };
+        // Picking at a place cancels the partials with a node there.
+        let x = (at(self.fed) - at(self.fed - notch)) * self.level;
+        self.fed += 1;
+        x
+    }
+
+    fn played(&mut self, io: &mut Io, string: &mut Played) {
+        let [_, bright, pick, _, fine, hard, mute, bend, hammer] =
+            self.p.map(|p| io.params[p].at(io.n - 1));
+        let [decay, release] = [self.p[0], self.p[3]].map(|p| io.params[p].at(0));
+        let rate = self.rate;
+        let tuned = |note: f64, st: f64| {
+            (note * (fine / 1200.0 + st / 12.0).exp2()).clamp(LOWEST_HZ, rate * 0.2)
+        };
+        let hz = tuned(io.note.hz[io.n - 1], bend);
         let t60 = if io.note.gate {
             decay
         } else {
             decay.min(release)
         };
-        self.gain = (10f64.powf(-3.0 / (hz * t60)) / mag).min(0.999_995);
-        self.delay = self.period - late;
+        self.tune(hz, bright, muted(t60, mute));
+        if io.age == 0 {
+            string.start(tuned(io.note.hz[0], io.params[self.p[7]].at(0)) / rate);
+            string.late = self.late;
+            string.hand = mute * mute;
+            string.gain = self.gain;
+        }
+        if io.note.starts && (io.note.on.is_some() || hammer > 0.0) {
+            let anew = io.note.on.is_some();
+            self.period = rate / tuned(io.note.hz[0], io.params[self.p[7]].at(0));
+            self.left = self.period.round() as i64;
+            self.fed = 0;
+            self.level = io.note.velocity * if anew { 1.0 } else { hammer };
+        }
+        let burst = OnePole::coef((hz * (2.0 + 6.0 * hard).exp2()).min(rate * 0.4), rate);
+        let notch = (pick * self.period).round().max(1.0) as i64;
+        let dc = OnePole::coef(4.0, rate);
+        let part = 1.0 / io.n as f64;
+        let late = (self.late - string.late) * part;
+        let ease = part * (1.0 - (-(io.n as f64) / (HAND_S * rate)).exp());
+        let hand = (mute * mute - string.hand) * ease;
+        let gain = (self.gain - string.gain) * ease;
+        let bends = io.params[self.p[7]].moving();
+        for i in 0..io.n {
+            let x = self.strike(notch);
+            let x = self.burst.lp(x, burst) * (1.0 + 2.0 * (1.0 - hard));
+            let st = if bends {
+                io.params[self.p[7]].at(i)
+            } else {
+                bend
+            };
+            let period = string.period(tuned(io.note.hz[i], st) / rate);
+            string.late += late;
+            string.hand += hand;
+            string.gain += gain;
+            let d = period - string.late - 1.0;
+            let whole = d as usize;
+            let y = std::array::from_fn(|k| self.line.back(whole + k - 2));
+            let mut back = lagrange6(d - whole as f64, y);
+            if string.hand > 1e-9 {
+                // The loss of a damper at a point: sin² of the partial's
+                // phase there, without a change of pitch.
+                let off: f64 = (HAND.iter().map(|h| h * period))
+                    .map(|h| self.line.read(d - h) + self.line.read(d + h) - 2.0 * back)
+                    .sum();
+                back += off * string.hand / (4 * HAND.len()) as f64;
+            }
+            self.lp += self.loop_a * (back - self.lp);
+            let y = x + self.lp * string.gain;
+            self.line.push(y);
+            io.out.l[i] = (y - self.dc.lp(y, dc)) * 0.7;
+        }
+    }
+}
+
+impl Module for Pluck {
+    fn run(&mut self, io: &mut Io) {
+        if let Some(mut string) = self.played.take() {
+            self.played(io, &mut string);
+            self.played = Some(string);
+            return;
+        }
+        let [decay, bright, pick, release, fine, hard, ..] = self.p.map(|p| io.params[p].at(0));
+        let hz = (io.note.hz[0] * (fine / 1200.0).exp2()).min(self.rate * 0.2);
+        self.period = self.rate / hz;
+        if io.note.on.is_some() {
+            self.left = self.period.round() as i64;
+            self.fed = 0;
+            self.level = io.note.velocity;
+        }
+        let t60 = if io.note.gate {
+            decay
+        } else {
+            decay.min(release)
+        };
+        self.tune(hz, bright, t60);
+        let delay = self.period - self.late;
         let burst = OnePole::coef(
             (hz * (2.0 + 6.0 * hard).exp2()).min(self.rate * 0.4),
             self.rate,
@@ -51,22 +218,10 @@ impl Module for Pluck {
         let notch = (pick * self.period).round().max(1.0) as i64;
         let dc = OnePole::coef(15.0, self.rate);
         for i in 0..io.n {
-            let mut x = 0.0;
-            if self.fed < self.left + notch {
-                let at = |k: i64| {
-                    if (0..self.left).contains(&k) {
-                        random_at(self.key, k)
-                    } else {
-                        0.0
-                    }
-                };
-                // Picking at a place cancels the partials with a node there.
-                x = (at(self.fed) - at(self.fed - notch)) * self.level;
-                self.fed += 1;
-            }
+            let x = self.strike(notch);
             let x = self.burst.lp(x, burst) * (1.0 + 2.0 * (1.0 - hard));
             // What was pushed last is one sample old already.
-            let back = self.line.read(self.delay - 1.0);
+            let back = self.line.read(delay - 1.0);
             self.lp += self.loop_a * (back - self.lp);
             let y = x + self.lp * self.gain;
             self.line.push(y);
@@ -122,12 +277,48 @@ pub(super) fn pluck() -> ModuleDef {
                 "how bright the pick itself is",
             )
             .per_note(),
+            ParamDef::linear(
+                "mute",
+                (0.0, 1.0),
+                0.0,
+                "",
+                "a hand on the string near the bridge: from open to dead, shorter and darker",
+            ),
+            ParamDef::linear(
+                "bend_st",
+                (-12.0, 12.0),
+                0.0,
+                "semitones",
+                "bends the ringing string: a vibrato from an lfo; one note alone by its bend",
+            ),
+            ParamDef::linear(
+                "hammer",
+                (0.0, 1.0),
+                0.0,
+                "",
+                "how hard a tied note strikes the ringing string, against a pick; 0 only moves its pitch",
+            )
+            .per_note(),
         ],
-        ends: Ends::At(|r, held| r.bounds("decay_s").1.min(held + r.bounds("release_s").1)),
-        cost: |_| 30.0,
+        ends: Ends::At(|r, held| {
+            let mute = r.bounds("mute").0;
+            let [decay, release] = ["decay_s", "release_s"].map(|p| muted(r.bounds(p).1, mute));
+            decay.min(held + release)
+        }),
+        tied_strikes: |r| r.bounds("hammer").1 > 0.0,
+        cost: |r| {
+            if r.bounds("mute").1 > 0.0 {
+                90.0
+            } else if still(r.bends, |p| r.bounds(p)) {
+                30.0
+            } else {
+                45.0
+            }
+        },
         make: |s| {
+            let still = still(s.bends, |p| s.bounds(p));
             Box::new(Pluck {
-                line: Delay::new((s.rate / 10.0) as usize),
+                line: Delay::new((s.rate / if still { 10.0 } else { 0.9 * LOWEST_HZ }) as usize),
                 key: s.random,
                 rate: s.rate,
                 p: [
@@ -137,6 +328,9 @@ pub(super) fn pluck() -> ModuleDef {
                     "release_s",
                     "fine_cents",
                     "hardness",
+                    "mute",
+                    "bend_st",
+                    "hammer",
                 ]
                 .map(|p| s.param(p)),
                 lp: 0.0,
@@ -147,8 +341,16 @@ pub(super) fn pluck() -> ModuleDef {
                 fed: 1 << 40,
                 loop_a: 1.0,
                 gain: 0.0,
-                delay: 1.0,
+                late: 0.0,
                 level: 1.0,
+                played: (!still).then(|| Played {
+                    cycles: Delay::new((s.rate / (0.9 * LOWEST_HZ)) as usize),
+                    now: 0.0,
+                    back: 1,
+                    late: 0.0,
+                    hand: 0.0,
+                    gain: 0.0,
+                }),
             })
         },
         ..ModuleDef::blank()

@@ -6,6 +6,7 @@
 use crate::compile::{NotePlan, Plan};
 use crate::dsp::mix64;
 use crate::patch::{Glide, Tail, VoiceMode};
+use std::collections::BTreeMap;
 
 /// How long a voice that gives way takes to fade.
 pub(crate) const STEAL_SECONDS: f64 = 0.004;
@@ -25,6 +26,8 @@ pub(crate) struct NoteOn {
     pub glide: bool,
     /// The key of the note's random stream.
     pub random: u64,
+    /// Its place in [`Plan::bends`].
+    pub bend: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -125,19 +128,65 @@ fn on(n: &Timed, retrigger: bool, glide: bool) -> What {
         retrigger,
         glide,
         random: n.random,
+        bend: n.n.bend,
     })
+}
+
+/// For each note, how long the next one on its string holds it: up to its
+/// start, when that slides. The first on a string slides from the last of the
+/// round before; `None` for a slide with nothing before it.
+fn ties(notes: &[Timed], frames: i64, round: bool) -> (Vec<Option<i64>>, Vec<bool>) {
+    let mut held = vec![None; notes.len()];
+    let mut tied: Vec<bool> = (notes.iter())
+        .map(|n| n.n.slide && n.n.string.is_some())
+        .collect();
+    let mut strings: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    for (i, n) in notes.iter().enumerate() {
+        if let Some(s) = n.n.string {
+            strings.entry(s).or_default().push(i);
+        }
+    }
+    for on in strings.values() {
+        // A string that is never struck is, once a round.
+        if !round || on.iter().all(|&i| tied[i]) {
+            tied[on[0]] = false;
+        }
+        for (k, &i) in on.iter().enumerate() {
+            let next = on[(k + 1) % on.len()];
+            if tied[next] {
+                let wrap = if k + 1 == on.len() { frames } else { 0 };
+                held[i] = Some(notes[next].start + wrap - notes[i].start);
+            }
+        }
+    }
+    (held, tied)
 }
 
 fn poly(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Schedule {
     let mut s = Schedule::default();
+    let (until, tied) = ties(notes, frames, round);
+    let strikes = plan.tied_strikes();
+    let held: Vec<i64> = (notes.iter().zip(&until))
+        .map(|(n, u)| u.map_or(n.held, |u| u.max(n.held)))
+        .collect();
     let lives: Vec<(i64, i64)> = notes
         .iter()
-        .map(|n| life(plan, n.held, n.n.midi, rate, &mut s))
+        .zip(&held)
+        .zip(&until)
+        .map(|((n, &held), until)| {
+            let (end, fade) = life(plan, held, n.n.midi, rate, &mut s);
+            // It is still there when the next slides from it.
+            (end.max(until.map_or(0, |u| u + 1)), fade)
+        })
         .collect();
     let most = plan.instrument.voice.polyphony as usize;
+    let glides = plan.instrument.voice.glide_ms > 0.0;
     // In a loop the voices settle into a pattern that repeats; it is read
     // off the middle of enough rounds.
-    let longest = lives.iter().map(|l| l.0).max().unwrap_or(0);
+    let mut longest = lives.iter().map(|l| l.0).max().unwrap_or(0);
+    if tied.contains(&true) {
+        longest += frames;
+    }
     let reach = if round {
         ((longest + frames - 1) / frames).clamp(1, 16)
     } else {
@@ -146,17 +195,54 @@ fn poly(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Sc
     let (rounds, kept) = (2 * reach + 1, reach);
     struct Live {
         round: i64,
+        /// The note it started with.
         i: usize,
+        string: Option<u32>,
         start: i64,
         off: i64,
         end: i64,
+        fade: i64,
+        events: Vec<(i64, What)>,
+        /// When another took its place.
+        cut: Option<i64>,
     }
     let mut live: Vec<Live> = Vec::new();
-    let mut cut: Vec<Option<i64>> = vec![None; notes.len()];
+    let mut done: Vec<Live> = Vec::new();
     for r in 0..rounds {
         for (i, n) in notes.iter().enumerate() {
             let now = n.start + r * frames;
-            live.retain(|v| v.end > now);
+            let (over, on_now): (Vec<_>, Vec<_>) = live.drain(..).partition(|v| v.end <= now);
+            live = on_now;
+            done.extend(over);
+            let same = n.n.string.and_then(|s| {
+                let mut all = live.iter();
+                all.position(|v| v.string == Some(s))
+            });
+            if let (Some(k), true) = (same, tied[i]) {
+                let v = &mut live[k];
+                let at = now - v.start;
+                if let Some(&(t, What::Off)) = v.events.last() {
+                    if t >= at {
+                        v.events.pop();
+                    }
+                }
+                v.events.push((at, on(n, false, glides)));
+                v.events.push((at + held[i], What::Off));
+                v.off = now + held[i];
+                let (mut end, fade) = (now + lives[i].0, lives[i].1);
+                if !strikes {
+                    let all = v.off - v.start;
+                    let l = life(plan, all, n.n.midi, rate, &mut s).0;
+                    end = (v.start + l).max(until[i].map_or(0, |u| now + u + 1));
+                }
+                (v.end, v.fade) = (end, fade);
+                continue;
+            }
+            if let Some(k) = same {
+                let mut v = live.remove(k);
+                v.cut = Some(now - v.start);
+                done.push(v);
+            }
             if live.len() >= most {
                 let k = (0..live.len())
                     .min_by_key(|&k| {
@@ -168,33 +254,42 @@ fn poly(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Sc
                         }
                     })
                     .expect("a voice");
-                let v = live.remove(k);
+                let mut v = live.remove(k);
                 if v.round == kept {
-                    cut[v.i] = Some(now - v.start);
                     s.stolen += 1;
                 }
+                v.cut = Some(now - v.start);
+                done.push(v);
             }
             live.push(Live {
                 round: r,
                 i,
+                string: n.n.string,
                 start: now,
-                off: now + n.held,
+                off: now + held[i],
                 end: now + lives[i].0,
+                fade: lives[i].1,
+                events: vec![(0, on(n, true, false)), (held[i], What::Off)],
+                cut: None,
             });
             if r == kept {
                 s.most = s.most.max(live.len());
             }
         }
     }
+    done.append(&mut live);
+    done.retain(|v| v.round == kept);
+    done.sort_by_key(|v| v.i);
     let steal = (STEAL_SECONDS * rate) as i64;
-    for ((n, &(end, fade)), cut) in notes.iter().zip(&lives).zip(cut) {
-        let (end, fade) = match cut {
+    for v in done {
+        let end = v.end - v.start;
+        let (end, fade) = match v.cut {
             Some(c) if c + steal < end => (c + steal, steal),
-            _ => (end, fade),
+            _ => (end, v.fade),
         };
         s.voices.push(VoicePlan {
-            start: n.start,
-            events: vec![(0, on(n, true, false)), (n.held, What::Off)],
+            start: notes[v.i].start,
+            events: v.events,
             end,
             fade: fade.min(end),
             skip: 0,
@@ -206,6 +301,7 @@ fn poly(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Sc
 fn mono(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Schedule {
     let mut s = Schedule::default();
     let voice = &plan.instrument.voice;
+    let strikes = plan.tied_strikes();
     let count = notes.len();
     if count == 0 {
         return s;
@@ -257,7 +353,7 @@ fn mono(plan: &Plan, notes: &[Timed], rate: f64, frames: i64, round: bool) -> Sc
             }
             chain.push((start - head, on(n, !tied, glides)));
             chain.push((release - head, What::Off));
-            if !tied {
+            if !tied || strikes {
                 attack = start;
             }
         } else {

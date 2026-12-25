@@ -295,6 +295,17 @@ impl Delay {
     }
 }
 
+/// 6-point, 5th-order Lagrange interpolation between `y[2]` and `y[3]`: it
+/// loses less of the highs, for what is read again and again.
+#[inline]
+pub(crate) fn lagrange6(t: f64, y: [f64; 6]) -> f64 {
+    let [a, b, c, d, e, f] = [t + 2.0, t + 1.0, t, t - 1.0, t - 2.0, t - 3.0];
+    let (ab, cd, ef) = (a * b, c * d, e * f);
+    let outer = cd * (-(b * ef * y[0]) + a * ef * y[1] * 5.0 - ab * f * y[4] * 5.0 + ab * e * y[5]);
+    let inner = ab * ef * (c * y[3] - d * y[2]) * 10.0;
+    (outer + inner) / 120.0
+}
+
 /// 4-point, 3rd-order Hermite interpolation between `b` and `c`.
 #[inline]
 pub fn hermite(t: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {

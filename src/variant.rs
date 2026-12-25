@@ -73,6 +73,7 @@ fn covers(lock: &str, path: &str, base: &Patch) -> bool {
         "rhythm" => {
             matches!(head, "bars" | "beats" | "loop" | "bpm")
                 || (head == "notes"
+                    && !path.contains(".bend")
                     && !["note", "degree", "octave", "velocity", "accent"]
                         .iter()
                         .any(|f| path.ends_with(&format!(".{f}")))
@@ -108,7 +109,8 @@ fn has_field(p: &Performance, path: &str) -> bool {
         "bars": 1, "beats": 4, "loop": true, "bpm": 120, "seed": 0, "gain_db": 0,
         "key": {"root": "C", "mode": "major"},
         "notes": [{"bar": 0, "beat": 0, "length_beats": 1, "degree": 1, "octave": 1, "note": "C4",
-            "velocity": 1, "accent": 0, "slide": false}],
+            "velocity": 1, "accent": 0, "slide": false, "string": 1,
+            "bend": [{"beat": 0, "value": 0, "curve": ""}]}],
         "automation": [{"target": "", "smooth_ms": 5, "points": [{"beat": 0, "value": 0, "curve": ""}]}],
         "triggers": [0],
     });
@@ -131,7 +133,7 @@ fn has_field(p: &Performance, path: &str) -> bool {
 fn places(p: &Performance) -> Value {
     p.notes
         .iter()
-        .map(|n| json!([n.bar, n.beat, n.length_beats, n.slide]))
+        .map(|n| json!([n.bar, n.beat, n.length_beats, n.slide, n.string]))
         .collect()
 }
 
