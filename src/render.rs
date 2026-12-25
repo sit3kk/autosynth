@@ -621,6 +621,14 @@ impl Plan<'_> {
         if last <= 0 {
             return;
         }
+        // Where the whole render leaves the voice: a part cuts its blocks at
+        // the same places, as the length of a block is heard.
+        let whole = if f.round {
+            v.end
+        } else {
+            let after = (f.total - f.to) * f.over;
+            v.end.min(bus.from + bus.len + after - v.start)
+        };
         let What::On(first) = v.events[0].1 else {
             return;
         };
@@ -675,8 +683,7 @@ impl Plan<'_> {
                 }
                 next += 1;
             }
-            // To the end of the block, so that a part hears what the whole does.
-            let mut n = (v.end - at).min(BLOCK as i64);
+            let mut n = (whole - at).min(BLOCK as i64);
             if let Some(e) = v.events.get(next) {
                 n = n.min(e.0 - at);
             }
