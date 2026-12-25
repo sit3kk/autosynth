@@ -301,14 +301,19 @@ impl Delay {
         let d = d.max(2.0);
         let i = d as usize;
         let t = d - i as f64;
-        let x: [f64; 6] = std::array::from_fn(|k| t + 2.0 - k as f64);
-        let y = |k: usize| self.back(i + k - 2);
-        // Lagrange's weights, the products they share taken once.
-        let (a, b, c) = (x[0] * x[1], x[2] * x[3], x[4] * x[5]);
-        b * c * (5.0 * x[0] * y(1) - x[1] * y(0)) / 120.0
-            + a * c * (x[2] * y(3) - x[3] * y(2)) / 12.0
-            + a * b * (x[4] * y(5) - 5.0 * x[5] * y(4)) / 120.0
+        lagrange(t, |k| self.back(i + k - 2))
     }
+}
+
+/// The curve through six points `y`, at `t` from the third to the fourth.
+#[inline]
+pub(crate) fn lagrange(t: f64, y: impl Fn(usize) -> f64) -> f64 {
+    let x: [f64; 6] = std::array::from_fn(|k| t + 2.0 - k as f64);
+    // The products that the weights share are taken once.
+    let (a, b, c) = (x[0] * x[1], x[2] * x[3], x[4] * x[5]);
+    b * c * (5.0 * x[0] * y(1) - x[1] * y(0)) / 120.0
+        + a * c * (x[2] * y(3) - x[3] * y(2)) / 12.0
+        + a * b * (x[4] * y(5) - 5.0 * x[5] * y(4)) / 120.0
 }
 
 /// 4-point, 3rd-order Hermite interpolation between `b` and `c`.
@@ -378,9 +383,8 @@ impl Wave {
         let mut scale = 0.0;
         let levels = (0..LEVELS)
             .map(|l| {
-                let top = (TOP_HARMONIC as f64 / 2f64.powf(l as f64 / 2.0) + 1e-9) as usize;
                 let (mut re, mut im) = (vec![0.0; TABLE], vec![0.0; TABLE]);
-                for (i, &(s, c)) in amps.iter().take(top.max(1)).enumerate() {
+                for (i, &(s, c)) in amps.iter().take(Self::top(l)).enumerate() {
                     re[i + 1] = c;
                     im[i + 1] = -s;
                 }
@@ -417,11 +421,46 @@ impl Wave {
         ([mix(0), mix(1), mix(2), mix(3)], x - i as f64)
     }
 
+    /// Adds `gain` times the cycle of a `level` to `out`, with the sample
+    /// before it and the two after it.
+    pub(crate) fn cycle(&self, level: f64, gain: f64, out: &mut Vec<f32>) {
+        out.resize(TABLE + 3, 0.0);
+        let l = level as usize;
+        let f = level - l as f64;
+        let a = &self.levels[(l + 1).min(LEVELS - 1)];
+        let b = &self.levels[(l + 2).min(LEVELS - 1)];
+        let (ga, gb) = ((gain * (1.0 - f)) as f32, (gain * f) as f32);
+        for ((y, a), b) in out.iter_mut().zip(a).zip(b) {
+            *y += ga * a + gb * b;
+        }
+    }
+
     /// The wave at `phase` in `[0, 1)`; `level` from [`Wave::level`].
     #[inline]
     pub fn read(&self, phase: f64, level: f64) -> f64 {
         let ([a, b, c, d], t) = self.around(phase, level);
         hermite(t, a, b, c, d)
+    }
+
+    /// The highest harmonic that is read at a `level`.
+    pub(crate) fn highest(level: f64) -> usize {
+        Self::top((level as usize + 1).min(LEVELS - 1))
+    }
+
+    /// How much of each harmonic is read at a `level`.
+    pub(crate) fn shares(level: f64) -> impl Fn(usize) -> f64 {
+        let l = level as usize;
+        let f = level - l as f64;
+        let [a, b] = [l + 1, l + 2].map(|l| Self::top(l.min(LEVELS - 1)));
+        move |n| {
+            let holds = |top: usize| if n <= top { 1.0 } else { 0.0 };
+            holds(a) * (1.0 - f) + holds(b) * f
+        }
+    }
+
+    /// The highest harmonic of a table.
+    fn top(l: usize) -> usize {
+        ((TOP_HARMONIC as f64 / 2f64.powf(l as f64 / 2.0) + 1e-9) as usize).max(1)
     }
 
     /// The (fractional) table for a phase step of `dt` cycles a sample.
@@ -487,6 +526,38 @@ pub fn bank(index: usize) -> &'static [Wave] {
     static B: [OnceLock<Vec<Wave>>; 4] = [const { OnceLock::new() }; 4];
     let index = index.min(3);
     B[index].get_or_init(|| even(frames(index)))
+}
+
+/// A bank whose partials all start in one phase, so that a mix of two frames
+/// cancels none, and the size of every partial of each frame.
+pub(crate) struct Aligned {
+    pub(crate) frames: Vec<Wave>,
+    pub(crate) partials: Vec<Vec<f64>>,
+}
+
+/// The [`Aligned`] form of a [`bank`].
+pub(crate) fn aligned(index: usize) -> &'static Aligned {
+    static A: [OnceLock<Aligned>; 4] = [const { OnceLock::new() }; 4];
+    let index = index.min(3);
+    A[index].get_or_init(|| {
+        let sizes = |w: &Wave| -> Vec<f64> {
+            let mut re: Vec<f64> = w.levels[0][1..=TABLE]
+                .iter()
+                .map(|x| f64::from(*x))
+                .collect();
+            let mut im = vec![0.0; TABLE];
+            fft(&mut re, &mut im, false);
+            let size = |n: usize| re[n].hypot(im[n]) * 2.0 / TABLE as f64;
+            (1..=TOP_HARMONIC).map(size).collect()
+        };
+        let in_phase = |w: &Wave| {
+            let sizes = sizes(w);
+            Wave::from_harmonics(|n| (sizes[n - 1], 0.0))
+        };
+        let frames = even(bank(index).iter().map(in_phase).collect());
+        let partials = frames.iter().map(sizes).collect();
+        Aligned { frames, partials }
+    })
 }
 
 /// The frames of a bank. Their partials keep one phase from frame to frame,

@@ -22,6 +22,7 @@
 - [ ] `osc`: a `pm_depth` of 1 from its own pitch halts the phase on the edge of a pulse with a `width` of 0.5: aliases at −70 dBc at 110 Hz
 - [ ] `osc`: `fm` and `clean` come out about 5 samples late at 48 kHz, 4 at 96 kHz, against a plain `osc` beside them, and as the modulator of another: a stack of three sines with `clean` differs from a plain one by 2 dB at 440 Hz and 10 dB at 1760 Hz
 - [ ] `osc`: an `fm_depth` of 16 over `sync_st` aliases at up to −64 dBc at 44.1 kHz and −56 dBc at 22.05 kHz
+- [ ] `wavetable`: with `sync`, the fast wave of a high note has nothing left under 20 kHz: a saw at C7 is 17 dB quieter with a `warp_amount` of 0.9 and silent at 1. At F6 it is within 1 dB
 - [ ] `additive`: a partial at full level that glides up out of the band folds back as it fades: the peak of all that folds is −90 dBFS with 2 octaves a second and −62 with 10 at 48 kHz, −76 and −52 at 22.05 kHz
 - [ ] `pluck` in `mono`, with no `bend` and with `mute`, `bend_st` and `hammer` at 0: a tied note reads the ringing string at another place, which can click. From A3 to E3 the largest step is 93 times that of the ringing string at 48 kHz, 63 with a `glide_ms` of 100. On a `string` in `poly` it is 0.5 and 0.6. Kept, as old patches would sound different
 - [ ] `pluck`: at 22.05 kHz with `oversample` 1, a bend of a semitone in 100 ms moves the level of an E6 by 1.5 dB
@@ -33,7 +34,7 @@
 | Audio test bench | Finds every issue in `tests/regressions.rs`, under 60 s |
 | Better unison | Level steady over voices and detune |
 | Audio-rate modulation of more than `cutoff_hz` | Aliases under −70 dBc |
-| Wavetable import, morphing and warps | 1 LU between frames |
+| Wavetable import | 1 LU between frames |
 | 12 reference instruments | Blind listening test |
 | Sampler, granular and spectral sources | Pitch within 0.1 cent |
 | Macro sensitivity and search towards a target | Half the distance in 64 previews |
