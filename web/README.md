@@ -1,6 +1,6 @@
 # autosynth in a browser
 
-A static page: choose a preset, move its macros, edit the patch, play it, download the WAV, copy a link to it. A second page, `blind.html`, is a blind test. Both read only their own files and send nothing.
+A static page: choose a preset, move its macros, edit the patch, play it, download the WAV, copy a link to it. It reads only its own files and sends nothing.
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -38,23 +38,6 @@ Beside the engine's own:
 | Time of a render | 60 s | |
 
 The work is estimated in seconds of the machine the costs were measured on; a browser takes longer.
-
-## Blind test
-
-Give two sets of audio files, paired in the order of their names, or a JSON file:
-
-```json
-{
-  "question": "Which is brighter?",
-  "pairs": [{"name": "bass", "one": "acid", "two": "pulse_bass"}]
-}
-```
-
-`one` and `two` are each the name of a preset or a patch. The louder of a pair is turned down to the other (ITU-R BS.1770-4). The pairs come in random order, each with A and B at random. A third of them, rounded up, come twice, among the others and, with more than one pair, not twice in a row; the page does not say which. At most 16 pairs, 120 s a sound, 600 s together and 50 MB a file.
-
-The answers stay over a reload of the tab, the sounds do not: a test that was cut off can be saved, not continued.
-
-The saved file has the number of `comparisons` and lists for each answer the `pair`, which version was `a`, the `answer` (`A`, `B` or `none`) the version `chosen`, and whether it was a `repeat`.
 
 ## Test
 

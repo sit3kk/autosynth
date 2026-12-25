@@ -26,7 +26,7 @@ function kill(error) {
   end(error);
 }
 
-async function ask(call, input, rate) {
+async function ask(call, input) {
   const m = await module;
   kill(new Replaced());
   if (!worker) {
@@ -37,7 +37,7 @@ async function ask(call, input, rate) {
   return new Promise((resolve, reject) => {
     const late = new Error(`The render was stopped after ${MOST_SECONDS} s.`);
     current = { resolve, reject, timer: setTimeout(kill, MOST_SECONDS * 1000, late) };
-    worker.postMessage({ module: m, call, input, rate });
+    worker.postMessage({ module: m, call, input });
   });
 }
 
@@ -51,18 +51,6 @@ export const presets = async () =>
 
 /** Renders the text of a patch: a sound, or `{issues}`. */
 export const render = (text) => ask("render", new TextEncoder().encode(text));
-
-/** The loudness of an AudioBuffer in LUFS, or null. */
-export function loudness(buffer) {
-  const left = buffer.getChannelData(0);
-  const right = buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0);
-  const both = new Float32Array(2 * left.length);
-  for (let i = 0; i < left.length; i++) {
-    both[2 * i] = left[i];
-    both[2 * i + 1] = right[i];
-  }
-  return ask("measure_loudness", new Uint8Array(both.buffer), buffer.sampleRate);
-}
 
 /** Shows why a patch was refused. */
 export function showIssues(box, title, issues = []) {

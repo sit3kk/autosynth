@@ -18,7 +18,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/bin/autosynth/` | Command line, and the MCP server over the same calls |
 | `plugins/`, `.claude-plugin/` | Plugin: the server, and a skill on writing patches |
 | `presets/` | Instruments, JSON only |
-| `web/` | A page that renders in the browser, and a blind test; a crate of its own, with its limits in `web/src/lib.rs` |
+| `web/` | A page that renders in the browser; a crate of its own, with its limits in `web/src/lib.rs` |
 
 ## Where to look
 
