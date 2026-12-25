@@ -8,6 +8,7 @@
 - Library, breaking: `Preset` has a field `kind`, so code that builds one has to give it. New are `presets::KINDS` and `presets::of_kind`; `PRESETS` is in the order of the kinds
 - 41 presets more, 96 in all: basses, leads, keys, bells, guitar, harp, chords, pads, drums and effects
 - Faults in 14 presets are repaired: equal notes of `sinking_chord` and `dub_stab` are now nearly equally loud, `skin_percussion` and `dub_stab` are louder, soft notes of `kalimba`, `steel_guitar` and `string_pluck` less quiet; the scales of `Box` in `kalimba`, `Knock` in `rotor_organ` and `Thick` in `lead` changed, so a saved position of these three macros sounds different now
+- `pluck` has `evenness`: at 1 equal notes come out nearly equally loud, with the average loudness and tone of before; at 0, the default, every patch sounds as it did
 
 ## 0.1.0
 
