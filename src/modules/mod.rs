@@ -13,6 +13,7 @@ mod motion;
 mod oscillators;
 mod phaser;
 mod room;
+mod sallen_key;
 mod shapers;
 mod space;
 mod struck;
@@ -37,6 +38,7 @@ pub(crate) fn all() -> Vec<ModuleDef> {
         filters::filter(),
         filters::ladder(),
         analogue::svf(),
+        sallen_key::sallen_key(),
         analogue::comb(),
         formant::formant(),
         filters::eq(),

@@ -527,6 +527,12 @@ fn distortion_of_high_notes_does_not_alias() {
             let under = alias_under(over, node);
             assert!(under > 80.0, "svf {mode} at {over}x: {under:.1} dB");
         }
+        for mode in ["lowpass", "highpass"] {
+            let node = json!({"type": "sallen_key", "params": {"mode": mode,
+                "drive_db": 24, "resonance": 0, "cutoff_hz": 7000}});
+            let under = alias_under(over, node);
+            assert!(under > 80.0, "sallen_key {mode} at {over}x: {under:.1} dB");
+        }
     }
 }
 
@@ -732,10 +738,12 @@ fn hard_driven_shapes_stay_bounded_at_every_rate() {
 }
 
 /// The filters that saturate, each with its choice.
-const BENT: [(&str, &str, &str); 3] = [
+const BENT: [(&str, &str, &str); 5] = [
     ("ladder", "circuit", "transistor"),
     ("ladder", "circuit", "diode"),
     ("svf", "mode", "lowpass"),
+    ("sallen_key", "mode", "lowpass"),
+    ("sallen_key", "mode", "highpass"),
 ];
 
 /// What `node` makes of a short knock, from 0.9 s to 1.4 s after it.
@@ -798,6 +806,10 @@ fn a_comb_rings_in_tune() {
 #[test]
 fn a_driven_filter_keeps_its_level() {
     for (id, key, choice) in BENT {
+        if choice == "highpass" {
+            // What it holds back is not bent, so the drive makes it louder.
+            continue;
+        }
         let level = |drive: f64| {
             let mut node = json!({"type": id, "params": {"cutoff_hz": 2000, "resonance": 0, "drive_db": drive}});
             node["params"][key] = json!(choice);
@@ -939,7 +951,11 @@ fn a_jump_of_the_drive_does_not_thump() {
         let x = render(&p).left;
         let peak =
             |from: usize, to: usize| x[from..to].iter().fold(0.0, |a: f32, x| a.max(x.abs()));
-        let (jump, after) = (peak(35_000, 40_000), peak(48_000, 60_000));
+        let (jump, mut after) = (peak(35_000, 40_000), peak(48_000, 60_000));
+        if choice == "highpass" {
+            // The drive makes it louder: what comes before is the measure.
+            after = after.max(peak(24_000, 35_000));
+        }
 
         assert!(jump < 1.05 * after, "{id} {choice}: {jump} against {after}");
     }
@@ -1061,7 +1077,9 @@ fn a_cutoff_moved_by_audio_does_not_alias_and_sounds_alike_at_every_rate() {
         ("svf", hard.clone(), 0.1),
         ("ladder", json!({}), 0.1),
         ("ladder", json!({"circuit": "diode"}), 0.3),
-        ("ladder", hard, 0.3),
+        ("ladder", hard.clone(), 0.3),
+        ("sallen_key", json!({}), 0.1),
+        ("sallen_key", hard, 0.1),
         ("filter", json!({}), 0.8),
     ] {
         for by in [1320.0, 3080.0] {
@@ -1106,7 +1124,7 @@ fn a_cutoff_moved_by_audio_does_not_alias_and_sounds_alike_at_every_rate() {
 
 #[test]
 fn via_scales_audio_on_a_cutoff() {
-    for kind in ["filter", "svf", "ladder"] {
+    for kind in ["filter", "svf", "ladder", "sallen_key"] {
         let at = |amount: f64, accent: Option<f64>| {
             let mut p = swept(kind, json!({}), sine_at(1320.0), amount);
             if let Some(a) = accent {
@@ -1134,6 +1152,12 @@ fn noise_on_a_cutoff_stays_finite_and_bounded() {
         ("svf", json!({"resonance": 1, "slope": "24"}), 0.0),
         ("ladder", json!({"resonance": 1, "drive_db": 36}), 0.0),
         ("ladder", json!({"resonance": 1, "circuit": "diode"}), 0.0),
+        ("sallen_key", json!({"resonance": 1}), 0.0),
+        (
+            "sallen_key",
+            json!({"resonance": 1, "mode": "highpass", "drive_db": 36}),
+            0.0,
+        ),
     ] {
         for color in ["white", "brown"] {
             let by = json!({"id": "by", "type": "noise", "params": {"color": color}});
@@ -1155,7 +1179,12 @@ fn noise_on_a_cutoff_stays_finite_and_bounded() {
 
 #[test]
 fn audio_on_a_cutoff_counts_in_the_cost() {
-    for (kind, least) in [("filter", 10.0), ("svf", 100.0), ("ladder", 100.0)] {
+    for (kind, least) in [
+        ("filter", 10.0),
+        ("svf", 100.0),
+        ("ladder", 100.0),
+        ("sallen_key", 100.0),
+    ] {
         // The same nodes in both, and the amplifier ends the voice.
         let cost = |from: &str| {
             let mut p = swept(kind, json!({}), sine_at(1320.0), 1.0);
