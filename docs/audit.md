@@ -1,6 +1,6 @@
 # Audit
 
-`autosynth audit PATCH`, or `audit_patch` of the MCP server, plays a patch or a preset in short probes and lists what is likely wrong with the sound. The command exits with 0 when there is no fault, 2 when there is one, 3 when none was found but probes were left out, and 1 when the patch is refused. For a preset give its name; its file in `presets/` holds an `example` in place of `performance` and is refused.
+`autosynth audit PATCH`, or `audit_patch` of the MCP server, plays a patch or a preset in short probes and lists what is likely wrong with the sound. The command exits with 0 when there is no fault, 2 when there is one, 3 when none was found but probes were left out, and 1 when the patch is refused. For a preset give its name; `autosynth presets NAME` prints it as a patch, while its file in `presets/` holds an `example` in place of `performance` and is refused.
 
 ```json
 {"level": "fault", "kind": "click_end", "path": "env.release_ms", "at": ["note E2", "a repeated note"],
@@ -33,7 +33,7 @@ The probes together get 15 s of estimated work, and the example half of that. A 
 |---|---|---|---|
 | `error` | | A probe fails | |
 | `silent` | | Nothing at -70 LUFS or more | The gate of the loudness measure |
-| `quiet` | Example under -32 LUFS; a note beyond the example, or a macro at an end, 20 LU under the rest | A note of the example 20 LU under the others, a repeated one 20 dB under the first | The quietest preset is at -28.7 LUFS; 20 LU down is a quarter as loud |
+| `quiet` | Example under -32 LUFS; a note beyond the example, or a macro at an end, 20 LU under the rest | A note of the example 20 LU under the others, a repeated one 20 dB under the first | Every preset is louder than that; 20 LU down is a quarter as loud |
 | `guard` | Peaks bent by 0.5 dB | By 1 dB, or 6 dB where the example does not go; over 0 dBFS with `guard` off | 1.1 dB is a peak that would have clipped: 5 % distortion on a sine. 0.5 dB is 2 % |
 | `pitch` | One layer, one note, or a whole number of semitones off | The whole sound more than 15 cents off | The most in a preset that is in tune is 11 |
 | `click_start` | A burst over 2 kHz in the first 3 ms, over -30 dB against the peak and 12 dB over what follows | | A strike looks the same |

@@ -533,11 +533,3 @@ pub fn difference(a: &Sound, b: &Sound) -> Option<f64> {
     let sum: f64 = a.iter().zip(&b).map(|(a, b)| (a - b).abs()).sum();
     Some(round(sum / a.len() as f64, 1))
 }
-
-/// Judges a finished sound from outside this crate: a taste model, a rule of
-/// a style. Nothing here calls one; a program that has one ranks its own
-/// variants with it.
-pub trait Scorer {
-    /// A score, higher is better, or nothing when it cannot tell.
-    fn score(&self, guest: &Sound, host: Option<&Sound>) -> Option<f64>;
-}

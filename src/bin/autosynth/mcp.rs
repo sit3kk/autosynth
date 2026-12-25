@@ -38,8 +38,11 @@ const INTERNAL: i64 = -32603;
 const UNSUPPORTED: i64 = -32022;
 
 const INSTRUCTIONS: &str = "A synthesizer controlled by JSON patches. \
-Call describe with `format` for how a patch is written, list_modules for what there is, \
-describe for the parameters of a module, check_patch until there are no issues, \
+Call describe with `format` for how a patch is written, list_modules for the modules and presets, \
+describe for the parameters of a module or the patch of a preset. \
+A preset is often the quickest start: name it as `preset` instead of a `patch`, \
+and change settings of either by path with `set`, such as {\"macro.Brightness\": 0.8}. \
+Then call check_patch until there are no issues, \
 audit_patch for what is likely wrong with the sound, \
 render_patch for a WAV file and its measurements.";
 
