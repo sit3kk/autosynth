@@ -77,6 +77,30 @@ fn a_printed_preset_is_a_patch_that_renders_the_same() {
 }
 
 #[test]
+fn a_patch_file_may_be_what_powershell_writes() {
+    let at = folder("powershell");
+    let plain = run(&at, &["presets", "acid"]).stdout;
+    let text = String::from_utf8(plain.clone()).unwrap();
+    let utf16: Vec<u8> = "\u{feff}"
+        .encode_utf16()
+        .chain(text.encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let check = |bytes: &[u8]| {
+        std::fs::write(at.join("p.json"), bytes).unwrap();
+        run(&at, &["check", "p.json"])
+    };
+    let expected = check(&plain);
+    assert!(expected.status.success());
+    for bytes in [&utf16, &["\u{feff}".as_bytes(), &plain].concat()] {
+        assert_eq!(check(bytes).stdout, expected.stdout);
+    }
+    for bytes in [&utf16[..utf16.len() - 1], b"\xff{}"] {
+        assert_eq!(check(bytes).status.code(), Some(1));
+    }
+}
+
+#[test]
 fn variants_replace_no_file() {
     let at = folder("variants");
     let args = [

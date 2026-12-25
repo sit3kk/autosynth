@@ -36,50 +36,62 @@ Made by [autodeck.studio](https://autodeck.studio), where your AI assistant mixe
 
 ## Install
 
-```toml
-[dependencies]
-autosynth-audio = { git = "https://github.com/sit3kk/autosynth" }
-```
-
-For the command line:
+The command line, from [PyPI](https://pypi.org/project/autosynth-audio/) with [uv](https://docs.astral.sh/uv/) (`pipx` and `pip` work as well):
 
 ```bash
-cargo install --git https://github.com/sit3kk/autosynth autosynth-audio
+uv tool install autosynth-audio
+```
+
+Or from [crates.io](https://crates.io/crates/autosynth-audio):
+
+```bash
+cargo install autosynth-audio
+```
+
+The [releases](https://github.com/sit3kk/autosynth/releases) have ready programs for Linux, macOS and Windows.
+
+The library, in a Rust project; its name in code is `autosynth`:
+
+```bash
+cargo add autosynth-audio serde_json
 ```
 
 ## Use
 
-```rust
+```rust,no_run
 use autosynth::{variant::Patch, wav, Options, Registry};
 use serde_json::json;
 
-let registry = Registry::standard();
-let patch = Patch::from_json(&json!({
-    "instrument": {
-        "voice_nodes": [
-            {"id": "osc", "type": "osc", "params": {"wave": "triangle"}},
-            {"id": "env", "type": "adsr"},
-            {"id": "vca", "type": "amp", "inputs": {"in": "osc", "gain": "env"}}
-        ],
-        "voice_out": "vca"
-    },
-    "performance": {"bars": 1, "bpm": 120, "notes": [{"bar": 0, "beat": 0, "length_beats": 2, "note": "A3"}]}
-}))?;
-let sound = patch.plan(&registry)?.render(&Options::default())?;
-let file: Vec<u8> = wav::to_bytes(sound.rate, &sound.left, &sound.right);
-assert_eq!(sound.left.len(), 96_000);
-# Ok::<(), autosynth::Rejected>(())
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let registry = Registry::standard();
+    let patch = Patch::from_json(&json!({
+        "instrument": {
+            "voice_nodes": [
+                {"id": "osc", "type": "osc", "params": {"wave": "triangle"}},
+                {"id": "env", "type": "adsr"},
+                {"id": "vca", "type": "amp", "inputs": {"in": "osc", "gain": "env"}}
+            ],
+            "voice_out": "vca"
+        },
+        "performance": {"bars": 1, "bpm": 120, "notes": [{"bar": 0, "beat": 0, "length_beats": 2, "note": "A3"}]}
+    }))?;
+    let sound = patch.plan(&registry)?.render(&Options::default())?;
+    std::fs::write("tone.wav", wav::to_bytes(sound.rate, &sound.left, &sound.right))?;
+    Ok(())
+}
 ```
 
 ```bash
 autosynth presets
 autosynth modules ladder
+autosynth presets acid > patch.json
 autosynth check patch.json
 autosynth audit patch.json
 autosynth render patch.json out.wav
-autosynth render drums.json out.wav --samples kit   # the WAV files a sampler names
-autosynth variants dub_stab out --vary 'macro.*' --lock notes
+autosynth variants dub_stab out --vary "macro.*" --lock notes
 ```
+
+A patch with a `sampler` takes `--samples DIR`, the folder of its WAV files.
 
 `check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. `audit` plays the patch in short probes, lists what is likely wrong with the sound and exits with 2 on a fault ([how](https://github.com/sit3kk/autosynth/blob/main/docs/audit.md)). The same patch gives the same samples on the same build and machine.
 
@@ -89,11 +101,15 @@ autosynth variants dub_stab out --vary 'macro.*' --lock notes
 
 ## Use with an MCP client
 
-`autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. After the install above, add it to the client's configuration:
+`autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. With uv nothing has to be installed first; add it to the client's configuration, with a folder of yours:
 
 ```json
-{"mcpServers": {"autosynth": {"command": "autosynth", "args": ["mcp", "--out", "/home/me/sounds"]}}}
+{"mcpServers": {"autosynth": {"command": "uvx", "args": ["autosynth-audio", "mcp", "--out", "/home/me/sounds"]}}}
 ```
+
+If it is installed, `"command": "autosynth"` does as well, without `"autosynth-audio"` in `args`. The name in the MCP registry:
+
+`mcp-name: io.github.sit3kk/autosynth`
 
 | Tool | |
 |---|---|
@@ -105,7 +121,7 @@ autosynth variants dub_stab out --vary 'macro.*' --lock notes
 
 It writes only into the folder of `--out`, `autosynth-out` in the working directory without it, and never replaces a file. Patches come in the call or as the name of a preset. It reads no files, except for the WAV files of `--samples DIR`, when that is given: a patch names them, `list_modules` lists them.
 
-For Claude Code, a plugin adds the server and a [skill](https://github.com/sit3kk/autosynth/blob/main/plugins/autosynth/skills/write-patch/SKILL.md) on writing patches. It writes to `autosynth-out` in the project.
+For Claude Code, a plugin adds the server and a [skill](https://github.com/sit3kk/autosynth/blob/main/plugins/autosynth/skills/write-patch/SKILL.md) on writing patches. It needs `autosynth` installed and writes to `autosynth-out` in the project.
 
 ```bash
 claude plugin marketplace add sit3kk/autosynth

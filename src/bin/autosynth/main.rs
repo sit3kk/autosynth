@@ -27,7 +27,8 @@ autosynth mcp [--out DIR] [--samples DIR]
 autosynth --version            the version of this program
 
 PATCH is a JSON file {\"instrument\": ..., \"performance\": ...}, or the name of
-a preset, which plays its example. What `check` prints is one too. VALUE is JSON, or else text.
+a preset, which plays its example. What `check` prints is a patch too.
+VALUE is JSON, or else text.
 check, audit, render and variants take --samples DIR, the folder of the WAV
 files that a `sampler` names; without it a patch that names one is refused.";
 
@@ -267,7 +268,8 @@ fn patch(name: &str) -> Result<Patch, String> {
     if let Some(p) = presets::get(name) {
         return p.patch().map_err(said);
     }
-    let text = std::fs::read_to_string(name).map_err(|e| format!("{name}: {e}"))?;
+    let text = std::fs::read(name).map_err(|e| format!("{name}: {e}"))?;
+    let text = decoded(&text).ok_or_else(|| format!("{name}: the text is not UTF-8"))?;
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
     // What `check` prints is a patch with these two beside it.
     if let Some(v) = v.as_object_mut() {
@@ -275,6 +277,18 @@ fn patch(name: &str) -> Result<Patch, String> {
         v.remove("notices");
     }
     Patch::from_json(&v).map_err(said)
+}
+
+/// UTF-8, or the UTF-16 that `>` writes in the PowerShell of Windows.
+fn decoded(b: &[u8]) -> Option<String> {
+    if let Some(b) = b.strip_prefix(&[0xff, 0xfe]) {
+        let units = b
+            .chunks(2)
+            .map(|x| Some(u16::from_le_bytes(x.try_into().ok()?)));
+        return String::from_utf16(&units.collect::<Option<Vec<_>>>()?).ok();
+    }
+    let b = b.strip_prefix("\u{feff}".as_bytes()).unwrap_or(b);
+    String::from_utf8(b.to_vec()).ok()
 }
 
 fn pretty(v: &Value) -> Result<String, String> {
