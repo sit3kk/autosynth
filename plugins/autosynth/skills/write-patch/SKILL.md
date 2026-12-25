@@ -43,6 +43,7 @@ These pass the check; the first two give a notice:
 These are refused:
 
 - `amount` of a route in Hz. For a parameter with `modulate_in: octaves` it is octaves, -12 to 12.
+- `slide` in `poly` without a `string`. A slid note goes on in the voice of the last note on its string.
 - `degree` without `key` in the performance, or `degree` and `note` together. `note` is a name such as `F#2`, not a number.
 - An effect of scope `shared` among `voice_nodes`, or a shared node that reads a voice node. The first effect reads `voices`, or a bus as `voices.<name>`.
 - An `osc` or `noise` as the source of a `modulation`, except on a parameter with `audio_rate: true` (the `cutoff_hz` of a filter in `voice_nodes`). Elsewhere use `lfo`, `adsr`, `points` or `note.*`.

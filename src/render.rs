@@ -10,7 +10,7 @@
 use crate::compile::{Base, NodePlan, ParamPlan, Plan, Src};
 use crate::dsp::{db, decimator, mix64, name_key, random_at};
 use crate::issue::Rejected;
-use crate::patch::{limits, midi_hz, Guard, Tail};
+use crate::patch::{limits, midi_hz, EnvPoint, Guard, Tail};
 use crate::registry::{Buf, Io, Module, NoteNow, Setup, Track, Turns, BLOCK, TICK};
 use crate::schedule::{schedule, NoteOn, Schedule, VoicePlan, What};
 use serde::Serialize;
@@ -22,6 +22,11 @@ const LONGEST_SETTLE: f64 = 30.0;
 /// The most estimated work of one render, in seconds of the machine the
 /// costs were measured on.
 pub const MOST_WORK: f64 = 60.0;
+/// The most bytes the modules of one render may hold by their own estimate
+/// ([`crate::registry::ModuleDef::memory`]). It leaves room for two of the
+/// longest responses at the highest rate. The other buffers are not in it:
+/// the limits on the frames and the buses bound those.
+pub const MOST_HELD: f64 = 512e6;
 
 /// How to render.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -188,7 +193,9 @@ impl Plan<'_> {
         let beat = self.beat();
         // The first output is in the 12.
         let more = 5.0 * self.taps.len().saturating_sub(1) as f64;
-        let voice: f64 = self.voice.iter().map(|n| n.cost(beat, f.rate)).sum::<f64>() + 12.0 + more;
+        let bend = if self.bends.is_empty() { 0.0 } else { 13.0 };
+        let voice: f64 =
+            bend + self.voice.iter().map(|n| n.cost(beat, f.rate)).sum::<f64>() + 12.0 + more;
         let shared: f64 = self
             .shared
             .iter()
@@ -200,12 +207,14 @@ impl Plan<'_> {
             .iter()
             .map(|n| n.cost(beat, f.rate) + 2.0)
             .sum();
+        let fixed = self.fixed(f, s);
         let turns = self.voice.iter().chain(&self.shared);
         let turns = turns.filter(|n| n.turns(beat).is_some()).count();
         let lanes = (self.lanes.len() * 20 + turns * 80) as f64;
         let sung: i64 = s.voices.iter().map(|v| bus.needed(v)).sum();
         let ticks = (f.total * f.over / TICK) as f64;
-        let ns = voice * sung as f64
+        let ns = fixed[0]
+            + voice * sung as f64
             + shared * bus.shared_frames as f64
             + (global + lanes) * ticks
             + 60.0 * ((f.to - f.from) * f.over) as f64;
@@ -217,9 +226,23 @@ impl Plan<'_> {
             estimated_seconds: ns * 1e-9,
             memory_bytes: (bus.len as usize * self.taps.len()) as u64 * 8
                 + tables as u64
+                + fixed[1] as u64
                 + bus.shared_out as u64 * 8
                 + (f.to - f.from) as u64 * 8,
         }
+    }
+
+    /// Nanoseconds to make the modules and the bytes they hold.
+    fn fixed(&self, f: &Frames, s: &Schedule) -> [f64; 2] {
+        let mut fixed = [0.0; 2];
+        for (nodes, times) in [(&self.voice, s.voices.len()), (&self.shared, 1)] {
+            for n in nodes {
+                for (all, x) in fixed.iter_mut().zip(n.fixed(self.beat(), f.rate)) {
+                    *all += x * times as f64;
+                }
+            }
+        }
+        fixed
     }
 
     /// What a render with these options would take, without rendering; an
@@ -233,6 +256,17 @@ impl Plan<'_> {
                 format!(
                     "the render is too heavy: about {:.1} s of work, over {most} s; lower oversample, polyphony, unison, the releases or the length",
                     c.estimated_seconds
+                ),
+            ));
+        }
+        let [_, held] = self.fixed(&f, &s);
+        if held > MOST_HELD {
+            return Err(Rejected::one(
+                "instrument",
+                format!(
+                    "the modules would hold about {:.0} MB, over {:.0} MB; lower oversample or the rate, take out a room, or make one smaller or its absorb higher",
+                    held * 1e-6,
+                    MOST_HELD * 1e-6
                 ),
             ));
         }
@@ -521,6 +555,7 @@ impl Plan<'_> {
             channels: n.channels,
             triggers,
             turns,
+            bends: n.bends,
             def: n.def,
             settings: &n.settings,
             bounds: &n.bounds,
@@ -623,6 +658,14 @@ impl Plan<'_> {
         if last <= 0 {
             return;
         }
+        // Where the whole render leaves the voice: a part cuts its blocks at
+        // the same places, as the length of a block is heard.
+        let whole = if f.round {
+            v.end
+        } else {
+            let after = (f.total - f.to) * f.over;
+            v.end.min(bus.from + bus.len + after - v.start)
+        };
         let What::On(first) = v.events[0].1 else {
             return;
         };
@@ -639,6 +682,9 @@ impl Plan<'_> {
         let mut now: NoteOn = first;
         // The pitch in MIDI numbers: where a glide began, where it ends.
         let (mut from, mut to, mut since) = (f64::from(first.midi), f64::from(first.midi), glide);
+        // How the note bends: its points, the last one passed, its start.
+        let mut bend = Bend::default();
+        let per_beat = self.beat() * f.rate;
         let mut next = 0;
         let mut at = 0i64;
         while at < last {
@@ -649,12 +695,18 @@ impl Plan<'_> {
                     What::On(on) => {
                         if on.glide {
                             from += (to - from) * (since / glide).min(1.0);
+                            from += bend.at((at - bend.start) as f64 / per_beat);
                             since = 0.0;
                         } else {
                             from = f64::from(on.midi);
                             since = glide;
                         }
                         to = f64::from(on.midi);
+                        bend = Bend {
+                            points: on.bend.map_or(&[], |k| &self.bends[k]),
+                            passed: 0,
+                            start: v.events[next].0,
+                        };
                         note.velocity = on.velocity;
                         note.accent = on.accent;
                         note.gate = true;
@@ -668,12 +720,19 @@ impl Plan<'_> {
                 }
                 next += 1;
             }
-            let mut n = (last - at).min(BLOCK as i64);
+            let mut n = (whole - at).min(BLOCK as i64);
             if let Some(e) = v.events.get(next) {
                 n = n.min(e.0 - at);
             }
             let n = n as usize;
-            if since >= glide {
+            if !bend.points.is_empty() {
+                let begun = at - bend.start;
+                for (i, hz) in note.hz.iter_mut().enumerate().take(n) {
+                    let st = from + (to - from) * (since / glide).min(1.0);
+                    *hz = midi_hz(st + bend.at((begun + i as i64) as f64 / per_beat));
+                    since += 1.0;
+                }
+            } else if since >= glide {
                 note.hz = [midi_hz(to); BLOCK];
             } else {
                 for hz in &mut note.hz {
@@ -783,6 +842,33 @@ impl Plan<'_> {
             at += n as i64;
         }
         true
+    }
+}
+
+#[derive(Default)]
+struct Bend<'a> {
+    points: &'a [EnvPoint],
+    passed: usize,
+    /// The frame of the voice its note starts at.
+    start: i64,
+}
+
+impl Bend<'_> {
+    /// Semitones at a beat of the note, asked for in order.
+    fn at(&mut self, beat: f64) -> f64 {
+        let p = self.points;
+        while self.passed + 1 < p.len() && p[self.passed + 1].at <= beat {
+            self.passed += 1;
+        }
+        let Some(a) = p.get(self.passed) else {
+            return 0.0;
+        };
+        match p.get(self.passed + 1) {
+            Some(z) if beat >= a.at => {
+                a.value + (z.value - a.value) * a.curve.at((beat - a.at) / (z.at - a.at))
+            }
+            _ => a.value,
+        }
     }
 }
 

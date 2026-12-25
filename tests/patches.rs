@@ -262,6 +262,25 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         &[("instrument.voice.polyphony: 3 ", "mode is mono")],
     );
 
+    // A hammer without a tied note, and a glide that a string hears in poly.
+    let mut p = tone(json!({}), a4());
+    p["instrument"]["voice_nodes"][0] =
+        json!({"id": "osc", "type": "pluck", "params": {"hammer": 0.5}});
+    p["instrument"]["voice"] = json!({"glide_ms": 80});
+    let told = |p: &Value| {
+        let r = Registry::standard();
+        let plan = Patch::from_json(p).unwrap().plan(&r).unwrap();
+        plan.notices().join(" ")
+    };
+    let said = told(&p);
+    assert!(said.contains("params.hammer"), "{said}");
+    assert!(said.contains("voice.glide_ms"), "{said}");
+    p["performance"]["notes"][0]["string"] = json!(1);
+    p["performance"]["notes"][0]["slide"] = json!(true);
+    let said = told(&p);
+    assert!(!said.contains("params.hammer"), "{said}");
+    assert!(!said.contains("voice.glide_ms"), "{said}");
+
     // A fade with nothing to start it again, or none to start.
     let from = "/instrument/voice_nodes/3/params/fade_from";
     for (mode, ms, from_is, said) in [
@@ -702,6 +721,8 @@ fn a_lock_holds_whatever_would_move_it() {
     base.performance.notes.truncate(2);
     let louder = json!([{"bar": 0, "beat": 0, "length_beats": 0.14, "degree": 4, "velocity": 0.3}, note(0.25, 6)]);
     let slid = json!([note(0.0, 1), {"bar": 0, "beat": 0.25, "length_beats": 0.14, "degree": 1, "slide": true}]);
+    let mut strung = json!([note(0.0, 1), note(0.25, 1)]);
+    strung[1]["string"] = json!(2);
     try_all(
         &base,
         "rhythm",
@@ -711,6 +732,7 @@ fn a_lock_holds_whatever_would_move_it() {
             (json!({"notes[1].beat": 0.5}), "it is"),
             (json!({"notes": [note(0.0, 1), note(0.5, 1)]}), "places"),
             (json!({"notes": slid}), "places"),
+            (json!({"notes": strung}), "places"),
         ],
         &[json!({"notes": louder}), json!({"key.root": "C"})],
     );

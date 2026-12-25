@@ -4,6 +4,9 @@
 
 - [ ] `reverb`: a band that is to decay in under 0.5 s can ring too long: by up to 14 % from 0.25 s, 20 % at 0.2 s, half and more at 0.1 s, and to 3.5 times its length at 0.03 s. A `treble` of 0.1 also shortens the band two octaves below `damping_hz`, by up to 41 % with a `decay_s` of 0.3
 - [ ] `reverb`: at 22.05 kHz with `oversample` 1, a decay from 7 to 8.5 kHz is up to 27 % short at 2 s and 69 % at 12 s with a `size` of 0.2; from 8.5 to 10 kHz 56 % and 88 %. With `oversample` 2 it is within 4 %
+- [ ] `room`: the tail falls within 10 % of the formula, but the first reflections fade as the shape makes them. With walls alike, an `absorb` up to 0.2 and the longest side up to 5 times the shortest the whole decay, measured from 5 to 35 dB down, is within 10 % too; with sides up to 10 to 1 it was up to 14 % longer. Over that it is longer still: by 14 % at 0.4 in a room 3 to 5 times as long as high, and up to 11 times in a long, narrow one with an `absorb` over 0.5
+- [ ] `room`: the walls are smooth mirrors, so a large one starts with single echoes: 25 by 45 by 15 m is as dense as noise only after 200 to 300 ms, where `reverb` as `hall` is after about 20
+- [ ] `room`: a stereo input is added up to one source, so sides that are opposite cancel in it
 - [ ] `drive`: over 24 dB on high notes it still aliases; at 48 dB on a 7 kHz note 62 dB under it, `fold` 24 dB
 - [ ] `drive`: a jump of `bias` from -1 to 1 without smoothing thumps, worst at a `drive_db` of 0: a peak up to 2.3 times the steady one on `diode`, 1.5 on `tube` and 3.7 on `fold`
 - [ ] `drive`: `tube`, and every shape with a `bias`, moves its rest with the level, so a note starts and ends with a thump. On `tube` at 24 dB it is 0.2 of the peak at the start, 0.14 after a release of 30 ms, 0.03 after 400 ms and up to 0.48 after a dead stop. An `amp` after the drive hides the one at the end
@@ -20,6 +23,8 @@
 - [ ] `osc`: `fm` and `clean` come out about 5 samples late at 48 kHz, 4 at 96 kHz, against a plain `osc` beside them, and as the modulator of another: a stack of three sines with `clean` differs from a plain one by 2 dB at 440 Hz and 10 dB at 1760 Hz
 - [ ] `osc`: an `fm_depth` of 16 over `sync_st` aliases at up to −64 dBc at 44.1 kHz and −56 dBc at 22.05 kHz
 - [ ] `additive`: a partial at full level that glides up out of the band folds back as it fades: the peak of all that folds is −90 dBFS with 2 octaves a second and −62 with 10 at 48 kHz, −76 and −52 at 22.05 kHz
+- [ ] `pluck` in `mono`, with no `bend` and with `mute`, `bend_st` and `hammer` at 0: a tied note reads the ringing string at another place, which can click. From A3 to E3 the largest step is 93 times that of the ringing string at 48 kHz, 63 with a `glide_ms` of 100. On a `string` in `poly` it is 0.5 and 0.6. Kept, as old patches would sound different
+- [ ] `pluck`: at 22.05 kHz with `oversample` 1, a bend of a semitone in 100 ms moves the level of an E6 by 1.5 dB
 
 ## Planned
 
