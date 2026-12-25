@@ -1,0 +1,217 @@
+{
+  "about": "bright horns from one pulse wave: a note starts pinched and fills out within a second, and a vibrato comes in late; harder notes are sharper as well as louder",
+  "instrument": {
+    "format": 1,
+    "name": "Pulse horns",
+    "guard": "off",
+    "voice": {"mode": "poly", "polyphony": 8},
+    "voice_nodes": [
+      {
+        "id": "floor_rise",
+        "type": "adsr",
+        "params": {"attack_ms": 3, "decay_ms": 1, "sustain": 1.0, "release_ms": 2000}
+      },
+      {
+        "id": "close",
+        "type": "adsr",
+        "params": {"attack_ms": 1, "decay_ms": 1200, "sustain": 0, "release_ms": 200, "curve": 0.3}
+      },
+      {"id": "bite", "type": "adsr", "params": {"attack_ms": 1, "decay_ms": 32.2, "sustain": 0, "release_ms": 100}},
+      {"id": "env", "type": "adsr", "params": {"decay_ms": 300, "sustain": 1, "release_ms": 190, "curve": 1}},
+      {"id": "vib", "type": "lfo", "params": {"rate_hz": 5.33, "fade_in_ms": 1100, "start": "note"}},
+      {
+        "id": "widen",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0, "curve": "linear"},
+            {"at": 350, "value": 0.605, "curve": "linear"},
+            {"at": 700, "value": 0.793, "curve": "linear"},
+            {"at": 1300, "value": 1, "curve": "linear"}
+          ]
+        }
+      },
+      {"id": "reed", "type": "osc", "params": {"wave": "pulse", "width": 0.629, "phase": 0.123}},
+      {"id": "cut1", "type": "filter", "params": {"resonance": 0.236, "key_track": 1}, "inputs": {"in": "reed"}},
+      {"id": "cut2", "type": "filter", "params": {"resonance": 0.273, "key_track": 1}, "inputs": {"in": "cut1"}},
+      {
+        "id": "edge",
+        "type": "drive",
+        "params": {"shape": "tanh", "bias": -0.21, "mix": 0.47},
+        "inputs": {"in": [{"from": "cut2", "gain_db": -12}]}
+      },
+      {"id": "floor", "type": "osc", "params": {"wave": "sine", "phase": 0.94}},
+      {
+        "id": "floor_level",
+        "type": "amp",
+        "params": {"level_db": -9.01, "velocity": 0},
+        "inputs": {"in": "floor", "gain": "floor_rise"}
+      },
+      {
+        "id": "spark_fall",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0},
+            {"at": 80, "value": 0},
+            {"at": 280, "value": 0.57},
+            {"at": 700, "value": 1}
+          ]
+        }
+      },
+      {"id": "spark_saw", "type": "osc", "params": {}},
+      {
+        "id": "spark_cut",
+        "type": "filter",
+        "inputs": {"in": "spark_saw"},
+        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 5200, "resonance": 0, "key_track": 1}
+      },
+      {
+        "id": "spark",
+        "type": "amp",
+        "inputs": {"in": {"from": "spark_cut", "gain_db": -20}},
+        "params": {"velocity": 0}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "params": {"velocity": 0},
+        "inputs": {"in": ["edge", "floor_level", "spark"], "gain": "env"}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "horn",
+        "type": "eq",
+        "params": {"lowcut_hz": 56.6, "low_hz": 532, "bell_db": -5.46, "bell_hz": 257, "bell_q": 1.34},
+        "inputs": {"in": "voices"}
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "params": {
+          "decay_s": 2,
+          "predelay_ms": 143,
+          "mix": 1,
+          "size": 1.4,
+          "motion": 0,
+          "damping_hz": 3000,
+          "lowcut_hz": 600,
+          "treble": 0.4
+        },
+        "inputs": {"in": "horn"}
+      },
+      {"id": "narrow", "type": "width", "params": {"width": 0.4, "mono_below_hz": 0}, "inputs": {"in": "hall"}},
+      {"id": "hall_level", "type": "amp", "params": {}, "inputs": {"in": "narrow"}},
+      {
+        "id": "echo",
+        "type": "delay",
+        "params": {
+          "time_beats": 1.002,
+          "feedback": 0.42,
+          "mix": 1,
+          "lowcut_hz": 330,
+          "highcut_hz": 4200,
+          "right_beats": 0.9974
+        },
+        "inputs": {"in": "horn"}
+      },
+      {"id": "echo_level", "type": "amp", "params": {}, "inputs": {"in": "echo"}},
+      {"id": "mix", "type": "amp", "params": {}, "inputs": {"in": ["horn", "hall_level", "echo_level"]}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "mix"}, "params": {"level_db": -1}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "vib", "to": "reed.tune_st", "amount": 0.468},
+      {"from": "widen", "to": "reed.width", "amount": -0.118},
+      {"from": "close", "to": "cut1.cutoff_hz", "amount": 0.129},
+      {"from": "close", "to": "cut2.cutoff_hz", "amount": 0.129},
+      {"from": "note.velocity", "to": "edge.drive_db", "amount": 13.2},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 20.8},
+      {"from": "bite", "to": "edge.drive_db", "amount": 4.1},
+      {"from": "vib", "to": "floor.tune_st", "amount": 0.468},
+      {"from": "vib", "to": "spark_saw.tune_st", "amount": 0.468},
+      {"from": "note.velocity", "to": "spark.level_db", "amount": 70},
+      {"from": "spark_fall", "to": "spark.level_db", "amount": -20}
+    ],
+    "macros": [
+      {
+        "name": "Bright",
+        "help": "covered and round to open and brassy",
+        "default": 0.5,
+        "maps": [
+          {"to": "cut1.cutoff_hz", "min": 300.0, "max": 2600, "curve": 1.523},
+          {"to": "cut2.cutoff_hz", "min": 300.0, "max": 2600, "curve": 1.523},
+          {"to": "vca.level_db", "min": -14.5, "max": -24.56, "curve": 1.523},
+          {"to": "edge.drive_db", "min": 0, "max": 14, "curve": 0.8328},
+          {"to": "spark.level_db", "min": -84, "max": -62, "curve": 0.6015}
+        ]
+      },
+      {
+        "name": "Body",
+        "help": "thin, without lows, to full and heavy",
+        "default": 0.3,
+        "maps": [
+          {"to": "horn.low_db", "min": -24, "max": -4, "curve": 0.896},
+          {"to": "mix.level_db", "min": 5.5, "max": -10.68, "curve": 0.896}
+        ]
+      },
+      {
+        "name": "Swell",
+        "help": "struck at once to blown in slowly",
+        "default": 0,
+        "maps": [{"to": "env.attack_ms", "min": 0.239, "max": 450, "curve": 0.5}]
+      },
+      {
+        "name": "Space",
+        "help": "dry to a deep hall with echoes",
+        "default": 0.65,
+        "maps": [
+          {"to": "hall_level.level_db", "min": -45, "max": -2.69},
+          {"to": "echo_level.level_db", "min": -54, "max": -9.38}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 112,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.2, "note": "D3", "velocity": 0.85},
+      {"bar": 0, "beat": 0, "length_beats": 1.2, "note": "A3", "velocity": 0.85},
+      {"bar": 0, "beat": 0, "length_beats": 1.2, "note": "F4", "velocity": 0.85},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.3, "note": "D3", "velocity": 0.55},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.3, "note": "A3", "velocity": 0.55},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.3, "note": "F4", "velocity": 0.55},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.3, "note": "E3", "velocity": 0.9},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.3, "note": "G3", "velocity": 0.9},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.3, "note": "C4", "velocity": 0.9},
+      {"bar": 1, "beat": 0, "length_beats": 0.3, "note": "F3", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 0.3, "note": "A3", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 0.3, "note": "D4", "velocity": 0.7},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.3, "note": "F3", "velocity": 0.5},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.3, "note": "A3", "velocity": 0.5},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.3, "note": "D4", "velocity": 0.5},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "Bb2", "velocity": 1},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "F3", "velocity": 1},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "D4", "velocity": 1},
+      {"bar": 2, "beat": 0, "length_beats": 1.2, "note": "G3", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 1.2, "note": "Bb3", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 1.2, "note": "D4", "velocity": 0.8},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.3, "note": "G3", "velocity": 0.55},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.3, "note": "Bb3", "velocity": 0.55},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.3, "note": "D4", "velocity": 0.55},
+      {"bar": 2, "beat": 2.5, "length_beats": 1.3, "note": "F3", "velocity": 0.9},
+      {"bar": 2, "beat": 2.5, "length_beats": 1.3, "note": "A3", "velocity": 0.9},
+      {"bar": 2, "beat": 2.5, "length_beats": 1.3, "note": "C4", "velocity": 0.9},
+      {"bar": 3, "beat": 0, "length_beats": 2.6, "note": "E3", "velocity": 0.95},
+      {"bar": 3, "beat": 0, "length_beats": 2.6, "note": "A3", "velocity": 0.95},
+      {"bar": 3, "beat": 0, "length_beats": 2.6, "note": "C#4", "velocity": 0.95},
+      {"bar": 3, "beat": 3, "length_beats": 0.4, "note": "A3", "velocity": 0.45}
+    ]
+  }
+}

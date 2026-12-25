@@ -43,11 +43,16 @@ presets! {
         "fm_bass",
         "booming_bass",
         "dry_sub",
+        "grinding_bass",
+        "prowling_bass",
     ],
     "lead": [
         "lead",
         "peeling_lead",
         "vowel_lead",
+        "diving_saws",
+        "slow_flute",
+        "yowling_lead",
     ],
     "keys": [
         "electric_piano",
@@ -56,6 +61,10 @@ presets! {
         "rotor_organ",
         "melting_bell",
         "glass",
+        "knocking_organ",
+        "pulse_horns",
+        "silver_pins",
+        "swaying_keys",
     ],
     "plucked": [
         "kalimba",
@@ -65,6 +74,11 @@ presets! {
         "sequence",
         "steel_guitar",
         "muted_riff",
+        "amber_bar",
+        "nylon_guitar",
+        "sunny_bowls",
+        "swarming_pluck",
+        "tossed_pluck",
     ],
     "chords": [
         "blooming_saws",
@@ -72,6 +86,8 @@ presets! {
         "sinking_chord",
         "unfolding_chord",
         "settling_metal",
+        "dusk_chords",
+        "rave_stab",
     ],
     "pads": [
         "breathing_pad",
@@ -80,6 +96,7 @@ presets! {
         "string_machine",
         "opening_choir",
         "rubbed_glass",
+        "trembling_voices",
     ],
     "drums": [
         "deep_kick",

@@ -1,0 +1,348 @@
+{
+  "about": "a nylon-string guitar picked with the fingers: every note falls fast and then rings on, and no two have quite the same overtones",
+  "instrument": {
+    "format": 1,
+    "name": "Nylon guitar",
+    "oversample": 1,
+    "voice": {"mode": "poly", "polyphony": 8},
+    "voice_nodes": [
+      {
+        "id": "nut_tones",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -2}, {"ratio": 2.0002, "level_db": -14}, {"ratio": 3.0007, "level_db": -3.2},
+            {"ratio": 4.0018, "level_db": -10.1}, {"ratio": 5.0036, "level_db": -16},
+            {"ratio": 6.0063, "level_db": -27.5}, {"ratio": 7.0101, "level_db": -23.4},
+            {"ratio": 8.0151, "level_db": -12.5}, {"ratio": 9.0216, "level_db": -14.7},
+            {"ratio": 10.03, "level_db": 0}, {"ratio": 11.04, "level_db": -18.2}, {"ratio": 12.051, "level_db": -32},
+            {"ratio": 13.065, "level_db": -19.7}, {"ratio": 14.082, "level_db": -17.4},
+            {"ratio": 15.101, "level_db": -18.4}, {"ratio": 16.122, "level_db": -17.7},
+            {"ratio": 17.146, "level_db": -20.1}, {"ratio": 18.174, "level_db": -33.9},
+            {"ratio": 19.204, "level_db": -16.6}, {"ratio": 20.238, "level_db": -17.5},
+            {"ratio": 21.275, "level_db": -16}, {"ratio": 22.317, "level_db": -12},
+            {"ratio": 23.361, "level_db": -22.1}, {"ratio": 24.41, "level_db": -36.6},
+            {"ratio": 25.464, "level_db": -22.5}, {"ratio": 26.521, "level_db": -15.9},
+            {"ratio": 27.583, "level_db": -9.9}, {"ratio": 28.65, "level_db": -20.8},
+            {"ratio": 29.722, "level_db": -27.1}, {"ratio": 30.798, "level_db": -31.9},
+            {"ratio": 31.88, "level_db": -26.2}, {"ratio": 32.967, "level_db": -20.4},
+            {"ratio": 34.06, "level_db": -15.3}, {"ratio": 35.158, "level_db": -18.7},
+            {"ratio": 36.262, "level_db": -27.4}, {"ratio": 37.372, "level_db": -33},
+            {"ratio": 38.488, "level_db": -34.7}, {"ratio": 39.611, "level_db": -16},
+            {"ratio": 40.739, "level_db": -23.6}, {"ratio": 41.875, "level_db": -28.8}
+          ],
+          "damping": 0.25,
+          "phase_mode": "random"
+        }
+      },
+      {"id": "nut", "type": "amp", "inputs": {"in": "nut_tones"}, "params": {"level_db": 0, "velocity": 0}},
+      {
+        "id": "hole_tones",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -3.9}, {"ratio": 2.0002, "level_db": 0}, {"ratio": 3.0007, "level_db": -7.7},
+            {"ratio": 4.0018, "level_db": -24}, {"ratio": 5.0036, "level_db": -12.9},
+            {"ratio": 6.0063, "level_db": -14.4}, {"ratio": 7.0101, "level_db": -19.1},
+            {"ratio": 8.0151, "level_db": -20.4}, {"ratio": 9.0216, "level_db": -11.4},
+            {"ratio": 10.03, "level_db": -23.7}, {"ratio": 11.04, "level_db": -26.3},
+            {"ratio": 12.051, "level_db": -19.8}, {"ratio": 13.065, "level_db": -13.5},
+            {"ratio": 14.082, "level_db": -20.5}, {"ratio": 15.101, "level_db": -36.2},
+            {"ratio": 16.122, "level_db": -17.4}, {"ratio": 17.146, "level_db": -14.6},
+            {"ratio": 18.174, "level_db": -25.1}, {"ratio": 19.204, "level_db": -28.6},
+            {"ratio": 20.238, "level_db": -16.6}, {"ratio": 21.275, "level_db": -23.4},
+            {"ratio": 22.317, "level_db": -36.7}, {"ratio": 23.361, "level_db": -23.2},
+            {"ratio": 24.41, "level_db": -22.5}, {"ratio": 25.464, "level_db": -29.9},
+            {"ratio": 26.521, "level_db": -41.2}, {"ratio": 27.583, "level_db": -25.1},
+            {"ratio": 28.65, "level_db": -25.4}, {"ratio": 29.722, "level_db": -31.2},
+            {"ratio": 30.798, "level_db": -34.9}, {"ratio": 31.88, "level_db": -18.9},
+            {"ratio": 32.967, "level_db": -22.8}, {"ratio": 34.06, "level_db": -32.6},
+            {"ratio": 35.158, "level_db": -27.7}, {"ratio": 36.262, "level_db": -19.4},
+            {"ratio": 37.372, "level_db": -24.7}, {"ratio": 38.488, "level_db": -35.4},
+            {"ratio": 39.611, "level_db": -22.3}, {"ratio": 40.739, "level_db": -23.4},
+            {"ratio": 41.875, "level_db": -29}
+          ],
+          "damping": 0.25,
+          "phase_mode": "random"
+        }
+      },
+      {"id": "hole", "type": "amp", "inputs": {"in": "hole_tones"}, "params": {"level_db": -13, "velocity": 0}},
+      {
+        "id": "neck_tones",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": 0}, {"ratio": 2.0002, "level_db": -2.7}, {"ratio": 3.0007, "level_db": -10.1},
+            {"ratio": 4.0018, "level_db": -9.6}, {"ratio": 5.0036, "level_db": -19.1},
+            {"ratio": 6.0063, "level_db": -16.6}, {"ratio": 7.0101, "level_db": -9.8},
+            {"ratio": 8.0151, "level_db": -24.2}, {"ratio": 9.0216, "level_db": -9.2},
+            {"ratio": 10.03, "level_db": -18.2}, {"ratio": 11.04, "level_db": -18.9},
+            {"ratio": 12.051, "level_db": -12}, {"ratio": 13.065, "level_db": -30.1},
+            {"ratio": 14.082, "level_db": -17.2}, {"ratio": 15.101, "level_db": -11.1},
+            {"ratio": 16.122, "level_db": -17.1}, {"ratio": 17.146, "level_db": -20.3},
+            {"ratio": 18.174, "level_db": -36.7}, {"ratio": 19.204, "level_db": -15.8},
+            {"ratio": 20.238, "level_db": -17.5}, {"ratio": 21.275, "level_db": -28.5},
+            {"ratio": 22.317, "level_db": -12}, {"ratio": 23.361, "level_db": -25.9},
+            {"ratio": 24.41, "level_db": -23.2}, {"ratio": 25.464, "level_db": -20.2},
+            {"ratio": 26.521, "level_db": -35.3}, {"ratio": 27.583, "level_db": -24.4},
+            {"ratio": 28.65, "level_db": -26.9}, {"ratio": 29.722, "level_db": -30.1},
+            {"ratio": 30.798, "level_db": -20.2}, {"ratio": 31.88, "level_db": -34.1},
+            {"ratio": 32.967, "level_db": -24.9}, {"ratio": 34.06, "level_db": -20.9},
+            {"ratio": 35.158, "level_db": -31.6}, {"ratio": 36.262, "level_db": -20.2},
+            {"ratio": 37.372, "level_db": -32.9}, {"ratio": 38.488, "level_db": -26.6},
+            {"ratio": 39.611, "level_db": -23.7}, {"ratio": 40.739, "level_db": -38.3},
+            {"ratio": 41.875, "level_db": -19.2}
+          ],
+          "damping": 0.25,
+          "phase_mode": "random"
+        }
+      },
+      {"id": "neck", "type": "amp", "inputs": {"in": "neck_tones"}, "params": {"level_db": -5, "velocity": 0}},
+      {
+        "id": "after",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.998, "level_db": -9.5, "decay_s": 9.16},
+            {"ratio": 1.9961, "level_db": -9, "decay_s": 5.19},
+            {"ratio": 2.9947, "level_db": -13.1, "decay_s": 9.53},
+            {"ratio": 3.9937, "level_db": -22, "decay_s": 3.25},
+            {"ratio": 4.9935, "level_db": -25, "decay_s": 3.32},
+            {"ratio": 5.9942, "level_db": -17.9, "decay_s": 4.42},
+            {"ratio": 6.9959, "level_db": -15.1, "decay_s": 2.1},
+            {"ratio": 7.9989, "level_db": -20.2, "decay_s": 1.79},
+            {"ratio": 9.0034, "level_db": -33.2, "decay_s": 1.67},
+            {"ratio": 10.009, "level_db": -26.2, "decay_s": 1.27},
+            {"ratio": 11.017, "level_db": -20.7, "decay_s": 1.74},
+            {"ratio": 12.027, "level_db": -23.4, "decay_s": 1.43},
+            {"ratio": 13.039, "level_db": -32.8, "decay_s": 1.51},
+            {"ratio": 14.053, "level_db": -44.1, "decay_s": 1.77},
+            {"ratio": 15.07, "level_db": -22.8, "decay_s": 1.15},
+            {"ratio": 16.089, "level_db": -24.4, "decay_s": 1.01},
+            {"ratio": 17.112, "level_db": -26.5, "decay_s": 1.07},
+            {"ratio": 18.137, "level_db": -37.4, "decay_s": 0.64},
+            {"ratio": 19.165, "level_db": -27.2, "decay_s": 0.61},
+            {"ratio": 20.197, "level_db": -20.8, "decay_s": 0.81},
+            {"ratio": 21.232, "level_db": -20.2, "decay_s": 0.53},
+            {"ratio": 22.271, "level_db": -24, "decay_s": 0.5},
+            {"ratio": 23.314, "level_db": -28.9, "decay_s": 0.45},
+            {"ratio": 24.361, "level_db": -25.4, "decay_s": 0.49},
+            {"ratio": 25.412, "level_db": -23.1, "decay_s": 0.37},
+            {"ratio": 26.468, "level_db": -34, "decay_s": 0.64},
+            {"ratio": 27.528, "level_db": -40.7, "decay_s": 0.4},
+            {"ratio": 28.592, "level_db": -24.5, "decay_s": 0.36},
+            {"ratio": 29.662, "level_db": -14.7, "decay_s": 0.24},
+            {"ratio": 30.736, "level_db": -23, "decay_s": 0.36},
+            {"ratio": 31.816, "level_db": -28.8, "decay_s": 0.3},
+            {"ratio": 32.901, "level_db": -40.5, "decay_s": 0.39},
+            {"ratio": 33.991, "level_db": -37.7, "decay_s": 0.2},
+            {"ratio": 35.087, "level_db": -27.7, "decay_s": 0.18},
+            {"ratio": 36.189, "level_db": -28.1, "decay_s": 0.15},
+            {"ratio": 37.297, "level_db": -26.3, "decay_s": 0.38},
+            {"ratio": 38.411, "level_db": -41.8, "decay_s": 0.31},
+            {"ratio": 39.531, "level_db": -26.4, "decay_s": 0.3},
+            {"ratio": 40.657, "level_db": -23.3, "decay_s": 0.15},
+            {"ratio": 41.79, "level_db": -24.6, "decay_s": 0.13}
+          ],
+          "phase_mode": "random"
+        }
+      },
+      {"id": "slow", "type": "amp", "inputs": {"in": "after"}, "params": {"velocity": 0}},
+      {
+        "id": "warm",
+        "type": "filter",
+        "inputs": {"in": ["nut", "hole", "neck", "slow"]},
+        "params": {"mode": "lowpass", "resonance": 0}
+      },
+      {
+        "id": "floor",
+        "type": "filter",
+        "inputs": {
+          "in": [
+            "warm", {"from": "nut", "gain_db": -13}, {"from": "hole", "gain_db": -13},
+            {"from": "neck", "gain_db": -13}, {"from": "slow", "gain_db": -13}
+          ]
+        },
+        "params": {"mode": "highpass", "slope": "12", "cutoff_hz": 100, "resonance": 0.1}
+      },
+      {"id": "strings", "type": "amp", "inputs": {"in": "floor"}, "params": {"velocity": 0}},
+      {"id": "hiss", "type": "noise", "params": {"color": "white"}},
+      {
+        "id": "skin_env",
+        "type": "adsr",
+        "params": {"attack_ms": 1.5, "decay_ms": 60, "sustain": 0, "release_ms": 25, "curve": 0.8}
+      },
+      {
+        "id": "skin",
+        "type": "filter",
+        "inputs": {"in": "hiss"},
+        "params": {"mode": "lowpass", "cutoff_hz": 7500, "resonance": 0}
+      },
+      {"id": "finger", "type": "amp", "inputs": {"in": "skin", "gain": "skin_env"}, "params": {"velocity": 0}},
+      {
+        "id": "knock",
+        "type": "additive",
+        "params": {
+          "fixed_hz": 104,
+          "partials": [
+            {"ratio": 1, "level_db": -3, "decay_s": 0.55},
+            {"ratio": 2.2, "level_db": 0, "decay_s": 0.3},
+            {"ratio": 3.93, "level_db": -6, "decay_s": 0.25},
+            {"ratio": 5.79, "level_db": -9, "decay_s": 0.18}
+          ]
+        }
+      },
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 6, "sustain": 1, "release_ms": 250}},
+      {"id": "thump", "type": "amp", "inputs": {"in": "knock"}, "params": {"velocity": 0}},
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["strings", "finger", "thump"], "gain": "env"},
+        "params": {"velocity": 1}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "box",
+        "type": "body",
+        "inputs": {"in": "voices"},
+        "params": {"model": "classical", "spread": 0.3, "resonance": 0.1}
+      },
+      {
+        "id": "room",
+        "type": "room",
+        "inputs": {"in": "box"},
+        "params": {
+          "width_m": 4,
+          "depth_m": 5,
+          "height_m": 2.7,
+          "absorb_low": 0.4,
+          "absorb_mid": 0.4,
+          "absorb_high": 0.6,
+          "spacing_m": 0.35
+        }
+      },
+      {
+        "id": "tone",
+        "type": "eq",
+        "inputs": {"in": "room"},
+        "params": {"low_hz": 300, "bell_db": -6, "bell_hz": 750, "bell_q": 0.8, "high_hz": 3000}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "tone"}, "params": {"level_db": -2.2}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.random", "to": "nut.level_db", "amount": -13},
+      {"from": "note.key", "to": "nut_tones.decay_s", "amount": -0.7},
+      {"from": "note.random", "to": "nut_tones.decay_s", "amount": -0.7},
+      {"from": "note.velocity", "to": "nut_tones.tilt_db", "amount": 3.4},
+      {"from": "note.key", "to": "nut_tones.tilt_db", "amount": 1.8},
+      {"from": "note.random", "to": "hole.level_db", "amount": 13},
+      {"from": "note.key", "to": "hole_tones.decay_s", "amount": -0.7},
+      {"from": "note.random", "to": "hole_tones.decay_s", "amount": 0.7},
+      {"from": "note.velocity", "to": "hole_tones.tilt_db", "amount": 3.4},
+      {"from": "note.key", "to": "hole_tones.tilt_db", "amount": 1.8},
+      {"from": "note.key", "to": "neck.level_db", "amount": 8},
+      {"from": "note.key", "to": "neck_tones.decay_s", "amount": -0.7},
+      {"from": "note.random", "to": "neck_tones.decay_s", "amount": 0.28},
+      {"from": "note.velocity", "to": "neck_tones.tilt_db", "amount": 3.4},
+      {"from": "note.key", "to": "neck_tones.tilt_db", "amount": 1.8},
+      {"from": "note.velocity", "to": "after.tilt_db", "amount": 3.4},
+      {"from": "note.key", "to": "after.tilt_db", "amount": 1.8},
+      {"from": "note.random", "to": "after.odd_even", "amount": 0.4},
+      {"from": "note.velocity", "to": "finger.level_db", "amount": 14},
+      {"from": "note.random", "to": "finger.level_db", "amount": 4},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 6},
+      {"from": "note.random", "to": "vca.level_db", "amount": 1.5},
+      {"from": "note.velocity", "to": "warm.cutoff_hz", "amount": 1.0}
+    ],
+    "macros": [
+      {
+        "name": "Touch",
+        "help": "the soft side of the thumb to hard fingernails",
+        "default": 0.5,
+        "maps": [
+          {"to": "nut_tones.tilt_db", "min": -6, "max": 0.4, "curve": 0.51457},
+          {"to": "hole_tones.tilt_db", "min": -6, "max": 0.4, "curve": 0.51457},
+          {"to": "neck_tones.tilt_db", "min": -6, "max": 0.4, "curve": 0.51457},
+          {"to": "after.tilt_db", "min": -6, "max": 0.4, "curve": 0.51457},
+          {"to": "warm.cutoff_hz", "min": 300, "max": 1300, "curve": 0.62689},
+          {"to": "finger.level_db", "min": -36, "max": -15, "curve": 0.58496},
+          {"to": "tone.high_db", "min": -10, "max": 2}
+        ]
+      },
+      {
+        "name": "Ring",
+        "help": "strings damped by the palm to a long ring",
+        "default": 0.6,
+        "maps": [
+          {"to": "nut_tones.decay_s", "min": 0.15, "max": 4, "curve": 0.88178},
+          {"to": "hole_tones.decay_s", "min": 0.15, "max": 6, "curve": 0.76302},
+          {"to": "neck_tones.decay_s", "min": 0.15, "max": 5, "curve": 0.84696},
+          {"to": "slow.level_db", "min": -36, "max": 5, "curve": 0.25459},
+          {"to": "strings.level_db", "min": 5, "max": -5, "curve": 1.35692}
+        ]
+      },
+      {
+        "name": "Body",
+        "help": "a thin board to a deep, booming box",
+        "default": 0.5,
+        "maps": [
+          {"to": "tone.low_db", "min": -3, "max": 14, "curve": 0.91754},
+          {"to": "box.mix", "min": 0.05, "max": 0.75, "curve": 1.32193},
+          {"to": "thump.level_db", "min": -34, "max": 2, "curve": 0.46949},
+          {"to": "vca.level_db", "min": -18, "max": -28, "curve": 1.32193}
+        ]
+      },
+      {
+        "name": "Space",
+        "help": "dry to the far side of a small room",
+        "default": 0.3,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.75, "curve": 1.52211}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 84,
+    "loop": false,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 3.9, "note": "E2", "velocity": 0.72, "string": 6},
+      {"bar": 0, "beat": 0.5, "length_beats": 1.98, "note": "B3", "velocity": 0.5, "string": 3},
+      {"bar": 0, "beat": 1.0, "length_beats": 0.98, "note": "E4", "velocity": 0.55, "string": 2},
+      {"bar": 0, "beat": 1.5, "length_beats": 1.48, "note": "G4", "velocity": 0.8, "string": 1},
+      {"bar": 0, "beat": 2.0, "length_beats": 1.48, "note": "E4", "velocity": 0.5, "string": 2},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.4, "note": "B3", "velocity": 0.45, "string": 3},
+      {"bar": 0, "beat": 3.0, "length_beats": 0.8999999999999999, "note": "F#4", "velocity": 0.75, "string": 1},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.3999999999999999, "note": "E4", "velocity": 0.5, "string": 2},
+      {"bar": 1, "beat": 0, "length_beats": 3.9, "note": "C3", "velocity": 0.72, "string": 5},
+      {"bar": 1, "beat": 0.5, "length_beats": 1.98, "note": "G3", "velocity": 0.5, "string": 3},
+      {"bar": 1, "beat": 1.0, "length_beats": 0.98, "note": "C4", "velocity": 0.55, "string": 2},
+      {"bar": 1, "beat": 1.5, "length_beats": 1.48, "note": "E4", "velocity": 0.8, "string": 1},
+      {"bar": 1, "beat": 2.0, "length_beats": 1.48, "note": "D4", "velocity": 0.6, "string": 2},
+      {"bar": 1, "beat": 2.5, "length_beats": 1.4, "note": "G3", "velocity": 0.45, "string": 3},
+      {"bar": 1, "beat": 3.0, "length_beats": 0.8999999999999999, "note": "G4", "velocity": 0.8, "string": 1},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.3999999999999999, "note": "D4", "velocity": 0.5, "string": 2},
+      {"bar": 2, "beat": 0, "length_beats": 3.9, "note": "A2", "velocity": 0.72, "string": 5},
+      {"bar": 2, "beat": 0.5, "length_beats": 1.98, "note": "A3", "velocity": 0.5, "string": 3},
+      {"bar": 2, "beat": 1.0, "length_beats": 0.98, "note": "C4", "velocity": 0.55, "string": 2},
+      {"bar": 2, "beat": 1.5, "length_beats": 1.48, "note": "B4", "velocity": 0.9, "string": 1},
+      {"bar": 2, "beat": 2.0, "length_beats": 1.48, "note": "C4", "velocity": 0.5, "string": 2},
+      {"bar": 2, "beat": 2.5, "length_beats": 1.4, "note": "A3", "velocity": 0.45, "string": 3},
+      {"bar": 2, "beat": 3.0, "length_beats": 0.8999999999999999, "note": "A4", "velocity": 0.75, "string": 1},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.3999999999999999, "note": "E4", "velocity": 0.55, "string": 2},
+      {"bar": 3, "beat": 0, "length_beats": 0.95, "note": "B2", "velocity": 0.75, "string": 5},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.95, "note": "F#3", "velocity": 0.5, "string": 4},
+      {"bar": 3, "beat": 1, "length_beats": 0.95, "note": "A3", "velocity": 0.55, "string": 3},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.48, "note": "D#4", "velocity": 0.75, "string": 2},
+      {"bar": 3, "beat": 2.0, "length_beats": 2.0, "note": "E2", "velocity": 0.68, "string": 6},
+      {"bar": 3, "beat": 2.035, "length_beats": 1.965, "note": "B2", "velocity": 0.62, "string": 5},
+      {"bar": 3, "beat": 2.07, "length_beats": 1.93, "note": "E3", "velocity": 0.6, "string": 4},
+      {"bar": 3, "beat": 2.105, "length_beats": 1.895, "note": "G3", "velocity": 0.62, "string": 3},
+      {"bar": 3, "beat": 2.14, "length_beats": 1.8599999999999999, "note": "B3", "velocity": 0.7, "string": 2},
+      {"bar": 3, "beat": 2.175, "length_beats": 1.825, "note": "F#4", "velocity": 0.85, "string": 1}
+    ]
+  }
+}

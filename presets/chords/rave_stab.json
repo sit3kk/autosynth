@@ -1,0 +1,245 @@
+{
+  "about": "one key plays a whole minor chord, short and bright, for lines of single notes; the top tone of the chord sheds its overtones one after another in the first half second",
+  "instrument": {
+    "format": 1,
+    "name": "Rave stab",
+    "voice": {"mode": "poly", "polyphony": 8},
+    "voice_nodes": [
+      {"id": "root", "type": "osc", "params": {"ratio": 0.5, "phase_mode": "free"}},
+      {"id": "fifth", "type": "osc", "params": {"ratio": 0.7492, "phase_mode": "free"}},
+      {
+        "id": "third",
+        "type": "additive",
+        "params": {
+          "ratio": 0.5946,
+          "partials": [
+            {"ratio": 1, "level_db": -10.7}, {"ratio": 2, "level_db": -3.9}, {"ratio": 3, "level_db": -4.5},
+            {"ratio": 4, "level_db": -15.3}, {"ratio": 5, "level_db": -7}, {"ratio": 6, "level_db": -31.5},
+            {"ratio": 7, "level_db": -27.5}, {"ratio": 8, "level_db": -15.8}, {"ratio": 9, "level_db": -20.8},
+            {"ratio": 10, "level_db": -9.9}, {"ratio": 11, "level_db": -31.6}, {"ratio": 12, "level_db": -25},
+            {"ratio": 13, "level_db": -32.8}, {"ratio": 14, "level_db": -31.5}, {"ratio": 15, "level_db": -16},
+            {"ratio": 16, "level_db": -39}, {"ratio": 17, "level_db": -25.3}, {"ratio": 18, "level_db": -19.2},
+            {"ratio": 19, "level_db": -32.8}, {"ratio": 20, "level_db": -35.5}, {"ratio": 21, "level_db": -40},
+            {"ratio": 22, "level_db": -30.5}, {"ratio": 23, "level_db": -18}, {"ratio": 24, "level_db": -26.7},
+            {"ratio": 25, "level_db": -21.8}, {"ratio": 26, "level_db": -40.5}, {"ratio": 27, "level_db": -41},
+            {"ratio": 28, "level_db": -22.6}, {"ratio": 29, "level_db": -27.8}, {"ratio": 30, "level_db": -18.9},
+            {"ratio": 31, "level_db": -33.5}, {"ratio": 32, "level_db": -40}, {"ratio": 33, "level_db": -43},
+            {"ratio": 34, "level_db": -35.5}, {"ratio": 35, "level_db": -23.4}, {"ratio": 36, "level_db": -32},
+            {"ratio": 37, "level_db": -42.5}, {"ratio": 38, "level_db": -25.3}, {"ratio": 39, "level_db": -37.5},
+            {"ratio": 40, "level_db": -40}, {"ratio": 41, "level_db": -35.5}, {"ratio": 42, "level_db": -41},
+            {"ratio": 43, "level_db": -22.5}, {"ratio": 44, "level_db": -33}, {"ratio": 45, "level_db": -29},
+            {"ratio": 46, "level_db": -44}, {"ratio": 47, "level_db": -40}, {"ratio": 48, "level_db": -24.7},
+            {"ratio": 49, "level_db": -34}, {"ratio": 50, "level_db": -26.5}, {"ratio": 51, "level_db": -32.5},
+            {"ratio": 52, "level_db": -41}, {"ratio": 53, "level_db": -43.5}, {"ratio": 54, "level_db": -40},
+            {"ratio": 55, "level_db": -29.5}, {"ratio": 56, "level_db": -29.5}, {"ratio": 57, "level_db": -38.5},
+            {"ratio": 58, "level_db": -26.8}, {"ratio": 59, "level_db": -44}, {"ratio": 60, "level_db": -40},
+            {"ratio": 61, "level_db": -33}, {"ratio": 62, "level_db": -38.5}, {"ratio": 63, "level_db": -27},
+            {"ratio": 64, "level_db": -42.5}
+          ],
+          "phase_mode": "free"
+        }
+      },
+      {
+        "id": "fall",
+        "type": "points",
+        "params": {
+          "points": [
+            {"at": 0, "value": 0.7326}, {"at": 60, "value": 0.7176}, {"at": 120, "value": 0.6826},
+            {"at": 180, "value": 0.6439}, {"at": 220, "value": 0.611}, {"at": 260, "value": 0.5824},
+            {"at": 300, "value": 0.543}, {"at": 350, "value": 0.4988}, {"at": 400, "value": 0.4485},
+            {"at": 450, "value": 0.3899}, {"at": 500, "value": 0.32}, {"at": 550, "value": 0.2523},
+            {"at": 600, "value": 0.1408}, {"at": 650, "value": 0.01771}, {"at": 720, "value": 0}
+          ],
+          "unit": "ms"
+        }
+      },
+      {
+        "id": "cut1",
+        "type": "filter",
+        "params": {"slope": "12", "cutoff_hz": 243.1, "resonance": 0, "key_track": 1},
+        "inputs": {"in": "fifth"}
+      },
+      {
+        "id": "cut2",
+        "type": "filter",
+        "params": {"slope": "12", "cutoff_hz": 461.7, "resonance": 0.298, "key_track": 1},
+        "inputs": {"in": "cut1"}
+      },
+      {
+        "id": "cut3",
+        "type": "filter",
+        "params": {"slope": "12", "cutoff_hz": 656.6, "resonance": 0.5188, "key_track": 1},
+        "inputs": {"in": "cut2"}
+      },
+      {
+        "id": "cut4",
+        "type": "filter",
+        "params": {"slope": "12", "cutoff_hz": 764.9, "resonance": 0.7358, "key_track": 1},
+        "inputs": {"in": "cut3"}
+      },
+      {
+        "id": "edge",
+        "type": "additive",
+        "params": {
+          "ratio": 0.7492,
+          "partials": [
+            {"ratio": 5, "level_db": -20.0}, {"ratio": 6, "level_db": -22.6}, {"ratio": 7, "level_db": -28.4},
+            {"ratio": 8, "level_db": -35.1}, {"ratio": 9, "level_db": -35.1}, {"ratio": 10, "level_db": -45},
+            {"ratio": 11, "level_db": -40.8}, {"ratio": 12, "level_db": -42.6}, {"ratio": 13, "level_db": -44.3},
+            {"ratio": 14, "level_db": -44.9}, {"ratio": 15, "level_db": -45.5}, {"ratio": 16, "level_db": -46.1},
+            {"ratio": 17, "level_db": -46.6}, {"ratio": 18, "level_db": -47.1}, {"ratio": 19, "level_db": -47.6},
+            {"ratio": 20, "level_db": -48.0}, {"ratio": 21, "level_db": -48.4}, {"ratio": 22, "level_db": -48.9},
+            {"ratio": 23, "level_db": -49.2}, {"ratio": 24, "level_db": -49.6}, {"ratio": 25, "level_db": -50.0},
+            {"ratio": 26, "level_db": -50.3}, {"ratio": 27, "level_db": -50.6}, {"ratio": 28, "level_db": -50.9},
+            {"ratio": 29, "level_db": -51.2}, {"ratio": 30, "level_db": -51.5}, {"ratio": 31, "level_db": -51.8},
+            {"ratio": 32, "level_db": -52.1}, {"ratio": 33, "level_db": -52.4}, {"ratio": 34, "level_db": -52.6},
+            {"ratio": 35, "level_db": -52.9}, {"ratio": 36, "level_db": -53.1}, {"ratio": 37, "level_db": -53.4},
+            {"ratio": 38, "level_db": -53.6}, {"ratio": 39, "level_db": -53.8}, {"ratio": 40, "level_db": -54.0},
+            {"ratio": 41, "level_db": -54.3}, {"ratio": 42, "level_db": -54.5}, {"ratio": 43, "level_db": -54.7},
+            {"ratio": 44, "level_db": -54.9}, {"ratio": 45, "level_db": -55.1}, {"ratio": 46, "level_db": -55.3},
+            {"ratio": 47, "level_db": -55.4}, {"ratio": 48, "level_db": -55.6}, {"ratio": 49, "level_db": -55.8},
+            {"ratio": 50, "level_db": -56.0}, {"ratio": 51, "level_db": -56.1}, {"ratio": 52, "level_db": -56.3},
+            {"ratio": 53, "level_db": -56.5}, {"ratio": 54, "level_db": -56.6}, {"ratio": 55, "level_db": -56.8},
+            {"ratio": 56, "level_db": -57.0}, {"ratio": 57, "level_db": -57.1}, {"ratio": 58, "level_db": -57.3},
+            {"ratio": 59, "level_db": -57.4}, {"ratio": 60, "level_db": -57.6}, {"ratio": 61, "level_db": -57.7},
+            {"ratio": 62, "level_db": -57.9}, {"ratio": 63, "level_db": -58.0}, {"ratio": 64, "level_db": -58.1}
+          ],
+          "phase_mode": "free"
+        }
+      },
+      {
+        "id": "fade",
+        "type": "points",
+        "params": {
+          "points": [
+            {"at": 0, "value": 1}, {"at": 100, "value": 0.95}, {"at": 250, "value": 0.3215},
+            {"at": 400, "value": 0.01524}, {"at": 500, "value": 0.35}, {"at": 650, "value": 0}
+          ],
+          "unit": "ms"
+        }
+      },
+      {
+        "id": "edge_saw",
+        "type": "amp",
+        "params": {"velocity": 0, "level_db": 1.241},
+        "inputs": {"in": "fifth", "gain": "fade"}
+      },
+      {
+        "id": "over_cut",
+        "type": "filter",
+        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 845.2, "resonance": 0.1, "key_track": 1},
+        "inputs": {"in": ["edge_saw", {"from": "edge", "gain_db": -3.9}]}
+      },
+      {"id": "root_level", "type": "amp", "params": {"velocity": 0, "level_db": -4.6}, "inputs": {"in": "root"}},
+      {"id": "third_level", "type": "amp", "params": {"velocity": 0, "level_db": -9.9}, "inputs": {"in": "third"}},
+      {"id": "vib", "type": "lfo", "params": {"rate_hz": 5.35, "start": "note", "fade_in_ms": 500}},
+      {
+        "id": "thin",
+        "type": "filter",
+        "params": {"mode": "highpass", "slope": "12", "cutoff_hz": 89, "resonance": 0},
+        "inputs": {"in": ["root_level", "third_level", "cut4", "over_cut"]}
+      },
+      {
+        "id": "filt",
+        "type": "filter",
+        "params": {"slope": "12", "resonance": 0.1329, "key_track": 1},
+        "inputs": {"in": "thin"}
+      },
+      {
+        "id": "top",
+        "type": "filter",
+        "params": {"slope": "12", "cutoff_hz": 12330.0, "resonance": 0, "key_track": 0.94},
+        "inputs": {"in": "filt"}
+      },
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 0.3, "sustain": 1, "curve": 0}},
+      {"id": "vca", "type": "amp", "params": {"velocity": 0}, "inputs": {"in": "top", "gain": "env"}}
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "voices"},
+        "params": {"time_beats": 0.75, "feedback": 0.42, "highcut_hz": 3200, "lowcut_hz": 250, "ping_pong": true}
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {"decay_s": 2.2, "damping_hz": 4500, "lowcut_hz": 250}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "hall"}, "params": {"level_db": -3}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 23.01},
+      {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": 5.44},
+      {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": -0.9807, "via": "note.velocity"},
+      {"from": "note.velocity", "to": "top.cutoff_hz", "amount": -5},
+      {"from": "note.velocity", "to": "top.cutoff_hz", "amount": 6.384, "via": "note.velocity"},
+      {"from": "vib", "to": "root.tune_st", "amount": 0.1},
+      {"from": "vib", "to": "fifth.tune_st", "amount": 0.1},
+      {"from": "vib", "to": "third.tune_st", "amount": 0.1},
+      {"from": "vib", "to": "edge.tune_st", "amount": 0.1},
+      {"from": "fall", "to": "cut1.cutoff_hz", "amount": 5.7143},
+      {"from": "fall", "to": "cut2.cutoff_hz", "amount": 5.7143},
+      {"from": "fall", "to": "cut3.cutoff_hz", "amount": 5.7143},
+      {"from": "fall", "to": "cut4.cutoff_hz", "amount": 5.7143},
+      {"from": "fall", "to": "over_cut.cutoff_hz", "amount": 5.7143},
+      {"from": "fall", "to": "filt.cutoff_hz", "amount": 1.5271}
+    ],
+    "macros": [
+      {
+        "name": "Light",
+        "help": "dark to glaring",
+        "default": 0.5,
+        "maps": [
+          {"to": "filt.cutoff_hz", "min": 45, "max": 1100, "curve": 1.1677},
+          {"to": "lim.gain_db", "min": 4, "max": 1}
+        ]
+      },
+      {
+        "name": "Peel",
+        "help": "how many overtones fall off the top tone after the strike",
+        "default": 0.7,
+        "maps": [{"to": "fall.scale", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Tail",
+        "help": "how the chord ends: cut off at once to a long fade",
+        "default": 0.3,
+        "maps": [
+          {"to": "env.release_ms", "min": 8, "max": 900, "curve": 1.2441},
+          {"to": "vca.level_db", "min": -32.4, "max": -35.9}
+        ]
+      },
+      {
+        "name": "Space",
+        "help": "dry to echoes in a hall",
+        "default": 0,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.4}, {"to": "hall.mix", "min": 0, "max": 0.35}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 136,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.45, "note": "G3", "velocity": 0.95},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.4, "note": "G3", "velocity": 0.6},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "G3", "velocity": 0.8},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.9, "note": "Bb3", "velocity": 0.9},
+      {"bar": 1, "beat": 0.25, "length_beats": 0.4, "note": "G3", "velocity": 0.7},
+      {"bar": 1, "beat": 1, "length_beats": 0.4, "note": "F3", "velocity": 0.9},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.4, "note": "F3", "velocity": 0.65},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.6, "note": "D3", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 0.45, "note": "Eb3", "velocity": 0.95},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.4, "note": "Eb3", "velocity": 0.6},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "Eb3", "velocity": 0.8},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.9, "note": "F3", "velocity": 0.9},
+      {"bar": 3, "beat": 0.25, "length_beats": 0.4, "note": "F3", "velocity": 0.6},
+      {"bar": 3, "beat": 1, "length_beats": 2.4, "note": "D3", "velocity": 1}
+    ]
+  }
+}

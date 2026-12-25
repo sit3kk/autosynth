@@ -1,0 +1,197 @@
+{
+  "about": "a small struck metal comb with a glassy edge: a slow waver comes in as each note rings, with wide echoes",
+  "instrument": {
+    "format": 1,
+    "name": "Silver pins",
+    "voice": {"mode": "poly", "polyphony": 16},
+    "voice_nodes": [
+      {
+        "id": "tone",
+        "type": "additive",
+        "params": {
+          "partials": [{"ratio": 1.991, "level_db": -1.8}, {"ratio": 3.982, "level_db": -15.8}],
+          "phase": 0.25
+        }
+      },
+      {
+        "id": "sheen",
+        "type": "additive",
+        "params": {
+          "partials": [{"ratio": 5.973, "level_db": -17.0}, {"ratio": 7.964, "level_db": -25.1}],
+          "phase": 0.25
+        }
+      },
+      {
+        "id": "glint",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 9.955, "level_db": -20.3}, {"ratio": 11.946, "level_db": -40.1},
+            {"ratio": 13.937, "level_db": -33.4}, {"ratio": 15.928, "level_db": -41.0},
+            {"ratio": 17.919, "level_db": -41.0}
+          ],
+          "phase": 0.25
+        }
+      },
+      {
+        "id": "chest",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 3.982, "level_db": -16.0},
+            {"ratio": 7.964, "level_db": -24.0},
+            {"ratio": 11.946, "level_db": -25.3}
+          ],
+          "phase": 0.25
+        }
+      },
+      {"id": "tone_level", "type": "amp", "inputs": {"in": "tone"}, "params": {"level_db": -4.2, "velocity": 1}},
+      {"id": "sheen_level", "type": "amp", "inputs": {"in": "sheen"}, "params": {"velocity": 1}},
+      {"id": "glint_level", "type": "amp", "inputs": {"in": "glint"}, "params": {"velocity": 1}},
+      {"id": "chest_level", "type": "amp", "inputs": {"in": "chest"}, "params": {"level_db": -35.5, "velocity": 1}},
+      {"id": "waver", "type": "lfo", "params": {"rate_hz": 4.9, "start": "note", "phase": 0.96}},
+      {
+        "id": "fall",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 1}, {"at": 150, "value": 0.92}, {"at": 400, "value": 0.63}, {"at": 800, "value": 0.44},
+            {"at": 1200, "value": 0.21}, {"at": 1600, "value": 0.11}, {"at": 2000, "value": 0.04},
+            {"at": 2600, "value": 0.018}, {"at": 3500, "value": 0.006}, {"at": 5000, "value": 0.003},
+            {"at": 7000, "value": 0}
+          ]
+        }
+      },
+      {"id": "damper", "type": "adsr", "params": {"attack_ms": 0.2, "sustain": 1, "curve": 0.77}},
+      {
+        "id": "tick_env",
+        "type": "adsr",
+        "params": {"attack_ms": 0.1, "decay_ms": 5.3, "sustain": 0, "release_ms": 3, "curve": 0.5}
+      },
+      {
+        "id": "sum",
+        "type": "amp",
+        "inputs": {"in": ["tone_level", "sheen_level", "glint_level", "chest_level"], "gain": "fall"},
+        "params": {"velocity": 0}
+      },
+      {
+        "id": "tick",
+        "type": "amp",
+        "inputs": {"in": "sum", "gain": "tick_env"},
+        "params": {"level_db": 2.2, "velocity": 0}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["sum", "tick"], "gain": "damper"},
+        "params": {"level_db": -9.5, "velocity": 0}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {"id": "thin", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 216}},
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "thin"},
+        "params": {
+          "time_beats": 2,
+          "right_beats": 1.3333,
+          "feedback": 0.62,
+          "cross": 0.67,
+          "lowcut_hz": 150,
+          "highcut_hz": 6000
+        }
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {
+          "decay_s": 3.4,
+          "predelay_ms": 123,
+          "size": 1.2,
+          "damping_hz": 3700,
+          "treble": 0.5,
+          "lowcut_hz": 150
+        }
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "hall"}, "params": {"level_db": -4.0}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 150}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.velocity", "to": "tone_level.level_db", "amount": 1.8},
+      {"from": "note.velocity", "to": "tone_level.level_db", "amount": 4.4, "via": "note.velocity"},
+      {"from": "waver", "to": "tone.fine_cents", "amount": 75},
+      {"from": "note.velocity", "to": "sheen_level.level_db", "amount": 110.0},
+      {"from": "note.velocity", "to": "sheen_level.level_db", "amount": -54.5, "via": "note.velocity"},
+      {"from": "waver", "to": "sheen.fine_cents", "amount": 75},
+      {"from": "note.velocity", "to": "glint_level.level_db", "amount": 94.1},
+      {"from": "note.velocity", "to": "glint_level.level_db", "amount": -29.9, "via": "note.velocity"},
+      {"from": "waver", "to": "glint.fine_cents", "amount": 75},
+      {"from": "note.velocity", "to": "chest_level.level_db", "amount": 1.8},
+      {"from": "note.velocity", "to": "chest_level.level_db", "amount": 4.4, "via": "note.velocity"},
+      {"from": "note.key", "to": "chest_level.level_db", "amount": -50},
+      {"from": "note.key", "to": "chest_level.level_db", "amount": -20, "via": "note.key"},
+      {"from": "waver", "to": "chest.fine_cents", "amount": 75}
+    ],
+    "macros": [
+      {
+        "name": "Sparkle",
+        "help": "the upper partials, from dull to glittering",
+        "default": 0.6,
+        "maps": [
+          {"to": "sheen_level.level_db", "min": -71.1, "max": -41.1},
+          {"to": "glint_level.level_db", "min": -75.4, "max": -45.4}
+        ]
+      },
+      {
+        "name": "Waver",
+        "help": "depth of the slow vibrato that comes in after the strike; 0 is still",
+        "default": 0.2,
+        "maps": [{"to": "waver.depth", "min": 0, "max": 1}, {"to": "waver.fade_in_ms", "min": 1000, "max": 250}]
+      },
+      {
+        "name": "Ring",
+        "help": "how long a note goes on after the key lets go, from damped to long",
+        "default": 0.693,
+        "maps": [{"to": "damper.release_ms", "min": 120, "max": 20000}]
+      },
+      {
+        "name": "Space",
+        "help": "dry to echoes in a hall",
+        "default": 0.3,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.163}, {"to": "hall.mix", "min": 0, "max": 0.193}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 112,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.4, "note": "D4", "velocity": 0.85},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.4, "note": "A4", "velocity": 0.6},
+      {"bar": 0, "beat": 1, "length_beats": 0.4, "note": "F#4", "velocity": 0.7},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "E5", "velocity": 0.9},
+      {"bar": 0, "beat": 2.5, "length_beats": 1, "note": "D5", "velocity": 0.75},
+      {"bar": 1, "beat": 0, "length_beats": 0.4, "note": "B3", "velocity": 0.8},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.4, "note": "F#4", "velocity": 0.55},
+      {"bar": 1, "beat": 1, "length_beats": 0.4, "note": "D4", "velocity": 0.7},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.4, "note": "C#5", "velocity": 0.9},
+      {"bar": 1, "beat": 2.5, "length_beats": 1, "note": "A4", "velocity": 0.7},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "G3", "velocity": 0.85},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.4, "note": "D4", "velocity": 0.6},
+      {"bar": 2, "beat": 1, "length_beats": 0.4, "note": "B4", "velocity": 0.75},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.4, "note": "F#5", "velocity": 0.95},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.4, "note": "E5", "velocity": 0.7},
+      {"bar": 2, "beat": 3, "length_beats": 0.4, "note": "B4", "velocity": 0.6},
+      {"bar": 3, "beat": 0, "length_beats": 0.4, "note": "A3", "velocity": 0.8},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.4, "note": "E4", "velocity": 0.55},
+      {"bar": 3, "beat": 1, "length_beats": 0.4, "note": "C#5", "velocity": 0.7},
+      {"bar": 3, "beat": 1.75, "length_beats": 1.8, "note": "D5", "velocity": 0.9},
+      {"bar": 3, "beat": 1.85, "length_beats": 1.7, "note": "F#4", "velocity": 0.6}
+    ]
+  }
+}
