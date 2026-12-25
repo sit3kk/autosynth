@@ -1,6 +1,6 @@
 mod common;
 use autosynth::measure::{measure, Sound};
-use autosynth::Options;
+use autosynth::{Options, Rendered};
 use common::*;
 use serde_json::{json, Value};
 use std::f64::consts::TAU;
@@ -21,6 +21,15 @@ fn lane(target: &str, values: &[(f64, f64)], smooth_ms: f64) -> Value {
         .iter()
         .map(|(beat, value)| json!({"beat": beat, "value": value, "curve": "hold"}));
     json!([{"target": target, "points": points.collect::<Vec<_>>(), "smooth_ms": smooth_ms}])
+}
+
+fn loudness(o: &Rendered) -> f64 {
+    let m = measure(&Sound {
+        rate: o.rate,
+        left: &o.left,
+        right: &o.right,
+    });
+    m.loudness_lufs.expect("a sound")
 }
 
 /// The steepest step between two samples.
@@ -103,11 +112,104 @@ fn each_warp_bends_a_sine_as_it_says() {
                     re += y * (TAU * k * p).cos();
                     im += y * (TAU * k * p).sin();
                 }
+                if warp == "fold" {
+                    // It keeps the power of the sine.
+                    let power =
+                        (0..65_536).map(|i| bent(warp, amount, f64::from(i) / 65_536.0).powi(2));
+                    let gain = (0.5 / (power.sum::<f64>() / 65_536.0)).sqrt();
+                    (re, im) = (re * gain, im * gain);
+                }
                 let want = 20.0 * f64::hypot(re, im).max(1e-9).log10();
                 let is = level(json!({"warp": warp, "warp_amount": amount}), 110.0 * k) - plain;
                 assert!(
                     (is - want).abs() < 0.05 || want < -60.0 && is < -60.0,
                     "{warp} {amount}, harmonic {k}: {is:.2} dB, not {want:.2}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_warp_does_not_change_with_the_pitch_or_the_rate() {
+    // C2 and C#2 lie on the two sides of a change of the table's size.
+    for warp in WARPS {
+        for (position, amount) in [(0.5, 0.2), (0.5, 0.85), (0.75, 0.2), (0.75, 0.85)] {
+            let harmonics = |note: &str, hz: f64, rate: u32| {
+                let p = json!({"position": position, "warp": warp, "warp_amount": amount});
+                let o = Options {
+                    rate,
+                    ..Options::default()
+                };
+                let x = render_with(&table(p, note), &o).left;
+                let x = &x[rate as usize / 10..][..rate as usize];
+                [1.0, 2.0, 3.0, 5.0, 8.0].map(|k| at_hz(x, rate, hz * k))
+            };
+            let want = harmonics("A2", 110.0, 48_000);
+            for (note, hz, rate) in [
+                ("C2", 65.406, 48_000),
+                ("C#2", 69.296, 48_000),
+                ("A3", 220.0, 48_000),
+                ("A2", 110.0, 96_000),
+            ] {
+                let is = harmonics(note, hz, rate);
+                for (a, b) in is.iter().zip(want) {
+                    let near = (a - b).abs() < 0.15 || a.max(b) < -40.0;
+                    assert!(
+                        near,
+                        "{warp} {position} {amount} {note} {rate}: {is:.2?}, {want:.2?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fold_keeps_the_loudness_at_every_amount() {
+    for position in [0.0, 0.5, 0.75, 1.0] {
+        let at = |amount: f64| {
+            let p = json!({"position": position, "warp": "fold", "warp_amount": amount});
+            loudness(&render(&table(p, "C#2")))
+        };
+        let plain = at(0.0);
+        for amount in [0.02, 0.07, 0.143, 0.2, 0.3, 0.43, 0.5, 0.7, 0.86, 1.0] {
+            let more = at(amount) - plain;
+            assert!(
+                more.abs() < 3.0,
+                "{position}, amount {amount}: {more:.1} LU"
+            );
+        }
+    }
+}
+
+#[test]
+fn copies_above_the_note_do_not_alias() {
+    // A narrow pulse, whose highest partials are as loud as the lowest, at
+    // pitches over a whole step of the tables.
+    for k in 0..48 {
+        let hz = 261.626 * (f64::from(k) / 48.0).exp2();
+        let p = json!({"position": 0.5, "warp": "squeeze", "warp_amount": 1, "fixed_hz": hz,
+            "unison": 2, "detune_cents": 100, "spread": 1});
+        let mut v = table(p, "A4");
+        v["instrument"]["oversample"] = json!(1);
+        let o = Options {
+            rate: 22_050,
+            ..Options::default()
+        };
+        let x = render_with(&v, &o);
+        // The upper copy is alone on the left.
+        let upper = hz * (1.0f64 / 12.0).exp2();
+        // Up to half the rate, where a partial just too high comes back.
+        let first = (0.5 * 22_050.0 / upper) as usize + 1;
+        for k in first..first + 3 {
+            let back = 22_050.0 - upper * k as f64;
+            let near = (back / upper - (back / upper).round()).abs() * upper;
+            if near > 10.0 {
+                let is = at_hz(&x.left[2205..30_000], 22_050, back);
+                assert!(
+                    is < -120.0,
+                    "{hz:.0} Hz: partial {k} at {back:.0} Hz: {is:.1} dBFS"
                 );
             }
         }
@@ -186,13 +288,7 @@ fn an_even_morph_keeps_the_loudness_and_every_partial() {
         for note in ["C1", "A3", "C7"] {
             let all = (0..=16).map(|k| {
                 let p = json!({"bank": bank, "position": f64::from(k) / 16.0, "morph": "even"});
-                let o = render(&table(p, note));
-                let m = measure(&Sound {
-                    rate: o.rate,
-                    left: &o.left,
-                    right: &o.right,
-                });
-                m.loudness_lufs.expect("a sound")
+                loudness(&render(&table(p, note)))
             });
             let (lo, hi) = all.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
             assert!(hi - lo < 1.0, "{bank} {note}: {lo:.1} to {hi:.1} LUFS");
@@ -217,4 +313,26 @@ fn an_even_morph_keeps_the_loudness_and_every_partial() {
             }
         }
     }
+}
+
+#[test]
+fn the_estimate_counts_every_cycle_drawn_anew() {
+    let cost = |params: Value, to: &str, by: f64| {
+        let mut v = table(params, "A1");
+        let nodes = v["instrument"]["voice_nodes"].as_array_mut().unwrap();
+        nodes.push(json!({"id": "l", "type": "lfo", "params": {"rate_hz": 15}}));
+        v["instrument"]["modulation"] = json!([{"from": "l", "to": to, "amount": by}]);
+        let p = autosynth::variant::Patch::from_json(&v).unwrap();
+        let r = autosynth::Registry::standard();
+        let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
+        c.estimated_seconds
+    };
+    let warp = |by: f64, to: &str| cost(json!({"warp": "sync", "warp_amount": 0.5}), to, by);
+    let plain = cost(json!({}), "osc.tune_st", 24.0);
+    let still = warp(0.5, "osc.tune_st");
+    let pitch = warp(24.0, "osc.tune_st");
+    let amount = warp(0.5, "osc.warp_amount");
+    assert!((still / plain - 1.0).abs() < 0.01, "{still} {plain}");
+    assert!(pitch > 5.0 * plain, "{pitch} {plain}");
+    assert!(amount > 3.0 * pitch, "{amount} {pitch}");
 }

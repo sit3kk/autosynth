@@ -976,8 +976,8 @@ pub(super) fn wavetable() -> ModuleDef {
         ParamDef::choice("bank", BANKS, "classic", "the waves to morph through: classic (sine, triangle, saw, square, thin pulse), vowel (a e i o u), glass (few high partials), digital (uneven spectra)"),
         ParamDef::linear("position", (0.0, 1.0), 0.0, "", "where in the bank; move it for a changing colour"),
         ParamDef::choice("morph", &["blend", "even"], "blend", "between two frames: blend mixes them as they are, so partials of opposite phase cancel; even puts all partials in one phase and keeps the loudness"),
-        ParamDef::choice("warp", WARPS, "none", "bends the wave by `warp_amount`: sync (runs faster and starts again with each cycle), squeeze (the wave in a part of the cycle, then a rest), mirror (there and back), fold (peaks folded over)"),
-        ParamDef::linear("warp_amount", (0.0, 1.0), 0.0, "", "how far; at 0 the wave as it is; sync goes 4 octaves up, squeeze down to a twentieth of the cycle, mirror to as long back as there, fold to 8 times the peak"),
+        ParamDef::choice("warp", WARPS, "none", "bends the wave by `warp_amount`: sync (runs faster and starts again with each cycle), squeeze (the wave in a part of the cycle, then a rest), mirror (there and back), fold (driven on and folded over, at the same power)"),
+        ParamDef::linear("warp_amount", (0.0, 1.0), 0.0, "", "how far; at 0 the wave as it is; sync goes 4 octaves up, squeeze down to a twentieth of the cycle, mirror to as long back as there, fold adds up to 7 times the peak"),
     ];
     params.extend(pitch_params());
     params.extend(phase_params());
@@ -992,9 +992,20 @@ pub(super) fn wavetable() -> ModuleDef {
             let unison = r.bounds("unison").1;
             let moves = |p| r.bounds(p).0 < r.bounds(p).1;
             let even = if r.choice("morph") == 1 { 8.0 } else { 0.0 };
-            // A cycle drawn in every block, at a pitch of about 220 Hz.
-            let drawn = if warps(r) && (moves("warp_amount") || moves("position")) {
-                60_000.0 / BLOCK as f64
+            // By how much the pitch moves, in semitones.
+            let sweep = {
+                let span = |p, st: f64| (r.bounds(p).1 - r.bounds(p).0) * st;
+                let times = |p| 12.0 * (r.bounds(p).1 / r.bounds(p).0.max(1e-3)).max(1.0).log2();
+                span("tune_st", 1.0) + span("fine_cents", 0.01) + times("ratio") + times("fixed_hz")
+            };
+            // The time of a cycle at about 55 Hz, where it takes the longest,
+            // drawn in every block; a pitch moves less far in one.
+            let drawn = if !warps(r) {
+                0.0
+            } else if moves("warp_amount") || moves("position") {
+                144_000.0 / BLOCK as f64
+            } else if r.bends || sweep > 1.5 {
+                38_400.0 / BLOCK as f64
             } else {
                 0.0
             };

@@ -54,6 +54,40 @@ fn transforms() -> &'static Transforms {
     })
 }
 
+fn peak(x: impl Iterator<Item = f64>) -> f64 {
+    x.fold(1e-9, |a, x| a.max(x.abs()))
+}
+
+/// The mean power, without what the cycle has of a constant.
+fn power(x: &[f64]) -> f64 {
+    let n = x.len() as f64;
+    let mean = x.iter().sum::<f64>() / n;
+    (x.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).max(1e-18)
+}
+
+/// A cycle with partial `k` divided by `k` squared, in the same phase and at
+/// any level: summed up twice, once from each side of a sample.
+fn rounded(x: &[f64]) -> Vec<f64> {
+    let mut y = x.to_vec();
+    let level = |y: &mut [f64], times: f64| {
+        let mean = y.iter().sum::<f64>() / y.len() as f64;
+        y.iter_mut().for_each(|y| *y = (*y - mean) * times);
+    };
+    level(&mut y, 1.0);
+    let mut sum = 0.0;
+    for y in &mut y {
+        sum += *y;
+        *y = sum;
+    }
+    level(&mut y, -1.0);
+    sum = 0.0;
+    for y in &mut y {
+        sum += std::mem::replace(y, sum);
+    }
+    level(&mut y, 1.0);
+    y
+}
+
 fn size_for(partials: usize, times: usize) -> usize {
     (partials * times)
         .next_power_of_two()
@@ -317,12 +351,21 @@ impl Warp {
             _ => {
                 let y = table(1.0);
                 self.x.extend(phases.map(|p| y.read(p)));
-                let top = self.x.iter().fold(1e-9f64, |a, x| a.max(x.abs()));
-                let drive = (1.0 + (FOLD - 1.0) * want.amount) / top;
-                for x in &mut self.x {
-                    let u = (*x * drive + 1.0) * 0.25;
-                    *x = top * (1.0 - (4.0 * (u - u.floor()) - 2.0).abs());
+                // From the whole wave: the peak of what a pitch leaves of it
+                // changes with the pitch.
+                let whole = table(0.0);
+                let top = peak(whole.0.iter().map(|x| f64::from(*x)));
+                // What drives it on has no flat stretch: those of a square
+                // would meet in the middle of a fold and leave silence.
+                let round = rounded(&self.x);
+                let more = (FOLD - 1.0) * want.amount / peak(round.iter().copied());
+                let was = power(&self.x);
+                for (x, r) in self.x.iter_mut().zip(round) {
+                    let u = (*x / top + r * more + 1.0) * 0.25;
+                    *x = 1.0 - (4.0 * (u - u.floor()) - 2.0).abs();
                 }
+                let gain = (was / power(&self.x)).sqrt();
+                self.x.iter_mut().for_each(|x| *x *= gain);
             }
         }
     }
@@ -413,6 +456,36 @@ mod tests {
             }
             let db = 10.0 * (off / all).log10();
             assert!(db < -48.0, "{name}: {db:.1} dB");
+        }
+    }
+
+    #[test]
+    fn a_jump_up_leaves_no_partial_of_the_old_pitch() {
+        let saw = |out: &mut Vec<f32>, _: f64, level: f64| bank(0)[2].cycle(level, 1.0, out);
+        let want = |amount: f64, level: f64| Want {
+            amount,
+            position: 0.0,
+            level,
+        };
+        for (kind, name) in WARPS.iter().enumerate().skip(1) {
+            // From rest, and from the middle of a move.
+            for moves in [false, true] {
+                let mut warp = Warp::new(kind, 96_000.0);
+                warp.aim(want(0.5, 1.0), want(0.5, 1.0), &saw);
+                warp.pass(2 * BLOCK);
+                if moves {
+                    warp.aim(want(0.5005, 1.0), want(0.5005, 1.0), &saw);
+                    warp.pass(BLOCK);
+                }
+                let last = want(warp.to.want.amount, 7.0);
+                warp.aim(last, last, &saw);
+                assert_eq!(warp.at < warp.span, moves, "{name}");
+                let mut fresh = Warp::new(kind, 96_000.0);
+                for c in [&warp.from, &warp.to].into_iter().skip(usize::from(!moves)) {
+                    let high = fresh.draw(want(c.want.amount, 7.0), &saw);
+                    assert!(c.y == high.y, "{name}");
+                }
+            }
         }
     }
 }
