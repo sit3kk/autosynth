@@ -7,7 +7,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test --release
 ```
 
-CI also runs these on macOS and Windows, builds the docs, the page and the package, and audits the presets.
+CI also runs the tests on macOS and Windows, checks the oldest supported Rust and the dependencies, builds the docs, the page and the package, and audits the presets.
 
 - Changes go through a pull request, one topic each. Open an issue first for a large one.
 - A bug fix needs a test that fails without it.
