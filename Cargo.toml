@@ -19,6 +19,15 @@ name = "autosynth"
 name = "autosynth"
 path = "src/bin/autosynth/main.rs"
 
+# Only in the wheel, where `uvx autosynth-audio` runs the command of that name.
+[[bin]]
+name = "autosynth-audio"
+path = "src/bin/autosynth-audio.rs"
+required-features = ["wheel"]
+
+[features]
+wheel = []
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

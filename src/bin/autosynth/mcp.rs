@@ -6,7 +6,7 @@
 //! Tool calls run one at a time on a thread of their own, so that a ping or a
 //! cancellation is read while a render goes on.
 
-use crate::told;
+use super::told;
 use autosynth::audit::audit_until;
 use autosynth::patch::from_value;
 use autosynth::sample::names_in;

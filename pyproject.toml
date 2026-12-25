@@ -19,10 +19,12 @@ autosynth render acid out.wav
 As a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout:
 
 ```bash
-uvx --from autosynth-audio autosynth mcp --out sounds
+uvx autosynth-audio mcp --out sounds
 ```
 
 [Documentation and source](https://github.com/sit3kk/autosynth)
+
+<!-- mcp-name: io.github.sit3kk/autosynth -->
 """ }
 requires-python = ">=3.8"
 license = "MIT OR Apache-2.0"
@@ -35,3 +37,4 @@ Changelog = "https://github.com/sit3kk/autosynth/blob/main/CHANGELOG.md"
 
 [tool.maturin]
 bindings = "bin"
+features = ["wheel"]
