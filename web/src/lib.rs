@@ -101,7 +101,7 @@ pub fn rendered(request: &[u8]) -> Result<(Value, Vec<u8>), Rejected> {
         return Err(Rejected::one(
             "instrument",
             format!(
-                "the render would hold about {:.0} MB, over the {:.0} MB of this page; lower oversample or the length, or take out buses or rooms",
+                "the render would hold about {:.0} MB, over the {:.0} MB of this page; lower oversample or the length, or take out buses, rooms or long delays",
                 bytes as f64 * 1e-6,
                 MOST_MEMORY as f64 * 1e-6
             ),

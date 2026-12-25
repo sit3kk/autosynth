@@ -232,7 +232,8 @@ const NOTE: usize = 20_000;
 
 impl<'r> Plan<'r> {
     /// Checks a patch against a registry. Every problem found is listed,
-    /// with paths under `instrument` and `performance`.
+    /// with paths under `instrument` and `performance`; with over twice the
+    /// nodes, routes, buses or macros allowed, only what is seen before them.
     pub fn new(
         reg: &'r Registry,
         instrument: &Instrument,
@@ -242,6 +243,10 @@ impl<'r> Plan<'r> {
         let (ins, perf) = (instrument, performance);
         check_head(&mut is, ins);
         let (notes, bends) = check_performance(&mut is, ins, perf);
+        // Connecting far too many would take long, only to refuse them.
+        if ins.lists().iter().any(|&(_, n, most)| n > 2 * most) {
+            std::mem::take(&mut is).finish()?;
+        }
 
         let mut nodes = Vec::new();
         for (list, name, shared) in [
@@ -788,13 +793,7 @@ fn check_head(is: &mut Issues, ins: &Instrument) {
             "1, 2, 4",
         );
     }
-    for (n, most, path) in [
-        (ins.voice_nodes.len(), limits::VOICE_NODES, "voice_nodes"),
-        (ins.shared_nodes.len(), limits::SHARED_NODES, "shared_nodes"),
-        (ins.voice_buses.len(), limits::VOICE_BUSES, "voice_buses"),
-        (ins.modulation.len(), limits::MODULATIONS, "modulation"),
-        (ins.macros.len(), limits::MACROS, "macros"),
-    ] {
+    for (path, n, most) in ins.lists() {
         too_many(is, &format!("instrument.{path}"), n, most);
     }
     for name in ins.voice_buses.keys().filter(|n| !valid_id(n)) {
@@ -806,6 +805,23 @@ fn check_head(is: &mut Issues, ins: &Instrument) {
     }
     if ins.voice_nodes.is_empty() {
         is.add("instrument.voice_nodes", "a voice needs at least one node");
+    }
+}
+
+impl Instrument {
+    /// Its lists: the name, how many are in it and the most there may be.
+    fn lists(&self) -> [(&'static str, usize, usize); 5] {
+        [
+            ("voice_nodes", self.voice_nodes.len(), limits::VOICE_NODES),
+            (
+                "shared_nodes",
+                self.shared_nodes.len(),
+                limits::SHARED_NODES,
+            ),
+            ("voice_buses", self.voice_buses.len(), limits::VOICE_BUSES),
+            ("modulation", self.modulation.len(), limits::MODULATIONS),
+            ("macros", self.macros.len(), limits::MACROS),
+        ]
     }
 }
 
