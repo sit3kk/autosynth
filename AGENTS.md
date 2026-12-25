@@ -15,7 +15,8 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/schedule.rs`, `src/render.rs` | Notes to voices, voices to samples |
 | `src/variant.rs`, `src/measure.rs` | Variants of a patch, measures of a sound |
 | `src/audit.rs` | What is likely wrong with a sound; limits in `docs/audit.md` |
-| `src/bin/autosynth/` | Command line, and the MCP server over the same calls |
+| `src/mcp.rs` | The MCP tools and messages, whatever carries them |
+| `src/bin/autosynth/` | Command line, and the MCP server on stdin and stdout |
 | `plugins/`, `.claude-plugin/` | Plugin: the server, and a skill on writing patches |
 | `presets/` | Instruments, JSON only |
 | `pyproject.toml` | The command as a Python wheel; releasing is in `docs/releasing.md` |
@@ -32,6 +33,7 @@ Named after what they cover: a file for each module or part in `tests/`. Those w
 - `sallen_key`, against the analogue circuit: `tests/circuits.rs`
 - Outputs of a voice beside `voice_out`: `tests/buses.rs`
 - Error messages and limits: `tests/refusals.rs`
+- The MCP server on stdio: `tests/mcp.rs`; what another server can set: `tests/hosts.rs`
 - Presets, repeatability, variants, measures: `tests/patches.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
 - The page and its limits: `web/tests/`, run with `--manifest-path web/Cargo.toml`

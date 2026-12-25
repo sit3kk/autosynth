@@ -26,6 +26,9 @@ pub mod convolve;
 #[doc(hidden)]
 pub mod dsp;
 mod issue;
+// Shared with the program and the server in `remote/`; not part of the interface.
+#[doc(hidden)]
+pub mod mcp;
 pub mod measure;
 mod modules;
 mod overridden;
