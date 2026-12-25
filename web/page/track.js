@@ -1,6 +1,7 @@
 // The track at the foot of the page: each layer is a patch of its own, rendered
 // here by several workers and played together.
 import { RATE, module } from "./engine.js";
+import { newContext } from "./player.js";
 import { seek } from "./seek.js";
 import { bars, peaks } from "./wave.js";
 
@@ -146,7 +147,7 @@ function showHead() {
 }
 
 function wake() {
-  context ??= new AudioContext({ sampleRate: RATE });
+  context ??= newContext();
   context.resume();
 }
 
