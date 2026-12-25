@@ -43,7 +43,7 @@
       {"from": "note.key", "to": "body.pm_depth", "amount": -0.2},
       {"from": "wake", "to": "body.pm_depth", "amount": 0.7},
       {"from": "wake", "to": "warm.level_db", "amount": 7.2},
-      {"from": "note.key", "to": "tick.level_db", "amount": -10}
+      {"from": "note.key", "to": "tick.level_db", "amount": -7}
     ],
     "macros": [
       {

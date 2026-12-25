@@ -11,7 +11,7 @@
         "inputs": {"in": "string"},
         "params": {"mode": "lowpass", "key_track": 0.4}
       },
-      {"id": "vca", "type": "amp", "inputs": {"in": "tone"}, "params": {"velocity": 0.8, "level_db": -5.0}}
+      {"id": "vca", "type": "amp", "inputs": {"in": "tone"}, "params": {"velocity": 0, "level_db": -6.7}}
     ],
     "voice_out": "vca",
     "shared_nodes": [

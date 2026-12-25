@@ -7,12 +7,12 @@
       {
         "id": "a",
         "type": "osc",
-        "params": {"wave": "saw", "unison": 2, "phase_mode": "random"}
+        "params": {"wave": "saw", "unison": 2, "phase": 0.75}
       },
       {
         "id": "b",
         "type": "osc",
-        "params": {"wave": "pulse", "width": 0.35, "tune_st": -12, "phase_mode": "random"}
+        "params": {"wave": "pulse", "width": 0.35, "tune_st": -12}
       },
       {"id": "fenv", "type": "adsr", "params": {"attack_ms": 1, "sustain": 0, "release_ms": 120}},
       {
@@ -47,9 +47,15 @@
         "type": "reverb",
         "inputs": {"in": "echo"},
         "params": {"decay_s": 2.2, "lowcut_hz": 300, "damping_hz": 3500}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "room"},
+        "params": {"gain_db": 12, "ceiling_db": -3.5, "release_ms": 30}
       }
     ],
-    "out": "room",
+    "out": "lim",
     "modulation": [
       {"from": "fenv", "to": "filt.cutoff_hz", "amount": 2.2},
       {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": 0.8}

@@ -23,7 +23,7 @@
         "id": "vca",
         "type": "amp",
         "inputs": {"in": ["buzz", {"from": "box", "gain_db": 12}]},
-        "params": {"velocity": 0.6, "level_db": -4.4}
+        "params": {"velocity": 0, "level_db": -5.5}
       }
     ],
     "voice_out": "vca",
@@ -33,9 +33,10 @@
         "type": "reverb",
         "inputs": {"in": "voices"},
         "params": {"decay_s": 0.7, "size": 0.5, "predelay_ms": 4, "lowcut_hz": 250}
-      }
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "room"}, "params": {"ceiling_db": -3.5}}
     ],
-    "out": "room",
+    "out": "lim",
     "modulation": [
       {"from": "note.velocity", "to": "tongue.hardness", "amount": 0.25},
       {"from": "note.random", "to": "tongue.strike", "amount": 0.06},
@@ -63,8 +64,8 @@
       {
         "name": "Box",
         "help": "the knock of the wood",
-        "default": 0.5,
-        "maps": [{"to": "knock.level_db", "min": -22, "max": -2}]
+        "default": 0.1,
+        "maps": [{"to": "knock.level_db", "min": -22, "max": 4, "curve": 0.415}]
       },
       {
         "name": "Space",

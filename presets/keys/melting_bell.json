@@ -37,9 +37,10 @@
         "inputs": {"in": "dbl"},
         "params": {"character": "plate", "decay_s": 1.5, "size": 0.6, "damping_hz": 4500}
       },
-      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}}
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "eq"}, "params": {"ceiling_db": -3.5}}
     ],
-    "out": "eq",
+    "out": "lim",
     "modulation": [
       {"from": "note.velocity", "to": "hit.level_db", "amount": 5},
       {"from": "note.key", "to": "bell.level_db", "amount": -5}
