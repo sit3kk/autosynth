@@ -8,7 +8,7 @@ web/build.sh
 python3 -m http.server -d web/dist
 ```
 
-`web/dist` can be served from any static host. The workflow `pages` puts it on GitHub Pages; it is started by hand. Opened as a file it does not run: a browser loads modules and workers only over http.
+`web/dist` can be served from any static host. The workflow `pages` puts it on GitHub Pages; it is started by hand, after Settings > Pages > Source is set to GitHub Actions. Opened as a file it does not run: a browser loads modules and workers only over http.
 
 ## How it works
 
