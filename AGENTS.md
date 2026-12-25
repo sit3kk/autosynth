@@ -10,6 +10,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/modules/` | The modules, listed in `mod.rs` |
 | `src/patch.rs`, `src/compile.rs` | Patch data, and the checks that turn it into a plan |
 | `src/overridden.rs` | Notices for settings that something else replaces or that lack their input |
+| `src/convolve.rs` | Convolution with a long response, without delay |
 | `src/schedule.rs`, `src/render.rs` | Notes to voices, voices to samples |
 | `src/variant.rs`, `src/measure.rs` | Variants of a patch, measures of a sound |
 | `src/bin/autosynth/` | Command line, and the MCP server over the same calls |
@@ -20,6 +21,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 
 - Pitch, aliasing, clicks, DC: `tests/dsp.rs`
 - Decay, level, density, balance and motion of the reverb: `tests/reverb.rs`
+- The room against its geometry, and the convolution: `tests/room.rs`
 - The delay with two times: `tests/delay.rs`
 - Voices, glide, envelopes: `tests/voices.rs`
 - Bends, strings, ties and mutes of `pluck`: `tests/strings.rs`
