@@ -1,5 +1,5 @@
 {
-  "about": "a small round tone for a sequence that repeats: a ring in the filter follows each note and climbs slowly through its overtones, over a plain sine that keeps the pitch",
+  "about": "a small round tone for a sequence that repeats: a ring in the filter sits on an overtone of each note, and `Overtone` climbs through them, over a plain sine that keeps the pitch",
   "instrument": {
     "format": 1,
     "name": "Bleep",

@@ -1,5 +1,5 @@
 {
-  "about": "an 8-bit pulse lead that moves in steps of a sixtieth of a second: its volume, its width and its chords; an `accent` of 0.5 breaks a note into a fast minor chord, 1 into a major one",
+  "about": "an 8-bit pulse lead whose volume, width and chords move in small steps, not smoothly; an `accent` of 0.5 breaks a note into a fast minor chord, 1 into a major one",
   "instrument": {
     "format": 1,
     "name": "Chip lead",

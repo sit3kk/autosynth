@@ -31,7 +31,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [vowel_lead](lead/vowel_lead.json) | a mono lead with a mouth: three resonances over a saw, which open at the start of each note and further on a held or a hard one; overlapping notes glide, vibrato comes in late | Vowel, Breadth, Hand, Space |
 | [screech](lead/screech.json) | an aggressive mono lead: on every note a singing filter climbs from the note through its overtones and falls half way back, shaken by the octave below and torn after it; `accent` drives it higher, `slide` glides | Pitch of the cry, Squeal, Teeth, Space |
 | [whistle_lead](lead/whistle_lead.json) | a whistled mono lead: almost one plain sine with a thread of air tuned to it; overlapping notes glide, vibrato comes in late, `accent` starts a note from below | Air, Vibrato, Onset, Space |
-| [chip_lead](lead/chip_lead.json) | an 8-bit pulse lead that moves in steps of a sixtieth of a second: its volume, its width and its chords; an `accent` of 0.5 breaks a note into a fast minor chord, 1 into a major one | Width, Length, Vibrato, Echo |
+| [chip_lead](lead/chip_lead.json) | an 8-bit pulse lead whose volume, width and chords move in small steps, not smoothly; an `accent` of 0.5 breaks a note into a fast minor chord, 1 into a major one | Width, Length, Vibrato, Echo |
 
 ## Keys
 
@@ -59,7 +59,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [steel_guitar](plucked/steel_guitar.json) | a strummed steel-string guitar: two plucks a note, pick and thump, through a wooden body | Brightness, Ring, Pick, Body, Sympathy, Space |
 | [muted_riff](plucked/muted_riff.json) | a riff on a string under the palm: plain notes are damped, an accent lifts the hand and lets the note ring and waver; `string`, `slide` and `bend` play it like a hand would | Palm, Tone, Amp, Echo |
 | [harp](plucked/harp.json) | a concert harp: the flesh of a finger on long strings that no damper stops, slow to die in the bass and quick at the top; for rolled chords and glissandi | Nail, Ring, Table, Space |
-| [bleep](plucked/bleep.json) | a small round tone for a sequence that repeats: a ring in the filter follows each note and climbs slowly through its overtones, over a plain sine that keeps the pitch | Overtone, Ring, Decay, Space |
+| [bleep](plucked/bleep.json) | a small round tone for a sequence that repeats: a ring in the filter sits on an overtone of each note, and `Overtone` climbs through them, over a plain sine that keeps the pitch | Overtone, Ring, Decay, Space |
 
 ## Chords
 

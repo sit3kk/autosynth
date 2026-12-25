@@ -2,7 +2,7 @@
   "about": "short, dry sixteenths between the kicks with a knuckle in the middle: a plain sine carries the note, and its own harmonics up to 1 kHz snap shut on each one, so the line reads on small speakers; the first sixteenth of every beat is left to the kick",
   "instrument": {
     "format": 1,
-    "name": "Rolling bass B",
+    "name": "Rolling bass",
     "voice": {"mode": "mono"},
     "voice_nodes": [
       {"id": "saw", "type": "osc", "params": {"wave": "saw", "phase": 0.0}},
