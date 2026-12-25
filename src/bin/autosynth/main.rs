@@ -27,7 +27,7 @@ autosynth mcp [--out DIR] [--samples DIR]
 autosynth --version            the version of this program
 
 PATCH is a JSON file {\"instrument\": ..., \"performance\": ...}, or the name of
-a preset, which plays its example. VALUE is JSON, or else text.
+a preset, which plays its example. What `check` prints is one too. VALUE is JSON, or else text.
 check, audit, render and variants take --samples DIR, the folder of the WAV
 files that a `sampler` names; without it a patch that names one is refused.";
 
@@ -179,22 +179,24 @@ fn run(args: &[String]) -> Result<(), String> {
                 }
             }
             std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+            let sets = base.explore(&r, &e, &locks).map_err(said)?;
+            let name = |k: usize, kind| format!("{dir}/{}.{kind}", k + 1);
+            for file in (0..sets.len()).flat_map(|k| [name(k, "wav"), name(k, "json")]) {
+                if std::fs::symlink_metadata(&file).is_ok() {
+                    return Err(format!("{file} is there already: give an empty folder"));
+                }
+            }
             let mut all = Vec::new();
-            for (k, set) in base
-                .explore(&r, &e, &locks)
-                .map_err(said)?
-                .iter()
-                .enumerate()
-            {
+            for (k, set) in sets.iter().enumerate() {
                 let (p, changes) = base.with(set, &locks).map_err(said)?;
                 let x = p
                     .plan(&r)
                     .and_then(|p| p.render(&Options::default()))
                     .map_err(said)?;
-                let file = format!("{dir}/{}.wav", k + 1);
+                let file = name(k, "wav");
                 create(&file, &bytes(&x))?;
                 let text = json!({"instrument": p.instrument, "performance": p.performance});
-                create(&format!("{dir}/{}.json", k + 1), pretty(&text)?.as_bytes())?;
+                create(&name(k, "json"), pretty(&text)?.as_bytes())?;
                 all.push(
                     json!({"file": file, "changes": changes, "notices": x.report.notices,
                         "measures": measure(&sound(&x))}),
@@ -266,7 +268,12 @@ fn patch(name: &str) -> Result<Patch, String> {
         return p.patch().map_err(said);
     }
     let text = std::fs::read_to_string(name).map_err(|e| format!("{name}: {e}"))?;
-    let v: Value = serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+    let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+    // What `check` prints is a patch with these two beside it.
+    if let Some(v) = v.as_object_mut() {
+        v.remove("cost");
+        v.remove("notices");
+    }
     Patch::from_json(&v).map_err(said)
 }
 
@@ -309,9 +316,11 @@ fn bytes(x: &Rendered) -> Vec<u8> {
 /// Writes a new file. The caller did not name it, so nothing is replaced and
 /// no link is followed.
 fn create(file: &str, bytes: &[u8]) -> Result<(), String> {
-    std::fs::File::create_new(file)
-        .and_then(|mut f| f.write_all(bytes))
-        .map_err(|e| format!("{file}: {e}"))
+    let mut f = std::fs::File::create_new(file).map_err(|e| format!("{file}: {e}"))?;
+    f.write_all(bytes).map_err(|e| {
+        let _ = std::fs::remove_file(file);
+        format!("{file}: {e}")
+    })
 }
 
 #[cfg(test)]

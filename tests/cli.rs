@@ -59,13 +59,21 @@ fn a_printed_preset_is_a_patch_that_renders_the_same() {
     let o = run(&at, &["presets", "acid"]);
     assert!(o.status.success());
     std::fs::write(at.join("my.json"), o.stdout).unwrap();
-    for (patch, out) in [("my.json", "mine.wav"), ("acid", "acid.wav")] {
+    let o = run(&at, &["check", "my.json"]);
+    assert!(o.status.success());
+    std::fs::write(at.join("checked.json"), o.stdout).unwrap();
+    for (patch, out) in [
+        ("my.json", "mine.wav"),
+        ("checked.json", "checked.wav"),
+        ("acid", "acid.wav"),
+    ] {
         let o = run(&at, &["render", patch, out]);
         let said = String::from_utf8_lossy(&o.stderr).into_owned();
         assert!(o.status.success(), "{patch}: {said}");
     }
     let read = |f| std::fs::read(at.join(f)).unwrap();
     assert!(read("mine.wav") == read("acid.wav"));
+    assert!(read("checked.wav") == read("acid.wav"));
 }
 
 #[test]
@@ -79,6 +87,13 @@ fn variants_replace_no_file() {
     let o = run(&at, &[&args[..], &["--seed", "1"]].concat());
     assert_eq!(o.status.code(), Some(1));
     assert_eq!(std::fs::read(at.join("out/1.wav")).unwrap(), wav);
+
+    // One name that is taken stops it before the first file.
+    std::fs::rename(at.join("out/1.json"), at.join("out/2.json")).unwrap();
+    std::fs::remove_file(at.join("out/1.wav")).unwrap();
+    let o = run(&at, &["variants", "acid", "out", "--vary", "macro.*"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(!at.join("out/1.wav").exists());
 
     #[cfg(unix)]
     for name in ["1.wav", "1.json"] {

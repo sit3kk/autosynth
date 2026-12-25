@@ -329,7 +329,7 @@ pub fn measure(s: &Sound) -> Measures {
         )
     };
     Measures {
-        seconds: round(count / f64::from(s.rate), 3),
+        seconds: round(count / f64::from(s.rate.max(1)), 3),
         peak_dbfs: power_db(peak * peak),
         loudness_lufs: loudness(s),
         crest_db: sound.then(|| round(10.0 * (peak * peak / mean).log10(), 1)),

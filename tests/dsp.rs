@@ -1428,6 +1428,9 @@ fn a_measure_tells_dc_of_either_side_and_takes_any_rate() {
     let dc = of(48_000).dc_dbfs.expect("both sides are off the centre");
     assert!((dc + 18.06).abs() < 0.1, "{dc}");
     for rate in [0, 1, 4] {
-        assert_eq!(of(rate).loudness_lufs, None);
+        let m = of(rate);
+        assert_eq!(m.loudness_lufs, None);
+        assert!(m.seconds.is_finite());
     }
+    autosynth::wav::to_bytes(u32::MAX, &l, &r);
 }
