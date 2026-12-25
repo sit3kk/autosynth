@@ -1262,11 +1262,11 @@ fn place_zones(is: &mut Issues, reg: &Registry, at: &str, zones: Vec<Zone>) -> V
                 "[above, up to], from 0 to 1, the first below the second",
             );
         }
-        if !crate::sample::plain(&zone.sample) {
+        if let Some(why) = crate::sample::fault(&zone.sample) {
             is.allowed(
                 at("sample"),
                 format!(
-                    "{:?} cannot name a sample",
+                    "{:?} cannot name a sample: {why}",
                     zone.sample.chars().take(60).collect::<String>()
                 ),
                 crate::sample::NAME,

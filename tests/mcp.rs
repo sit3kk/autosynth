@@ -673,6 +673,8 @@ fn recordings_come_from_the_folder_the_server_was_given() {
         autosynth::wav::to_bytes(48_000, &wave, &wave),
     )
     .unwrap();
+    std::fs::write(kit.join(".hidden.wav"), "").unwrap();
+    std::fs::create_dir(kit.join("snares.wav")).unwrap();
     std::fs::write(d.join("out.wav"), "").unwrap();
     let patch = |name: &str| {
         json!({"instrument": {"voice_nodes": [{"id": "s", "type": "sampler",
@@ -683,7 +685,11 @@ fn recordings_come_from_the_folder_the_server_was_given() {
     let mut c = Client::new(&d, &["--samples", "kit"]);
     c.ask("initialize", json!({"protocolVersion": "2025-11-25"}));
     let all = c.good("list_modules", json!({}));
-    assert_eq!(all["samples"], json!({"count": 1, "names": ["kick.wav"]}));
+    assert_eq!(
+        all["samples"],
+        json!({"count": 1, "names": ["kick.wav"],
+            "refused": [{"name": "snares.wav", "problem": "it is not a file"}]})
+    );
     let ok = json!({"patch": patch("kick.wav"), "file": "a.wav"});
     c.good("render_patch", ok);
     let good = c.good("check_patch", json!({"patch": patch("kick.wav")}));

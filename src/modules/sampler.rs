@@ -22,7 +22,7 @@ const OVER_SECONDS: f64 = 0.004;
 /// The voice outlasts the recording by this, so that its last fade, 2 ms, and
 /// the ring of the kernel are after it.
 const TAIL_SECONDS: f64 = 0.003;
-/// Above it a first or a last frame would click: -60 dBFS.
+/// Above it a last frame would click: -60 dBFS.
 const LOUD: f32 = 0.001;
 
 struct Kernel {
@@ -109,8 +109,9 @@ impl Player {
             at,
             round: false,
             age: 0.0,
+            // Its own first frame is its attack, however loud.
             fades: (
-                at > 0.0 || loud(0),
+                at > 0.0,
                 placed.zone.looped.is_none() && loud(placed.sample.frames() - 1),
             ),
             left: None,
@@ -214,7 +215,8 @@ impl Player {
         match self.placed.zone.looped {
             Some(l) => {
                 let (start, end) = (f64::from(l.start), f64::from(l.end));
-                if self.at >= end {
+                // Only when the widest kernel reaches no frame before the loop.
+                if self.at >= end && (self.round || self.at - HALF as f64 * WIDEST >= start) {
                     self.at = start + (self.at - start) % (end - start);
                     self.round = true;
                 }
