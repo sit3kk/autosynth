@@ -9,10 +9,11 @@ use crate::measure::{measure, Sound};
 use crate::patch::{midi_hz, Curve, Guard, LanePoint, Note, VoiceMode};
 use crate::registry::Registry;
 use crate::render::{soften, Options, Rendered};
-use crate::schedule::LONGEST_RELEASE;
+use crate::schedule::{self, LONGEST_RELEASE};
 use crate::variant::Patch;
 use crate::Plan;
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 /// How sure a finding is to be unwanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -199,6 +200,8 @@ const FALLS: f64 = 3.0;
 const TAIL_LEVEL: f64 = -60.0;
 /// The longest a tail takes to get there, seconds.
 const RINGS: f64 = 12.0;
+/// The release that a source has by itself.
+const RELEASE: &str = "release_s";
 /// The bend that is a fault even where the example does not go, dB.
 const FAR_OVER: f64 = 6.0;
 
@@ -209,6 +212,7 @@ struct Struck {
     at: f64,
     held: f64,
     velocity: f64,
+    string: Option<u32>,
 }
 
 struct Heard {
@@ -251,6 +255,8 @@ struct Auditor<'a> {
     most: Level,
     /// Whether a peak far over the guard is a fault there all the same.
     far: bool,
+    /// The source whose own release makes the click that is judged.
+    stopped: Option<String>,
     findings: Vec<Finding>,
 }
 
@@ -299,6 +305,7 @@ pub fn audit_until(
         work: MOST_WORK,
         most: Level::Fault,
         far: true,
+        stopped: None,
         findings: Vec::new(),
     };
     let Ok(tuning) = a.run(&plan) else {
@@ -326,11 +333,13 @@ impl Auditor<'_> {
         let mut notes: Vec<Struck> = plan
             .notes
             .iter()
-            .map(|n| Struck {
+            .zip(schedule::held(plan))
+            .map(|(n, held)| Struck {
                 midi: n.midi,
                 at: n.start * beat,
-                held: n.length * beat,
+                held,
                 velocity: n.velocity,
+                string: n.string,
             })
             .collect();
         if notes.is_empty() {
@@ -339,6 +348,7 @@ impl Auditor<'_> {
                 at: 0.0,
                 held: 1.0,
                 velocity: 1.0,
+                string: None,
             });
         }
         let most = |f: fn(&Struck) -> f64| notes.iter().map(f).fold(0.0, f64::max);
@@ -349,6 +359,7 @@ impl Auditor<'_> {
             at,
             held,
             velocity,
+            string: None,
         };
 
         // The example.
@@ -421,6 +432,7 @@ impl Auditor<'_> {
             at: 0.0,
             held: LONG,
             velocity,
+            string: None,
         };
         let one_class = keys.iter().all(|k| (k - lo) % 12 == 0);
         let tuning = self.tuning(
@@ -443,6 +455,14 @@ impl Auditor<'_> {
             VoiceMode::Mono => 1,
             VoiceMode::Poly => voices.polyphony as usize,
         };
+        // A string sounds one note at a time.
+        let strings: BTreeSet<Option<u32>> = notes.iter().map(|n| n.string).collect();
+        let polyphony = if strings.contains(&None) {
+            polyphony
+        } else {
+            polyphony.min(strings.len())
+        };
+        let string = strings.first().copied().flatten();
         let phrase: Vec<Struck>;
         if polyphony > 1 {
             let mut chord: Vec<&Struck> = Vec::new();
@@ -484,12 +504,17 @@ impl Auditor<'_> {
             self.far = true;
         } else {
             // The second overlaps the first, so that a glide is heard.
-            phrase = vec![one(lo, 0.0, held * 0.6), one(hi, held * 0.55, held * 0.45)];
+            phrase = [one(lo, 0.0, held * 0.6), one(hi, held * 0.55, held * 0.45)]
+                .map(|n| Struck { string, ..n })
+                .to_vec();
         }
 
         // One note again and again.
         let again: Vec<Struck> = (0..8)
-            .map(|k| one(mid, 0.15 * f64::from(k), 0.12))
+            .map(|k| Struck {
+                string,
+                ..one(mid, 0.15 * f64::from(k), 0.12)
+            })
             .collect();
         if let Some(h) = self.play("a repeated note", &[], &again, AFTER, RATE)? {
             self.judge(&h, &level, "a repeated note", None);
@@ -668,7 +693,18 @@ impl Auditor<'_> {
         after: f64,
         rate: u32,
     ) -> Result<Option<Heard>, Stopped> {
-        let mut p = self.patch.clone();
+        self.play_on(self.patch.clone(), at, macros, notes, after, rate)
+    }
+
+    fn play_on(
+        &mut self,
+        mut p: Patch,
+        at: &str,
+        macros: &[(String, f64)],
+        notes: &[Struck],
+        after: f64,
+        rate: u32,
+    ) -> Result<Option<Heard>, Stopped> {
         let f = &mut p.performance;
         let beat = 60.0 / f.bpm;
         let off = LEAD + notes.iter().map(|n| n.at + n.held).fold(0.0, f64::max);
@@ -704,7 +740,7 @@ impl Auditor<'_> {
                     velocity: n.velocity,
                     accent: 0.0,
                     slide: false,
-                    string: None,
+                    string: n.string,
                     bend: Vec::new(),
                 }
             })
@@ -734,20 +770,18 @@ impl Auditor<'_> {
         path: &str,
         at: &str,
     ) -> Result<Option<Rendered>, Stopped> {
-        let done = p.plan(self.registry).and_then(|p| {
-            let work = p.estimate(o)?.estimated_seconds;
-            if work > self.work {
-                self.skipped.push(at.into());
-                return Ok(None);
-            }
-            self.work -= work;
-            self.probes += 1;
-            p.render_until(o, self.stop).map(Some)
-        });
-        match done {
-            Ok(Some(Some(x))) => Ok(Some(x)),
-            Ok(Some(None)) => Err(Stopped),
-            Ok(None) => Ok(None),
+        // The patch itself is not refused, so what is here is over a ceiling.
+        let plan = p.plan(self.registry);
+        let work = plan.and_then(|p| Ok((p.estimate(o)?.estimated_seconds, p)));
+        let Some((work, plan)) = work.ok().filter(|(work, _)| *work <= self.work) else {
+            self.skipped.push(at.into());
+            return Ok(None);
+        };
+        self.work -= work;
+        self.probes += 1;
+        match plan.render_until(o, self.stop) {
+            Ok(Some(x)) => Ok(Some(x)),
+            Ok(None) => Err(Stopped),
             Err(e) => {
                 self.add(
                     Level::Fault,
@@ -843,13 +877,38 @@ impl Auditor<'_> {
                 n.held += 0.1;
             }
         }
-        let at = format!("{at}, held on");
+        let on = format!("{at}, held on");
         // When it is stopped, the next probe is too.
-        if let Ok(Some(on)) = self.play(&at, &h.macros, &notes, AFTER, h.x.rate) {
+        if let Ok(Some(on)) = self.play(&on, &h.macros, &notes, AFTER, h.x.rate) {
             if clicks(&on.sound(), h.off).1 > LIMITS[k].warning {
                 f.of[k] = f64::NEG_INFINITY;
+                return;
             }
         }
+        self.stopped = self.stops(h, at, LIMITS[k].warning);
+    }
+
+    /// The source in the voice whose own release makes the click: it is gone
+    /// when that is longer.
+    fn stops(&mut self, h: &Heard, at: &str, most: f64) -> Option<String> {
+        let mut p = self.patch.clone();
+        for k in 0..p.instrument.voice_nodes.len() {
+            let n = &mut p.instrument.voice_nodes[k];
+            let def = self.registry.get(&n.kind);
+            if !def.is_some_and(|d| d.params.iter().any(|p| p.id == RELEASE)) {
+                continue;
+            }
+            n.params.insert(RELEASE.into(), 2.0.into());
+            let id = n.id.clone();
+            let at = format!("{at}, {id}.{RELEASE} at 2");
+            let longer = self.play_on(p.clone(), &at, &h.macros, &h.notes, AFTER, h.x.rate);
+            if let Ok(Some(x)) = longer {
+                if clicks(&x.sound(), h.off).1 <= most {
+                    return Some(id);
+                }
+            }
+        }
+        None
     }
 
     /// The same for a macro at an end, its loudness too.
@@ -982,10 +1041,16 @@ impl Auditor<'_> {
                 self.envelope("attack_ms"),
                 "a longer attack, or a wave that starts at 0; leave it when the click is meant",
             ),
-            _ => (
-                self.envelope("release_ms"),
-                "a longer release: 5 ms or more, 20 for a low note",
-            ),
+            _ => match &self.stopped {
+                Some(id) => (
+                    format!("{id}.{RELEASE}"),
+                    "the source is damped too fast: a longer release_s",
+                ),
+                None => (
+                    self.envelope("release_ms"),
+                    "a longer release: 5 ms or more, 20 for a low note",
+                ),
+            },
         }
     }
 

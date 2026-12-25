@@ -15,15 +15,17 @@ At 48 kHz unless said:
 
 - the example, up to 20 s of it
 - one note at a time: the lowest and highest of the example, two between, and an octave beyond both ends
-- for a `poly` voice, the largest chord of the example at full velocity, or four notes when it has less than four at once
+- for a `poly` voice, the largest chord of the example at full velocity, or four notes when it has less than four at once; none when all its notes are on one `string`
 - eight quick notes on one key
 - a note and 6 s after it
 - when the notes share a shift in pitch, or the example stays on one key: two notes of 4 s, 5 semitones over and 4 under the middle one
 - the most notes of the example that sound together, with their own velocities, or two overlapping notes for a `mono` voice: as they are, at 22.05 kHz, with each macro at 0 and at 1, and with all macros at 0 and at 1
 
+A `string` sounds one note at a time here too: each note ends at the next one on its string, or lasts up to it when that slides. No more notes are played at once than there are strings when every note has one.
+
 In all but the example, macros stand still and other automation holds its middle value.
 
-The probes together get 15 s of estimated work, and the example half of that. A patch that needs more is heard in part: the example is shortened, probes that do not fit are left out, and `skipped` lists them. What was left out is not judged, so `pass` is then `null` and not `true`, or `false` when there is a fault in the rest, and stderr says how many were left out. `tuning` is `not_judged` when one that tells the pitch is among them. A patch whose first second or so is over the half is refused. The estimate is rough: the heaviest preset measured, `settling_metal`, took 14 s for 5.7 s of it.
+The probes together get 15 s of estimated work, and the example half of that. A patch that needs more is heard in part: the example is shortened, probes that do not fit are left out, and `skipped` lists them. A probe that would hold more memory than a render may is left out in the same way. What was left out is not judged, so `pass` is then `null` and not `true`, or `false` when there is a fault in the rest, and stderr says how many were left out. `tuning` is `not_judged` when one that tells the pitch is among them. A patch whose first second or so is over the half is refused, as is one that `check` refuses for its memory. The estimate is rough: the heaviest preset measured, `settling_metal`, took 14 s for 5.7 s of it.
 
 ## Limits
 
@@ -35,7 +37,7 @@ The probes together get 15 s of estimated work, and the example half of that. A 
 | `guard` | Peaks bent by 0.5 dB | By 1 dB, or 6 dB where the example does not go; over 0 dBFS with `guard` off | 1.1 dB is a peak that would have clipped: 5 % distortion on a sine. 0.5 dB is 2 % |
 | `pitch` | One layer, one note, or a whole number of semitones off | The whole sound more than 15 cents off | The most in a preset that is in tune is 11 |
 | `click_start` | A burst over 2 kHz in the first 3 ms, over -30 dB against the peak and 12 dB over what follows | | A strike looks the same |
-| `click_end` | | A burst over 2 kHz within 8 ms of the release, over -45 dB and 6 dB over what was before, and not there when the note is held on | No preset is over it; a release of 1 ms on a sine is |
+| `click_end` | | A burst over 2 kHz within 8 ms of the release, over -45 dB and 6 dB over what was before, and not there when the note is held on. `path` is the `release_s` of a source when a longer one takes it away | No preset is over it; a release of 1 ms on a sine is |
 | `mono` | 4 dB lost | 6 dB | Sides with nothing in common lose 3 dB. An `ensemble` chorus at full `mix` can be over it on single notes |
 | `dc` | | -30 dBFS | Takes 0.3 dB of headroom; single notes of low presets measure up to -38 |
 | `endless` | A voice over 30 s after its note, where it is cut; a tail that takes over 12 s to fall under -60 dBFS | An output of the voice that nothing ends; a tail over -60 dBFS that falls less than 3 dB in 2 s | |
@@ -53,7 +55,7 @@ It takes the partials of each single note, up to the tenth, and looks for one sh
 - A macro that puts the sound out of tune at its end: pitch is judged with the macros where they stand.
 - An echo with much feedback whose filters wear it down within 12 s.
 - A pitch that is off in a sound with a slow, deep vibrato.
-- The pitch of a sound that dies away within about 0.1 s.
+- The pitch of a sound that dies away within about 0.3 s: a saw 40 cents off is found with a decay of 300 ms, and with one of 250 ms only in short notes.
 - A release over 6 s that is under -60 dBFS by then.
 
 ## Found where nothing is wrong

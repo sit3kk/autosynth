@@ -50,6 +50,12 @@ fn beside(v: &mut Value, osc: Value) {
     v["instrument"]["voice_nodes"][2]["inputs"]["in"] = json!(["osc", "more"]);
 }
 
+/// Puts a module last in the voice.
+fn nodes_after(v: &mut Value, kind: &str) {
+    nodes(v).push(json!({"id": "x", "type": kind, "inputs": {"in": "vca"}}));
+    v["instrument"]["voice_out"] = json!("x");
+}
+
 fn shared(v: &mut Value, kind: &str, params: Value) {
     v["instrument"]["shared_nodes"] =
         json!([{"id": "last", "type": kind, "inputs": {"in": "voices"}, "params": params}]);
@@ -431,8 +437,7 @@ fn another_level_or_a_failure_at_another_rate_is_found() {
     r.register(odd("broken")).unwrap();
     for (id, kind) in [("odd", Kind::Rate), ("broken", Kind::Error)] {
         let mut v = plain();
-        nodes(&mut v).push(json!({"id": "x", "type": id, "inputs": {"in": "vca"}}));
-        v["instrument"]["voice_out"] = json!("x");
+        nodes_after(&mut v, id);
         let a = hear_with(&v, &r);
         assert_eq!(a.pass, Some(kind == Kind::Rate));
         assert_eq!(a.findings.len(), 1, "{a:?}");
@@ -450,8 +455,7 @@ fn a_patch_too_heavy_for_all_probes_says_what_it_left_out() {
         let id = "heavy";
         r.register(ModuleDef { cost, ..odd(id) }).unwrap();
         let mut v = plain();
-        nodes(&mut v).push(json!({"id": "x", "type": id, "inputs": {"in": "vca"}}));
-        v["instrument"]["voice_out"] = json!("x");
+        nodes_after(&mut v, id);
         let idle = json!({"name": "Idle", "default": 0.5, "maps": [{"to": "osc.width", "min": 0.1, "max": 0.9}]});
         v["instrument"]["macros"].as_array_mut().unwrap().push(idle);
         audit(&Patch::from_json(&v).unwrap(), &r)
@@ -527,4 +531,87 @@ fn the_file_of_a_preset_is_refused_with_what_to_give() {
     assert_eq!(out.status.code(), Some(1));
     let told = String::from_utf8(out.stderr).unwrap();
     assert!(told.contains("the name of the preset"), "{told}");
+}
+
+#[test]
+fn a_string_sounds_one_note_at_a_time() {
+    // Loud enough for one note, and far over the guard for eight.
+    let on = |string: &dyn Fn(usize) -> u32, slide: bool, beats: f64| {
+        let mut v = plain();
+        v["instrument"]["voice_nodes"][2]["params"]["level_db"] = json!(-3);
+        v["instrument"]["macros"] = json!([]);
+        v["performance"]["bars"] = json!(4);
+        let keys = ["E2", "G2", "A2", "B2", "D3", "E3", "G3", "A3"];
+        let notes = keys.iter().enumerate().map(|(k, key)| {
+            json!({"bar": k / 4, "beat": k % 4, "length_beats": beats, "note": key,
+                "string": string(k), "slide": slide && k > 1})
+        });
+        v["performance"]["notes"] = notes.collect();
+        hear(&v)
+    };
+    let a = on(&|_| 1, false, 8.0);
+    assert!(a.pass == Some(true) && a.findings.is_empty(), "{a:?}");
+    let bent = |a: &Audit| a.findings.iter().any(|f| f.kind == Kind::Guard);
+    let a = on(&|k| k as u32 + 1, false, 8.0);
+    assert!(a.pass == Some(false) && bent(&a), "{a:?}");
+    // Short notes on two strings sound together only when slides hold them.
+    let level = |slide| {
+        let a = on(&|k| k as u32 % 2 + 1, slide, 0.2);
+        a.findings.iter().any(|f| {
+            f.at.iter()
+                .any(|at| at == "the notes of the example at once")
+        })
+    };
+    assert_eq!((level(false), level(true)), (false, true));
+}
+
+#[test]
+fn what_would_hold_too_much_is_refused_and_no_fault() {
+    let mut v = plain();
+    let nodes = (0..9).map(|k| {
+        let from = match k {
+            0 => "voices".into(),
+            _ => format!("r{}", k - 1),
+        };
+        json!({"id": format!("r{k}"), "type": "room", "inputs": {"in": from}, "params": {
+            "width_m": 50, "depth_m": 50, "height_m": 20,
+            "absorb_low": 0.02, "absorb_mid": 0.02, "absorb_high": 0.02}})
+    });
+    v["instrument"]["shared_nodes"] = nodes.collect();
+    v["instrument"]["out"] = json!("r8");
+    v["instrument"]["oversample"] = json!(4);
+    let r = Registry::standard();
+    let p = Patch::from_json(&v).unwrap();
+    let checked = p.plan(&r).unwrap().cost(&Default::default()).unwrap_err();
+    assert!(checked.to_string().contains("would hold"), "{checked}");
+    assert_eq!(audit(&p, &r).unwrap_err().to_string(), checked.to_string());
+
+    // Two notes hold 200 MB, the eight of a probe too much.
+    let mut r = Registry::standard();
+    let id = "heavy";
+    let memory = |_: &Reach| 100e6;
+    r.register(ModuleDef { memory, ..odd(id) }).unwrap();
+    let mut v = plain();
+    nodes_after(&mut v, id);
+    let a = hear_with(&v, &r);
+    assert_eq!(a.skipped, ["a repeated note"], "{a:?}");
+    assert!(a.pass.is_none() && a.findings.is_empty(), "{a:?}");
+}
+
+#[test]
+fn a_click_of_the_source_is_not_put_on_the_envelope() {
+    let mut v = plain();
+    v["instrument"]["macros"] = json!([]);
+    v["instrument"]["voice_nodes"][0] =
+        json!({"id": "osc", "type": "pluck", "params": {"release_s": 0.02}});
+    v["instrument"]["voice_nodes"][2]["params"]["level_db"] = json!(-4);
+    v["performance"]["notes"] = json!([{"bar": 0, "beat": 0, "length_beats": 1, "note": "E1"}]);
+    let click = |v: &Value| {
+        let a = hear(v);
+        let f = a.findings.into_iter().find(|f| f.kind == Kind::ClickEnd);
+        f.map(|f| f.path)
+    };
+    assert_eq!(click(&v).as_deref(), Some("osc.release_s"));
+    v["instrument"]["voice_nodes"][0]["params"]["release_s"] = json!(2);
+    assert_eq!(click(&v), None);
 }

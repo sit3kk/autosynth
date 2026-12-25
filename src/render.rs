@@ -261,7 +261,13 @@ impl Plan<'_> {
                 ),
             ));
         }
-        let [_, held] = self.fixed(&f, &s);
+        self.holds(&f, &s)?;
+        Ok(c)
+    }
+
+    /// An error when its modules would hold too much.
+    fn holds(&self, f: &Frames, s: &Schedule) -> Result<(), Rejected> {
+        let [_, held] = self.fixed(f, s);
         if held > MOST_HELD {
             return Err(Rejected::one(
                 "instrument",
@@ -272,13 +278,14 @@ impl Plan<'_> {
                 ),
             ));
         }
-        Ok(c)
+        Ok(())
     }
 
-    /// The same, however much it is.
+    /// The same, however much work it is.
     pub(crate) fn estimate(&self, o: &Options) -> Result<Cost, Rejected> {
         let f = self.frames(o)?;
         let s = schedule(self, f.rate, f.total * f.over);
+        self.holds(&f, &s)?;
         Ok(self.cost_of(&f, &s, &self.bus(&f)))
     }
 
