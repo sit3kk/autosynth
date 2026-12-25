@@ -457,9 +457,45 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         json!({"count": 1, "tilt_db": 0, "stretch": 1, "detune_cents": 0}),
         // One that is off the pitch is tilted and stretched.
         json!({"partials": [{"ratio": 2}], "tilt_db": -6, "stretch": 1.1}),
+        json!({"partials": [{"ratio": 1}, {"ratio": 2}], "tilt_db": -6, "stretch": 1.1}),
     ] {
         p["instrument"]["voice_nodes"][0]["params"] = params;
         says(unheard(&p, &[]), &[]);
+    }
+
+    // A macro that raises `count` gives them partials to work on.
+    p["instrument"]["voice_nodes"][0]["params"] = json!({"count": 1, "tilt_db": -6});
+    p["instrument"]["macros"] = json!([{"name": "M", "default": 1, "maps": [
+        {"to": "osc.count", "min": 1, "max": 8}]}]);
+    for line in unheard(&p, &[]) {
+        assert!(!line.contains("tilt_db"), "{line}");
+    }
+
+    // A default that a macro takes the place of is told, as any other value.
+    for (kind, params, param) in [
+        ("additive", json!({"count": 8, "tilt_db": 0}), "tilt_db"),
+        (
+            "additive",
+            json!({"count": 8, "detune_cents": 0}),
+            "detune_cents",
+        ),
+        (
+            "wavetable",
+            json!({"warp": "fold", "warp_amount": 0}),
+            "warp_amount",
+        ),
+    ] {
+        let mut p = tone(json!({}), a4());
+        p["instrument"]["voice_nodes"][0]["type"] = json!(kind);
+        p["instrument"]["voice_nodes"][0]["params"] = params;
+        p["instrument"]["macros"] = json!([{"name": "M", "default": 0.5, "maps": [
+            {"to": format!("osc.{param}"), "min": 0, "max": 1}]}]);
+        let all = unheard(&p, &[]);
+        assert!(
+            all.iter()
+                .any(|l| l.contains(param) && l.contains("the macro M sets it")),
+            "{kind} {param}: {all:?}"
+        );
     }
 
     for kind in ["osc", "wavetable", "grains", "additive"] {

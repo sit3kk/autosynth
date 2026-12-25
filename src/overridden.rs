@@ -285,11 +285,13 @@ impl Plan<'_> {
                         (p.missing(param).is_some()
                             || matches!(
                                 (p.def.id, param.as_str()),
-                                ("lfo", "fade_from")
-                                    | ("pluck", "hammer")
-                                    | ("additive", "tilt_db" | "stretch" | "detune_cents")
+                                ("lfo", "fade_from") | ("pluck", "hammer")
+                            )
+                            || matches!(
+                                (p.def.id, param.as_str()),
+                                ("additive", "tilt_db" | "stretch" | "detune_cents")
                                     | ("wavetable", "warp" | "warp_amount")
-                            ))
+                            ) && p.unread(param).is_some())
                             && all.any(|d| d.id == param && is_default(d, v))
                     });
                     if rests {
