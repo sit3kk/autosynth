@@ -5,11 +5,13 @@ const MOST_PAIRS = 16;
 const MOST_FILE = 50e6; // bytes
 const MOST_ONE = 120; // seconds of one sound
 const MOST_ALL = 600; // seconds of all of them: 230 MB
+const KEY = "autosynth-blind";
 const QUESTION = "Which one do you prefer?";
 
 const $ = (id) => document.getElementById(id);
 const player = new Player();
 let test;
+let unsaved = false;
 
 /** What stops a test before it starts. */
 class Refused extends Error {
@@ -32,24 +34,43 @@ function shuffled(items) {
   return all;
 }
 
-/** Each pair once, then a third of them again the other way round. */
+/** Each pair once and a third of them twice, not twice in a row. */
 function trials(count) {
-  const once = shuffled(Array(count).keys()).map((pair) => ({ pair, a: random(2) ? "one" : "two", repeat: false }));
-  // Not the last pair again at once.
-  const free = count > 1 ? once.slice(0, -1) : once;
-  const again = shuffled(free)
-    .slice(0, Math.ceil(count / 3))
-    .map(({ pair, a }) => ({ pair, a: a === "one" ? "two" : "one", repeat: true }));
-  return [...once, ...again];
+  const pairs = [...Array(count).keys()];
+  const all = [...pairs, ...shuffled(pairs).slice(0, Math.ceil(count / 3))];
+  let order;
+  do order = shuffled(all);
+  while (count > 1 && order.some((pair, k) => pair === order[k - 1]));
+  return order.map((pair, k) => ({ pair, a: random(2) ? "one" : "two", repeat: order.indexOf(pair) < k }));
+}
+
+/** The length of a file, read from its head: a short file can hold hours. */
+async function secondsOf(file) {
+  const audio = new Audio();
+  audio.preload = "metadata";
+  audio.src = URL.createObjectURL(file);
+  try {
+    await new Promise((resolve, reject) => {
+      audio.onloadedmetadata = resolve;
+      audio.onerror = reject;
+    });
+    return audio.duration;
+  } finally {
+    URL.revokeObjectURL(audio.src);
+  }
 }
 
 async function fromFile(file) {
   if (file.size > MOST_FILE) throw new Refused(`${file.name} is over ${MOST_FILE / 1e6} MB.`);
-  const context = new OfflineAudioContext(2, 1, RATE);
+  const unread = new Refused(`This browser cannot read ${file.name} as audio.`);
+  const seconds = await secondsOf(file).catch(() => Promise.reject(unread));
+  // Also when it does not say: Infinity.
+  if (!(seconds <= MOST_ONE)) throw new Refused(`${file.name} is over ${MOST_ONE} s, or does not say how long it is.`);
   try {
+    const context = new OfflineAudioContext(2, 1, RATE);
     return { name: file.name, buffer: await context.decodeAudioData(await file.arrayBuffer()) };
   } catch {
-    throw new Refused(`This browser cannot read ${file.name} as audio.`);
+    throw unread;
   }
 }
 
@@ -96,7 +117,7 @@ async function begin(question, names, make) {
 function next() {
   const k = test.answers.length;
   player.stop();
-  if (k === test.trials.length) return finish();
+  if (k === test.trials.length) return finish(record());
   test.heard = new Set();
   test.since = performance.now();
   $("trial-title").textContent = `Comparison ${k + 1} of ${test.trials.length}`;
@@ -133,44 +154,64 @@ function listen(letter) {
 function answer(value) {
   const { pair, a, repeat } = test.trials[test.answers.length];
   test.answers.push({
-    pair: test.pairs[pair].name,
+    pair,
     repeat,
     a,
     answer: value,
     chosen: value === "none" ? null : sideOf(value),
     seconds: Math.round((performance.now() - test.since) / 100) / 10,
   });
+  unsaved = true;
+  kept(JSON.stringify(record()));
   next();
 }
 
-function finish() {
-  $("trial").hidden = true;
-  $("done").hidden = false;
-  const said = (x) => (x ? (x.chosen ? `version ${x.chosen}` : "no difference") : "not asked");
-  const rows = test.trials.filter((t) => !t.repeat).map(({ pair }) => {
-    const { name } = test.pairs[pair];
-    const [first, second] = test.trials.flatMap((t, k) => (t.pair === pair ? [test.answers[k]] : []));
-    const row = document.createElement("tr");
-    const head = Object.assign(document.createElement("th"), { scope: "row", textContent: name });
-    row.append(head, ...[first, second].map((x) => Object.assign(document.createElement("td"), { textContent: said(x) })));
-    return row;
-  });
-  $("results").replaceChildren(...rows);
-  $("done-title").focus();
-}
-
-function saveAnswers() {
+/** What is saved; it stays over a reload, which the sounds do not. */
+function record() {
   const round = (x) => Math.round(x * 100) / 100;
   const side = ({ name, lufs, gain_db }) => ({ name, lufs: round(lufs), gain_db: round(gain_db) });
-  const { question, started, pairs, answers } = test;
-  const file = {
+  const { question, started, pairs, trials, answers } = test;
+  return {
     question,
     started,
+    comparisons: trials.length,
     pairs: pairs.map(({ name, one, two }) => ({ name, one: side(one), two: side(two) })),
     answers,
   };
-  save(`blind-${started.replace(/[:.]/g, "-")}.json`, `${JSON.stringify(file, null, 2)}\n`, "application/json");
-  test.saved = true;
+}
+
+/** Keeps a text for this tab, or gives it back; a browser may forbid both. */
+function kept(text) {
+  try {
+    if (text === undefined) return sessionStorage.getItem(KEY);
+    sessionStorage.setItem(KEY, text);
+  } catch {
+    // The answers are still in the page.
+  }
+  return null;
+}
+
+function finish(file) {
+  for (const id of ["setup", "trial"]) $(id).hidden = true;
+  $("done").hidden = false;
+  const { answers, comparisons, started } = file;
+  $("done-title").textContent =
+    answers.length === comparisons ? "Done" : `Stopped after ${answers.length} of ${comparisons}`;
+  const said = (x) => (x ? (x.chosen ? `version ${x.chosen}` : "no difference") : "not asked");
+  const rows = file.pairs.map(({ name }, k) => {
+    const of = answers.filter((x) => x.pair === k);
+    const row = document.createElement("tr");
+    const head = Object.assign(document.createElement("th"), { scope: "row", textContent: name });
+    row.append(head, ...[0, 1].map((i) => Object.assign(document.createElement("td"), { textContent: said(of[i]) })));
+    return row;
+  });
+  $("results").replaceChildren(...rows);
+  $("save").onclick = () => {
+    const text = JSON.stringify({ ...file, answers: answers.map((x) => ({ ...x, pair: file.pairs[x.pair].name })) }, null, 2);
+    save(`blind-${started.replace(/[:.]/g, "-")}.json`, `${text}\n`, "application/json");
+    unsaved = false;
+  };
+  $("done-title").focus();
 }
 
 const picked = (id) =>
@@ -237,7 +278,16 @@ $("stop").onclick = () => {
   show();
 };
 $("answers").onclick = (e) => e.target.value && answer(e.target.value);
-$("save").onclick = saveAnswers;
-onbeforeunload = (e) => {
-  if (test?.answers.length && !test.saved) e.preventDefault();
+$("again").onclick = () => {
+  kept("");
+  unsaved = false;
+  location.reload();
 };
+onbeforeunload = (e) => {
+  if (unsaved) e.preventDefault();
+};
+const before = kept();
+if (before) {
+  unsaved = true;
+  finish(JSON.parse(before));
+}

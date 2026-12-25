@@ -41,7 +41,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - What the audit finds: `tests/audit.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
 - A module added from outside the crate: `tests/custom_module.rs`
-- Limits of the page, and its presets under them: `web/tests/limits.rs`, run with `--manifest-path web/Cargo.toml`; CI only builds the page
+- Limits of the page, and its presets under them: `web/tests/limits.rs`, run with `--manifest-path web/Cargo.toml`
 - MCP server, and the patches of the skill: `tests/mcp.rs`
 
 ## Commands

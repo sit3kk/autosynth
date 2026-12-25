@@ -7,6 +7,8 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 let all = [];
 let sound; // {buffer, wav, seconds, name}
 let newPreset = false;
+let wanted = false; // It is to play once there is a sound.
+const MOST_MACROS = 16; // Over that the engine refuses the patch.
 
 /** JSON with what is short on one line. */
 function pretty(v, indent = "") {
@@ -29,14 +31,12 @@ function read() {
   }
 }
 
-/** Changes the text by way of the patch, and renders it. */
+/** Changes the text by way of the patch. */
 function edit(change) {
   const patch = read();
-  if (patch) {
-    change(patch);
-    $("patch").value = pretty(patch);
-  }
-  return update();
+  if (!patch) return;
+  change(patch);
+  $("patch").value = pretty(patch);
 }
 
 const list = (x) => (Array.isArray(x) ? x : []);
@@ -45,7 +45,7 @@ let shown; // The macros that have sliders.
 
 function showMacros(patch) {
   const { instrument, performance } = patch ?? {};
-  const macros = list(instrument?.macros).filter((m) => typeof m?.name === "string");
+  const macros = list(instrument?.macros).filter((m) => typeof m?.name === "string").slice(0, MOST_MACROS);
   const rows = macros.map((m) => ({
     name: m.name,
     help: m.help,
@@ -87,12 +87,14 @@ function slider({ name, help, moved }, k) {
     patch.performance ??= {};
     patch.performance.macros = { ...patch.performance.macros, [name]: Number(input.value) };
   };
-  let timer;
-  input.oninput = () => (value.textContent = Number(input.value).toFixed(2));
+  input.oninput = () => {
+    value.textContent = Number(input.value).toFixed(2);
+    edit(set);
+  };
   // The keys let go of a slider at every step.
   input.onchange = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => input.isConnected && edit(set), 200);
+    clearTimeout(soon);
+    soon = setTimeout(update, 200);
   };
   row.append(label, value, input, about);
   if (moved) {
@@ -103,6 +105,7 @@ function slider({ name, help, moved }, k) {
         set(patch);
         patch.performance.automation = patch.performance.automation.filter((l) => !lane(name)(l));
       });
+      update();
       $(`macro-${k}`)?.focus();
     };
     row.append(hold);
@@ -111,10 +114,13 @@ function slider({ name, help, moved }, k) {
 }
 
 let clock;
+let soon; // A render that waits for the sliders to rest.
 
 function busy(on) {
   clearInterval(clock);
   $("clock").textContent = "";
+  $("wav").disabled = on || !sound;
+  $("play").disabled = !on && !sound;
   if (!on) return;
   const start = performance.now();
   $("status").textContent = "Rendering";
@@ -124,6 +130,7 @@ function busy(on) {
 }
 
 async function update() {
+  clearTimeout(soon);
   showMacros(read());
   const name = $("preset").value;
   const start = performance.now();
@@ -131,10 +138,10 @@ async function update() {
   $("refusal").replaceChildren();
   try {
     const x = await render($("patch").value);
-    busy(false);
     if (x.issues) return refused("The patch was refused", x.issues);
     const took = (performance.now() - start) / 1000;
     sound = { buffer: Player.buffer(x), wav: x.wav, seconds: x.seconds, name };
+    busy(false);
     const db = (v, unit) => (v === null ? "silent" : `${v.toFixed(1)} ${unit}`);
     $("status").textContent =
       `Rendered ${x.seconds.toFixed(1)} s of sound in ${took.toFixed(1)} s. ` +
@@ -142,19 +149,19 @@ async function update() {
     $("notices").replaceChildren(
       ...x.notices.map((n) => Object.assign(document.createElement("li"), { textContent: n })),
     );
-    $("wav").disabled = false;
     if (newPreset) $("loop").checked = x.loop;
-    if (player.playing) play(newPreset ? 0 : player.at);
+    if (player.playing || wanted) play(newPreset ? 0 : player.at);
     newPreset = false;
     draw();
   } catch (e) {
     if (e instanceof Replaced) return;
-    busy(false);
     refused(e.message);
   }
 }
 
 function refused(title, issues) {
+  wanted = false;
+  busy(false);
   $("status").textContent = sound ? "You still hear the last sound that rendered." : "There is no sound yet.";
   $("notices").replaceChildren();
   showIssues($("refusal"), title, issues);
@@ -162,22 +169,28 @@ function refused(title, issues) {
 }
 
 function play(at = 0) {
+  wanted = false;
   player.play(sound.buffer, { loop: $("loop").checked, at: at < sound.seconds ? at : 0 });
   showPlaying();
-  requestAnimationFrame(move);
+  cancelAnimationFrame(frame);
+  clearTimeout(tick);
+  move();
 }
 
 function showPlaying() {
-  $("play").textContent = player.playing ? "Stop" : "Play";
+  $("play").textContent = player.playing || wanted ? "Stop" : "Play";
   $("head").hidden = !player.playing;
 }
+
+let frame;
+let tick;
 
 function move() {
   if (!player.playing) return;
   const at = still.matches ? Math.floor(player.at) : player.at;
   $("head").style.left = `${(100 * at) / sound.seconds}%`;
-  if (still.matches) setTimeout(move, 1000);
-  else requestAnimationFrame(move);
+  if (still.matches) tick = setTimeout(move, 1000);
+  else frame = requestAnimationFrame(move);
 }
 
 /** The peaks of the sound over its time. */
@@ -210,6 +223,12 @@ function choose() {
   $("about").textContent = about.replaceAll("`", "");
   $("patch").value = pretty(patch);
   newPreset = true;
+  // What is there belongs to the preset before.
+  wanted ||= player.playing;
+  player.stop();
+  sound = undefined;
+  draw();
+  showPlaying();
   return update();
 }
 
@@ -224,11 +243,16 @@ $("patch").onkeydown = (e) => {
   }
 };
 $("play").onclick = () => {
-  if (player.playing) {
+  if (player.playing || wanted) {
+    wanted = false;
     player.stop();
     showPlaying();
   } else if (sound) {
     play();
+  } else {
+    player.wake();
+    wanted = true;
+    showPlaying();
   }
 };
 $("loop").onchange = () => (player.loop = $("loop").checked);
@@ -242,7 +266,7 @@ try {
   $("preset").append(...all.map(({ id }) => new Option(id.replaceAll("_", " "), id)));
   $("preset").value = "acid";
   await choose();
-  for (const id of ["preset", "render", "save", "reset", "play"]) $(id).disabled = false;
+  for (const id of ["preset", "render", "save", "reset"]) $(id).disabled = false;
 } catch (e) {
   $("status").textContent = "The engine did not load.";
   showIssues($("refusal"), e.message);

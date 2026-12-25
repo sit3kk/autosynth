@@ -38,9 +38,13 @@ export class Player {
   }
 
   /** Call it from a press: a browser gives no sound before one. */
-  play(buffer, { loop = false, gain = 1, at = 0 } = {}) {
+  wake() {
     this.#context ??= new AudioContext({ sampleRate: RATE });
     this.#context.resume();
+  }
+
+  play(buffer, { loop = false, gain = 1, at = 0 } = {}) {
+    this.wake();
     this.stop();
     const now = this.#context.currentTime;
     const source = new AudioBufferSourceNode(this.#context, { buffer, loop });
