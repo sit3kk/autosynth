@@ -1207,7 +1207,8 @@ fn a_bass_that_ducks_is_measured_as_leaving_the_kick_its_room() {
 
 #[test]
 fn the_example_of_the_format_is_a_patch() {
-    let text = autosynth::FORMAT.split("```json").nth(1).unwrap();
+    let text = autosynth::FORMAT.split("## An example").nth(1).unwrap();
+    let text = text.split("```json").nth(1).unwrap();
     let v: Value = serde_json::from_str(text.split("```").next().unwrap()).unwrap();
     let o = render(&v);
     assert!(rms_db(&o.left) > -40.0);

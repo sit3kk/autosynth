@@ -15,6 +15,7 @@ mod oscillators;
 mod phaser;
 mod room;
 mod sallen_key;
+mod sampler;
 mod shapers;
 mod space;
 mod struck;
@@ -28,6 +29,7 @@ pub(crate) fn all() -> Vec<ModuleDef> {
         additive::additive(),
         oscillators::noise(),
         oscillators::grains(),
+        sampler::sampler(),
         struck::pluck(),
         struck::resonator(),
         motion::adsr(),

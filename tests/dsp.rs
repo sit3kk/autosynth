@@ -965,7 +965,10 @@ fn a_jump_of_the_drive_does_not_thump() {
 fn extreme_settings_stay_finite_and_under_the_ceiling() {
     // Every number of every module at both ends, on a loud source.
     use autosynth::registry::{Holds, Moves, Scope, Signal};
-    let r = autosynth::Registry::standard();
+    let mut r = autosynth::Registry::standard();
+    let square = (0..48_000).map(|i| if i % 100 < 50 { 1.0 } else { -1.0 });
+    let square = autosynth::sample::Sample::new(48_000, vec![square.collect()]);
+    r.add_sample("x.wav", square.unwrap()).unwrap();
     let mut tried = 0;
     for d in r.all().iter().filter(|d| d.output == Signal::Audio) {
         for high in [false, true] {
@@ -985,6 +988,9 @@ fn extreme_settings_stay_finite_and_under_the_ceiling() {
                         });
                     }
                     Holds::Switch { .. } => params[p.id] = json!(high),
+                    Holds::Zones => {
+                        params[p.id] = json!([{"sample": "x.wav", "level_db": 24}]);
+                    }
                     Holds::Points { .. } | Holds::Partials => {}
                 }
                 let _ = Moves::Fixed;
@@ -1016,7 +1022,8 @@ fn extreme_settings_stay_finite_and_under_the_ceiling() {
             inst["voice_nodes"] = json!(voice);
             let p = json!({"instrument": inst, "performance": {"bars": 1, "bpm": 200, "notes": [
                 {"bar": 0, "beat": 0, "length_beats": 1.5, "note": "A1"}, {"bar": 0, "beat": 2, "length_beats": 1, "note": "A7"}]}});
-            let o = render(&p);
+            let plan = autosynth::variant::Patch::from_json(&p).unwrap();
+            let o = plan.plan(&r).unwrap().render(&Default::default()).unwrap();
             tried += 1;
             for x in o.left.iter().chain(&o.right) {
                 assert!(x.is_finite() && x.abs() <= 0.8913, "{} {high}: {x}", d.id);

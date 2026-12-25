@@ -21,10 +21,13 @@ autosynth audit PATCH          is something wrong with the sound? plays short pr
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
 autosynth bench [--runs N]     times a short part, 16 bars, a heavy patch and a series of variants
-autosynth mcp [--out DIR]      an MCP server on stdin and stdout; writes only into DIR (autosynth-out)
+autosynth mcp [--out DIR] [--samples DIR]
+                               an MCP server on stdin and stdout; writes only into the DIR of --out (autosynth-out)
 
 PATCH is a JSON file {\"instrument\": ..., \"performance\": ...}, or the name of
-a preset, which plays its example. VALUE is JSON, or else text.";
+a preset, which plays its example. VALUE is JSON, or else text.
+check, audit, render and variants take --samples DIR, the folder of the WAV
+files that a `sampler` names; without it a patch that names one is refused.";
 
 /// What `audit` ends with when it finds one.
 const FAULTS: &str = "there are faults";
@@ -67,7 +70,7 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let r = Registry::standard();
+    let mut r = Registry::standard();
     let Some((command, rest)) = args.split_first() else {
         println!("{HELP}");
         return Ok(());
@@ -97,9 +100,9 @@ fn run(args: &[String]) -> Result<(), String> {
             ),
         },
         "check" => {
-            let (free, flags) = split(rest, &[])?;
-            let _ = flags;
+            let (free, flags) = split(rest, &[SAMPLES])?;
             let p = patch(one(&free, 0, "PATCH")?)?;
+            samples(&mut r, &flags, &p)?;
             let plan = p.plan(&r).map_err(said)?;
             let cost = plan.cost(&Options::default()).map_err(said)?;
             let (instrument, performance) = plan.normalized();
@@ -109,8 +112,10 @@ fn run(args: &[String]) -> Result<(), String> {
             )
         }
         "audit" => {
-            let (free, _) = split(rest, &[])?;
-            let a = audit(&patch(one(&free, 0, "PATCH")?)?, &r).map_err(said)?;
+            let (free, flags) = split(rest, &[SAMPLES])?;
+            let p = patch(one(&free, 0, "PATCH")?)?;
+            samples(&mut r, &flags, &p)?;
+            let a = audit(&p, &r).map_err(said)?;
             show(&json!(a))?;
             if let Some(l) = left_out(&a) {
                 eprintln!("{l}");
@@ -118,13 +123,14 @@ fn run(args: &[String]) -> Result<(), String> {
             verdict(&a).map_err(Into::into)
         }
         "render" => {
-            let (free, flags) = split(rest, &["--rate", "--part", "--set"])?;
+            let (free, flags) = split(rest, &["--rate", "--part", "--set", SAMPLES])?;
             let mut p = patch(one(&free, 0, "PATCH")?)?;
             let out = one(&free, 1, "OUT.wav")?;
             let mut o = Options::default();
             let mut set = serde_json::Map::new();
-            for (flag, v) in flags {
+            for &(flag, v) in &flags {
                 match flag {
+                    SAMPLES => {}
                     "--rate" => o.rate = number(v)?,
                     "--part" => {
                         let (a, b) = v.split_once(',').ok_or("--part takes FROM_BEAT,BEATS")?;
@@ -140,6 +146,7 @@ fn run(args: &[String]) -> Result<(), String> {
             if !set.is_empty() {
                 p = p.with(&set, &[]).map_err(said)?.0;
             }
+            samples(&mut r, &flags, &p)?;
             let t = Instant::now();
             let x = p.plan(&r).and_then(|p| p.render(&o)).map_err(said)?;
             let took = t.elapsed().as_secs_f64();
@@ -147,9 +154,12 @@ fn run(args: &[String]) -> Result<(), String> {
             show(&told(out, took, &x))
         }
         "variants" => {
-            let (free, flags) =
-                split(rest, &["--vary", "--count", "--amount", "--seed", "--lock"])?;
+            let (free, flags) = split(
+                rest,
+                &["--vary", "--count", "--amount", "--seed", "--lock", SAMPLES],
+            )?;
             let base = patch(one(&free, 0, "PATCH")?)?;
+            samples(&mut r, &flags, &base)?;
             let dir = one(&free, 1, "DIR")?;
             let mut e = Explore {
                 count: 3,
@@ -161,6 +171,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let list = |v: &str| v.split(',').map(str::to_string).collect::<Vec<_>>();
             for (flag, v) in flags {
                 match flag {
+                    SAMPLES => {}
                     "--vary" => e.vary.extend(list(v)),
                     "--count" => e.count = number(v)?,
                     "--amount" => e.amount = number(v)?,
@@ -199,17 +210,29 @@ fn run(args: &[String]) -> Result<(), String> {
             bench(&r, runs)
         }
         "mcp" => {
-            let (free, flags) = split(rest, &["--out"])?;
+            let (free, flags) = split(rest, &["--out", SAMPLES])?;
             if let Some(x) = free.first() {
                 return Err(format!("mcp takes no {x}"));
             }
-            mcp::serve(flags.last().map(|f| f.1))
+            let of = |flag| flags.iter().rfind(|f| f.0 == flag).map(|f| f.1);
+            mcp::serve(of("--out"), of(SAMPLES))
         }
         "help" | "--help" | "-h" => {
             println!("{HELP}");
             Ok(())
         }
         other => Err(format!("there is no command {other}\n\n{HELP}")),
+    }
+}
+
+/// The folder of the recordings.
+const SAMPLES: &str = "--samples";
+
+/// Reads the recordings a patch names, when there is a folder of them.
+fn samples(r: &mut Registry, flags: &[(&str, &str)], p: &Patch) -> Result<(), String> {
+    match flags.iter().rfind(|f| f.0 == SAMPLES) {
+        Some((_, dir)) => r.read_samples(dir.as_ref(), &p.instrument),
+        None => Ok(()),
     }
 }
 

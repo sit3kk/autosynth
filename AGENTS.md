@@ -11,6 +11,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/patch.rs`, `src/compile.rs` | Patch data, and the checks that turn it into a plan |
 | `src/overridden.rs` | Notices for settings that something else replaces or that lack their input |
 | `src/convolve.rs` | Convolution with a long response, without delay |
+| `src/sample.rs` | Recordings: names, limits, the WAV reader |
 | `src/schedule.rs`, `src/render.rs` | Notes to voices, voices to samples |
 | `src/variant.rs`, `src/measure.rs` | Variants of a patch, measures of a sound |
 | `src/audit.rs` | What is likely wrong with a sound; limits in `docs/audit.md` |
@@ -31,6 +32,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - Formants, and the level of the vowels: `tests/formant.rs`
 - Partials of `additive`: place, level, decay, clicks: `tests/additive.rs`
 - Warps of `wavetable`: shape, aliasing, clicks, the same at each pitch and rate, their cost; the level of its `morph`: `tests/wavetable.rs`
+- The sampler: pitch, aliasing, loops, zones, clicks, the files it reads and refuses: `tests/sampler.rs`
 - The three-band compressor: `tests/multiband.rs`
 - Modes, level and open strings of `body`: `tests/body.rs`
 - The ensemble of `chorus`: `tests/ensemble.rs`

@@ -1,7 +1,8 @@
 //! The registry of module types: the one definition that validation, the
 //! description an agent reads, the defaults and the DSP all come from.
 
-use crate::patch::{limits, Curve, EnvPoint, Partial};
+use crate::patch::{limits, Curve, EnvPoint, Partial, Zone};
+use crate::sample::{Sample, Samples};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -92,6 +93,12 @@ pub struct NoteNow {
     pub velocity: f64,
     /// Accent.
     pub accent: f64,
+    /// Its key, a MIDI number, whatever bends or glides.
+    pub midi: i32,
+    /// Its random number, from 0 to below 1.
+    pub random: f64,
+    /// How many notes of the performance on this key came before it.
+    pub nth: u32,
 }
 
 /// One block of work for a module.
@@ -165,6 +172,17 @@ pub enum Setting {
     Points(Vec<EnvPoint>),
     /// A list of partials.
     Partials(Vec<Partial>),
+    /// Zones with their recordings.
+    Zones(Arc<[Placed]>),
+}
+
+/// A zone with its recording.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placed {
+    /// The zone.
+    pub zone: Zone,
+    /// Its recording.
+    pub sample: Arc<Sample>,
 }
 
 /// What a module is made from.
@@ -279,6 +297,14 @@ impl Setup<'_> {
             _ => panic!("{id} is not partials"),
         }
     }
+
+    /// The zones.
+    pub fn zones(&self, id: &str) -> Arc<[Placed]> {
+        match &self.settings[self.param(id)] {
+            Setting::Zones(x) => x.clone(),
+            _ => panic!("{id} is not zones"),
+        }
+    }
 }
 
 /// The settings a definition's own rules read: how long a module sounds, how
@@ -296,6 +322,18 @@ pub struct Reach<'a> {
     pub inputs: &'a [usize],
     /// The pitch of the note, where the end of a voice is asked for; else C4.
     pub note_hz: f64,
+    /// The lowest and the highest pitch it can have, bends and glides
+    /// included: of the note where the end of a voice is asked for, else of
+    /// every note of the performance.
+    pub hz: (f64, f64),
+    /// The lowest and the highest bend of the performance, as ratios.
+    pub bent: (f64, f64),
+    /// Whether a voice can go from one note to another without a new strike
+    /// or by a glide.
+    pub wanders: bool,
+    /// The key that starts it, where the end of a voice is asked for and no
+    /// other can.
+    pub key: Option<i32>,
     /// The engine's rate, where the cost or the latency is asked for; else
     /// 48 kHz.
     pub rate: f64,
@@ -346,6 +384,14 @@ impl Reach<'_> {
     pub fn partials(&self, id: &str) -> &[Partial] {
         match &self.settings[self.at(id)] {
             Setting::Partials(x) => x,
+            _ => &[],
+        }
+    }
+
+    /// The zones.
+    pub fn zones(&self, id: &str) -> &[Placed] {
+        match &self.settings[self.at(id)] {
+            Setting::Zones(x) => x,
             _ => &[],
         }
     }
@@ -488,6 +534,9 @@ pub enum Holds {
     },
     /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`.
     Partials,
+    /// A list of zones, each a recording and the notes that play it; at least
+    /// one.
+    Zones,
 }
 
 /// One parameter of a module type.
@@ -597,6 +646,17 @@ impl ParamDef {
         ParamDef {
             id,
             holds: Holds::Switch { default },
+            moves: Moves::Fixed,
+            audio_rate: false,
+            help,
+        }
+    }
+
+    /// A list of zones; fixed.
+    pub const fn zones(id: &'static str, help: &'static str) -> Self {
+        ParamDef {
+            id,
+            holds: Holds::Zones,
             moves: Moves::Fixed,
             audio_rate: false,
             help,
@@ -782,6 +842,18 @@ impl ModuleDef {
                         );
                         o.insert("default".into(), json!([]));
                     }
+                    Holds::Zones => {
+                        o.insert("zones".into(), json!({
+                            "sample": format!("required: {}", crate::sample::NAME),
+                            "root": "the key that plays it as recorded, a note name; C4",
+                            "tune_cents": Zone::TUNE_CENTS,
+                            "keys": "[lowest, highest] as note names; every key",
+                            "velocity": "[above, up to], 0 to 1; [0, 1]",
+                            "level_db": Zone::LEVEL_DB,
+                            "loop": {"start": "frame of the file", "end": "the frame after the last", "crossfade": "frames, up to start and end - start; 0"},
+                            "most": limits::ZONES,
+                        }));
+                    }
                 }
                 o.insert("moves".into(), json!(p.moves));
                 if p.audio_rate {
@@ -804,15 +876,19 @@ impl ModuleDef {
     }
 }
 
-/// A set of module types.
+/// A set of module types, and the recordings a `sampler` can play.
 pub struct Registry {
     defs: Vec<ModuleDef>,
+    pub(crate) samples: Samples,
 }
 
 impl Registry {
     /// An empty set.
     pub fn empty() -> Self {
-        Registry { defs: Vec::new() }
+        Registry {
+            defs: Vec::new(),
+            samples: Samples::default(),
+        }
     }
 
     /// The modules of this crate.
@@ -852,7 +928,7 @@ impl Registry {
                         && (*scale == Scale::Linear || *min > 0.0)
                 }
                 Holds::Choice { options, default } => options.contains(default),
-                Holds::Switch { .. } | Holds::Partials => true,
+                Holds::Switch { .. } | Holds::Partials | Holds::Zones => true,
                 Holds::Points { min, max, default } => {
                     !default.is_empty() && default.iter().all(|(_, v)| (min..=max).contains(&v))
                 }

@@ -14,6 +14,7 @@ pub mod patch;
 pub mod presets;
 pub mod registry;
 mod render;
+pub mod sample;
 mod schedule;
 pub mod variant;
 pub mod wav;
