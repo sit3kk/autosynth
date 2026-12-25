@@ -32,9 +32,10 @@
         "type": "reverb",
         "inputs": {"in": "voices"},
         "params": {"decay_s": 4, "size": 1.5, "predelay_ms": 30, "lowcut_hz": 400}
-      }
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "room"}, "params": {"ceiling_db": -3}}
     ],
-    "out": "room",
+    "out": "lim",
     "modulation": [
       {"from": "note.velocity", "to": "body.hardness", "amount": 0.3},
       {"from": "note.random", "to": "body.strike", "amount": 0.05}
