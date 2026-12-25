@@ -261,7 +261,13 @@ impl Plan<'_> {
                 ),
             ));
         }
-        let [_, held] = self.fixed(&f, &s);
+        self.holds(&f, &s)?;
+        Ok(c)
+    }
+
+    /// An error when its modules would hold too much.
+    fn holds(&self, f: &Frames, s: &Schedule) -> Result<(), Rejected> {
+        let [_, held] = self.fixed(f, s);
         if held > MOST_HELD {
             return Err(Rejected::one(
                 "instrument",
@@ -272,7 +278,15 @@ impl Plan<'_> {
                 ),
             ));
         }
-        Ok(c)
+        Ok(())
+    }
+
+    /// The same, however much work it is.
+    pub(crate) fn estimate(&self, o: &Options) -> Result<Cost, Rejected> {
+        let f = self.frames(o)?;
+        let s = schedule(self, f.rate, f.total * f.over);
+        self.holds(&f, &s)?;
+        Ok(self.cost_of(&f, &s, &self.bus(&f)))
     }
 
     /// Renders it.
@@ -870,7 +884,7 @@ impl Bend<'_> {
 const GUARD_KNEE: f64 = 0.707_945_784_384_137_9;
 
 /// Linear up to -3 dBFS, then bent to stay under -1 dBFS.
-fn soften(x: f64) -> f64 {
+pub(crate) fn soften(x: f64) -> f64 {
     let top = 0.891_250_938_133_745_6 - GUARD_KNEE;
     let a = x.abs();
     if a <= GUARD_KNEE {

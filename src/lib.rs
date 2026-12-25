@@ -2,6 +2,7 @@
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
 
+pub mod audit;
 mod compile;
 pub mod convolve;
 pub mod dsp;

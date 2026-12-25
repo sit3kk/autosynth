@@ -13,6 +13,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/convolve.rs` | Convolution with a long response, without delay |
 | `src/schedule.rs`, `src/render.rs` | Notes to voices, voices to samples |
 | `src/variant.rs`, `src/measure.rs` | Variants of a patch, measures of a sound |
+| `src/audit.rs` | What is likely wrong with a sound; limits in `docs/audit.md` |
 | `src/bin/autosynth/` | Command line, and the MCP server over the same calls |
 | `plugins/`, `.claude-plugin/` | Plugin: the server, and a skill on writing patches |
 | `presets/` | Instruments, JSON only |
@@ -34,6 +35,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - Outputs of a voice beside `voice_out`: `tests/buses.rs`
 - Error messages and limits: `tests/refusals.rs`
 - Presets, repeatability, variants, measures: `tests/patches.rs`
+- What the audit finds: `tests/audit.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
 - A module added from outside the crate: `tests/custom_module.rs`
 - MCP server, and the patches of the skill: `tests/mcp.rs`

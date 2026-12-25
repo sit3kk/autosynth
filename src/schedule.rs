@@ -72,6 +72,36 @@ struct Timed {
 
 /// Lays out the voices of a plan for an engine rate and a length in frames.
 pub(crate) fn schedule(plan: &Plan, rate: f64, frames: i64) -> Schedule {
+    let notes = timed(plan, rate, frames);
+    let mut s = match plan.instrument.voice.mode {
+        VoiceMode::Poly => poly(plan, &notes, rate, frames, rings_round(plan)),
+        VoiceMode::Mono => mono(plan, &notes, rate, frames, rings_round(plan)),
+    };
+    s.voices.sort_by_key(|v| v.start);
+    s
+}
+
+fn rings_round(plan: &Plan) -> bool {
+    plan.performance.is_loop() && plan.instrument.tail == Tail::Ring
+}
+
+/// Seconds that each note of a plan is held: on a string no longer than to the
+/// next one, and up to it when that slides.
+pub(crate) fn held(plan: &Plan) -> Vec<f64> {
+    let rate = 48_000.0;
+    let beats = f64::from(plan.performance.total_beats());
+    let frames = (beats * plan.beat() * rate).round() as i64;
+    let notes = timed(plan, rate, frames);
+    let (until, _) = ties(&notes, frames, rings_round(plan));
+    let held = notes.iter().zip(until).enumerate().map(|(i, (n, tied))| {
+        let same = |o: &&Timed| n.n.string.is_some() && o.n.string == n.n.string;
+        let next = notes[i + 1..].iter().find(same).map(|o| o.start - n.start);
+        tied.or(next.map(|t| t.min(n.held))).unwrap_or(n.held) as f64 / rate
+    });
+    held.collect()
+}
+
+fn timed(plan: &Plan, rate: f64, frames: i64) -> Vec<Timed> {
     let per_beat = plan.beat() * rate;
     let seed = mix64(u64::from(plan.performance.seed) ^ 0xA570_551D);
     let mut notes: Vec<Timed> = Vec::with_capacity(plan.notes.len());
@@ -95,13 +125,7 @@ pub(crate) fn schedule(plan: &Plan, rate: f64, frames: i64) -> Schedule {
             random,
         });
     }
-    let round = plan.performance.is_loop() && plan.instrument.tail == Tail::Ring;
-    let mut s = match plan.instrument.voice.mode {
-        VoiceMode::Poly => poly(plan, &notes, rate, frames, round),
-        VoiceMode::Mono => mono(plan, &notes, rate, frames, round),
-    };
-    s.voices.sort_by_key(|v| v.start);
-    s
+    notes
 }
 
 /// Life of a voice in frames and the length of its last fade.
