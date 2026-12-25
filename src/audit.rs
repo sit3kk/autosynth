@@ -89,13 +89,16 @@ pub enum Tuning {
     OutOfTune,
     /// No pitch was found to judge: a drum, a bell, noise, or too short.
     NotTonal,
+    /// Probes that would tell were left out.
+    NotJudged,
 }
 
 /// What an audit found.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Audit {
-    /// Whether there is no fault; warnings may be left.
-    pub pass: bool,
+    /// Whether there is no fault; warnings may be left. None when no fault was
+    /// found but probes were left out, so that it is not known.
+    pub pass: Option<bool>,
     /// Whether it plays the notes it is given.
     pub tuning: Tuning,
     /// How many probes were rendered.
@@ -212,6 +215,9 @@ struct Heard {
     x: Rendered,
     /// Seconds to the last release.
     off: f64,
+    /// What was played, but for the example.
+    notes: Vec<Struck>,
+    macros: Vec<(String, f64)>,
 }
 
 impl Heard {
@@ -301,7 +307,11 @@ pub fn audit_until(
     let mut findings = a.findings;
     findings.sort_by_key(|f| (std::cmp::Reverse(f.level), f.kind));
     Ok(Some(Audit {
-        pass: findings.iter().all(|f| f.level != Level::Fault),
+        pass: if findings.iter().any(|f| f.level == Level::Fault) {
+            Some(false)
+        } else {
+            a.skipped.is_empty().then_some(true)
+        },
         tuning,
         probes: a.probes,
         skipped: a.skipped,
@@ -368,6 +378,7 @@ impl Auditor<'_> {
         probed.dedup();
         probed.retain(|k| (16.0..=8000.0).contains(&midi_hz(f64::from(*k))));
         let mut heard = Vec::new();
+        let left_out = self.skipped.len();
         for k in probed {
             let at = format!("note {}", name(k));
             self.most = within((lo..=hi).contains(&k));
@@ -375,7 +386,7 @@ impl Auditor<'_> {
                 continue;
             };
             let f = self.judge(&h, &level, &at, None);
-            heard.push((k, at, f.lufs, partials(&h.sound(), k, late(held))));
+            heard.push((k, at, f.lufs, partials(&h.sound(), k, heard_at(&h, held))));
         }
         self.most = Level::Fault;
         let mut in_range: Vec<f64> = heard
@@ -420,6 +431,11 @@ impl Auditor<'_> {
             &[long(mid + 5), long(mid - 4)],
             one_class,
         )?;
+        let tuning = if self.skipped.len() > left_out && tuning != Tuning::OutOfTune {
+            Tuning::NotJudged
+        } else {
+            tuning
+        };
 
         // As many at once as the example holds, and a loud chord.
         let voices = &self.patch.instrument.voice;
@@ -701,7 +717,12 @@ impl Auditor<'_> {
             [(n, _)] => format!("macro.{n}"),
             _ => "macro.*".into(),
         };
-        Ok(self.render(&p, &o, &path, at)?.map(|x| Heard { x, off }))
+        Ok(self.render(&p, &o, &path, at)?.map(|x| Heard {
+            x,
+            off,
+            notes: notes.to_vec(),
+            macros: macros.to_vec(),
+        }))
     }
 
     fn render(
@@ -763,12 +784,18 @@ impl Auditor<'_> {
     ) -> Result<Option<Heard>, Stopped> {
         let x = self.render(p, &example_options(p, most), path, at)?;
         // No release of it is looked at.
-        Ok(x.map(|x| Heard { x, off: f64::NAN }))
+        Ok(x.map(|x| Heard {
+            x,
+            off: f64::NAN,
+            notes: Vec::new(),
+            macros: Vec::new(),
+        }))
     }
 
     /// Adds what is over a limit, and by enough more than `rest`.
     fn judge(&mut self, h: &Heard, path: &str, at: &str, rest: Option<&Figures>) -> Figures {
-        let f = figures(h, self.patch.instrument.guard);
+        let mut f = figures(h, self.patch.instrument.guard);
+        self.clear_end(h, at, &mut f);
         let clips = self.patch.instrument.guard == Guard::Off;
         for (k, l) in LIMITS.iter().enumerate() {
             let l = if clips && l.kind == Kind::Guard {
@@ -799,6 +826,28 @@ impl Auditor<'_> {
             self.add(level, l.kind, own, at, Some((x, limit)), l.unit, &hint);
         }
         f
+    }
+
+    /// Drops a burst at the release that is there without a release too.
+    fn clear_end(&mut self, h: &Heard, at: &str, f: &mut Figures) {
+        let k = LIMITS.iter().position(|l| l.kind == Kind::ClickEnd);
+        let k = k.expect("it has a limit");
+        if f.of[k] <= LIMITS[k].warning {
+            return;
+        }
+        let mut notes = h.notes.clone();
+        for n in &mut notes {
+            if LEAD + n.at + n.held > h.off - 1e-6 {
+                n.held += 0.1;
+            }
+        }
+        let at = format!("{at}, held on");
+        // When it is stopped, the next probe is too.
+        if let Ok(Some(on)) = self.play(&at, &h.macros, &notes, AFTER, h.x.rate) {
+            if clicks(&on.sound(), h.off).1 > LIMITS[k].warning {
+                f.of[k] = f64::NEG_INFINITY;
+            }
+        }
     }
 
     /// The same for a macro at an end, its loudness too.
@@ -1230,9 +1279,17 @@ type Peak = (f64, f64);
 /// Samples in which partials are looked for, at 48 kHz.
 const WINDOW: usize = 16384;
 
-/// Where to look in a note held so long: at its end, past the attack.
-fn late(held: f64) -> f64 {
-    LEAD + (held - WINDOW as f64 / f64::from(RATE) - 0.01).max(0.03)
+/// Where to look in a note held so long: at its end, past the attack, or
+/// before it has died away.
+fn heard_at(h: &Heard, held: f64) -> f64 {
+    let step = WINDOW as f64 / f64::from(RATE);
+    let first = LEAD + 0.03;
+    let mut from = (LEAD + held - step - 0.01).max(first);
+    let level = |t: f64| rms_db(&h.x, t, t + step);
+    while from > first && level(from) < level(first) - 20.0 {
+        from = (from - 0.05).max(first);
+    }
+    from
 }
 
 fn partials(s: &Sound, midi: i32, from: f64) -> Option<Partials> {

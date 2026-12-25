@@ -3,7 +3,7 @@
 
 mod mcp;
 
-use autosynth::audit::audit;
+use autosynth::audit::{audit, Audit};
 use autosynth::measure::{measure, Sound};
 use autosynth::variant::{Explore, Patch};
 use autosynth::{presets, wav, Options, Registry, Rejected, Rendered};
@@ -17,7 +17,7 @@ autosynth format               how a patch is written
 autosynth modules [ID...]      the module types; with ids, all about those
 autosynth presets [ID]         the instruments that come with it; with an id, its JSON
 autosynth check PATCH          is it right? prints it with the defaults that are heard filled in
-autosynth audit PATCH          is something wrong with the sound? plays short probes; exits with 2 on a fault
+autosynth audit PATCH          is something wrong with the sound? plays short probes; exits with 2 on a fault, 3 when too heavy to play them all
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
 autosynth bench [--runs N]     times a short part, 16 bars, a heavy patch and a series of variants
@@ -29,18 +29,39 @@ a preset, which plays its example. VALUE is JSON, or else text.";
 /// What `audit` ends with when it finds one.
 const FAULTS: &str = "there are faults";
 
+/// And when it finds none but did not play every probe.
+const UNKNOWN: &str = "no fault in what was played";
+
+/// What stderr says beside the result of an audit.
+fn left_out(a: &Audit) -> Option<String> {
+    let n = a.skipped.len();
+    (n > 0).then(|| format!("{n} probes were left out, as the patch is too heavy: see `skipped`"))
+}
+
+fn verdict(a: &Audit) -> Result<(), &'static str> {
+    match a.pass {
+        Some(true) => Ok(()),
+        Some(false) => Err(FAULTS),
+        None => Err(UNKNOWN),
+    }
+}
+
+/// The exit code of a failure.
+fn code(e: &str) -> u8 {
+    match e {
+        FAULTS => 2,
+        UNKNOWN => 3,
+        _ => 1,
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
-        // Told apart from a patch that is refused.
-        Err(e) if e == FAULTS => {
-            eprintln!("{e}");
-            ExitCode::from(2)
-        }
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
-            ExitCode::FAILURE
+            ExitCode::from(code(&e))
         }
     }
 }
@@ -91,11 +112,10 @@ fn run(args: &[String]) -> Result<(), String> {
             let (free, _) = split(rest, &[])?;
             let a = audit(&patch(one(&free, 0, "PATCH")?)?, &r).map_err(said)?;
             show(&json!(a))?;
-            if a.pass {
-                Ok(())
-            } else {
-                Err(FAULTS.into())
+            if let Some(l) = left_out(&a) {
+                eprintln!("{l}");
             }
+            verdict(&a).map_err(Into::into)
         }
         "render" => {
             let (free, flags) = split(rest, &["--rate", "--part", "--set"])?;
@@ -384,4 +404,28 @@ fn bench(r: &Registry, runs: usize) -> Result<(), String> {
         println!("\nThe most the process held: {mb:.0} MB");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use autosynth::audit::Tuning;
+
+    #[test]
+    fn an_audit_that_left_probes_out_does_not_pass() {
+        let mut a = Audit {
+            pass: None,
+            tuning: Tuning::NotJudged,
+            probes: 3,
+            skipped: vec!["the tail".into(), "22.05 kHz".into()],
+            findings: Vec::new(),
+        };
+        assert_eq!(code(verdict(&a).unwrap_err()), 3);
+        assert!(left_out(&a).unwrap().starts_with("2 probes were left out"));
+        a.pass = Some(false);
+        assert_eq!(code(verdict(&a).unwrap_err()), 2);
+        a.pass = Some(true);
+        a.skipped.clear();
+        assert_eq!((verdict(&a), left_out(&a)), (Ok(()), None));
+    }
 }

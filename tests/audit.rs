@@ -37,7 +37,7 @@ fn finds(v: &Value, kind: Kind, level: Level, path: &str) {
     let f = f.unwrap_or_else(|| panic!("no {kind:?} at {path}: {a:?}"));
     assert_eq!(f.level, level, "{f:?}");
     assert!(a.findings.iter().all(|f| f.kind == kind), "{a:?}");
-    assert_eq!(a.pass, level == Level::Warning);
+    assert_eq!(a.pass, Some(level == Level::Warning));
 }
 
 fn nodes(v: &mut Value) -> &mut Vec<Value> {
@@ -59,7 +59,7 @@ fn shared(v: &mut Value, kind: &str, params: Value) {
 #[test]
 fn a_plain_sound_has_no_findings_and_the_same_audit_each_time() {
     let a = hear(&plain());
-    assert!(a.pass && a.findings.is_empty(), "{a:?}");
+    assert!(a.pass == Some(true) && a.findings.is_empty(), "{a:?}");
     assert_eq!(a.tuning, Tuning::InTune);
     assert_eq!(a, hear(&plain()));
 }
@@ -134,6 +134,20 @@ fn a_sound_without_a_pitch_is_not_out_of_tune() {
         json!({"wave": "saw", "unison": 7, "detune_cents": 20});
     let a = hear(&v);
     assert!(a.findings.iter().all(|f| f.kind != Kind::Pitch), "{a:?}");
+}
+
+#[test]
+fn a_pitch_that_dies_away_is_judged() {
+    for (cents, tuning) in [(0, Tuning::InTune), (40, Tuning::OutOfTune)] {
+        let mut v = plain();
+        v["instrument"]["voice_nodes"][0]["params"]["fine_cents"] = json!(cents);
+        v["instrument"]["voice_nodes"][1]["params"] = json!({"decay_ms": 300, "sustain": 0});
+        // Held far longer than it sounds.
+        for n in v["performance"]["notes"].as_array_mut().unwrap() {
+            n["length_beats"] = json!(2);
+        }
+        assert_eq!(hear(&v).tuning, tuning);
+    }
 }
 
 /// One key again and again.
@@ -244,7 +258,7 @@ fn a_loud_chord_is_a_fault_where_the_example_has_chords() {
         let mut f = a.findings.into_iter().filter(|f| f.kind == Kind::Guard);
         let first = f.next().expect("a bend");
         assert!(first.at[0].starts_with("a chord"), "{first:?}");
-        (first.level, a.pass)
+        (first.level, a.pass == Some(true))
     };
     assert_eq!(at(-8.0, true), (Level::Warning, true));
     assert_eq!(at(0.0, false), (Level::Warning, true));
@@ -272,6 +286,35 @@ fn clicks_at_both_ends_of_a_note_are_found() {
         Level::Fault,
         "env.release_ms",
     );
+}
+
+#[test]
+fn a_burst_that_is_there_without_a_release_is_no_click() {
+    let mut v = plain();
+    v["instrument"]["voice_nodes"][0] =
+        json!({"id": "osc", "type": "noise", "params": {"color": "dust", "density": 60}});
+    v["instrument"]["voice_nodes"][1]["params"] = json!({"sustain": 1});
+    for seed in 0..12 {
+        v["performance"]["seed"] = json!(seed);
+        let a = hear(&v);
+        assert!(
+            a.findings.iter().all(|f| f.kind != Kind::ClickEnd),
+            "{seed} {a:?}"
+        );
+    }
+}
+
+#[test]
+fn all_macros_together_are_judged() {
+    // Each alone stays under the guard.
+    let mut v = plain();
+    v["instrument"]["voice_nodes"][2]["params"]["level_db"] = json!(-10);
+    shared(&mut v, "amp", json!({}));
+    v["instrument"]["macros"] = json!([
+        {"name": "A", "default": 0, "maps": [{"to": "vca.level_db", "min": -20, "max": -10}]},
+        {"name": "B", "default": 0, "maps": [{"to": "last.level_db", "min": 0, "max": 14}]}
+    ]);
+    finds(&v, Kind::Guard, Level::Fault, "macro.*");
 }
 
 #[test]
@@ -391,7 +434,7 @@ fn another_level_or_a_failure_at_another_rate_is_found() {
         nodes(&mut v).push(json!({"id": "x", "type": id, "inputs": {"in": "vca"}}));
         v["instrument"]["voice_out"] = json!("x");
         let a = hear_with(&v, &r);
-        assert_eq!(a.pass, kind == Kind::Rate);
+        assert_eq!(a.pass, Some(kind == Kind::Rate));
         assert_eq!(a.findings.len(), 1, "{a:?}");
         assert_eq!(
             (a.findings[0].kind, a.findings[0].path.as_str()),
@@ -420,7 +463,11 @@ fn a_patch_too_heavy_for_all_probes_says_what_it_left_out() {
         "{a:?}"
     );
     // It is not known whether the macro does nothing.
-    assert!(a.pass && a.findings.is_empty(), "{a:?}");
+    assert!(a.pass.is_none() && a.findings.is_empty(), "{a:?}");
+    assert_eq!(a.tuning, Tuning::InTune);
+    let a = heavy(|_| 70_000.0).unwrap();
+    assert!(a.skipped[0].starts_with("the example after "), "{a:?}");
+    assert_eq!((a.pass, a.tuning), (None, Tuning::NotJudged), "{a:?}");
     let e = heavy(|_| 20_000_000.0).unwrap_err();
     assert_eq!(e.issues[0].path, "instrument");
 }
