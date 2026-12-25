@@ -35,9 +35,10 @@
         "type": "reverb",
         "inputs": {"in": "voices"},
         "params": {"decay_s": 5, "size": 1.8, "lowcut_hz": 300, "damping_hz": 3000}
-      }
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 15}}
     ],
-    "out": "room",
+    "out": "eq",
     "modulation": [
       {"from": "slow", "to": "fold.drive_db", "amount": 14},
       {"from": "mid", "to": "fold.bias", "amount": 0.3},

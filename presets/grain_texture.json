@@ -39,9 +39,10 @@
         "type": "reverb",
         "inputs": {"in": "voices"},
         "params": {"decay_s": 3.5, "size": 1.4, "lowcut_hz": 350}
-      }
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "room"}, "params": {"ceiling_db": -3}}
     ],
-    "out": "room",
+    "out": "lim",
     "modulation": [
       {"from": "wander", "to": "cloud.position", "amount": 0.4},
       {"from": "wander", "to": "tint.cutoff_hz", "amount": 1.1}
@@ -68,8 +69,8 @@
       {
         "name": "Dust",
         "help": "clicks against tones",
-        "default": 0.4,
-        "maps": [{"to": "clicks.level_db", "min": -30, "max": 18}]
+        "default": 0.6,
+        "maps": [{"to": "clicks.level_db", "min": -30, "max": 2}]
       },
       {
         "name": "Space",
