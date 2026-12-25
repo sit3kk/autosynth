@@ -3,7 +3,8 @@
 //! to run. A request is a line with a [`Context`] and the body as it came.
 
 use autosynth::mcp::{
-    ask, error, plain, Asked, Call, Host, Limits, Output, Tools, View, MOST_BYTES, REQUEST,
+    ask, error, plain, Asked, Call, Host, Limits, Output, Tools, View, HANDSHAKE, REQUEST,
+    UNSUPPORTED, VERSION,
 };
 use autosynth::{wav, Registry, Rejected, Rendered};
 use rusty_mp3::{Mp3Encoder, Mp3EncoderConfig};
@@ -11,8 +12,11 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
-/// What a call may take. A Worker has 128 MB, which the buffers of the render,
-/// the two files and a copy of them share.
+/// The longest message. The time to read a patch grows with the square of its
+/// nodes; the largest preset has 8 KB.
+pub const MOST_BYTES: usize = 64 << 10;
+/// What a render may take. The estimate leaves out delay lines and the like:
+/// what it misses ends at the most memory of `build.sh`.
 pub const LIMITS: Limits = Limits {
     work: 8.0,
     memory_bytes: 60_000_000,
@@ -23,7 +27,7 @@ const RATES: [u32; 5] = [22_050, 24_000, 32_000, 44_100, 48_000];
 const KBPS: u32 = 192;
 
 const MISMATCH: i64 = -32020;
-const NO_REQUEST: [i64; 4] = [-32700, REQUEST, -32022, MISMATCH];
+const NO_REQUEST: [i64; 4] = [-32700, REQUEST, UNSUPPORTED, MISMATCH];
 const NO_METHOD: i64 = -32601;
 
 /// What the Worker knows of a request beside its body.
@@ -115,28 +119,56 @@ fn split(request: &[u8]) -> (Context, &[u8]) {
     (c, body.get(1..).unwrap_or_default())
 }
 
-/// What the headers and the body disagree about. Only revision 2026-07-28 has
-/// the headers.
+/// What is wrong with the headers. Before revision 2026-07-28 there was only
+/// the version, and it could be left out.
 fn mismatch(c: &Context, body: &[u8]) -> Option<Value> {
     let m: Value = serde_json::from_slice(body).ok()?;
     let p = &m["params"];
-    let version = p["_meta"]["io.modelcontextprotocol/protocolVersion"].as_str()?;
+    let version = p["_meta"]["io.modelcontextprotocol/protocolVersion"].as_str();
     let method = m["method"].as_str()?;
+    if version.is_none() {
+        let given = c.version.as_deref()?;
+        if HANDSHAKE.contains(&given) {
+            return None;
+        }
+        if given != VERSION {
+            let mut e = error(m.get("id"), UNSUPPORTED, "Unsupported protocol version");
+            let all = [&[VERSION], &HANDSHAKE[..]].concat();
+            e["error"]["data"] = json!({"supported": all, "requested": given});
+            return Some(e);
+        }
+    }
     let name = match method {
         "tools/call" => p["name"].as_str(),
         "resources/read" => p["uri"].as_str(),
         _ => None,
     };
     let all = [
-        ("MCP-Protocol-Version", &c.version, Some(version)),
+        ("MCP-Protocol-Version", &c.version, version.or(Some(""))),
         ("Mcp-Method", &c.method, Some(method)),
         ("Mcp-Name", &c.name, name),
     ];
-    let (header, ..) = all
-        .into_iter()
-        .find(|(_, given, body)| body.is_some() && given.as_deref() != *body)?;
+    let (header, ..) = all.into_iter().find(|(_, given, body)| {
+        body.is_some_and(|b| given.as_deref() != Some(b) && **given != Some(encoded(b)))
+    })?;
     let why = format!("Header mismatch: {header} is missing or is not what the body says");
     Some(error(m.get("id"), MISMATCH, &why))
+}
+
+/// Base64, as a header has what is not plain ASCII.
+fn encoded(text: &str) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::from("=?base64?");
+    for three in text.as_bytes().chunks(3) {
+        let n = (0..3).fold(0, |n, k| {
+            n << 8 | usize::from(three.get(k).copied().unwrap_or(0))
+        });
+        for k in 0..4 {
+            let digit = DIGITS[n >> (18 - 6 * k) & 63];
+            out.push(if k > three.len() { '=' } else { digit.into() });
+        }
+    }
+    out + "?="
 }
 
 fn asked(c: &Context, body: &[u8]) -> Asked {
@@ -176,13 +208,18 @@ fn status(answer: &Value) -> u16 {
 }
 
 /// `{"status", "answer"}`, `{"status": 202}` for a notification, or `{"id",
-/// "tool", "work"}` for a call to run: `work` is in estimated seconds.
+/// "tool", "counts", "work"}` for a call to run: whether it takes from the
+/// budget, and its estimated seconds beside the least of a call.
 pub fn looked(request: &[u8]) -> Value {
     let (c, body) = split(request);
     match asked(&c, body) {
         Asked::Answer(a) => json!({"status": status(&a), "answer": a}),
         Asked::Call(call) => {
-            json!({"id": call.id, "tool": call.name(), "work": with(&c, |t| call.work(t)).0})
+            let tool = call.name();
+            // The time to read a patch counts even when it is refused.
+            let counts = !["list_modules", "describe"].contains(&tool);
+            let work = with(&c, |t| call.work(t)).0;
+            json!({"id": call.id, "tool": tool, "counts": counts, "work": work})
         }
         Asked::Cancel(_) | Asked::Nothing => json!({"status": 202}),
     }

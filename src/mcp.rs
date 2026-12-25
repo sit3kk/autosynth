@@ -16,9 +16,10 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
-const VERSION: &str = "2026-07-28";
+/// The revision without a handshake.
+pub const VERSION: &str = "2026-07-28";
 /// Revisions with a handshake, the latest first.
-const HANDSHAKE: [&str; 2] = ["2025-11-25", "2025-06-18"];
+pub const HANDSHAKE: [&str; 2] = ["2025-11-25", "2025-06-18"];
 /// The longest message a server should read.
 pub const MOST_BYTES: usize = 512 << 10;
 
@@ -29,7 +30,8 @@ const METHOD: i64 = -32601;
 const PARAMS: i64 = -32602;
 /// A tool broke down.
 pub const INTERNAL: i64 = -32603;
-const UNSUPPORTED: i64 = -32022;
+/// No such revision.
+pub const UNSUPPORTED: i64 = -32022;
 
 const INSTRUCTIONS: &str = "A synthesizer controlled by JSON patches. \
 Call describe with `format` for how a patch is written, list_modules for the modules and presets, \

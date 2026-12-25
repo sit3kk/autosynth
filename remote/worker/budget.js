@@ -7,9 +7,12 @@ const DAY = 24 * HOUR;
 const SLOWER = 2;
 /// The most a call can take: `cpu_ms` in wrangler.toml, in seconds.
 const MOST = 30;
+/// What no estimate has: reading the patch, measuring, the files.
+const LEAST = 1;
 
 export class Budget {
   constructor(storage, { hour, day }, now = Date.now) {
+    if (!(hour > 0 && day > 0)) throw new Error("the budget needs HOUR_SECONDS and DAY_SECONDS");
     Object.assign(this, { storage, hour, day, now });
   }
 
@@ -27,7 +30,7 @@ export class Budget {
   /// `{id}`, or `{until}` when there is no work left before that time.
   async hold(work) {
     const s = await this.read();
-    const held = Math.min(work * SLOWER, MOST);
+    const held = Math.min(LEAST + work * SLOWER, MOST);
     if (s.today + held > this.day) return { until: (s.day + 1) * DAY };
     if (s.lately + held > this.hour) return { until: (s.hour + 1) * HOUR };
     const id = crypto.randomUUID();

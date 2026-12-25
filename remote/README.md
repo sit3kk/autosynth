@@ -24,15 +24,18 @@ There is no sign-in and no session. A patch reaches no file and no address: the 
 |---|---|---|
 | Estimated work of a render | 8 s | 60 s |
 | Working buffers, estimated | 60 MB | the modules, 512 MB |
+| Memory of the WebAssembly | 72 MiB | |
 | Length of a render | 30 s | |
 | Sample rate | 22.05, 24, 32, 44.1 or 48 kHz | 22.05 to 192 kHz |
-| A message | 512 KiB | |
+| A message | 64 KiB | 512 KiB |
 | Processor time of a request | 30 s | |
-| Renders and audits of an address | 30 a minute | |
+| Checks, renders and audits of an address | 30 a minute | |
 | Requests of an address | 300 a minute | |
-| Renders and audits of everyone | 30 minutes of work an hour, 2 hours a day | |
+| Checks, renders and audits of everyone | 30 minutes of work an hour, 2 hours a day | |
 
-When the work of the hour or the day is done, a render is refused with the time to come back. The other tools go on.
+An address of IPv6 is its /64 network. Cloudflare counts the calls of an address in each of its locations, and not exactly.
+
+When the work of the hour or the day is done, a check, a render or an audit is refused with the time to come back. The other tools go on.
 
 The work of a call is held by its estimate before it starts and settled by the clock when it ends. A call that breaks down keeps what it held.
 
@@ -54,7 +57,7 @@ cd remote && npx wrangler@4.177.0 dev      # http://localhost:8787/mcp, with sta
 
 Needs the plan Workers Paid. In `remote/`:
 
-1. In the dashboard, under Billing, set a spending limit for Workers and an alert. The limit covers all Workers of the account and neither R2 nor Durable Objects.
+1. In the dashboard, under Billing, set a spending limit for Workers, one for Durable Objects, and an alert. Each covers the whole account. R2 has none; what goes there is bounded by the budget.
 2. Create the bucket, and the rule that empties it:
 
    ```bash

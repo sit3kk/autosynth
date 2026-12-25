@@ -6,7 +6,7 @@ import { handle } from "./server.js";
 
 const one = engine(module);
 
-export default { fetch: (request, env) => handle(request, env, one) };
+export default { fetch: (request, env, ctx) => handle(request, env, ctx, one) };
 
 export class Budget extends DurableObject {
   constructor(state, env) {

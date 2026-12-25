@@ -1,5 +1,5 @@
 // HTTP around the engine: MCP at /mcp, and the sounds at /s/.
-const MOST_BYTES = 512 * 1024;
+const MOST_BYTES = 64 * 1024;
 const KEPT = 24 * 3_600_000;
 const SOUND = /^\/s\/([0-9a-f]{32}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(mp3|wav))$/;
 const HOME = "https://github.com/sit3kk/autosynth";
@@ -13,13 +13,27 @@ const json = (status, body) =>
   });
 const failed = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
-export async function handle(request, env, engine) {
+/// Who asks. A network has 2^64 addresses of IPv6, so it counts as one.
+export function address(ip) {
+  if (!ip?.includes(":")) return ip ?? "none";
+  const [head, tail] = ip.split("::");
+  const parts = head.split(":");
+  if (tail !== undefined) while (parts.length < 4) parts.push("0");
+  return parts.slice(0, 4).map((p) => parseInt(p || "0", 16).toString(16)).join(":");
+}
+
+export async function handle(request, env, ctx, engine) {
   const url = new URL(request.url);
-  const key = request.headers.get("cf-connecting-ip") ?? "none";
+  const key = address(request.headers.get("cf-connecting-ip"));
   if (!(await env.REQUESTS.limit({ key })).success) {
     return plain(429, "Too many requests.", { "retry-after": "60" });
   }
-  if (url.pathname === "/mcp") return mcp(request, url, env, engine, key);
+  if (url.pathname === "/mcp") {
+    // A client that hangs up must not leave its work uncounted.
+    const answer = mcp(request, url, env, engine, key);
+    ctx.waitUntil(answer);
+    return answer;
+  }
   const sound = SOUND.exec(url.pathname);
   if (sound) return send(request, env, sound[1], sound[2]);
   if (url.pathname === "/") return Response.redirect(HOME, 302);
@@ -71,14 +85,14 @@ async function mcp(request, url, env, engine, key) {
   };
   let call;
   let held;
+  const budget = env.BUDGET.get(env.BUDGET.idFromName("all"));
   try {
     call = engine.look(context, body);
     if (call.status === 202) return new Response(null, { status: 202 });
     if (call.status) return json(call.status, call.answer);
-    const budget = env.BUDGET.get(env.BUDGET.idFromName("all"));
-    if (call.work > 0) {
+    if (call.counts) {
       if (!(await env.RENDERS.limit({ key })).success) {
-        context.refuse = "too many renders in a minute from this address; wait a minute";
+        context.refuse = "too many calls in a minute from this address; wait a minute";
       } else {
         held = await budget.hold(call.work);
         if (held.until) {
@@ -87,15 +101,23 @@ async function mcp(request, url, env, engine, key) {
         }
       }
     }
-    const done = engine.run(context, body);
+    let done;
+    try {
+      done = engine.run(context, body);
+    } catch (error) {
+      if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+      context.refuse = `the sound needs more memory than this server has; make it shorter, or take out delays, rooms or oversample, ${LOCAL}`;
+      done = engine.run(context, body);
+    }
     const seconds = held?.id ? await budget.settle(held.id) : 0;
+    const { isError, structuredContent } = JSON.parse(done.text).result;
     if (done.mp3) {
-      const { mp3, wav } = JSON.parse(done.text).result.structuredContent;
+      const { mp3, wav } = structuredContent;
       await Promise.all([keep(env, mp3, done.mp3, "audio/mpeg"), keep(env, wav, done.wav, "audio/wav")]);
     }
     // No patch, no name and no address goes into the log.
     const bytes = (done.mp3?.length ?? 0) + (done.wav?.length ?? 0);
-    console.log(JSON.stringify({ tool: call.tool, refused: !!context.refuse, seconds, bytes }));
+    console.log(JSON.stringify({ tool: call.tool, refused: isError, seconds, bytes }));
     return json(200, done.text);
   } catch (error) {
     console.error(JSON.stringify({ tool: call?.tool, failed: String(error?.message ?? error) }));

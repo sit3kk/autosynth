@@ -90,10 +90,12 @@ fn what_is_refused_takes_no_work_and_makes_no_file() {
         json!({"preset": "dry_sub", "file": "/etc/passwd"}),
         json!({"preset": "dry_sub", "file": "a.wav", "rate": 96_000}),
         json!({"preset": "none", "file": "a.wav"}),
+        json!({"preset": "dry_sub", "file": "a.wav", "set": {"bars": 40}}),
         json!({"patch": {}, "file": "a.wav"}),
     ] {
         let r = call("render_patch", args);
-        assert_eq!(looked(&r)["work"], 0.0);
+        let l = looked(&r);
+        assert_eq!((&l["work"], &l["counts"]), (&json!(0.0), &json!(true)));
         let (a, files) = ran(&r);
         assert_eq!(a["result"]["isError"], true, "{a}");
         assert!(files.mp3.is_empty() && files.wav.is_empty());
@@ -170,6 +172,25 @@ fn messages_have_the_status_http_asks_for() {
     let l = looked(&request(c, &read));
     let ui = &l["answer"]["result"]["contents"][0]["_meta"]["ui"];
     assert_eq!(ui["csp"]["resourceDomains"], json!(["https://a.test"]));
+    // The name can come in Base64.
+    let params = json!({"name": "list_modules", "_meta": meta("2026-07-28")});
+    let list = message("tools/call", params);
+    for (name, good) in [("bGlzdF9tb2R1bGVz", true), ("bGlzdF9tb2R1bGU=", false)] {
+        let c = json!({"version": "2026-07-28", "method": "tools/call", "name": format!("=?base64?{name}?=")});
+        assert_eq!(looked(&request(c, &list))["status"].is_null(), good);
+    }
+    // A header counts without its field in the body.
+    let list = message("tools/list", json!({}));
+    for (version, code) in [
+        ("2025-06-18", None),
+        ("2025-11-25", None),
+        ("2026-07-28", Some(-32020)),
+        ("1999-01-01", Some(-32022)),
+    ] {
+        let l = looked(&request(json!({"version": version}), &list));
+        assert_eq!(l["answer"]["error"]["code"].as_i64(), code, "{version}");
+        assert_eq!(l["status"], if code.is_some() { 400 } else { 200 });
+    }
     let old = message("tools/list", json!({"_meta": meta("2024-01-01")}));
     let c = json!({"version": "2024-01-01", "method": "tools/list"});
     let l = looked(&request(c, &old));
