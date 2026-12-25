@@ -164,7 +164,13 @@ fn the_tools_are_listed_with_schemas_and_hints() {
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(
         names,
-        ["list_modules", "describe", "check_patch", "render_patch"]
+        [
+            "list_modules",
+            "describe",
+            "check_patch",
+            "audit_patch",
+            "render_patch"
+        ]
     );
     for t in tools {
         assert!(t["title"].is_string());
@@ -583,6 +589,22 @@ fn long() -> Value {
     p["performance"]["notes"] = json!(all);
     p["performance"]["bars"] = json!(40);
     p
+}
+
+#[test]
+fn an_audit_gives_its_findings_and_writes_no_file() {
+    let d = folder("audit");
+    let mut c = Client::ready(&d);
+    let a = c.good("audit_patch", json!({"preset": "dry_sub"}));
+    assert_eq!(a["pass"], true, "{a}");
+    let a = c.good(
+        "audit_patch",
+        json!({"preset": "dry_sub", "set": {"vca.level_db": 20}}),
+    );
+    assert_eq!(a["pass"], false);
+    assert_eq!(a["findings"][0]["path"], "vca.level_db", "{a}");
+    c.close();
+    assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
 }
 
 #[test]
