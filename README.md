@@ -1,10 +1,12 @@
-<img src="docs/img/banner.png" alt="autosynth" width="100%">
+<a href="https://sit3kk.github.io/autosynth/"><img src="https://raw.githubusercontent.com/sit3kk/autosynth/main/docs/img/banner.jpg" alt="autosynth" width="100%"></a>
 
 # autosynth
 
 [![CI](https://github.com/sit3kk/autosynth/actions/workflows/ci.yml/badge.svg)](https://github.com/sit3kk/autosynth/actions/workflows/ci.yml)
 
-Modular synthesizer for AI agents and programs. An instrument is a JSON graph of modules. autosynth names the field that is wrong, renders a WAV file and measures it.
+Modular synthesizer for AI agents and programs: JSON patches in, WAV files out. It names the field that is wrong, and measures the sound.
+
+**[▶ Play it in your browser](https://sit3kk.github.io/autosynth/)**: 55 presets to hear and shape, and a track that an AI agent wrote.
 
 ```text
 $ autosynth check patch.json
@@ -12,7 +14,7 @@ instrument.voice_nodes[0].params.wave: "sawtooth" is not an option (allowed: sin
 $ autosynth render dub_stab stab.wav --set macro.Brightness=0.9
 ```
 
-<img src="docs/img/how-it-works.svg" alt="A JSON patch with modules and notes feeds the voices, the voices feed the effects, and a WAV file with measurements comes out. You or an AI agent change the patch and render again." width="100%">
+<img src="https://raw.githubusercontent.com/sit3kk/autosynth/main/docs/img/how-it-works.svg" alt="A JSON patch with modules and notes feeds the voices, the voices feed the effects, and a WAV file with measurements comes out. You or an AI agent change the patch and render again." width="100%">
 
 Early development: the API, the patch format and the sound can still change.
 
@@ -30,68 +32,84 @@ Made by [autodeck.studio](https://autodeck.studio), where your AI assistant mixe
 | Space | `chorus` `phaser` `delay` `reverb` `room` |
 | Level | `amp` `width` `to_mono` |
 
-45 [presets](presets) with macros show how they fit together.
+55 [presets](https://github.com/sit3kk/autosynth/tree/main/presets) with macros show how they fit together.
 
 ## Install
 
-```toml
-[dependencies]
-autosynth-audio = { git = "https://github.com/sit3kk/autosynth" }
-```
-
-For the command line:
+The command line, from [PyPI](https://pypi.org/project/autosynth-audio/) with [uv](https://docs.astral.sh/uv/) (`pipx` and `pip` work as well):
 
 ```bash
-cargo install --git https://github.com/sit3kk/autosynth autosynth-audio
+uv tool install autosynth-audio
+```
+
+Or from [crates.io](https://crates.io/crates/autosynth-audio):
+
+```bash
+cargo install autosynth-audio
+```
+
+The [releases](https://github.com/sit3kk/autosynth/releases) have ready programs for Linux, macOS and Windows.
+
+The library, in a Rust project; its name in code is `autosynth`:
+
+```bash
+cargo add autosynth-audio serde_json
 ```
 
 ## Use
 
-```rust
+```rust,no_run
 use autosynth::{variant::Patch, wav, Options, Registry};
 use serde_json::json;
 
-let registry = Registry::standard();
-let patch = Patch::from_json(&json!({
-    "instrument": {
-        "voice_nodes": [
-            {"id": "osc", "type": "osc", "params": {"wave": "triangle"}},
-            {"id": "env", "type": "adsr"},
-            {"id": "vca", "type": "amp", "inputs": {"in": "osc", "gain": "env"}}
-        ],
-        "voice_out": "vca"
-    },
-    "performance": {"bars": 1, "bpm": 120, "notes": [{"bar": 0, "beat": 0, "length_beats": 2, "note": "A3"}]}
-}))?;
-let sound = patch.plan(&registry)?.render(&Options::default())?;
-let file: Vec<u8> = wav::to_bytes(sound.rate, &sound.left, &sound.right);
-assert_eq!(sound.left.len(), 96_000);
-# Ok::<(), autosynth::Rejected>(())
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let registry = Registry::standard();
+    let patch = Patch::from_json(&json!({
+        "instrument": {
+            "voice_nodes": [
+                {"id": "osc", "type": "osc", "params": {"wave": "triangle"}},
+                {"id": "env", "type": "adsr"},
+                {"id": "vca", "type": "amp", "inputs": {"in": "osc", "gain": "env"}}
+            ],
+            "voice_out": "vca"
+        },
+        "performance": {"bars": 1, "bpm": 120, "notes": [{"bar": 0, "beat": 0, "length_beats": 2, "note": "A3"}]}
+    }))?;
+    let sound = patch.plan(&registry)?.render(&Options::default())?;
+    std::fs::write("tone.wav", wav::to_bytes(sound.rate, &sound.left, &sound.right))?;
+    Ok(())
+}
 ```
 
 ```bash
 autosynth presets
 autosynth modules ladder
+autosynth presets acid > patch.json
 autosynth check patch.json
 autosynth audit patch.json
 autosynth render patch.json out.wav
-autosynth render drums.json out.wav --samples kit   # the WAV files a sampler names
-autosynth variants pulse_bass out --vary 'macro.*' --lock notes
+autosynth variants dub_stab out --vary "macro.*" --lock notes
 ```
 
-`check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. `audit` plays the patch in short probes, lists what is likely wrong with the sound and exits with 2 on a fault ([how](docs/audit.md)). The same patch gives the same samples on the same build and machine.
+A patch with a `sampler` takes `--samples DIR`, the folder of its WAV files.
+
+`check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. `audit` plays the patch in short probes, lists what is likely wrong with the sound and exits with 2 on a fault ([how](https://github.com/sit3kk/autosynth/blob/main/docs/audit.md)). The same patch gives the same samples on the same build and machine.
 
 ## In a browser
 
-[`web/`](web) is a page that renders the presets and your own patches in the browser, and a blind test for two versions of a sound. It is not hosted: [build it](web/README.md) and serve the folder.
+[sit3kk.github.io/autosynth](https://sit3kk.github.io/autosynth/) renders the presets and your own patches in the browser and sends nothing. A link can hold a patch. Its source is in [`web/`](https://github.com/sit3kk/autosynth/tree/main/web).
 
 ## Use with an MCP client
 
-`autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. After the install above, add it to the client's configuration:
+`autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. With uv nothing has to be installed first; add it to the client's configuration, with a folder of yours:
 
 ```json
-{"mcpServers": {"autosynth": {"command": "autosynth", "args": ["mcp", "--out", "/home/me/sounds"]}}}
+{"mcpServers": {"autosynth": {"command": "uvx", "args": ["autosynth-audio", "mcp", "--out", "/home/me/sounds"]}}}
 ```
+
+If it is installed, `"command": "autosynth"` does as well, without `"autosynth-audio"` in `args`. The name in the MCP registry:
+
+`mcp-name: io.github.sit3kk/autosynth`
 
 | Tool | |
 |---|---|
@@ -103,7 +121,7 @@ autosynth variants pulse_bass out --vary 'macro.*' --lock notes
 
 It writes only into the folder of `--out`, `autosynth-out` in the working directory without it, and never replaces a file. Patches come in the call or as the name of a preset. It reads no files, except for the WAV files of `--samples DIR`, when that is given: a patch names them, `list_modules` lists them.
 
-For Claude Code, a plugin adds the server and a [skill](plugins/autosynth/skills/write-patch/SKILL.md) on writing patches. It writes to `autosynth-out` in the project.
+For Claude Code, a plugin adds the server and a [skill](https://github.com/sit3kk/autosynth/blob/main/plugins/autosynth/skills/write-patch/SKILL.md) on writing patches. It needs `autosynth` installed and writes to `autosynth-out` in the project.
 
 ```bash
 claude plugin marketplace add sit3kk/autosynth
@@ -114,16 +132,16 @@ claude plugin install autosynth@autosynth
 
 | | |
 |---|---|
-| [Patch format](docs/format.md) | Instrument, performance, modulation, automation |
-| [Audit](docs/audit.md) | What `audit` plays, its limits and why they are there |
-| [Architecture](docs/architecture.md) | From a patch to a sound, and which file does what |
-| [Custom module](tests/custom_module.rs) | Add a module from outside the crate |
-| [Known issues](docs/known-issues.md) | What to expect and how to work around it |
+| [Patch format](https://github.com/sit3kk/autosynth/blob/main/docs/format.md) | Instrument, performance, modulation, automation |
+| [Audit](https://github.com/sit3kk/autosynth/blob/main/docs/audit.md) | What `audit` plays, its limits and why they are there |
+| [Architecture](https://github.com/sit3kk/autosynth/blob/main/docs/architecture.md) | From a patch to a sound, and which file does what |
+| [Custom module](https://github.com/sit3kk/autosynth/blob/main/tests/custom_module.rs) | Add a module from outside the crate |
+| [Known issues](https://github.com/sit3kk/autosynth/blob/main/docs/known-issues.md) | What to expect and how to work around it |
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md)
+[CONTRIBUTING.md](https://github.com/sit3kk/autosynth/blob/main/CONTRIBUTING.md)
 
 ## Licence
 
-[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+[MIT](https://github.com/sit3kk/autosynth/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/sit3kk/autosynth/blob/main/LICENSE-APACHE), at your option.

@@ -1,14 +1,22 @@
 import { Replaced, presets, render, save, showIssues } from "./engine.js";
+import { groups } from "./groups.js";
 import { open, pack } from "./link.js";
 import { Player } from "./player.js";
+import { bars, peaks } from "./wave.js";
+import { seek } from "./seek.js";
+import { adopt, shapes } from "./shape.js";
+import "./track.js";
 
 const $ = (id) => document.getElementById(id);
 const player = new Player();
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let all = [];
+let chosen; // The id of a preset, or `SHARED`.
 let sound; // {buffer, wav, seconds, name}
 let newPreset = false;
 let wanted = false; // It is to play once there is a sound.
+let held = 0; // Where it was paused, in seconds.
+let drag; // Where the pointer holds the playhead.
 const SHARED = "shared"; // The id of the patch that a link brought.
 const MOST_MACROS = 16; // Over that the engine refuses the patch.
 
@@ -37,63 +45,97 @@ function read() {
 function edit(change) {
   const patch = read();
   if (!patch) return;
-  change(patch);
+  try {
+    if (typed) adopt(patch);
+    change(patch);
+  } catch {
+    return ($("status").textContent = "The patch has nothing there that a slider can change.");
+  }
+  typed = false;
+  const { scrollTop, scrollLeft } = $("patch");
   $("patch").value = pretty(patch);
+  Object.assign($("patch"), { scrollTop, scrollLeft });
   $("copied").textContent = "";
 }
 
 const list = (x) => (Array.isArray(x) ? x : []);
 const number = (x) => (typeof x === "number" ? x : 0);
 const lane = (name) => (l) => l?.target === `macro.${name}`;
+let typed = false; // The text was changed by hand.
 let shown; // The macros that have sliders.
 
-function showMacros(patch) {
-  const { instrument, performance } = patch ?? {};
-  const macros = list(instrument?.macros).filter((m) => typeof m?.name === "string").slice(0, MOST_MACROS);
-  const rows = macros.map((m) => ({
-    name: m.name,
-    help: typeof m.help === "string" ? m.help : "",
-    value: number(performance?.macros?.[m.name] ?? m.default),
-    moved: list(performance?.automation).some(lane(m.name)),
-  }));
-  const key = JSON.stringify(rows.map(({ name, help, moved }) => [name, help, moved]));
+/** A macro as a slider. Moving one that the phrase moves takes it over. */
+const macro = ({ name, help }) => ({
+  name,
+  help: typeof help === "string" ? help : "",
+  min: 0,
+  max: 1,
+  step: 0.01,
+  text: (x) => x.toFixed(2),
+  moves: (p) => list(p.performance?.automation).some(lane(name)),
+  get: (p) => number(p.performance?.macros?.[name] ?? list(p.instrument.macros).find((m) => m.name === name).default),
+  set: ({ performance }, x) => {
+    performance.macros = { ...performance.macros, [name]: x };
+    if (performance.automation) performance.automation = performance.automation.filter((l) => !lane(name)(l));
+  },
+});
+
+/** Sets the sliders to what the patch says. */
+function showSliders(patch) {
+  const named = list(patch?.instrument?.macros).filter((m) => typeof m?.name === "string").slice(0, MOST_MACROS);
+  const key = JSON.stringify(named.map(({ name, help }) => [name, help]));
   if (key !== shown) {
     shown = key;
-    const legend = $("macros").firstElementChild;
-    $("macros").replaceChildren(legend, ...rows.map(slider));
-    $("macros").hidden = !rows.length;
+    $("macros").replaceChildren(...named.map((m) => slider(macro(m))));
   }
-  rows.forEach(({ value, moved }, k) => {
-    $(`macro-${k}`).value = value;
-    $(`value-${k}`).textContent = moved ? "moves" : value.toFixed(2);
-  });
+  for (const row of document.querySelectorAll(".slider")) row.show(patch);
 }
 
-function slider({ name, help, moved }, k) {
-  const row = document.createElement("div");
-  row.className = "macro";
-  const label = Object.assign(document.createElement("label"), { htmlFor: `macro-${k}`, textContent: name });
-  const value = Object.assign(document.createElement("output"), { id: `value-${k}` });
-  value.htmlFor = `macro-${k}`;
+/** The sliders, after the text was changed. */
+function follows(patch) {
+  if (typed) adopt(patch);
+  typed = false;
+  showSliders(patch);
+}
+
+let next = 0;
+
+function slider(of) {
+  const { name, help, step, text, get, set, moves = () => false } = of;
+  const row = Object.assign(document.createElement("div"), { className: "slider" });
+  const id = `slider-${next++}`;
+  const label = Object.assign(document.createElement("label"), { htmlFor: id, textContent: name });
+  const value = Object.assign(document.createElement("output"), { htmlFor: id });
   value.setAttribute("aria-live", "off");
-  const input = Object.assign(document.createElement("input"), {
-    id: `macro-${k}`,
-    type: "range",
-    min: 0,
-    max: 1,
-    step: 0.01,
-    disabled: moved,
-  });
-  const about = Object.assign(document.createElement("p"), { id: `help-${k}` });
-  about.textContent = [help, moved && "the phrase moves it"].filter(Boolean).join("; ");
+  const input = Object.assign(document.createElement("input"), { id, type: "range", step });
+  const about = Object.assign(document.createElement("p"), { id: `${id}-help`, textContent: help });
   input.setAttribute("aria-describedby", about.id);
-  const set = (patch) => {
-    patch.performance ??= {};
-    patch.performance.macros = { ...patch.performance.macros, [name]: Number(input.value) };
+  const say = (words) => {
+    const { min, max } = of;
+    value.textContent = words;
+    input.setAttribute("aria-valuetext", words);
+    // The part of its line that is lit: from the middle, where there is one.
+    const at = (input.value - min) / (max - min);
+    const zero = min < 0 ? 0.5 : 0;
+    input.style.setProperty("--from", Math.min(at, zero));
+    input.style.setProperty("--to", Math.max(at, zero));
+  };
+  row.show = (patch) => {
+    try {
+      Object.assign(input, { min: of.min, max: of.max });
+      input.value = get(patch);
+      say(moves(patch) ? "Moving" : text(Number(input.value)));
+      input.disabled = false;
+    } catch {
+      input.disabled = true; // The text holds no such patch.
+    }
   };
   input.oninput = () => {
-    value.textContent = Number(input.value).toFixed(2);
-    edit(set);
+    say(text(Number(input.value)));
+    edit((patch) => {
+      patch.performance ??= {};
+      set(patch, Number(input.value));
+    });
   };
   // The keys let go of a slider at every step.
   input.onchange = () => {
@@ -101,19 +143,6 @@ function slider({ name, help, moved }, k) {
     soon = setTimeout(update, 200);
   };
   row.append(label, value, input, about);
-  if (moved) {
-    const hold = Object.assign(document.createElement("button"), { type: "button", textContent: "Set by hand" });
-    hold.setAttribute("aria-label", `Set ${name} by hand`);
-    hold.onclick = () => {
-      edit((patch) => {
-        set(patch);
-        patch.performance.automation = patch.performance.automation.filter((l) => !lane(name)(l));
-      });
-      update();
-      $(`macro-${k}`)?.focus();
-    };
-    row.append(hold);
-  }
   return row;
 }
 
@@ -136,27 +165,29 @@ function busy(on) {
 /** Renders the text. `wrong` is what to say of the link that led here. */
 async function update(wrong) {
   clearTimeout(soon);
-  showMacros(read());
-  const name = $("preset").value;
+  const patch = read();
+  if (patch !== undefined) follows(patch);
+  const name = chosen;
   const start = performance.now();
   busy(true);
   $("refusal").replaceChildren();
-  if (wrong) showIssues($("refusal"), wrong);
+  if (wrong) $("status").textContent = wrong;
   try {
     const x = await render($("patch").value);
     if (x.issues) return refused("The patch was refused", x.issues);
     const took = (performance.now() - start) / 1000;
     sound = { buffer: Player.buffer(x), wav: x.wav, seconds: x.seconds, name };
     busy(false);
-    const db = (v, unit) => (v === null ? "silent" : `${v.toFixed(1)} ${unit}`);
-    $("status").textContent =
-      `Rendered ${x.seconds.toFixed(1)} s of sound in ${took.toFixed(1)} s. ` +
-      `Loudness ${x.loudness_lufs === null ? "not measured" : db(x.loudness_lufs, "LUFS")}, peak ${db(x.peak_dbfs, "dBFS")}.`;
+    const fact = (id, v, unit, none) => ($(id).textContent = v === null ? none : `${v.toFixed(1)} ${unit}`);
+    fact("length", x.seconds, "s");
+    fact("loudness", x.loudness_lufs, "LUFS", "–");
+    fact("peak", x.peak_dbfs, "dBFS", "silent");
+    $("status").textContent = wrong ?? `Rendered in ${took.toFixed(1)} s`;
     $("notices").replaceChildren(
       ...x.notices.map((n) => Object.assign(document.createElement("li"), { textContent: n })),
     );
     if (newPreset) $("loop").checked = x.loop;
-    if (player.playing || wanted) play(newPreset ? 0 : player.at);
+    if (player.playing || wanted) play(newPreset ? 0 : here());
     newPreset = false;
     draw();
   } catch (e) {
@@ -166,6 +197,7 @@ async function update(wrong) {
 }
 
 function refused(title, issues) {
+  if (!sound) for (const id of ["length", "loudness", "peak"]) $(id).textContent = "–";
   wanted = false;
   busy(false);
   $("status").textContent = sound ? "You still hear the last sound that rendered." : "There is no sound yet.";
@@ -174,8 +206,20 @@ function refused(title, issues) {
   showPlaying();
 }
 
-function play(at = 0) {
+/** Where it plays or is paused. */
+const here = () => (player.playing ? player.at : held);
+
+function pause() {
+  held = here();
   wanted = false;
+  player.stop();
+  showPlaying();
+}
+
+function play(at = held) {
+  wanted = false;
+  dispatchEvent(new CustomEvent("sounds", { detail: "preset" }));
+  held = 0;
   player.play(sound.buffer, { loop: $("loop").checked, at: at < sound.seconds ? at : 0 });
   showPlaying();
   cancelAnimationFrame(frame);
@@ -184,8 +228,17 @@ function play(at = 0) {
 }
 
 function showPlaying() {
-  $("play").textContent = player.playing || wanted ? "Stop" : "Play";
-  $("head").hidden = !player.playing;
+  const on = player.playing || wanted;
+  $("play").setAttribute("aria-label", on ? "Pause" : "Play");
+  $("play").querySelector("use").setAttribute("href", on ? "#i-pause" : "#i-play");
+  showHead();
+  mark();
+}
+
+function showHead() {
+  const at = drag ?? here();
+  $("head").hidden = !sound || !(player.playing || at);
+  if (sound) $("head").style.left = `${100 * Math.min(1, (still.matches && drag === undefined ? Math.floor(at) : at) / sound.seconds)}%`;
 }
 
 let frame;
@@ -193,63 +246,73 @@ let tick;
 
 function move() {
   if (!player.playing) return;
-  const at = still.matches ? Math.floor(player.at) : player.at;
-  $("head").style.left = `${(100 * at) / sound.seconds}%`;
+  showHead();
   if (still.matches) tick = setTimeout(move, 1000);
   else frame = requestAnimationFrame(move);
 }
 
-/** The peaks of the sound over its time. */
+/** The peaks of the sound over its time, in bars. Without a sound the last one stays, dimmed. */
 function draw() {
   const canvas = $("wave");
-  const width = (canvas.width = canvas.clientWidth * devicePixelRatio);
-  const height = (canvas.height = canvas.clientHeight * devicePixelRatio);
-  if (!sound || !width) return;
-  const g = canvas.getContext("2d");
-  g.fillStyle = getComputedStyle(canvas).color;
-  const sides = [sound.buffer.getChannelData(0), sound.buffer.getChannelData(1)];
-  const step = sides[0].length / width;
-  for (let x = 0; x < width; x++) {
-    let low = 0;
-    let high = 0;
-    for (const side of sides) {
-      for (let i = Math.floor(x * step); i < (x + 1) * step && i < side.length; i++) {
-        if (side[i] < low) low = side[i];
-        if (side[i] > high) high = side[i];
-      }
-    }
-    const top = ((1 - Math.min(high, 1)) * height) / 2;
-    const bottom = ((1 - Math.max(low, -1)) * height) / 2;
-    g.fillRect(x, top, 1, Math.max(bottom - top, 1));
-  }
+  for (const x of [canvas, $("facts")]) x.classList.toggle("old", !sound);
+  $("seek").setAttribute("aria-disabled", !sound);
+  showHead();
+  if (!sound || !canvas.clientWidth) return;
+  bars(canvas, peaks(sound.buffer, canvas.clientWidth), "#62d9e6", "#7fe0a4", "#b7d65c");
+}
+
+/** With a capital, for a text that stands alone. */
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+/** Room for the longest text about a preset, so that a choice moves nothing. */
+function reserve() {
+  const about = $("about");
+  const probe = Object.assign(document.createElement("p"), { className: "about" });
+  Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: `${about.clientWidth}px` });
+  about.after(probe);
+  const heights = all.map((p) => {
+    probe.textContent = p.about;
+    return probe.offsetHeight;
+  });
+  probe.remove();
+  about.style.minHeight = `${Math.max(0, ...heights)}px`;
 }
 
 function choose(wrong) {
   $("copied").textContent = "";
-  const { about, patch } = all.find((p) => p.id === $("preset").value);
-  $("about").textContent = about.replaceAll("`", "");
+  $("name").textContent = titled(chosen);
+  $("preset").setAttribute("aria-label", `Preset: ${titled(chosen)}`);
+  const { about, patch } = all.find((p) => p.id === chosen);
+  $("about").textContent = capital(about.replaceAll("`", ""));
   $("patch").value = pretty(patch);
+  typed = true;
   newPreset = true;
   // What is there belongs to the preset before.
   wanted ||= player.playing;
   player.stop();
   sound = undefined;
+  held = 0;
   draw();
   showPlaying();
-  for (const id of ["preset", "render", "save", "link", "reset"]) $(id).disabled = false;
+  for (const id of ["preset", "previous", "next", "render", "save", "link", "reset"]) $(id).disabled = false;
   return update(wrong);
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const address = (hash) => history.replaceState(null, "", hash);
+let loaded; // The address of what is in the editor.
+
+function address(hash) {
+  history.replaceState(null, "", hash);
+  loaded = hash;
+}
 
 /** Puts a link to the patch in the address and on the clipboard. */
 async function copyLink() {
   $("copied").textContent = "";
   const before = location.hash;
   const text = $("patch").value;
-  const id = $("preset").value;
+  const id = chosen;
   const patch = read();
   if (patch === undefined) return ($("copied").textContent = "There is no link: the text is not JSON.");
   try {
@@ -286,30 +349,124 @@ async function follow() {
     }
     if (location.hash !== hash) return; // Another choice came meanwhile.
     if (patch) {
-      all = [...all.filter((p) => p.id !== SHARED), { id: SHARED, about: "The patch of the link.", patch, hash }];
-      if (!$("preset").namedItem(SHARED)) {
-        const option = new Option("from the link", SHARED);
-        option.id = SHARED;
-        $("preset").prepend(option);
-      }
+      all = [{ id: SHARED, about: "The patch of the link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
       id = SHARED;
     }
   }
-  $("preset").value = id;
+  chosen = id;
+  loaded = hash;
   await choose(wrong);
 }
 
 /** Starts what is chosen from its beginning, with the address that belongs to it. */
 function anew() {
-  const { id, hash } = all.find((p) => p.id === $("preset").value);
+  const { id, hash } = all.find((p) => p.id === chosen);
   address(hash ?? `#preset=${id}`);
   choose();
 }
 
+function step(by) {
+  const at = all.findIndex((p) => p.id === chosen);
+  chosen = all[(at + by + all.length) % all.length].id;
+  anew();
+}
+
+const titled = (id) => (id === SHARED ? "From the link" : capital(id.replaceAll("_", " ")));
+
+/** The kinds, and what is of each. What `groups.js` does not name comes last. */
+function kinds() {
+  const known = new Set([SHARED, ...Object.values(groups).flat()]);
+  const rest = all.filter((p) => !known.has(p.id)).map((p) => p.id);
+  return Object.entries({ Link: [SHARED], ...groups, Other: rest })
+    .map(([name, ids]) => [name, ids.filter((id) => all.some((p) => p.id === id))])
+    .filter(([, ids]) => ids.length);
+}
+
+/** Fills the list of presets with one kind, or with that of the chosen one. */
+function browse(kind) {
+  const every = kinds();
+  const [name, ids] = every.find(([k, x]) => (kind ? k === kind : x.includes(chosen)));
+  const button = (textContent, onclick) => Object.assign(document.createElement("button"), { type: "button", textContent, onclick });
+  $("groups").replaceChildren(
+    ...every.map(([k]) => {
+      const b = button(k, () => {
+        browse(k);
+        $("groups").querySelector("[aria-pressed=true]").focus();
+      });
+      b.setAttribute("aria-pressed", k === name);
+      return b;
+    }),
+  );
+  $("presets").replaceChildren(
+    ...ids.map((id) => {
+      const b = button(titled(id), () => hear(id));
+      b.dataset.id = id;
+      return b;
+    }),
+  );
+  $("presets").scrollTop = 0;
+  mark();
+}
+
+/** Shows in the list what is chosen, and whether it plays. */
+function mark() {
+  for (const b of $("presets").children) {
+    const on = b.dataset.id === chosen;
+    b.setAttribute("aria-current", on);
+    const plays = on && (player.playing || wanted);
+    b.classList.toggle("on", plays);
+    b.setAttribute("aria-label", b.textContent + (plays ? ", playing" : ""));
+  }
+}
+
+/** Plays a preset of the list, or pauses it. */
+function hear(id) {
+  if (id === chosen) return $("play").click();
+  chosen = id;
+  player.wake();
+  wanted = true;
+  anew();
+}
+
+/** Puts the list under the name. */
+function place() {
+  const { left, bottom } = $("preset").getBoundingClientRect();
+  Object.assign($("browser").style, { left: `${left + scrollX}px`, top: `${bottom + scrollY + 4}px` });
+}
+
 player.onend = showPlaying;
-$("preset").onchange = anew;
+player.onbreak = () => player.playing && pause();
+addEventListener("sounds", (e) => e.detail !== "preset" && pause());
+seek($("seek"), {
+  length: () => sound?.seconds ?? 0,
+  at: here,
+  go: (at) => sound && play(Math.min(at, sound.seconds - 0.05)),
+  show: (at) => {
+    drag = at;
+    if (sound) showHead();
+  },
+});
+$("previous").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("browser").addEventListener("beforetoggle", (e) => {
+  if (e.newState !== "open") return;
+  browse();
+  place();
+});
+$("browser").onkeydown = (e) => {
+  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!by) return;
+  e.preventDefault();
+  const row = [...e.target.parentElement.children];
+  row[(row.indexOf(e.target) + by + row.length) % row.length].focus();
+};
 $("reset").onclick = anew;
-$("patch").oninput = () => ($("copied").textContent = "");
+$("patch").oninput = () => {
+  $("copied").textContent = "";
+  typed = true;
+  const patch = read();
+  if (patch !== undefined) follows(patch);
+};
 $("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -319,9 +476,7 @@ $("patch").onkeydown = (e) => {
 };
 $("play").onclick = () => {
   if (player.playing || wanted) {
-    wanted = false;
-    player.stop();
-    showPlaying();
+    pause();
   } else if (sound) {
     play();
   } else {
@@ -333,14 +488,21 @@ $("play").onclick = () => {
 $("loop").onchange = () => (player.loop = $("loop").checked);
 $("wav").onclick = () => save(`${sound.name}.wav`, sound.wav, "audio/wav");
 $("link").onclick = copyLink;
-$("save").onclick = () => save(`${$("preset").value}.json`, $("patch").value, "application/json");
-new ResizeObserver(draw).observe($("wave"));
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+$("save").onclick = () => save(`${chosen}.json`, $("patch").value, "application/json");
+new ResizeObserver(() => {
+  draw();
+  reserve();
+  place();
+}).observe($("wave"));
 
+$("shape").append(...shapes.map(slider));
 try {
   all = await presets();
-  $("preset").append(...all.map(({ id }) => new Option(id.replaceAll("_", " "), id)));
-  window.onhashchange = follow;
+  const order = kinds().flatMap(([, ids]) => ids);
+  all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  reserve();
+  // Another place on the page, or the way back from it, changes no sound.
+  window.onhashchange = () => /^#(preset|patch)=/.test(location.hash) && location.hash !== loaded && follow();
   await follow();
 } catch (e) {
   $("status").textContent = "The engine did not load.";

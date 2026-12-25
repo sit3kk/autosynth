@@ -151,6 +151,20 @@ impl Patch {
                 }],
             });
         }
+        const FIELDS: [&str; 2] = ["instrument", "performance"];
+        let unknown = v.as_object().into_iter().flatten();
+        let unknown: Vec<_> = unknown
+            .filter(|(k, _)| !FIELDS.contains(&k.as_str()))
+            .take(Rejected::MOST)
+            .map(|(k, _)| Issue {
+                path: k.chars().take(64).collect(),
+                problem: "unknown field".into(),
+                allowed: Some(FIELDS.join(", ")),
+            })
+            .collect();
+        if !unknown.is_empty() {
+            return Err(Rejected { issues: unknown });
+        }
         let get = |k: &str| {
             v.get(k)
                 .ok_or_else(|| Rejected::one(k, format!("missing field `{k}`")))

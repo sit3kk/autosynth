@@ -2,6 +2,15 @@ import { RATE } from "./engine.js";
 
 const FADE = 0.01;
 
+/** A context whose sound an iPhone does not mute with its silent switch.
+    `onbreak` is called when the system stops it, as for a call. */
+export function newContext(onbreak) {
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  const context = new AudioContext({ sampleRate: RATE });
+  context.onstatechange = () => context.state !== "running" && onbreak();
+  return context;
+}
+
 /** Plays one buffer at a time; the next one fades in over it. */
 export class Player {
   #context;
@@ -9,6 +18,9 @@ export class Player {
 
   /** Called when a sound that is not looped comes to its end. */
   onend = () => {};
+
+  /** Called when the system stops the sound. */
+  onbreak = () => {};
 
   static buffer({ left, right }) {
     const b = new AudioBuffer({ numberOfChannels: 2, length: left.length, sampleRate: RATE });
@@ -39,17 +51,17 @@ export class Player {
 
   /** Call it from a press: a browser gives no sound before one. */
   wake() {
-    this.#context ??= new AudioContext({ sampleRate: RATE });
+    this.#context ??= newContext(() => this.onbreak());
     this.#context.resume();
   }
 
-  play(buffer, { loop = false, gain = 1, at = 0 } = {}) {
+  play(buffer, { loop = false, at = 0 } = {}) {
     this.wake();
     this.stop();
     const now = this.#context.currentTime;
     const source = new AudioBufferSourceNode(this.#context, { buffer, loop });
-    const level = new GainNode(this.#context, { gain: at ? 0 : gain });
-    if (at) level.gain.setValueAtTime(0, now).linearRampToValueAtTime(gain, now + FADE);
+    const level = new GainNode(this.#context, { gain: at ? 0 : 1 });
+    if (at) level.gain.setValueAtTime(0, now).linearRampToValueAtTime(1, now + FADE);
     source.connect(level).connect(this.#context.destination);
     source.start(now, at);
     const playing = { source, level, start: now - at };

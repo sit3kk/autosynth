@@ -2,7 +2,7 @@
 
 The MCP server of `autosynth mcp` for a Cloudflare Worker, for clients that take the address of a server instead of a program. It has the same tools, from [`src/mcp.rs`](../src/mcp.rs). A render gives links to an MP3 and a WAV file, and a client that shows [MCP Apps](https://modelcontextprotocol.io/extensions/apps) gets a player.
 
-It is not hosted yet.
+It is not hosted yet. On your own machine `uvx autosynth-audio mcp --out DIR` has the same tools without the limits below.
 
 ## How it works
 

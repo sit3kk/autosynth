@@ -104,7 +104,7 @@ pub struct Measures {
     pub attacks_per_second: f64,
     /// Left against right.
     pub stereo: Stereo,
-    /// The constant part of the signal, dBFS; none under -90.
+    /// The constant part of the side that has more of it, dBFS; none under -90.
     pub dc_dbfs: Option<f64>,
     /// The mean level in each of up to 16 equal parts of the time, dBFS.
     pub level_over_time_db: Vec<Option<f64>>,
@@ -175,7 +175,7 @@ pub fn loudness(s: &Sound) -> Option<f64> {
     let rate = f64::from(s.rate);
     let step = (rate * 0.1).round() as usize;
     let n = s.left.len().min(s.right.len());
-    let steps = n / step;
+    let steps = n.checked_div(step).unwrap_or(0);
     if steps < 4 {
         return None;
     }
@@ -305,13 +305,15 @@ pub fn measure(s: &Sound) -> Measures {
     let n = s.left.len().min(s.right.len());
     let (l, r) = (&s.left[..n], &s.right[..n]);
     let count = n.max(1) as f64;
-    let (mut ll, mut rr, mut lr, mut peak, mut dc) = (0.0, 0.0, 0.0, 0.0f64, 0.0);
+    let (mut ll, mut rr, mut lr, mut peak) = (0.0, 0.0, 0.0, 0.0f64);
+    let mut dc = [0.0f64; 2];
     for (l, r) in l.iter().zip(r) {
         let (l, r) = (f64::from(*l), f64::from(*r));
         ll += l * l;
         rr += r * r;
         lr += l * r;
-        dc += 0.5 * (l + r);
+        dc[0] += l;
+        dc[1] += r;
         peak = peak.max(l.abs()).max(r.abs());
     }
     let mean = 0.5 * (ll + rr) / count;
@@ -327,7 +329,7 @@ pub fn measure(s: &Sound) -> Measures {
         )
     };
     Measures {
-        seconds: round(count / f64::from(s.rate), 3),
+        seconds: round(count / f64::from(s.rate.max(1)), 3),
         peak_dbfs: power_db(peak * peak),
         loudness_lufs: loudness(s),
         crest_db: sound.then(|| round(10.0 * (peak * peak / mean).log10(), 1)),
@@ -349,7 +351,7 @@ pub fn measure(s: &Sound) -> Measures {
             mono_loss_db: sound
                 .then(|| round((-10.0 * (mid / count / mean).max(1e-9).log10()).max(0.0), 1)),
         },
-        dc_dbfs: power_db((dc / count).powi(2)),
+        dc_dbfs: power_db((dc[0].abs().max(dc[1].abs()) / count).powi(2)),
         level_over_time_db: (0..parts)
             .map(|k| {
                 let (a, b) = span(k);

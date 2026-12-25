@@ -754,9 +754,7 @@ fn named(s: &str) -> Option<i32> {
         _ => (0, rest),
     };
     let oct: i32 = oct.parse().ok()?;
-    (-1..=9)
-        .contains(&oct)
-        .then_some(12 * (oct + 1) + base + acc)
+    (-1..=9).contains(&oct).then(|| 12 * (oct + 1) + base + acc)
 }
 
 /// The frequency of a MIDI number, A4 (69) at 440 Hz.

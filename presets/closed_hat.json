@@ -1,0 +1,153 @@
+{
+  "about": "a tight hat: six pulse waves that share no pitch, cut down to their top and shut within a blink; a harder hit brings out the tip of the stick",
+  "instrument": {
+    "format": 1,
+    "name": "Closed hat",
+    "voice": {"polyphony": 4},
+    "voice_nodes": [
+      {"id": "p1", "type": "osc", "params": {"wave": "pulse", "ratio": 1, "width": 0.5}},
+      {"id": "p2", "type": "osc", "params": {"wave": "pulse", "ratio": 1.37, "width": 0.47}},
+      {"id": "p3", "type": "osc", "params": {"wave": "pulse", "ratio": 1.58, "width": 0.44}},
+      {"id": "p4", "type": "osc", "params": {"wave": "pulse", "ratio": 1.93, "width": 0.41}},
+      {"id": "p5", "type": "osc", "params": {"wave": "pulse", "ratio": 2.31, "width": 0.38}},
+      {"id": "p6", "type": "osc", "params": {"wave": "pulse", "ratio": 2.76, "width": 0.35}},
+      {"id": "grit", "type": "noise", "params": {"color": "white", "stereo": true}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 0.8, "sustain": 0, "curve": 0.6}},
+      {"id": "tick", "type": "adsr", "params": {"attack_ms": 0.1, "decay_ms": 5, "sustain": 0, "release_ms": 5}},
+      {"id": "metal", "type": "amp", "inputs": {"in": ["p1", "p2", "p3", "p4", "p5", "p6"]}, "params": {"velocity": 0}},
+      {"id": "nib", "type": "noise", "params": {"color": "white"}},
+      {
+        "id": "hiss",
+        "type": "amp",
+        "inputs": {"in": ["grit", {"from": "nib", "gain_db": -5}]},
+        "params": {"velocity": 0}
+      },
+      {
+        "id": "thin",
+        "type": "filter",
+        "inputs": {"in": ["metal", "hiss"]},
+        "params": {"mode": "highpass", "slope": "24", "resonance": 0.15}
+      },
+      {"id": "body", "type": "amp", "inputs": {"in": "thin", "gain": "env"}, "params": {"velocity": 0.6}},
+      {
+        "id": "chip",
+        "type": "filter",
+        "inputs": {"in": "nib"},
+        "params": {"mode": "bandpass", "cutoff_hz": 3200, "resonance": 0.3}
+      },
+      {"id": "tip", "type": "amp", "inputs": {"in": "chip", "gain": "tick"}, "params": {"velocity": 0.9}},
+      {"id": "out", "type": "amp", "inputs": {"in": ["body", "tip"]}, "params": {"velocity": 0.35}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {"id": "eq", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 600}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "eq"}, "params": {"level_db": -4.8}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 60}}
+    ],
+    "out": "lim",
+    "modulation": [{"from": "note.velocity", "to": "thin.cutoff_hz", "amount": -0.25}],
+    "macros": [
+      {
+        "name": "Metal",
+        "help": "hiss to ringing metal",
+        "default": 0.7,
+        "maps": [
+          {"to": "metal.level_db", "min": -26, "max": -2, "curve": 0.6},
+          {"to": "hiss.level_db", "min": 2, "max": -26, "curve": 2.4}
+        ]
+      },
+      {
+        "name": "Length",
+        "help": "a tick to half open",
+        "default": 0.35,
+        "maps": [
+          {"to": "env.decay_ms", "min": 18, "max": 190, "curve": 1.5},
+          {"to": "env.release_ms", "min": 18, "max": 190, "curve": 1.5}
+        ]
+      },
+      {
+        "name": "Light",
+        "help": "full to thin",
+        "default": 0.45,
+        "maps": [{"to": "thin.cutoff_hz", "min": 3200, "max": 10500}, {"to": "body.level_db", "min": 0, "max": 3}]
+      },
+      {
+        "name": "Tip",
+        "help": "faint to a hard stick",
+        "default": 0.4,
+        "maps": [{"to": "tip.level_db", "min": -7, "max": 8}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 126,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.12, "note": "A4", "velocity": 0.9},
+      {"bar": 0, "beat": 0.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.12, "note": "A4", "velocity": 0.4},
+      {"bar": 0, "beat": 1, "length_beats": 0.12, "note": "A4", "velocity": 0.8},
+      {"bar": 0, "beat": 1.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.12, "note": "A4", "velocity": 0.5},
+      {"bar": 0, "beat": 2, "length_beats": 0.12, "note": "A4", "velocity": 0.9},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.12, "note": "A4", "velocity": 0.4},
+      {"bar": 0, "beat": 3, "length_beats": 0.12, "note": "A4", "velocity": 0.8},
+      {"bar": 0, "beat": 3.25, "length_beats": 0.12, "note": "A4", "velocity": 0.5},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 0, "beat": 3.75, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 1, "beat": 0, "length_beats": 0.12, "note": "A4", "velocity": 0.9},
+      {"bar": 1, "beat": 0.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.12, "note": "A4", "velocity": 0.4},
+      {"bar": 1, "beat": 1, "length_beats": 0.12, "note": "A4", "velocity": 0.8},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.12, "note": "A4", "velocity": 0.5},
+      {"bar": 1, "beat": 2, "length_beats": 0.12, "note": "A4", "velocity": 0.9},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.12, "note": "A4", "velocity": 0.4},
+      {"bar": 1, "beat": 3, "length_beats": 0.12, "note": "A4", "velocity": 0.8},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.12, "note": "A4", "velocity": 0.5},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.12, "note": "A4", "velocity": 1.0},
+      {"bar": 1, "beat": 3.75, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 2, "beat": 0, "length_beats": 0.12, "note": "A4", "velocity": 0.9},
+      {"bar": 2, "beat": 0.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.12, "note": "A4", "velocity": 0.4},
+      {"bar": 2, "beat": 1, "length_beats": 0.12, "note": "A4", "velocity": 0.8},
+      {"bar": 2, "beat": 1.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.12, "note": "A4", "velocity": 0.5},
+      {"bar": 2, "beat": 2, "length_beats": 0.12, "note": "A4", "velocity": 0.9},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.12, "note": "A4", "velocity": 0.4},
+      {"bar": 2, "beat": 3, "length_beats": 0.12, "note": "A4", "velocity": 0.8},
+      {"bar": 2, "beat": 3.25, "length_beats": 0.12, "note": "A4", "velocity": 0.5},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 2, "beat": 3.75, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 3, "beat": 0, "length_beats": 0.12, "note": "A4", "velocity": 0.9},
+      {"bar": 3, "beat": 0.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.12, "note": "A4", "velocity": 0.4},
+      {"bar": 3, "beat": 1, "length_beats": 0.12, "note": "A4", "velocity": 0.8},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.12, "note": "A4", "velocity": 0.3},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 3, "beat": 1.75, "length_beats": 0.12, "note": "A4", "velocity": 0.5},
+      {"bar": 3, "beat": 2, "length_beats": 0.12, "note": "A4", "velocity": 0.9},
+      {"bar": 3, "beat": 2.25, "length_beats": 0.12, "note": "A4", "velocity": 0.4},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 3, "beat": 2.75, "length_beats": 0.12, "note": "A4", "velocity": 0.6},
+      {"bar": 3, "beat": 3, "length_beats": 0.12, "note": "A4", "velocity": 0.8},
+      {"bar": 3, "beat": 3.25, "length_beats": 0.12, "note": "A4", "velocity": 1.0},
+      {"bar": 3, "beat": 3.5, "length_beats": 0.12, "note": "A4", "velocity": 0.7},
+      {"bar": 3, "beat": 3.75, "length_beats": 0.12, "note": "A4", "velocity": 1.0}
+    ]
+  }
+}

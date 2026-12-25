@@ -68,6 +68,16 @@ presets!(
     "metal_percussion",
     "deep_kick",
     "handclap_snare",
+    "closed_hat",
+    "open_hat",
+    "ride_cymbal",
+    "shaker",
+    "side_stick",
+    "hand_claps",
+    "noise_snare",
+    "round_tom",
+    "talking_drum",
+    "cowbell",
     "riser",
 );
 

@@ -161,6 +161,8 @@ fn every_kind_of_mistake_names_its_place() {
         "instrument.format",
         "1",
     );
+    wrong(|p| p["format"] = json!(1), "format", "unknown field");
+    wrong(|p| p["gain_db"] = json!(-6), "gain_db", "unknown field");
     wrong(
         |p| p["instrument"]["colour"] = json!(2),
         "instrument.colour",
@@ -427,6 +429,8 @@ fn hostile_json_is_refused_and_never_panics() {
         json!(true),
         json!("../../etc/passwd"),
         json!(4294967296u64),
+        json!("C2147483647"),
+        json!("Bb-2147483648"),
     ];
     fn paths(v: &Value, at: String, out: &mut Vec<String>) {
         match v {

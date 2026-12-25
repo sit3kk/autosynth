@@ -1,0 +1,132 @@
+{
+  "about": "a drum held under the arm: a curved stick taps it and the arm squeezes its cords, so every stroke bends up and sinks back towards its note, a hard one furthest",
+  "instrument": {
+    "format": 1,
+    "name": "Talking drum",
+    "voice": {"polyphony": 6},
+    "voice_nodes": [
+      {"id": "squeeze", "type": "adsr", "params": {"sustain": 0, "release_ms": 190, "curve": 0.4}},
+      {"id": "s1", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "s2", "type": "osc", "params": {"wave": "sine", "ratio": 2.27}},
+      {"id": "s3", "type": "osc", "params": {"wave": "sine", "ratio": 3.18}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1.5, "sustain": 0, "curve": 0.7}},
+      {"id": "over", "type": "adsr", "params": {"attack_ms": 1.2, "decay_ms": 70, "sustain": 0, "release_ms": 70}},
+      {
+        "id": "tick",
+        "type": "adsr",
+        "params": {"attack_ms": 1.5, "decay_ms": 20, "sustain": 0, "release_ms": 20, "curve": 0.6}
+      },
+      {"id": "grit", "type": "noise", "params": {"color": "white"}},
+      {"id": "skin", "type": "amp", "inputs": {"in": "s1", "gain": "env"}, "params": {"velocity": 0.5}},
+      {
+        "id": "head",
+        "type": "amp",
+        "inputs": {"in": ["s2", {"from": "s3", "gain_db": -5}], "gain": "over"},
+        "params": {"velocity": 0.8}
+      },
+      {
+        "id": "chip",
+        "type": "filter",
+        "inputs": {"in": "grit"},
+        "params": {"mode": "bandpass", "cutoff_hz": 1900, "resonance": 0.3}
+      },
+      {"id": "tap", "type": "amp", "inputs": {"in": "chip", "gain": "tick"}, "params": {"velocity": 0.9}},
+      {
+        "id": "push",
+        "type": "drive",
+        "inputs": {"in": ["skin", "head", "tap"]},
+        "params": {"shape": "tube", "drive_db": 3}
+      },
+      {"id": "out", "type": "amp", "inputs": {"in": "push"}, "params": {"velocity": 0.5}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "booth",
+        "type": "room",
+        "inputs": {"in": "voices"},
+        "params": {
+          "width_m": 4,
+          "depth_m": 5,
+          "height_m": 2.7,
+          "source_x": 0.5,
+          "spacing_m": 0.6,
+          "absorb_low": 0.5,
+          "absorb_mid": 0.3,
+          "absorb_high": 0.35,
+          "mix": 0.14
+        }
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "booth"}, "params": {"level_db": -3.1}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 60}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "squeeze", "to": "s1.tune_st", "amount": 7, "via": "note.velocity"},
+      {"from": "squeeze", "to": "s2.tune_st", "amount": 7, "via": "note.velocity"},
+      {"from": "squeeze", "to": "s3.tune_st", "amount": 7, "via": "note.velocity"}
+    ],
+    "macros": [
+      {
+        "name": "Bend",
+        "help": "quick to slow",
+        "default": 0.8,
+        "maps": [{"to": "squeeze.attack_ms", "min": 25, "max": 80.6226}, {"to": "squeeze.decay_ms", "min": 80, "max": 183.303}]
+      },
+      {
+        "name": "Head",
+        "help": "round to a sharp skin",
+        "default": 0.45,
+        "maps": [{"to": "head.level_db", "min": -16, "max": 4}]
+      },
+      {
+        "name": "Tap",
+        "help": "finger to a hard stick",
+        "default": 0.45,
+        "maps": [{"to": "tap.level_db", "min": 1, "max": 15}]
+      },
+      {
+        "name": "Length",
+        "help": "damped to open",
+        "default": 0.5,
+        "maps": [
+          {"to": "env.decay_ms", "min": 90, "max": 1100, "curve": 1.5},
+          {"to": "env.release_ms", "min": 90, "max": 1100, "curve": 1.5}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "beats": 18,
+    "bpm": 108,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.4, "note": "D3", "velocity": 0.9},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.2, "note": "D3", "velocity": 0.4},
+      {"bar": 0, "beat": 1, "length_beats": 0.3, "note": "A2", "velocity": 0.6},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.6, "note": "F3", "velocity": 0.95},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.2, "note": "D3", "velocity": 0.45},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.2, "note": "D3", "velocity": 0.6},
+      {"bar": 0, "beat": 3, "length_beats": 0.7, "note": "A3", "velocity": 0.9},
+      {"bar": 1, "beat": 0, "length_beats": 0.4, "note": "D3", "velocity": 0.9},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.2, "note": "C3", "velocity": 0.5},
+      {"bar": 1, "beat": 1, "length_beats": 0.3, "note": "A2", "velocity": 0.65},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.8, "note": "G3", "velocity": 1},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.2, "note": "F3", "velocity": 0.5},
+      {"bar": 1, "beat": 3, "length_beats": 0.6, "note": "D3", "velocity": 0.85},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "D3", "velocity": 0.9},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.2, "note": "D3", "velocity": 0.4},
+      {"bar": 2, "beat": 1, "length_beats": 0.3, "note": "A2", "velocity": 0.6},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.6, "note": "F3", "velocity": 0.95},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.2, "note": "D3", "velocity": 0.45},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.2, "note": "D3", "velocity": 0.6},
+      {"bar": 2, "beat": 3, "length_beats": 0.7, "note": "A3", "velocity": 0.9},
+      {"bar": 3, "beat": 0, "length_beats": 0.2, "note": "A2", "velocity": 0.6},
+      {"bar": 3, "beat": 0.25, "length_beats": 0.2, "note": "A2", "velocity": 0.4},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.3, "note": "C3", "velocity": 0.7},
+      {"bar": 3, "beat": 1, "length_beats": 0.3, "note": "D3", "velocity": 0.8},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.8, "note": "A3", "velocity": 1},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.8, "note": "D3", "velocity": 0.9}
+    ]
+  }
+}
