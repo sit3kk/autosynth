@@ -519,3 +519,62 @@ fn notes_stay_together_over_two_minutes_of_jumps() {
         }
     }
 }
+
+/// Plays the length of each block it is given, against 32, or 1.
+struct Blocks(bool);
+
+impl Module for Blocks {
+    fn run(&mut self, io: &mut Io) {
+        let x = if self.0 { io.n as f64 / 32.0 } else { 1.0 };
+        io.out.l[..io.n].fill(x);
+    }
+}
+
+#[test]
+fn a_voice_that_rings_past_the_end_stops_with_the_file() {
+    let play = |blocks: bool, window: Option<(f64, f64)>| {
+        let mut r = Registry::standard();
+        r.register(ModuleDef {
+            id: "blocks",
+            group: "test",
+            summary: "the length of a block",
+            ends: Ends::At(|_, held| held + 1.0),
+            make: if blocks {
+                |_| Box::new(Blocks(true))
+            } else {
+                |_| Box::new(Blocks(false))
+            },
+            ..ModuleDef::blank()
+        })
+        .unwrap();
+        let v = json!({
+            "instrument": {"voice_nodes": [{"id": "b", "type": "blocks"}],
+                "voice_out": "b", "oversample": 1, "guard": "off"},
+            "performance": {"beats": 1, "bpm": 119, "gain_db": 0, "notes": [
+                {"bar": 0, "beat": 0, "length_beats": 0.5, "note": "A3"}]}
+        });
+        let o = Options {
+            window,
+            ..Options::default()
+        };
+        let plan = Patch::from_json(&v).unwrap().plan(&r).unwrap();
+        plan.render(&o).unwrap().left
+    };
+    let (x, one) = (play(true, None), play(false, None));
+    // The note ends in a block of its own length, and the file does too: a
+    // module that reads its controls once a block hears where that is.
+    let last = 32 * ((x.len() - 12_101) / 32) + 12_101;
+    let rest = (x.len() - last) as f32 / 32.0;
+    assert!(rest < 1.0);
+    for i in 12_101..x.len() - 1 {
+        let want = if i < last { 1.0 } else { rest };
+        assert!((x[i] - want * one[i]).abs() < 1e-6, "{i}: {} {want}", x[i]);
+    }
+    assert!(one[last] > 1e-3);
+    // A part has the blocks of the whole.
+    let part = play(true, Some((0.0, 0.6777)));
+    let end = part.len() - 300;
+    assert_eq!(part[..end], x[..end]);
+    let tail = play(true, Some((0.6, 0.4)));
+    assert_eq!(tail[300..], x[x.len() - tail.len() + 300..]);
+}

@@ -20,6 +20,8 @@
 - [ ] `osc`: `fm` and `clean` come out about 5 samples late at 48 kHz, 4 at 96 kHz, against a plain `osc` beside them, and as the modulator of another: a stack of three sines with `clean` differs from a plain one by 2 dB at 440 Hz and 10 dB at 1760 Hz
 - [ ] `osc`: an `fm_depth` of 16 over `sync_st` aliases at up to −64 dBc at 44.1 kHz and −56 dBc at 22.05 kHz
 - [ ] `additive`: a partial at full level that glides up out of the band folds back as it fades: the peak of all that folds is −90 dBFS with 2 octaves a second and −62 with 10 at 48 kHz, −76 and −52 at 22.05 kHz
+- [ ] `pluck` in `mono`, with no `bend` and with `mute`, `bend_st` and `hammer` at 0: a tied note reads the ringing string at another place, which can click. From A3 to E3 the largest step is 93 times that of the ringing string at 48 kHz, 63 with a `glide_ms` of 100. On a `string` in `poly` it is 0.5 and 0.6. Kept, as old patches would sound different
+- [ ] `pluck`: at 22.05 kHz with `oversample` 1, a bend of a semitone in 100 ms moves the level of an E6 by 1.5 dB
 
 ## Planned
 

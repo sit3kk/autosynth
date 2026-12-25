@@ -197,6 +197,8 @@ pub struct Setup<'a> {
     pub triggers: &'a [f64],
     /// For the parameter that [`ModuleDef::turns`] names, when it moves.
     pub turns: Option<&'a Turns>,
+    /// Whether a note of the performance has a `bend` or a `string`.
+    pub bends: bool,
     pub(crate) def: &'a ModuleDef,
     pub(crate) settings: &'a [Setting],
     pub(crate) bounds: &'a [(f64, f64)],
@@ -234,6 +236,11 @@ impl Setup<'_> {
             Setting::Number(x) => x,
             _ => panic!("{id} is not a number"),
         }
+    }
+
+    /// The lowest and the highest value a number can reach.
+    pub fn bounds(&self, id: &str) -> (f64, f64) {
+        self.bounds[self.param(id)]
     }
 
     /// The highest value a number can reach.
@@ -281,6 +288,8 @@ pub struct Reach<'a> {
     pub(crate) settings: &'a [Setting],
     pub(crate) bounds: &'a [(f64, f64)],
     pub(crate) audio: &'a [bool],
+    /// Whether a note of the performance has a `bend` or a `string`.
+    pub bends: bool,
     /// Seconds of one beat.
     pub beat: f64,
     /// Channels of each input port.
@@ -654,6 +663,9 @@ pub struct ModuleDef {
     pub channels: fn(&Reach) -> usize,
     /// When it goes silent.
     pub ends: Ends,
+    /// Whether a note that is tied to the one before excites it anew, so that
+    /// its end counts from there.
+    pub tied_strikes: fn(&Reach) -> bool,
     /// For the shared graph: how many seconds it takes to forget its past.
     pub settles: fn(&Reach) -> f64,
     /// For the shared graph: how many seconds its output is late. The
@@ -698,6 +710,7 @@ impl ModuleDef {
             params: Vec::new(),
             channels: |_| 1,
             ends: Ends::Never,
+            tied_strikes: |_| false,
             settles: |_| 0.0,
             latency: |_| 0.0,
             turns: |_| None,
