@@ -1,0 +1,156 @@
+{
+  "about": "a long steel tube struck at its top: no partial of it is the note, which the ear makes from three of them; each is a pair that beats slowly, and the low ones outlast the rest",
+  "instrument": {
+    "format": 1,
+    "name": "Tubular bell",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {
+        "id": "hum",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.2258, "level_db": -17},
+            {"ratio": 0.226, "level_db": -25},
+            {"ratio": 0.6249, "level_db": -9},
+            {"ratio": 0.6258, "level_db": -17},
+            {"ratio": 1.2183, "level_db": -6},
+            {"ratio": 1.2204, "level_db": -14}
+          ],
+          "damping": 0.1
+        }
+      },
+      {"id": "hum_vca", "type": "amp", "inputs": {"in": "hum"}, "params": {"velocity": 0}},
+      {
+        "id": "strike",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 2.0, "level_db": 0},
+            {"ratio": 2.0038, "level_db": -8},
+            {"ratio": 2.9619, "level_db": -1.5},
+            {"ratio": 2.9681, "level_db": -9.5},
+            {"ratio": 4.0945, "level_db": -4},
+            {"ratio": 4.104, "level_db": -12}
+          ],
+          "damping": 0.12,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "rim",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 5.387, "level_db": -9},
+            {"ratio": 5.4005, "level_db": -17},
+            {"ratio": 6.8272, "level_db": -13},
+            {"ratio": 6.8457, "level_db": -21},
+            {"ratio": 8.4024, "level_db": -17},
+            {"ratio": 8.4268, "level_db": -25},
+            {"ratio": 10.0989, "level_db": -22},
+            {"ratio": 10.1302, "level_db": -30}
+          ],
+          "damping": 0.08,
+          "phase_mode": "random"
+        }
+      },
+      {"id": "knock", "type": "noise", "params": {"color": "pink"}},
+      {
+        "id": "hit",
+        "type": "adsr",
+        "params": {"attack_ms": 0.3, "decay_ms": 16, "sustain": 0, "release_ms": 14}
+      },
+      {"id": "rawhide", "type": "amp", "inputs": {"in": "knock", "gain": "hit"}},
+      {
+        "id": "skin",
+        "type": "filter",
+        "inputs": {"in": "rawhide"},
+        "params": {"mode": "bandpass", "cutoff_hz": 1900, "resonance": 0.15}
+      },
+      {
+        "id": "pedal",
+        "type": "adsr",
+        "params": {"attack_ms": 0.6, "decay_ms": 1, "sustain": 1, "release_ms": 700}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {
+          "in": ["hum_vca", "strike", "rim", {"from": "skin", "gain_db": -4}],
+          "gain": "pedal"
+        },
+        "params": {"velocity": 0.6, "pan": -0.05}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "nave",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {"decay_s": 3.2, "size": 1.5, "predelay_ms": 28, "lowcut_hz": 250}
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "nave"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.key", "to": "hum.decay_s", "amount": -0.35},
+      {"from": "note.key", "to": "strike.decay_s", "amount": -0.35},
+      {"from": "note.key", "to": "rim.decay_s", "amount": -0.35},
+      {"from": "note.velocity", "to": "strike.tilt_db", "amount": 2},
+      {"from": "note.velocity", "to": "rim.tilt_db", "amount": 5},
+      {"from": "note.key", "to": "vca.pan", "amount": 0.12}
+    ],
+    "macros": [
+      {
+        "name": "Hammer",
+        "help": "wound with felt to bare rawhide",
+        "default": 0.45,
+        "maps": [
+          {"to": "strike.tilt_db", "min": -3.5, "max": 0.3},
+          {"to": "rim.tilt_db", "min": -9, "max": 0},
+          {"to": "vca.level_db", "min": -13.5, "max": -19.5},
+          {"to": "rawhide.level_db", "min": -22, "max": -2}
+        ]
+      },
+      {
+        "name": "Hum",
+        "help": "the slow low modes under the note",
+        "default": 0.45,
+        "maps": [{"to": "hum_vca.level_db", "min": -24, "max": 6}]
+      },
+      {
+        "name": "Ring",
+        "help": "how long the tube rings",
+        "default": 0.6,
+        "maps": [
+          {"to": "hum.decay_s", "min": 3.5, "max": 20},
+          {"to": "strike.decay_s", "min": 2.5, "max": 14},
+          {"to": "rim.decay_s", "min": 0.4, "max": 4}
+        ]
+      },
+      {
+        "name": "Space",
+        "help": "a nave; 0 is dry",
+        "default": 0.35,
+        "maps": [{"to": "nave.mix", "min": 0, "max": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 13,
+    "bpm": 84,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 2.8, "note": "G4", "velocity": 0.8},
+      {"bar": 0, "beat": 1, "length_beats": 2.8, "note": "Bb4", "velocity": 0.62},
+      {"bar": 0, "beat": 2, "length_beats": 3, "note": "F4", "velocity": 0.7},
+      {"bar": 0, "beat": 3.5, "length_beats": 2.5, "note": "C5", "velocity": 0.66},
+      {"bar": 1, "beat": 0, "length_beats": 4, "note": "D5", "velocity": 0.85},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.5, "note": "Bb4", "velocity": 0.55},
+      {"bar": 1, "beat": 2.5, "length_beats": 2, "note": "A4", "velocity": 0.6},
+      {"bar": 1, "beat": 3.5, "length_beats": 5, "note": "D4", "velocity": 0.9},
+      {"bar": 1, "beat": 3.5, "length_beats": 5, "note": "G4", "velocity": 0.72}
+    ]
+  }
+}

@@ -95,15 +95,19 @@ fn a_macro_of_a_preset_is_heard_or_says_why_not() {
         [
             "acid Brightness",
             "pulse_bass Brightness",
+            "rolling_bass Brightness",
             "vowel_lead Vowel",
             "rotor_organ Rotor",
-            "riser Rise"
+            "bleep Overtone",
+            "riser Rise",
+            "siren Horn"
         ]
     );
 }
 
-/// The macros of a preset that change nothing as it plays its example; each
-/// must have its notice, and no other.
+/// The macros of a preset that change nothing as it plays its example, looked
+/// for in the first beat, then in all of it; each must have its notice, and no
+/// other.
 fn masked(r: &Registry, p: &autosynth::presets::Preset) -> Vec<String> {
     let w = Options {
         window: Some((0.0, 1.0)),
@@ -119,7 +123,15 @@ fn masked(r: &Registry, p: &autosynth::presets::Preset) -> Vec<String> {
         let set = json!({format!("macro.{}", m.name): to});
         let v = patch.with(set.as_object().unwrap(), &[]).unwrap().0;
         let o = v.plan(r).unwrap().render(&w).unwrap();
-        let same = o.left == base.left && o.right == base.right;
+        let mut same = o.left == base.left && o.right == base.right;
+        // A later note, or a slow lfo, may be the first to show it.
+        if same {
+            let [a, b] = [&patch, &v].map(|x| {
+                let plan = x.plan(r).unwrap();
+                plan.render(&Options::default()).unwrap()
+            });
+            same = a.left == b.left && a.right == b.right;
+        }
         let at = format!("performance.macros.{}: {to} is not heard", m.name);
         let told = o.report.notices.iter().any(|n| n.starts_with(&at));
         assert_eq!(same, told, "{} {}: {:?}", p.id, m.name, o.report.notices);

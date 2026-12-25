@@ -1,0 +1,141 @@
+{
+  "about": "soft synthetic brass for slow chords: two saws whose light opens after the note and settles, a harder touch opens it further; each voice leans into its pitch and wavers late",
+  "instrument": {
+    "format": 1,
+    "name": "Warm brass pad",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {
+        "id": "a",
+        "type": "osc",
+        "params": {"wave": "saw", "fine_cents": -3, "phase_mode": "random", "drift_cents": 3}
+      },
+      {
+        "id": "b",
+        "type": "osc",
+        "params": {"wave": "saw", "fine_cents": 4, "phase_mode": "random", "drift_cents": 3}
+      },
+      {
+        "id": "blow",
+        "type": "adsr",
+        "params": {"decay_ms": 1100, "sustain": 0.62, "release_ms": 380, "curve": 0.35}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"decay_ms": 1500, "sustain": 0.85, "release_ms": 420, "curve": 0.5}
+      },
+      {
+        "id": "lean",
+        "type": "adsr",
+        "params": {"attack_ms": 0.1, "decay_ms": 130, "sustain": 0, "release_ms": 50}
+      },
+      {
+        "id": "lip",
+        "type": "lfo",
+        "params": {"rate_hz": 4.7, "start": "note", "fade_in_ms": 1400}
+      },
+      {
+        "id": "horn",
+        "type": "ladder",
+        "inputs": {"in": ["a", {"from": "b", "gain_db": -8}]},
+        "params": {"resonance": 0.12, "drive_db": 5, "key_track": 0.45, "bass_keep": 0.6}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": "horn", "gain": "env"},
+        "params": {"velocity": 0.6, "level_db": -14}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "cho",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"rate_hz": 0.45, "depth_ms": 2.2}
+      },
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "cho"},
+        "params": {"decay_s": 1.6, "damping_hz": 3500, "lowcut_hz": 250}
+      },
+      {
+        "id": "wd",
+        "type": "width",
+        "inputs": {"in": "room"},
+        "params": {"width": 1, "mono_below_hz": 170}
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "wd"}, "params": {"lowcut_hz": 45}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -4, "release_ms": 200}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "blow", "to": "horn.cutoff_hz", "amount": 2.1},
+      {"from": "note.velocity", "to": "horn.cutoff_hz", "amount": 1.1},
+      {"from": "lean", "to": "a.fine_cents", "amount": -28},
+      {"from": "lean", "to": "b.fine_cents", "amount": -28},
+      {"from": "lip", "to": "a.fine_cents", "amount": 5},
+      {"from": "lip", "to": "b.fine_cents", "amount": 5}
+    ],
+    "macros": [
+      {
+        "name": "Bell",
+        "help": "covered to open",
+        "default": 0.45,
+        "maps": [{"to": "horn.cutoff_hz", "min": 380, "max": 1350}]
+      },
+      {
+        "name": "Breath",
+        "help": "quick to slow: how long the light takes to open",
+        "default": 0.4,
+        "maps": [
+          {"to": "blow.attack_ms", "min": 50, "max": 900, "curve": 1.5},
+          {"to": "env.attack_ms", "min": 25, "max": 500, "curve": 1.5}
+        ]
+      },
+      {
+        "name": "Section",
+        "help": "one player to many",
+        "default": 0.5,
+        "maps": [{"to": "cho.mix", "min": 0, "max": 0.5}]
+      },
+      {
+        "name": "Room",
+        "help": "dry to far",
+        "default": 0.35,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.45}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 12,
+    "bpm": 84,
+    "seed": 5,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 3.7, "note": "D3", "velocity": 0.6},
+      {"bar": 0, "beat": 0.015, "length_beats": 3.685, "note": "A3", "velocity": 0.64},
+      {"bar": 0, "beat": 0.03, "length_beats": 3.67, "note": "D4", "velocity": 0.68},
+      {"bar": 0, "beat": 0.045, "length_beats": 3.655, "note": "F#4", "velocity": 0.72},
+      {"bar": 1, "beat": 0.0, "length_beats": 1.8, "note": "G2", "velocity": 0.6},
+      {"bar": 1, "beat": 0.015, "length_beats": 1.785, "note": "D3", "velocity": 0.64},
+      {"bar": 1, "beat": 0.03, "length_beats": 1.77, "note": "B3", "velocity": 0.68},
+      {"bar": 1, "beat": 0.045, "length_beats": 1.755, "note": "G4", "velocity": 0.72},
+      {"bar": 1, "beat": 2.0, "length_beats": 1.8, "note": "A2", "velocity": 0.7},
+      {"bar": 1, "beat": 2.015, "length_beats": 1.785, "note": "E3", "velocity": 0.73},
+      {"bar": 1, "beat": 2.03, "length_beats": 1.77, "note": "C#4", "velocity": 0.76},
+      {"bar": 1, "beat": 2.045, "length_beats": 1.755, "note": "A4", "velocity": 0.79},
+      {"bar": 2, "beat": 0.0, "length_beats": 3.6, "note": "D3", "velocity": 0.6},
+      {"bar": 2, "beat": 0.015, "length_beats": 3.585, "note": "A3", "velocity": 0.65},
+      {"bar": 2, "beat": 0.03, "length_beats": 3.57, "note": "F#4", "velocity": 0.7},
+      {"bar": 2, "beat": 0.045, "length_beats": 3.555, "note": "B4", "velocity": 0.75}
+    ]
+  }
+}

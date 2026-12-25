@@ -1,0 +1,196 @@
+{
+  "about": "an 8-bit pulse lead that moves in steps of a sixtieth of a second: its volume, its width and its chords; an `accent` of 0.5 breaks a note into a fast minor chord, 1 into a major one",
+  "instrument": {
+    "format": 1,
+    "name": "Chip lead",
+    "voice": {"mode": "mono", "legato": false, "glide_ms": 0},
+    "voice_nodes": [
+      {"id": "pulse", "type": "osc", "params": {"wave": "pulse"}},
+      {
+        "id": "chord",
+        "type": "points",
+        "params": {
+          "points": [
+            {"at": 0.0, "value": 0, "curve": "hold"},
+            {"at": 0.0833, "value": 0.42857142857142855, "curve": "hold"},
+            {"at": 0.1667, "value": 1, "curve": "hold"}
+          ],
+          "every": 0.25,
+          "scale": 0
+        }
+      },
+      {
+        "id": "third",
+        "type": "points",
+        "params": {
+          "points": [
+            {"at": 0.0, "value": 0, "curve": "hold"},
+            {"at": 0.0833, "value": 1, "curve": "hold"},
+            {"at": 0.1667, "value": 0, "curve": "hold"}
+          ],
+          "every": 0.25,
+          "scale": 0
+        }
+      },
+      {"id": "one", "type": "points", "params": {"points": [{"at": 0, "value": 1}]}},
+      {
+        "id": "duty",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": -0.8, "curve": "hold"},
+            {"at": 33.333, "value": 0, "curve": "hold"},
+            {"at": 233.333, "value": 1, "curve": "hold"}
+          ]
+        }
+      },
+      {
+        "id": "wob",
+        "type": "lfo",
+        "params": {
+          "shape": "triangle",
+          "rate_hz": 6,
+          "start": "note",
+          "fade_in_ms": 300,
+          "fade_from": "note"
+        }
+      },
+      {
+        "id": "vol",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0.0, "value": 1.0, "curve": "hold"},
+            {"at": 33.3333, "value": 1.0, "curve": "hold"},
+            {"at": 66.6667, "value": 0.9333, "curve": "hold"},
+            {"at": 100.0, "value": 0.8667, "curve": "hold"},
+            {"at": 133.3333, "value": 0.8, "curve": "hold"},
+            {"at": 166.6667, "value": 0.8, "curve": "hold"},
+            {"at": 200.0, "value": 0.7333, "curve": "hold"},
+            {"at": 233.3333, "value": 0.7333, "curve": "hold"},
+            {"at": 266.6667, "value": 0.6667, "curve": "hold"},
+            {"at": 300.0, "value": 0.6667, "curve": "hold"},
+            {"at": 333.3333, "value": 0.6, "curve": "hold"},
+            {"at": 366.6667, "value": 0.6, "curve": "hold"},
+            {"at": 400.0, "value": 0.5333, "curve": "hold"},
+            {"at": 433.3333, "value": 0.5333, "curve": "hold"},
+            {"at": 466.6667, "value": 0.5333, "curve": "hold"},
+            {"at": 500.0, "value": 0.5333, "curve": "hold"},
+            {"at": 533.3333, "value": 0.4667, "curve": "hold"}
+          ]
+        }
+      },
+      {
+        "id": "gate",
+        "type": "adsr",
+        "params": {"attack_ms": 0.8, "release_ms": 12, "retrigger": "from_zero"}
+      },
+      {
+        "id": "steps",
+        "type": "amp",
+        "inputs": {"in": "pulse", "gain": "vol"},
+        "params": {"velocity": 0.6}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": "steps", "gain": "gate"},
+        "params": {"velocity": 0}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "voices"},
+        "params": {
+          "time_beats": 0.75,
+          "right_beats": 0.5,
+          "feedback": 0.25,
+          "cross": 0.3,
+          "lowcut_hz": 250,
+          "highcut_hz": 9000
+        }
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "echo"}, "params": {"lowcut_hz": 110}}
+    ],
+    "out": "eq",
+    "modulation": [
+      {"from": "note.accent", "to": "chord.scale", "amount": 1},
+      {"from": "note.accent", "to": "chord.scale", "amount": 1},
+      {"from": "note.accent", "to": "third.scale", "amount": 1},
+      {"from": "note.accent", "to": "third.scale", "amount": 1},
+      {"from": "one", "to": "third.scale", "amount": -1},
+      {"from": "chord", "to": "pulse.tune_st", "amount": 7},
+      {"from": "third", "to": "pulse.tune_st", "amount": 1},
+      {"from": "duty", "to": "pulse.width", "amount": 0.12},
+      {"from": "wob", "to": "pulse.tune_st", "amount": 0.3}
+    ],
+    "macros": [
+      {
+        "name": "Width",
+        "help": "a thin pulse to a full square",
+        "default": 0.35,
+        "maps": [{"to": "pulse.width", "min": 0.13, "max": 0.5}]
+      },
+      {
+        "name": "Length",
+        "help": "a blip to a held note",
+        "default": 0.7,
+        "maps": [
+          {"to": "gate.decay_ms", "min": 170, "max": 1200},
+          {"to": "gate.sustain", "min": 0.25, "max": 1, "curve": 1.5},
+          {"to": "vca.level_db", "min": -8, "max": -12, "curve": 0.7}
+        ]
+      },
+      {
+        "name": "Vibrato",
+        "help": "none to a wide triangle",
+        "default": 0.4,
+        "maps": [{"to": "wob.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Echo",
+        "help": "dry to a second channel that answers",
+        "default": 0.35,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.45}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 150,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.45, "note": "E5", "velocity": 0.9},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.2, "note": "G5", "velocity": 0.75},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.2, "note": "B5", "velocity": 0.8},
+      {"bar": 0, "beat": 1, "length_beats": 0.45, "note": "E6", "velocity": 0.95},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.45, "note": "D6", "velocity": 0.8},
+      {"bar": 0, "beat": 2, "length_beats": 0.95, "note": "B5", "velocity": 0.9},
+      {"bar": 0, "beat": 3, "length_beats": 0.9, "note": "E5", "velocity": 0.9, "accent": 0.5},
+      {"bar": 1, "beat": 0, "length_beats": 0.45, "note": "C6", "velocity": 0.9},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.2, "note": "B5", "velocity": 0.75},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.2, "note": "A5", "velocity": 0.75},
+      {"bar": 1, "beat": 1, "length_beats": 0.45, "note": "G5", "velocity": 0.85},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.45, "note": "A5", "velocity": 0.8},
+      {"bar": 1, "beat": 2, "length_beats": 1.9, "note": "C5", "velocity": 0.95, "accent": 1},
+      {"bar": 2, "beat": 0, "length_beats": 0.45, "note": "D5", "velocity": 0.9},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.2, "note": "F#5", "velocity": 0.75},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.2, "note": "A5", "velocity": 0.8},
+      {"bar": 2, "beat": 1, "length_beats": 0.45, "note": "D6", "velocity": 0.95},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.45, "note": "C6", "velocity": 0.8},
+      {"bar": 2, "beat": 2, "length_beats": 0.95, "note": "A5", "velocity": 0.9},
+      {"bar": 2, "beat": 3, "length_beats": 0.9, "note": "D5", "velocity": 0.9, "accent": 1},
+      {"bar": 3, "beat": 0, "length_beats": 0.2, "note": "B5", "velocity": 0.9},
+      {"bar": 3, "beat": 0.25, "length_beats": 0.2, "note": "A5", "velocity": 0.75},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.2, "note": "G5", "velocity": 0.8},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.2, "note": "F#5", "velocity": 0.75},
+      {"bar": 3, "beat": 1, "length_beats": 0.95, "note": "G5", "velocity": 0.85},
+      {"bar": 3, "beat": 2, "length_beats": 2, "note": "E5", "velocity": 0.95, "accent": 0.5}
+    ]
+  }
+}

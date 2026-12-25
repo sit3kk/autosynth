@@ -1,0 +1,154 @@
+{
+  "about": "a small round tone for a sequence that repeats: a ring in the filter follows each note and climbs slowly through its overtones, over a plain sine that keeps the pitch",
+  "instrument": {
+    "format": 1,
+    "name": "Bleep",
+    "voice": {"mode": "mono"},
+    "voice_nodes": [
+      {"id": "wave", "type": "osc", "params": {"wave": "saw"}},
+      {"id": "core", "type": "osc", "params": {"wave": "sine", "phase": 0.5}},
+      {"id": "fenv", "type": "adsr", "params": {"attack_ms": 1, "sustain": 0, "release_ms": 60}},
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 2, "hold_ms": 15, "sustain": 0, "release_ms": 45}
+      },
+      {
+        "id": "ring",
+        "type": "svf",
+        "inputs": {"in": "wave"},
+        "params": {"slope": "12", "key_track": 1}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {
+          "in": [{"from": "ring", "gain_db": -2}, {"from": "core", "gain_db": -6}],
+          "gain": "env"
+        },
+        "params": {"velocity": 0.6}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {"id": "clear", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 130}},
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "clear"},
+        "params": {"time_beats": 0.75, "ping_pong": true, "lowcut_hz": 300, "highcut_hz": 3200}
+      },
+      {
+        "id": "air",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {"character": "plate", "decay_s": 1.4, "lowcut_hz": 350, "damping_hz": 4000}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": "air"},
+        "params": {"level_db": -12, "pan": -0.035}
+      }
+    ],
+    "out": "out",
+    "modulation": [
+      {"from": "fenv", "to": "ring.cutoff_hz", "amount": 0.6},
+      {"from": "note.velocity", "to": "ring.cutoff_hz", "amount": 0.5}
+    ],
+    "macros": [
+      {
+        "name": "Overtone",
+        "help": "the ring climbs from the note through its overtones",
+        "default": 0.35,
+        "maps": [{"to": "ring.cutoff_hz", "min": 262, "max": 2100, "curve": 1.5}]
+      },
+      {
+        "name": "Ring",
+        "help": "soft to a whistle",
+        "default": 0.6,
+        "maps": [{"to": "ring.resonance", "min": 0.45, "max": 0.94}]
+      },
+      {
+        "name": "Decay",
+        "help": "a blip to a bell",
+        "default": 0.35,
+        "maps": [
+          {"to": "env.decay_ms", "min": 90, "max": 520},
+          {"to": "fenv.decay_ms", "min": 50, "max": 300}
+        ]
+      },
+      {
+        "name": "Space",
+        "help": "echoes and room; 0 is dry",
+        "default": 0.4,
+        "maps": [
+          {"to": "echo.mix", "min": 0, "max": 0.5},
+          {"to": "echo.feedback", "min": 0.15, "max": 0.65},
+          {"to": "air.mix", "min": 0, "max": 0.25}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 134,
+    "seed": 1,
+    "key": {"root": "F", "mode": "minor"},
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.18, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 0, "beat": 1.25, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 0, "beat": 2.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.18, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 0, "beat": 3.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 0, "beat": 3.75, "length_beats": 0.18, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 1, "beat": 0.25, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 1, "beat": 1.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.18, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 1, "beat": 2.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.18, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 2, "beat": 0.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 2, "beat": 0.25, "length_beats": 0.18, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 2, "beat": 1.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.18, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 2, "beat": 2.25, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 2, "beat": 3.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 2, "beat": 3.25, "length_beats": 0.18, "degree": 5, "octave": 4, "velocity": 0.9},
+      {"bar": 2, "beat": 3.75, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 3, "beat": 0.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.18, "degree": 6, "octave": 4, "velocity": 0.9},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 3, "beat": 2.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 3, "beat": 2.25, "length_beats": 0.18, "degree": 6, "octave": 4, "velocity": 0.9},
+      {"bar": 3, "beat": 2.75, "length_beats": 0.18, "degree": 3, "octave": 4, "velocity": 0.7},
+      {"bar": 3, "beat": 3.0, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 1},
+      {"bar": 3, "beat": 3.5, "length_beats": 0.18, "degree": 1, "octave": 4, "velocity": 0.65},
+      {"bar": 3, "beat": 3.75, "length_beats": 0.18, "degree": 6, "octave": 4, "velocity": 0.9}
+    ],
+    "automation": [
+      {
+        "target": "macro.Overtone",
+        "points": [
+          {"beat": 0, "value": 0.1, "curve": "smooth"},
+          {"beat": 10, "value": 0.75, "curve": "smooth"},
+          {"beat": 16, "value": 0.1}
+        ]
+      }
+    ]
+  }
+}
