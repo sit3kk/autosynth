@@ -1,16 +1,17 @@
 [package]
-name = "autosynth"
+name = "autosynth-audio"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.82"
 license = "MIT OR Apache-2.0"
-description = "Modular synthesizer for AI agents and programs"
+description = "Offline modular synthesizer: JSON patches in, WAV files out. Rust library, command line and MCP server."
 readme = "README.md"
 repository = "https://github.com/sit3kk/autosynth"
 keywords = ["audio", "synthesizer", "dsp", "offline", "modular"]
 categories = ["multimedia::audio"]
-publish = false
+include = ["/src", "/presets", "/docs/format.md", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
 
+# The library and the command keep the short name, which is taken on PyPI.
 [lib]
 name = "autosynth"
 

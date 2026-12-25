@@ -1,0 +1,37 @@
+# The command `autosynth` as a Python package: the program, not a Python API.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "autosynth-audio"
+dynamic = ["version", "description", "keywords"]
+# README.md has links that PyPI would not resolve.
+readme = { content-type = "text/markdown", text = """
+An instrument is a JSON graph of modules. `autosynth` checks it, names the field that is wrong, renders a WAV file and measures it. This package holds the program, not a Python API.
+
+```bash
+pip install autosynth-audio
+autosynth presets
+autosynth render acid out.wav
+```
+
+As a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout:
+
+```bash
+uvx --from autosynth-audio autosynth mcp --out sounds
+```
+
+[Documentation and source](https://github.com/sit3kk/autosynth)
+""" }
+requires-python = ">=3.8"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-*"]
+classifiers = ["Programming Language :: Rust", "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis"]
+
+[project.urls]
+Repository = "https://github.com/sit3kk/autosynth"
+Changelog = "https://github.com/sit3kk/autosynth/blob/main/CHANGELOG.md"
+
+[tool.maturin]
+bindings = "bin"
