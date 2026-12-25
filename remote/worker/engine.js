@@ -21,6 +21,8 @@ export function engine(module) {
       e.clear();
       return done;
     } catch (error) {
+      // Memory that ran out is the fault of the patch, anything else is ours.
+      error.short = error instanceof WebAssembly.RuntimeError && !!e.short();
       e = undefined;
       throw error;
     }

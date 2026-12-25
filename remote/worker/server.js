@@ -1,9 +1,13 @@
 // HTTP around the engine: MCP at /mcp, and the sounds at /s/.
+import { turns } from "./turn.js";
+
 const MOST_BYTES = 64 * 1024;
 const KEPT = 24 * 3_600_000;
 const SOUND = /^\/s\/([0-9a-f]{32}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(mp3|wav))$/;
 const HOME = "https://github.com/sit3kk/autosynth";
 const LOCAL = "or run autosynth on your own machine, which has no such limit: " + HOME;
+
+const turn = turns();
 
 const plain = (status, text, headers) => new Response(`${text}\n`, { status, headers });
 const json = (status, body) =>
@@ -85,6 +89,7 @@ async function mcp(request, url, env, engine, key) {
   };
   let call;
   let held;
+  let end;
   const budget = env.BUDGET.get(env.BUDGET.idFromName("all"));
   try {
     call = engine.look(context, body);
@@ -93,6 +98,8 @@ async function mcp(request, url, env, engine, key) {
     if (call.counts) {
       if (!(await env.RENDERS.limit({ key })).success) {
         context.refuse = "too many calls in a minute from this address; wait a minute";
+      } else if (!(end = await turn.take())) {
+        context.refuse = "the server is busy; call again";
       } else {
         held = await budget.hold(call.work);
         if (held.until) {
@@ -105,7 +112,7 @@ async function mcp(request, url, env, engine, key) {
     try {
       done = engine.run(context, body);
     } catch (error) {
-      if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+      if (!error.short) throw error;
       context.refuse = `the sound needs more memory than this server has; make it shorter, or take out delays, rooms or oversample, ${LOCAL}`;
       done = engine.run(context, body);
     }
@@ -122,6 +129,8 @@ async function mcp(request, url, env, engine, key) {
   } catch (error) {
     console.error(JSON.stringify({ tool: call?.tool, failed: String(error?.message ?? error) }));
     return json(200, failed(call?.id ?? null, -32603, "the tool failed"));
+  } finally {
+    end?.();
   }
 }
 

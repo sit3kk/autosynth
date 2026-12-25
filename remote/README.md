@@ -11,7 +11,8 @@ It is not hosted yet.
 | File | |
 |---|---|
 | `server.js` | `POST /mcp`, and the sounds under `/s/` |
-| `engine.js` | One WebAssembly instance, used again for each call |
+| `engine.js` | One WebAssembly instance, used again for each call; `src/room.rs` keeps its memory whole |
+| `turn.js` | One check, render or audit at a time in an instance of the Worker, as they share its 128 MB |
 | `budget.js` | Seconds of work of the whole server, in a Durable Object |
 
 The files go to an R2 bucket under a random name of 128 bits. Anyone with the link can open it. The link ends after 24 hours; a rule of the bucket removes the file.
@@ -24,7 +25,7 @@ There is no sign-in and no session. A patch reaches no file and no address: the 
 |---|---|---|
 | Estimated work of a render | 8 s | 60 s |
 | Working buffers, estimated | 60 MB | the modules, 512 MB |
-| Memory of the WebAssembly | 72 MiB | |
+| Memory of the WebAssembly | 76 MiB | |
 | Length of a render | 30 s | |
 | Sample rate | 22.05, 24, 32, 44.1 or 48 kHz | 22.05 to 192 kHz |
 | A message | 64 KiB | 512 KiB |

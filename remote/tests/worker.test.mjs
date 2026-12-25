@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Budget } from "../worker/budget.js";
 import { engine } from "../worker/engine.js";
+import { turns } from "../worker/turn.js";
 import { address, handle } from "../worker/server.js";
 
 const one = engine(new WebAssembly.Module(readFileSync(new URL("../dist/autosynth.wasm", import.meta.url))));
@@ -153,6 +154,56 @@ test("a patch the estimate misses ends at the memory of the server", async () =>
   assert.match(refused.structuredContent.issues[0].problem, /more memory than this server has/);
   assert.equal((await ask(post(render()), env)).status, 200, "the next one is not hurt");
   assert.equal(env.files.size, 2);
+});
+
+test("a long render fits again and again, whatever came before", async () => {
+  const sine = {
+    instrument: { oversample: 4, voice_nodes: [{ id: "o", type: "osc" }], voice_out: "o" },
+    performance: { beats: 60, bpm: 120, notes: [{ bar: 0, beat: 0, length_beats: 1, note: "C4" }] },
+  };
+  for (const more of [{}, { preset: undefined, patch: sine }, { preset: "evolving_pad" }]) {
+    for (let k = 0; k < 2; k++) {
+      const long = render({ preset: undefined, patch: sine });
+      assert.equal((await result(await ask(post(long), world()))).isError, false);
+      assert.equal((await result(await ask(post(render(more)), world()))).isError, false);
+    }
+  }
+});
+
+test("calls at once take turns until their files are away", async () => {
+  const env = world();
+  let now = 0;
+  let most = 0;
+  const { put } = env.SOUNDS;
+  env.SOUNDS.put = async (...file) => {
+    most = Math.max(most, ++now);
+    await new Promise((done) => setTimeout(done, 20));
+    now--;
+    return put(...file);
+  };
+  const all = await Promise.all(Array.from({ length: 4 }, () => ask(post(render()), env)));
+  for (const a of all) assert.equal((await result(a)).isError, false);
+  assert.equal(most, 2, "the two files of one render");
+  assert.equal(env.files.size, 8);
+});
+
+test("a turn that never ends is taken over, and a wait has an end", async () => {
+  let now = 0;
+  const t = turns(() => now, async (ms) => void (now += ms));
+  const first = await t.take();
+  assert.equal(await t.take(), undefined);
+  now = 90_000;
+  const second = await t.take();
+  first();
+  assert.equal(await t.take(), undefined, "the late end of the first is not that of the second");
+  second();
+  assert.ok(await t.take());
+});
+
+test("a fault of the engine is no fault of the patch", async () => {
+  const broken = { look: one.look, run: () => { throw new WebAssembly.RuntimeError("unreachable"); } };
+  const answer = await handle(post(render()), world(), { waitUntil() {} }, broken);
+  assert.equal((await answer.json()).error.code, -32603);
 });
 
 test("a check counts, a list does not, and a client that hangs up is counted", async () => {

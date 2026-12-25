@@ -2,6 +2,8 @@
 //! where [`input`] says and calls [`look`], then [`run`] when there is a tool
 //! to run. A request is a line with a [`Context`] and the body as it came.
 
+pub mod room;
+
 use autosynth::mcp::{
     ask, error, plain, Asked, Call, Host, Limits, Output, Tools, View, HANDSHAKE, REQUEST,
     UNSUPPORTED, VERSION,
