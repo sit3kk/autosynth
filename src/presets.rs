@@ -39,6 +39,7 @@ presets!(
     "unfolding_chord",
     "blooming_saws",
     "string_pluck",
+    "steel_guitar",
     "reopening_pluck",
     "heavy_pluck",
     "muted_riff",

@@ -267,6 +267,11 @@ impl Delay {
         }
     }
 
+    /// Empties it.
+    pub fn clear(&mut self) {
+        self.buf.fill(0.0);
+    }
+
     /// Writes the newest sample.
     #[inline]
     pub fn push(&mut self, x: f64) {
