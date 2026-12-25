@@ -19,7 +19,7 @@
         "params": {"attack_ms": 60, "decay_ms": 10, "sustain": 1, "release_ms": 40}
       },
       {"id": "beat", "type": "lfo", "params": {"shape": "saw_down", "every": 0.25, "positive": true}},
-      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}, "params": {"level_db": 0.3}},
+      {"id": "vca", "type": "amp", "inputs": {"in": "filt", "gain": "env"}},
       {"id": "chop", "type": "amp", "inputs": {"in": "vca"}, "params": {"velocity": 0}}
     ],
     "voice_out": "chop",
@@ -49,7 +49,10 @@
         "name": "Chop",
         "help": "sixteenths in the level",
         "default": 0.4,
-        "maps": [{"to": "beat.depth", "min": 0, "max": 1}]
+        "maps": [
+          {"to": "beat.depth", "min": 0, "max": 1},
+          {"to": "vca.level_db", "min": 1.5, "max": -1.5}
+        ]
       },
       {
         "name": "Space",

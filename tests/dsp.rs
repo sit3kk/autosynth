@@ -1414,3 +1414,20 @@ fn a_part_hears_a_chorus_whose_rate_moves_where_the_whole_does() {
         assert!(apart < 1e-6, "{looped}: {apart}");
     }
 }
+
+#[test]
+fn a_measure_tells_dc_of_either_side_and_takes_any_rate() {
+    let (l, r) = (vec![0.125; 48_000], vec![-0.125; 48_000]);
+    let of = |rate| {
+        autosynth::measure::measure(&autosynth::measure::Sound {
+            rate,
+            left: &l,
+            right: &r,
+        })
+    };
+    let dc = of(48_000).dc_dbfs.expect("both sides are off the centre");
+    assert!((dc + 18.06).abs() < 0.1, "{dc}");
+    for rate in [0, 1, 4] {
+        assert_eq!(of(rate).loudness_lufs, None);
+    }
+}

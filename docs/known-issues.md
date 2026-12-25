@@ -2,6 +2,10 @@
 
 What is wrong today, by module, and what to do about it. "Aliases" are false tones off the harmonics; high notes with much drive show them most.
 
+## Everything
+
+- With `oversample` 2 or 4, what lies just over the highest frequency of the file folds back just under it, into the top tenth of the range: above 19.8 kHz at 44.1 kHz, above 9.9 kHz at 22.05 kHz. Render at 44.1 kHz or more.
+
 ## Sources
 
 - `osc`: phase modulation of a triangle, saw or pulse aliases. Set `clean`.

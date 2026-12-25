@@ -21,6 +21,7 @@ autosynth check PATCH          checks a patch and prints it with the defaults th
 autosynth audit PATCH          plays short probes and lists what is likely wrong with the sound; exits with 2 on a fault, 3 when too heavy to play them all
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
 autosynth variants PATCH DIR --vary PATH[,PATH...] [--count N] [--amount 0..1] [--seed N] [--lock WHAT[,WHAT...]]
+                               writes 1.wav, 1.json and so on into DIR, and never over a file that is there
 autosynth mcp [--out DIR] [--samples DIR]
                                an MCP server on stdin and stdout; writes only into the DIR of --out (autosynth-out)
 autosynth --version            the version of this program
@@ -148,7 +149,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let t = Instant::now();
             let x = p.plan(&r).and_then(|p| p.render(&o)).map_err(said)?;
             let took = t.elapsed().as_secs_f64();
-            write(out, &x)?;
+            std::fs::write(out, bytes(&x)).map_err(|e| format!("{out}: {e}"))?;
             show(&told(out, took, &x))
         }
         "variants" => {
@@ -191,10 +192,9 @@ fn run(args: &[String]) -> Result<(), String> {
                     .and_then(|p| p.render(&Options::default()))
                     .map_err(said)?;
                 let file = format!("{dir}/{}.wav", k + 1);
-                write(&file, &x)?;
+                create(&file, &bytes(&x))?;
                 let text = json!({"instrument": p.instrument, "performance": p.performance});
-                std::fs::write(format!("{dir}/{}.json", k + 1), pretty(&text)?)
-                    .map_err(|e| format!("{dir}: {e}"))?;
+                create(&format!("{dir}/{}.json", k + 1), pretty(&text)?.as_bytes())?;
                 all.push(
                     json!({"file": file, "changes": changes, "notices": x.report.notices,
                         "measures": measure(&sound(&x))}),
@@ -302,8 +302,15 @@ fn told(file: &str, took: f64, x: &Rendered) -> Value {
         "measures": measure(&sound(x))})
 }
 
-fn write(file: &str, x: &Rendered) -> Result<(), String> {
-    std::fs::write(file, wav::to_bytes(x.rate, &x.left, &x.right))
+fn bytes(x: &Rendered) -> Vec<u8> {
+    wav::to_bytes(x.rate, &x.left, &x.right)
+}
+
+/// Writes a new file. The caller did not name it, so nothing is replaced and
+/// no link is followed.
+fn create(file: &str, bytes: &[u8]) -> Result<(), String> {
+    std::fs::File::create_new(file)
+        .and_then(|mut f| f.write_all(bytes))
         .map_err(|e| format!("{file}: {e}"))
 }
 
