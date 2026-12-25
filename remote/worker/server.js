@@ -127,6 +127,7 @@ async function mcp(request, url, env, engine, key) {
     console.log(JSON.stringify({ tool: call.tool, refused: isError, seconds, bytes }));
     return json(200, done.text);
   } catch (error) {
+    if (error.short && !call) return json(400, failed(null, -32600, "reading this takes more memory than this server has"));
     console.error(JSON.stringify({ tool: call?.tool, failed: String(error?.message ?? error) }));
     return json(200, failed(call?.id ?? null, -32603, "the tool failed"));
   } finally {

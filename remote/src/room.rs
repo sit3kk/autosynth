@@ -72,7 +72,7 @@ mod global {
 
     struct State {
         room: Room,
-        /// Where the room is; 0 before the first long block.
+        /// Where the room is; 0 before [`open`].
         base: usize,
         short: bool,
     }
@@ -97,17 +97,9 @@ mod global {
     unsafe impl GlobalAlloc for Split {
         unsafe fn alloc(&self, l: Layout) -> *mut u8 {
             let s = &mut *self.0.get();
-            if l.size() >= LONG && l.align() <= PAGE {
-                if s.base == 0 {
-                    let at = memory_grow(0, ROOM / PAGE);
-                    if at != usize::MAX {
-                        s.base = at * PAGE;
-                    }
-                }
-                if s.base != 0 {
-                    if let Some(at) = s.room.take(l.size()) {
-                        return (s.base + at) as *mut u8;
-                    }
+            if s.base != 0 && l.size() >= LONG && l.align() <= PAGE {
+                if let Some(at) = s.room.take(l.size()) {
+                    return (s.base + at) as *mut u8;
                 }
             }
             let p = System.alloc(l);
@@ -126,6 +118,17 @@ mod global {
         }
     }
 
+    /// Makes the room, before anything else can take its place.
+    pub fn open() {
+        // SAFETY: as above; nothing is being allocated now.
+        let s = unsafe { &mut *ALL.0.get() };
+        if s.base == 0 {
+            let at = memory_grow(0, ROOM / PAGE);
+            assert!(at != usize::MAX, "a new instance has place for the room");
+            s.base = at * PAGE;
+        }
+    }
+
     /// Whether memory ran out: what a call that broke down broke down of.
     #[no_mangle]
     pub extern "C" fn short() -> bool {
@@ -133,6 +136,9 @@ mod global {
         unsafe { (*ALL.0.get()).short }
     }
 }
+
+#[cfg(target_arch = "wasm32")]
+pub use global::open;
 
 #[cfg(test)]
 mod tests {

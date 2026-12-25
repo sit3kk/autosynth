@@ -28,7 +28,7 @@ There is no sign-in and no session. A patch reaches no file and no address: the 
 | Memory of the WebAssembly | 76 MiB | |
 | Length of a render | 30 s | |
 | Sample rate | 22.05, 24, 32, 44.1 or 48 kHz | 22.05 to 192 kHz |
-| A message | 64 KiB | 512 KiB |
+| A message | 64 KiB, 3000 objects and lists | 512 KiB |
 | Processor time of a request | 30 s | |
 | Checks, renders and audits of an address | 30 a minute | |
 | Requests of an address | 300 a minute | |
@@ -69,5 +69,7 @@ Needs the plan Workers Paid. In `remote/`:
 
 3. Set an address in `wrangler.toml`: `routes = [{ pattern = "autosynth.example.com", custom_domain = true }]`, or `workers_dev = true`.
 4. `npx wrangler@4.177.0 deploy`
+
+Then look at the metrics of the Worker for a while. "Exceeded memory" there means that a patch the estimates miss, such as many long delays, came more than once in a row: a broken instance and a new one take 128 MB together until the first is collected.
 
 To stop it: `npx wrangler@4.177.0 delete`.

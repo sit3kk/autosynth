@@ -17,6 +17,9 @@ use std::cell::RefCell;
 /// The longest message. The time to read a patch grows with the square of its
 /// nodes; the largest preset has 8 KB.
 pub const MOST_BYTES: usize = 64 << 10;
+/// The most objects and lists in it. Each takes some 600 bytes once it is read,
+/// however short it was; a patch of the longest message has half as many notes.
+const MOST_PARTS: usize = 3000;
 /// What a render may take. The estimate leaves out delay lines and the like:
 /// what it misses ends at the most memory of `build.sh`.
 pub const LIMITS: Limits = Limits {
@@ -178,6 +181,10 @@ fn asked(c: &Context, body: &[u8]) -> Asked {
         let why = format!("a message is over {MOST_BYTES} bytes");
         return Asked::Answer(error(None, REQUEST, &why));
     }
+    if body.iter().filter(|b| b"{[".contains(b)).count() > MOST_PARTS {
+        let why = format!("a message has over {MOST_PARTS} objects and lists");
+        return Asked::Answer(error(None, REQUEST, &why));
+    }
     match mismatch(c, body) {
         Some(e) => Asked::Answer(e),
         // There is no session, so none can miss its handshake.
@@ -252,6 +259,8 @@ thread_local! {
 /// Room for a request of `n` bytes.
 #[no_mangle]
 pub extern "C" fn input(n: usize) -> *mut u8 {
+    #[cfg(target_arch = "wasm32")]
+    room::open();
     INPUT.with_borrow_mut(|b| {
         *b = vec![0; n];
         b.as_mut_ptr()

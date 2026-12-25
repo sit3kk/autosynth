@@ -2,8 +2,9 @@
 // a promise of another, so it looks again and again.
 const LOOK = 50;
 const PATIENCE = 60_000;
-/// Longer than any call: a turn that old is of a request that was cut off.
-const STALE = 90_000;
+/// Longer than a call takes: a turn that old is of a request that was cut off.
+/// It is less than the patience, so that one lost turn refuses nobody.
+const STALE = 45_000;
 
 export function turns(now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms))) {
   let mine;

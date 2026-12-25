@@ -170,6 +170,27 @@ test("a long render fits again and again, whatever came before", async () => {
   }
 });
 
+test("junk is turned away and leaves the memory as it was", async () => {
+  const deep = `${'{"":'.repeat(100)}0${"}".repeat(100)}`;
+  const junk = (n) =>
+    `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check_patch","arguments":{"preset":"acid","set":{"notes":[${Array(n).fill(deep)}]}}}}`;
+  assert.ok(junk(127).length > 60_000 && junk(127).length <= 64 * 1024);
+  const fresh = engine(new WebAssembly.Module(readFileSync(new URL("../dist/autosynth.wasm", import.meta.url))));
+  const send = (body) => handle(post(body), world(), { waitUntil() {} }, fresh);
+  const long = render({
+    preset: undefined,
+    patch: {
+      instrument: { oversample: 4, voice_nodes: [{ id: "o", type: "osc" }], voice_out: "o" },
+      performance: { beats: 60, bpm: 120, notes: [{ bar: 0, beat: 0, length_beats: 1, note: "C4" }] },
+    },
+  });
+  for (let k = 0; k < 3; k++) {
+    assert.equal((await send(junk(127))).status, 400);
+    assert.equal((await send(junk(29))).status, 200, "as many objects as are read");
+    assert.equal((await result(await send(long))).isError, false);
+  }
+});
+
 test("calls at once take turns until their files are away", async () => {
   const env = world();
   let now = 0;
@@ -187,17 +208,37 @@ test("calls at once take turns until their files are away", async () => {
   assert.equal(env.files.size, 8);
 });
 
-test("a turn that never ends is taken over, and a wait has an end", async () => {
+test("a turn that never ends is taken over", async () => {
   let now = 0;
   const t = turns(() => now, async (ms) => void (now += ms));
   const first = await t.take();
-  assert.equal(await t.take(), undefined);
-  now = 90_000;
   const second = await t.take();
+  assert.equal(now, 45_000);
   first();
-  assert.equal(await t.take(), undefined, "the late end of the first is not that of the second");
+  let third;
+  const waits = t.take().then((end) => (third = end));
+  assert.equal(third, undefined, "the late end of the first is not that of the second");
   second();
-  assert.ok(await t.take());
+  await waits;
+  assert.ok(third);
+  assert.ok(now < 46_000);
+});
+
+test("a wait has an end when others are always first", async () => {
+  let now = 0;
+  let end;
+  const t = turns(
+    () => now,
+    async (ms) => {
+      now += ms;
+      if (now % 30_000) return;
+      end();
+      end = await t.take();
+    },
+  );
+  end = await t.take();
+  assert.equal(await t.take(), undefined);
+  assert.ok(now >= 60_000 && now < 61_000);
 });
 
 test("a fault of the engine is no fault of the patch", async () => {
