@@ -104,6 +104,7 @@ jobs:
           python -m pip install --no-index dist/*.whl
           cd "$RUNNER_TEMP"
           autosynth presets > /dev/null
+          autosynth-audio --version
           autosynth render dry_sub out.wav
           test -s out.wav
       - name: Archive, with the program of the wheel
