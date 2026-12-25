@@ -1,4 +1,5 @@
-//! `sallen_key`, against the analogue circuit it stands for.
+//! `sallen_key` and the `ota` circuit of `ladder`, against the analogue
+//! circuits they stand for.
 mod common;
 use autosynth::registry::{Io, Module, ModuleDef, ParamDef, Scope};
 use autosynth::variant::Patch;
@@ -70,9 +71,10 @@ fn at_rate(rate: u32) -> Options {
 enum Kind {
     Low,
     High,
+    Ota,
 }
 
-const ALL: [Kind; 2] = [Kind::Low, Kind::High];
+const ALL: [Kind; 3] = [Kind::Low, Kind::High, Kind::Ota];
 
 /// What a resonance of 1 feeds back, against what makes it sing.
 const MOST: f64 = 1.0375;
@@ -86,22 +88,43 @@ impl Kind {
         match self {
             Kind::Low => ("sallen_key", "mode", "lowpass"),
             Kind::High => ("sallen_key", "mode", "highpass"),
+            Kind::Ota => ("ladder", "circuit", "ota"),
         }
     }
 
     /// The power of the transfer function at `w` times the corner.
     fn power(self, w: f64, q: f64) -> f64 {
-        let damping = 7.0 / 3.0 * (1.0 - MOST * q);
-        let under = (1.0 - w * w).powi(2) + (damping * w).powi(2);
-        let over = match self {
-            Kind::High => w * w * (w * w + 16.0 / 9.0),
-            _ => 1.0,
-        };
-        over / under
+        match self {
+            Kind::Ota => {
+                // 1 / ((1 + jw)^4 + k)
+                let (re, im) = (1.0 - w * w, 2.0 * w);
+                let (re, im) = (re * re - im * im + 4.0 * MOST * q, 2.0 * re * im);
+                1.0 / (re * re + im * im)
+            }
+            _ => {
+                let damping = 7.0 / 3.0 * (1.0 - MOST * q);
+                let under = (1.0 - w * w).powi(2) + (damping * w).powi(2);
+                let over = match self {
+                    Kind::High => w * w * (w * w + 16.0 / 9.0),
+                    _ => 1.0,
+                };
+                over / under
+            }
+        }
     }
 
     /// How fast its voltages change, over the corner; `dx` is that of `x`.
     fn slope(self, y: [f64; 4], x: f64, dx: f64, q: f64) -> [f64; 4] {
+        if let Kind::Ota = self {
+            // The feedback bends at half the level of the stages.
+            let from = x - 4.0 * MOST * q * 0.5 * bend(2.0 * y[3]);
+            return [
+                bend(from - y[0]),
+                bend(y[0] - y[1]),
+                bend(y[1] - y[2]),
+                bend(y[2] - y[3]),
+            ];
+        }
         // The first capacitor stands on the amplifier's output.
         let (x, dx) = match self {
             Kind::High => (0.0, dx),
@@ -117,7 +140,10 @@ impl Kind {
     }
 
     fn out(self, y: [f64; 4]) -> f64 {
-        bend(y[1])
+        match self {
+            Kind::Ota => y[3],
+            _ => bend(y[1]),
+        }
     }
 }
 
@@ -168,7 +194,10 @@ fn a_small_sound_meets_the_analogue_response() {
         for rate in [22_050, 44_100, 48_000, 96_000] {
             for hz in [100.0, 1000.0, 5000.0] {
                 for q in [0.0, 0.5, 0.9] {
-                    let params = json!({"cutoff_hz": hz, "resonance": q});
+                    let mut params = json!({"cutoff_hz": hz, "resonance": q});
+                    if let Kind::Ota = kind {
+                        params["bass_keep"] = json!(0);
+                    }
                     let p = patch("impulse", 0.001, kind, params);
                     let x = render(&p, &at_rate(rate));
                     // `at_hz` gives the level of a sine as long as the render.
@@ -219,7 +248,10 @@ fn a_loud_sound_meets_the_solved_equations() {
                     if hz == 6000.0 {
                         solver = solver.max(apart(&solved(kind, hz, q, level, 1 << 11), &want));
                     }
-                    let params = json!({"cutoff_hz": hz, "resonance": q});
+                    let mut params = json!({"cutoff_hz": hz, "resonance": q});
+                    if let Kind::Ota = kind {
+                        params["bass_keep"] = json!(0);
+                    }
                     let x = render(&patch("sine", level, kind, params), &Options::default());
                     let x = &x[48_000..72_000];
                     let got: Vec<f64> = (1..=PARTIALS)
@@ -266,33 +298,34 @@ fn they_sing_in_tune_and_steadily() {
 #[test]
 fn a_loud_low_note_pushes_the_resonance_away() {
     // A small tone at the corner beside a sine of 120 Hz.
-    let (kind, least) = (Kind::Low, 10.0);
-    let peak = |level: f64| {
-        let mut p = patch(
-            "sine",
-            level,
-            kind,
-            json!({"cutoff_hz": 1000, "resonance": 0.9}),
-        );
-        let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
-        nodes.insert(
-            0,
-            json!({"id": "o", "type": "osc", "params": {"wave": "sine"}}),
-        );
-        nodes.insert(1, json!({"id": "small", "type": "amp", "inputs": {"in": "o"}, "params": {"level_db": -50}}));
-        nodes[3]["inputs"]["in"] = json!(["src", "small"]);
-        nodes[3]["params"]["key_track"] = json!(1);
-        nodes[3]["params"]["cutoff_hz"] = json!(261.63);
-        p["performance"]["notes"][0]["note"] = json!("B5");
-        at_hz(
-            &render(&p, &Options::default())[24_000..72_000],
-            48_000,
-            987.77,
-        )
-    };
-    let fall = peak(0.0) - peak(0.5);
-    println!("{kind:?}: {fall:.1} dB");
-    assert!(fall > least, "{kind:?}: {fall}");
+    for (kind, least) in [(Kind::Low, 10.0), (Kind::Ota, 8.0)] {
+        let peak = |level: f64| {
+            let mut p = patch(
+                "sine",
+                level,
+                kind,
+                json!({"cutoff_hz": 1000, "resonance": 0.9}),
+            );
+            let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+            nodes.insert(
+                0,
+                json!({"id": "o", "type": "osc", "params": {"wave": "sine"}}),
+            );
+            nodes.insert(1, json!({"id": "small", "type": "amp", "inputs": {"in": "o"}, "params": {"level_db": -50}}));
+            nodes[3]["inputs"]["in"] = json!(["src", "small"]);
+            nodes[3]["params"]["key_track"] = json!(1);
+            nodes[3]["params"]["cutoff_hz"] = json!(261.63);
+            p["performance"]["notes"][0]["note"] = json!("B5");
+            at_hz(
+                &render(&p, &Options::default())[24_000..72_000],
+                48_000,
+                987.77,
+            )
+        };
+        let fall = peak(0.0) - peak(0.5);
+        println!("{kind:?}: {fall:.1} dB");
+        assert!(fall > least, "{kind:?}: {fall}");
+    }
 }
 
 #[test]
