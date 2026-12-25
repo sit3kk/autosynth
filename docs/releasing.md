@@ -23,7 +23,7 @@ Delete the token on crates.io. In the crate's Settings → Trusted Publishing ad
 
 ## Each version
 
-1. In a pull request: the version in `Cargo.toml`, `cargo check` for `Cargo.lock` and `cargo check --manifest-path web/Cargo.toml` for `web/Cargo.lock`, and in `CHANGELOG.md` the section headed `## 0.1.0`. For the first version also the install commands in `README.md`: the package carries it, and a published version cannot be changed.
+1. In a pull request: the version in `Cargo.toml`, `cargo check` for `Cargo.lock` and `cargo check --manifest-path web/Cargo.toml` for `web/Cargo.lock`, and in `CHANGELOG.md` the section headed `## 0.1.0`. The packages carry `README.md` and the text in `pyproject.toml`; neither can be changed after publishing.
 2. After the merge, with a green CI on `main`:
 
    ```bash
@@ -47,4 +47,4 @@ PyPI: Manage project → Releases → Options → Yank. A yanked version is not 
 
 ## Not done: the MCP registry
 
-It needs a `server.json` that names the package, and as proof of ownership a line `mcp-name: io.github.sit3kk/autosynth` in the README of the published package. For crates.io the line must be visible, as HTML comments are stripped there ([rules](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/package-types.mdx)).
+It needs a `server.json` that names the package. The proof of ownership is the line `mcp-name: io.github.sit3kk/autosynth` in the published description: in `pyproject.toml` for PyPI, and a visible one in `README.md` for crates.io, which strips HTML comments ([rules](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/package-types.mdx)).
