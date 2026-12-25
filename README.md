@@ -36,13 +36,13 @@ Made by [autodeck.studio](https://autodeck.studio), where your AI assistant mixe
 
 ```toml
 [dependencies]
-autosynth = { git = "https://github.com/sit3kk/autosynth" }
+autosynth-audio = { git = "https://github.com/sit3kk/autosynth" }
 ```
 
 For the command line:
 
 ```bash
-cargo install --git https://github.com/sit3kk/autosynth
+cargo install --git https://github.com/sit3kk/autosynth autosynth-audio
 ```
 
 ## Use
