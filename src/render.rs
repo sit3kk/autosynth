@@ -220,6 +220,7 @@ impl Plan<'_> {
                     * voice(Sung {
                         key: on.midi,
                         velocity: on.velocity,
+                        bends: on.bend.is_some(),
                         seconds: frames as f64 / f.rate,
                         oversample: f.over as f64,
                     })

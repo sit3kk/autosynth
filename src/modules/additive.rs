@@ -77,6 +77,8 @@ struct Voice {
     loudest: f64,
     /// For how long it is heard at most, in seconds.
     life: f64,
+    /// Its sine, on the way from one lane to another.
+    sine: [f64; 6],
     detune: f64,
     wander: Wander,
     /// The ratio with `stretch`, `detune_cents` and `inharmonicity`.
@@ -143,6 +145,18 @@ impl Lane {
         leap: ([1.0; LANE], [0.0; LANE]),
         leap_hz: [0.0; LANE],
     };
+
+    /// What a partial takes along to another lane.
+    fn parts(&mut self) -> [&mut [f64; LANE]; 6] {
+        [
+            &mut self.re,
+            &mut self.im,
+            &mut self.cos,
+            &mut self.sin,
+            &mut self.hz,
+            &mut self.amp,
+        ]
+    }
 
     /// Adds `n` samples to `mix` on the way to `amp`. With `BEND`, the turn
     /// itself turns by `(c, s)` before each sample.
@@ -383,6 +397,7 @@ impl Additive {
                 share: p.share(),
                 loudest: (most.level(p) / OCTAVE_DB).exp2(),
                 life: 0.0,
+                sine: [0.0; 6],
                 // The first keeps the note in tune.
                 detune: if k == 0 {
                     0.0
@@ -506,18 +521,27 @@ impl Additive {
         }
     }
 
+    /// Those that end together share a lane, which then costs nothing.
+    fn arrange(&mut self, hz: f64) {
+        for (k, v) in self.voices.iter_mut().enumerate() {
+            v.life = self.most.life(&v.partial, hz, FADE.1 * self.heard);
+            v.sine = self.lanes[k / LANE].parts().map(|x| x[k % LANE]);
+        }
+        let order = |a: &Voice, b: &Voice| b.life.total_cmp(&a.life).then(a.number.cmp(&b.number));
+        self.voices.sort_unstable_by(order);
+        for (k, v) in self.voices.iter().enumerate() {
+            for (x, own) in self.lanes[k / LANE].parts().into_iter().zip(v.sine) {
+                x[k % LANE] = own;
+            }
+        }
+    }
+
     fn start(&mut self, io: &Io, hz: f64) {
         if !self.tables.is_empty() {
             self.strike(io);
         }
         if self.drops {
-            // Those that end together share a lane, which then costs nothing.
-            for v in &mut self.voices {
-                v.life = self.most.life(&v.partial, hz, FADE.1 * self.heard);
-            }
-            let order =
-                |a: &Voice, b: &Voice| b.life.total_cmp(&a.life).then(a.number.cmp(&b.number));
-            self.voices.sort_unstable_by(order);
+            self.arrange(hz);
         }
         self.follow(io, 0);
         for k in 0..self.voices.len() {
@@ -593,6 +617,9 @@ impl Module for Additive {
                     v.env = v.gain * v.left();
                 }
                 self.strike(io);
+            }
+            if self.drops {
+                self.arrange(hz[0]);
             }
         }
         self.turns += io.params[self.motion_hz].at(n - 1) * n as f64 / self.rate;
@@ -787,26 +814,39 @@ const TAKE_NS: f64 = 600.0;
 /// For how long a note is heard at most that takes its partials from tables:
 /// each as if it had the highest of all it lies between.
 fn longest(r: &Reach) -> f64 {
-    let mut tables = r.tables("tables");
-    if let Some(key) = r.key {
+    let tables = r.tables("tables");
+    let (from, to) = r.key.map_or((0, tables.len()), |key| {
         let (a, b) = keys(tables, key);
         let from = tables.partition_point(|t| t.key.0 < a);
-        tables = &tables[from..tables.partition_point(|t| t.key.0 <= b)];
-    }
+        (from, tables.partition_point(|t| t.key.0 <= b))
+    });
+    let mut lives = r.lives.lock().unwrap();
+    *lives
+        .entry((from, to))
+        .or_insert_with(|| longest_of(r, &tables[from..to]))
+}
+
+fn longest_of(r: &Reach, tables: &[PartialTable]) -> f64 {
     let most = Most::new(|p| r.bounds(p));
     let max = |a: Option<f64>, b: Option<f64>| a.into_iter().chain(b).reduce(f64::max);
     let life = |k: usize| {
         let all = tables.iter().filter_map(|t| t.partial(k));
         let (mut top, mut level) = (Partial::at(f64::INFINITY), f64::NEG_INFINITY);
+        let mut least: Option<f64> = None;
         for p in all {
             level = level.max(most.level(&p));
             top.ratio = top.ratio.min(p.ratio);
             top.decay_s = max(top.decay_s, p.decay_s);
             top.slow_s = max(top.slow_s, p.slow_s);
             top.slow_db = max(top.slow_db, p.slow_db);
+            least = least.into_iter().chain(p.slow_db).reduce(f64::min);
         }
         top.level_db = level - most.level(&top);
-        most.life(&top, 0.0, f64::INFINITY)
+        // What the slow part leaves to the fast one is most where it is least.
+        [top.slow_db, least]
+            .map(|slow_db| most.life(&Partial { slow_db, ..top }, 0.0, f64::INFINITY))
+            .into_iter()
+            .fold(0.0, f64::max)
     };
     (0..most_partials(tables).unwrap_or(0))
         .map(life)
@@ -863,10 +903,7 @@ fn cost(r: &Reach) -> f64 {
         "ratio",
         "fixed_hz",
     ];
-    let one = match () {
-        _ if r.wanders || bent.into_iter().any(moves) => 3.0,
-        _ if !still => 1.4,
-        _ => 0.8,
-    };
+    let bends = r.wanders || sung.bends || bent.into_iter().any(moves);
+    let one = if bends { 2.0 } else { 0.8 } + if still { 0.0 } else { 0.8 };
     20.0 + sounding.sum::<f64>() * LANE as f64 * one
 }

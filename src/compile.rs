@@ -17,7 +17,7 @@ use crate::patch::{
     Performance, Zone,
 };
 use crate::registry::{
-    valid_id, Ends, Holds, ModuleDef, Moves, Placed, Reach, Registry, Scale, Scope, Setting,
+    valid_id, Ends, Holds, Lives, ModuleDef, Moves, Placed, Reach, Registry, Scale, Scope, Setting,
     Signal, Sung, BLOCK,
 };
 use serde_json::{json, Map, Value};
@@ -121,6 +121,8 @@ pub(crate) struct NodePlan<'r> {
     pub bent: (f64, f64),
     /// Whether a voice can go from one note to another.
     pub wanders: bool,
+    /// See [`Reach::lives`].
+    pub lives: Lives,
 }
 
 impl NodePlan<'_> {
@@ -137,6 +139,7 @@ impl NodePlan<'_> {
             hz: self.hz,
             bent: self.bent,
             wanders: self.wanders,
+            lives: &self.lives,
             key: None,
             rate: 48_000.0,
             sung: None,
@@ -546,6 +549,7 @@ impl<'r> Plan<'r> {
                 hz,
                 bent,
                 wanders,
+                lives: Lives::default(),
             };
             if n.def.output == Signal::Audio {
                 plan.channels = (n.def.channels)(&plan.reach(beat)).clamp(1, 2);

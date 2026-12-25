@@ -8,6 +8,7 @@
 - Library, breaking: `Preset` has a field `kind`, so code that builds one has to give it. New are `presets::KINDS` and `presets::of_kind`; `PRESETS` is in the order of the kinds
 - `additive`: up to 128 partials; `slow_s` and `slow_db` give a partial a second, slower decay, and `inharmonicity` spreads the partials like those of a stiff string, by the key if a route says so
 - `additive`: `tables` lists the partials for up to 128 keys and velocities, and a note takes what lies between them, partial by partial
+- `autosynth variants` proposes other variants of a patch with an `additive` for the same seed when `inharmonicity` or `count` may vary
 - Library, breaking: `Holds` and `Setting` have a variant `Tables`; new is `PartialTable`
 - Library, breaking: `Partial` has the fields `slow_s` and `slow_db`; `Partial::at` makes one without them
 - 41 presets more, 96 in all: basses, leads, keys, bells, guitar, harp, chords, pads, drums and effects

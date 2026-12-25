@@ -5,6 +5,9 @@ use autosynth::Options;
 use common::*;
 use serde_json::{json, Value};
 
+/// The pitch of C4.
+const C4: f64 = 261.625_565_300_598_6;
+
 const RATES: [u32; 4] = [22_050, 44_100, 48_000, 96_000];
 
 /// One note of a source at a level that no guard touches.
@@ -1092,4 +1095,82 @@ fn a_part_of_a_note_from_tables_is_the_whole() {
     o.window = Some((3.0, 2.0));
     let part = render_with(&p, &o).left;
     assert_eq!(part, whole[72_000..72_000 + part.len()]);
+}
+
+#[test]
+fn a_voice_lasts_whatever_part_of_it_is_slow() {
+    // What rings longest is the part that `decay_s` is for, and the softer
+    // table leaves nothing to it.
+    let of = |v: f64, under: f64| {
+        json!({"key": "C4", "velocity": v, "level_db": [0],
+            "decay_s": [30], "slow_s": [1], "slow_db": [under]})
+    };
+    let tables = json!([of(0.5, 0.0), of(1.0, -40.0)]);
+    let x = render(&played(&tables, "C4", 1.0)).left;
+    let one = unit(48_000);
+    for t in [0.5, 1.9, 3.5] {
+        let got = at_hz(&x[(t * 48_000.0) as usize - 2_400..][..4_800], 48_000, C4) - one;
+        let due = 20.0 * left(t, (1.0, 0.0, 30.0, 1.0, -40.0)).log10();
+        assert!((got - due).abs() < 0.05, "{t} s: {got} dB for {due}");
+    }
+}
+
+/// Two tables whose long partials are others.
+fn turned() -> (Value, [Vec<f64>; 2]) {
+    let long = |on: &dyn Fn(usize) -> bool| -> Vec<f64> {
+        (0..64).map(|k| if on(k) { 20.0 } else { 0.3 }).collect()
+    };
+    let decays = [
+        long(&|k| k % 8 == 0),
+        long(&|k| k == 0 || (k > 8 && k % 9 == 1)),
+    ];
+    let of =
+        |key: &str, decay: &[f64]| json!({"key": key, "level_db": vec![-30; 64], "decay_s": decay});
+    let tables = json!([of("C2", &decays[0]), of("C#2", &decays[1])]);
+    (tables, decays)
+}
+
+#[test]
+fn a_retriggered_voice_keeps_its_partials_apart() {
+    let (tables, decays) = turned();
+    let mut p = played(&tables, "C2", 1.0);
+    p["instrument"]["voice"] = json!({"mode": "mono"});
+    p["performance"]["notes"] = json!([
+        {"bar": 0, "beat": 0, "length_beats": 2.5, "note": "C2"},
+        {"bar": 0, "beat": 2, "length_beats": 5, "note": "C#2"}
+    ]);
+    let x = render(&p).left;
+    let one = unit(48_000);
+    let f0 = C4 / 4.0 * (1.0f64 / 12.0).exp2();
+    for (k, decay) in decays[1].iter().enumerate() {
+        let hz = f0 * (k + 1) as f64;
+        // The decay starts once the partials are back, 5 ms on.
+        let t = 0.2;
+        let from = ((1.0 + t + 0.005) * 48_000.0) as usize - 4_800;
+        let got = at_hz(&x[from..from + 9_600], 48_000, hz) - one;
+        let due = -30.0 - 60.0 * t / decay;
+        // The two kinds are 39 dB apart; the window rounds a fast decay up.
+        assert!((got - due).abs() < 3.0, "{k}: {got} dB for {due}");
+    }
+    // What goes on in another place goes on where it was.
+    let steady = above(&x[24_000..47_000], 9_000.0);
+    let change = above(&x[24_000..52_000], 9_000.0);
+    println!("above 9 kHz: {change:.1e} with the change, {steady:.1e} before");
+    let peak = x[24_000..].iter().fold(0.0f32, |a, x| a.max(x.abs()));
+    assert!(change < steady + 5e-3 * peak, "{change}, {steady}, {peak}");
+}
+
+#[test]
+fn the_estimate_counts_a_bend() {
+    let mut p = note("additive", json!({"count": 128}), "C2");
+    let seconds = |p: &Value| {
+        let p = autosynth::variant::Patch::from_json(p).unwrap();
+        let r = autosynth::Registry::standard();
+        let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
+        c.estimated_seconds
+    };
+    let still = seconds(&p);
+    p["performance"]["notes"][0]["bend"] =
+        json!([{"beat": 0, "value": 0}, {"beat": 7, "value": 2}]);
+    assert!(seconds(&p) > 1.8 * still);
 }

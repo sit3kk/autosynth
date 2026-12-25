@@ -5,7 +5,8 @@ use crate::patch::{limits, Curve, EnvPoint, Partial, PartialTable, Zone};
 use crate::sample::{Sample, Samples};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 /// Samples of a block at the engine's rate.
 pub const BLOCK: usize = 32;
@@ -348,9 +349,16 @@ pub struct Reach<'a> {
     /// The engine's rate, where the cost or the latency is asked for; else
     /// 48 kHz.
     pub rate: f64,
+    /// What has been worked out for the tables of this node, as every note
+    /// asks again.
+    pub(crate) lives: &'a Lives,
     /// What a voice plays, where its cost is asked for.
     pub sung: Option<Sung>,
 }
+
+/// The longest a note is heard that lies among some tables, by the first of
+/// them and the one after the last.
+pub(crate) type Lives = Mutex<BTreeMap<(usize, usize), f64>>;
 
 /// What a voice plays from one attack to the next or to its end.
 #[derive(Debug, Clone, Copy)]
@@ -360,6 +368,8 @@ pub struct Sung {
     pub key: i32,
     /// Its velocity.
     pub velocity: f64,
+    /// Whether it bends.
+    pub bends: bool,
     /// For how long it is rendered.
     pub seconds: f64,
     /// The oversampling factor.
