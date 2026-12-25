@@ -85,7 +85,7 @@
     ]
   },
   "example": {
-    "beats": 17,
+    "beats": 19,
     "bpm": 116,
     "seed": 1,
     "notes": [

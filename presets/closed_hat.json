@@ -8,7 +8,7 @@
       {"id": "p1", "type": "osc", "params": {"wave": "pulse", "ratio": 1, "width": 0.5}},
       {"id": "p2", "type": "osc", "params": {"wave": "pulse", "ratio": 1.37, "width": 0.47}},
       {"id": "p3", "type": "osc", "params": {"wave": "pulse", "ratio": 1.58, "width": 0.44}},
-      {"id": "p4", "type": "osc", "params": {"wave": "pulse", "ratio": 1.93, "width": 0.41000000000000003}},
+      {"id": "p4", "type": "osc", "params": {"wave": "pulse", "ratio": 1.93, "width": 0.41}},
       {"id": "p5", "type": "osc", "params": {"wave": "pulse", "ratio": 2.31, "width": 0.38}},
       {"id": "p6", "type": "osc", "params": {"wave": "pulse", "ratio": 2.76, "width": 0.35}},
       {"id": "grit", "type": "noise", "params": {"color": "white", "stereo": true}},
@@ -73,7 +73,7 @@
       },
       {
         "name": "Tip",
-        "help": "none to a hard stick",
+        "help": "faint to a hard stick",
         "default": 0.4,
         "maps": [{"to": "tip.level_db", "min": -7, "max": 8}]
       }
