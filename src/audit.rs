@@ -704,6 +704,8 @@ impl Auditor<'_> {
                     velocity: n.velocity,
                     accent: 0.0,
                     slide: false,
+                    string: None,
+                    bend: Vec::new(),
                 }
             })
             .collect();
