@@ -228,6 +228,25 @@ fn nothing_strays_from_two_octaves_down_to_one_up() {
     }
 }
 
+/// Up an octave without oversampling the kernel ends at the output's band.
+#[test]
+fn the_kernel_cuts_where_the_band_ends() {
+    let r = |part: f64| {
+        let hz = part * 12_000.0;
+        let r = with(vec![("t.wav", RATE, vec![sine(hz, RATE, 1.0)])]);
+        let mut v = direct(plain(
+            json!([{"sample": "t.wav"}]),
+            json!([note("C4", 0.0, 0.8)]),
+        ));
+        v["instrument"]["voice_nodes"][0]["params"]["tune_st"] = json!(12);
+        rms_db(&play(&v, &r).left[4800..14_400]) + 9.03
+    };
+    let (within, over, gone) = (r(0.9), r(1.04), r(1.12));
+    assert!(within.abs() < 0.1, "{within}");
+    assert!((over + 16.9).abs() < 0.5, "{over}");
+    assert!(gone < -84.0, "{gone}");
+}
+
 /// What a loop is, frame by frame.
 fn unrolled(x: &[f32], start: usize, end: usize, fade: usize, n: usize) -> Vec<f32> {
     let at = |i: usize| {
@@ -304,6 +323,67 @@ fn a_loop_has_no_seam_at_any_pitch() {
     }
 }
 
+/// However short a loop is and wherever it starts, it sounds as the same
+/// frames written out, with what stands before it heard once.
+#[test]
+fn a_loop_sounds_as_one_written_out() {
+    let mut quiet = vec![0.0; 700];
+    quiet.extend(noise(40, 8));
+    let long = noise(3000, 9);
+    for (x, start, end) in [(quiet, 500, 532), (long, 2000, 2900)] {
+        let mut x = x;
+        if start == 500 {
+            let tone = noise(32, 8);
+            x[500..532].copy_from_slice(&tone);
+        }
+        let out = unrolled(&x, start, end, 0, 60_000);
+        let r = with(vec![
+            ("loop.wav", RATE, vec![x]),
+            ("out.wav", RATE, vec![out]),
+        ]);
+        for st in [-5.3, 7.0, 24.0] {
+            let of = |zone: Value| {
+                let mut v = direct(plain(json!([zone]), json!([note("C4", 0.0, 1.0)])));
+                v["instrument"]["voice_nodes"][0]["params"]["tune_st"] = json!(st);
+                play(&v, &r).left[..12_000].to_vec()
+            };
+            let a = of(json!({"sample": "loop.wav", "loop": {"start": start, "end": end}}));
+            let b = of(json!({"sample": "out.wav"}));
+            let off = a.iter().zip(&b).map(|(a, b)| (a - b).abs());
+            let off = off.fold(0.0, f32::max);
+            assert!(off < 1e-5, "{start} to {end} at {st}: off by {off}");
+        }
+    }
+}
+
+/// A recording cut right at its attack keeps it: against the same one with a
+/// silent frame ahead, and against its own peak.
+#[test]
+fn a_tight_cut_keeps_its_attack() {
+    for rate in [22_050, 44_100, 48_000, 96_000] {
+        let hit = |ahead: usize| -> Vec<f32> {
+            let of = |i: u32| 0.4 * (-f64::from(i) / f64::from(rate) / 0.00125).exp() as f32;
+            let silence = std::iter::repeat_n(0.0, ahead);
+            silence.chain((0..rate / 5).map(of)).collect()
+        };
+        let r = with(vec![
+            ("cut.wav", rate, vec![hit(0)]),
+            ("ahead.wav", rate, vec![hit(1)]),
+        ]);
+        for st in [-24.0, -12.0, -5.3, 0.0, 3.0, 7.0, 12.0] {
+            let peak = |name: &str| {
+                let mut v = plain(json!([{"sample": name}]), json!([note("C4", 0.5, 0.2)]));
+                v["instrument"]["voice_nodes"][0]["params"]["tune_st"] = json!(st);
+                let x = play(&v, &r).left;
+                f64::from(x.iter().fold(0.0f32, |a, x| a.max(x.abs())))
+            };
+            let (cut, ahead) = (peak("cut.wav"), peak("ahead.wav"));
+            let lost = 20.0 * (ahead.max(0.4) / cut).log10();
+            assert!(lost < 0.5, "{rate} at {st}: {lost:.2} dB of the attack");
+        }
+    }
+}
+
 /// Which of the tones at 1, 2, 3... kHz each half beat holds; 0 is silence.
 fn heard(x: &[f32], count: usize) -> Vec<usize> {
     let part = |k: usize| &x[k * 12_000 + 1000..k * 12_000 + 9000];
@@ -329,8 +409,9 @@ fn tones() -> Registry {
 fn the_key_and_the_velocity_choose_the_zone() {
     let zone = |k: u32, root: &str, low: &str, high: &str, from: f64, to: f64| json!({"sample": format!("{k}.wav"), "root": root, "keys": [low, high], "velocity": [from, to]});
     let zones = json!([
-        zone(1, "C2", "C2", "C2", 0.0, 0.5),
+        // The upper one first, so that it would win if 0.5 were in it.
         zone(2, "C2", "C2", "C2", 0.5, 1.0),
+        zone(1, "C2", "C2", "C2", 0.0, 0.5),
         zone(3, "D2", "C#2", "D2", 0.0, 1.0),
     ]);
     let play_at = |name: &str, beat: f64, velocity: f64| {
@@ -440,7 +521,7 @@ fn nothing_clicks_at_a_start_an_end_or_a_new_note() {
     for (name, ms) in [
         ("t.wav", 0.0),
         ("t.wav", 2.5),
-        ("late.wav", 0.0),
+        ("late.wav", 0.5),
         ("t.wav", 400.0),
     ] {
         let mut v = plain(json!([{"sample": name}]), json!([note("C4", 0.5, 0.2)]));
@@ -455,7 +536,7 @@ fn nothing_clicks_at_a_start_an_end_or_a_new_note() {
     }
     // One voice, struck again in the middle of the tone, twice within 4 ms.
     let mut v = plain(
-        json!([{"sample": "late.wav"}]),
+        json!([{"sample": "t.wav"}]),
         json!([
             note("C4", 0.0, 0.1),
             note("C4", 0.2, 0.1),
@@ -463,6 +544,7 @@ fn nothing_clicks_at_a_start_an_end_or_a_new_note() {
         ]),
     );
     v["instrument"]["voice"] = json!({"mode": "mono"});
+    start(&mut v, 2.5);
     let y = play(&v, &r).left;
     assert!(step(&y) < 0.025, "struck again: a step of {}", step(&y));
     // The pitch jumps by an octave and back, the wave goes on.
@@ -655,6 +737,7 @@ fn a_patch_reads_only_plain_files_of_the_folder() {
         "x.txt",
         "NUL.wav",
         "com1.wav",
+        "LPT².wav",
         &long,
     ] {
         let (v, r) = ask(name);
@@ -664,6 +747,11 @@ fn a_patch_reads_only_plain_files_of_the_folder() {
         assert!(Registry::standard()
             .add_sample(name, Sample::new(RATE, vec![vec![0.0]]).unwrap())
             .is_err());
+    }
+    let some = Sample::new(RATE, vec![vec![0.0]]).unwrap();
+    for name in ["comp.wav", "comb.wav", "com.wav", "com10.wav", "lpta.wav"] {
+        let done = Registry::standard().add_sample(name, some.clone());
+        assert_eq!(done, Ok(()), "{name}");
     }
     let says = |name: &str, what: &str| {
         let (v, r) = ask(name);
@@ -678,7 +766,21 @@ fn a_patch_reads_only_plain_files_of_the_folder() {
     says("broken.wav", "not a WAV file");
     says("dir.wav", "not a file");
     let i = says("brokn.wav", "did you mean broken.wav?");
-    assert_eq!(i.allowed.as_deref(), Some("a b#1.WAV, broken.wav"));
+    assert_eq!(
+        i.allowed.as_deref(),
+        Some("a b#1.WAV, broken.wav; not \"dir.wav\": it is not a file")
+    );
+    for (name, why) in [
+        ("com1.wav", "Windows keeps it for a device"),
+        ("a/b.wav", "it has a character"),
+        ("kick", "it does not end in .wav"),
+        (&long, "it is over 100 bytes"),
+        (".a.wav", "it starts with a dot"),
+    ] {
+        let (v, r) = ask(name);
+        let i = refused(&v, &r);
+        assert!(i.problem.contains(why), "{i:?}");
+    }
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(&outside, d.join("link.wav")).unwrap();
