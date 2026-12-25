@@ -131,6 +131,14 @@ impl NodePlan<'_> {
                 return Some(o);
             }
         }
+        if self.def.id == "wavetable" {
+            if param == "warp_amount" && self.lowest("warp") <= 0.0 {
+                return over("`warp` is none", "set `warp`");
+            }
+            if param == "warp" && self.highest("warp_amount") <= 0.0 {
+                return over("`warp_amount` is 0", "raise `warp_amount`");
+            }
+        }
         if self.def.id == "phaser" && matches!(param, "depth_oct" | "spread") {
             let still = self.highest("rate_hz") <= 0.0 && self.highest(param) > 0.0;
             return over("`rate_hz` is 0", "set `rate_hz`").filter(|_| still);
@@ -280,6 +288,7 @@ impl Plan<'_> {
                                 ("lfo", "fade_from")
                                     | ("pluck", "hammer")
                                     | ("additive", "tilt_db" | "stretch" | "detune_cents")
+                                    | ("wavetable", "warp" | "warp_amount")
                             ))
                             && all.any(|d| d.id == param && is_default(d, v))
                     });

@@ -2,30 +2,36 @@
 
 use crate::registry::BLOCK;
 use std::f64::consts::TAU;
+use std::ops::{Add, Mul, Sub};
 
 /// How many times longer the parts of a stage are than those before.
 const GROWTH: usize = 8;
 
 /// A radix-2 transform with its turns kept. The spectrum stays in the order
-/// the passes leave it in, which a product does not mind.
-struct Fft {
+/// the passes leave it in, the bits of its places reversed, which a product
+/// does not mind.
+pub(crate) struct Fft<T> {
     /// For each half of a pass, from the shortest: cosines, then sines.
-    turns: Vec<[Vec<f64>; 2]>,
+    turns: Vec<[Vec<T>; 2]>,
 }
 
-impl Fft {
-    fn new(n: usize) -> Self {
+impl<T> Fft<T>
+where
+    T: Copy + Add<Output = T> + Sub<Output = T> + Mul<Output = T>,
+{
+    /// `as_t` rounds to the numbers it works with.
+    pub(crate) fn new(n: usize, as_t: fn(f64) -> T) -> Self {
         let turns = (1..n.ilog2()).map(|bit| {
             let half = 1usize << bit;
             let step = TAU / (2 * half) as f64;
-            [f64::cos, f64::sin].map(|f| (0..half).map(|k| f(step * k as f64)).collect())
+            [f64::cos, f64::sin].map(|f| (0..half).map(|k| as_t(f(step * k as f64))).collect())
         });
         Fft {
             turns: turns.collect(),
         }
     }
 
-    fn forward(&self, re: &mut [f64], im: &mut [f64]) {
+    pub(crate) fn forward(&self, re: &mut [T], im: &mut [T]) {
         for [cos, sin] in self.turns.iter().rev() {
             let half = cos.len();
             for (re, im) in re
@@ -35,10 +41,10 @@ impl Fft {
                 let ((ar, br), (ai, bi)) = (re.split_at_mut(half), im.split_at_mut(half));
                 let a = ar.iter_mut().zip(ai);
                 let b = br.iter_mut().zip(bi);
-                for (((ar, ai), (br, bi)), (c, s)) in a.zip(b).zip(cos.iter().zip(sin)) {
+                for (((ar, ai), (br, bi)), (&c, &s)) in a.zip(b).zip(cos.iter().zip(sin)) {
                     let (r, i) = (*ar - *br, *ai - *bi);
-                    *ar += *br;
-                    *ai += *bi;
+                    *ar = *ar + *br;
+                    *ai = *ai + *bi;
                     *br = r * c + i * s;
                     *bi = i * c - r * s;
                 }
@@ -49,7 +55,7 @@ impl Fft {
     }
 
     /// Leaves out the division by the length.
-    fn inverse(&self, re: &mut [f64], im: &mut [f64]) {
+    pub(crate) fn inverse(&self, re: &mut [T], im: &mut [T]) {
         pairs(re);
         pairs(im);
         for [cos, sin] in &self.turns {
@@ -61,12 +67,12 @@ impl Fft {
                 let ((ar, br), (ai, bi)) = (re.split_at_mut(half), im.split_at_mut(half));
                 let a = ar.iter_mut().zip(ai);
                 let b = br.iter_mut().zip(bi);
-                for (((ar, ai), (br, bi)), (c, s)) in a.zip(b).zip(cos.iter().zip(sin)) {
+                for (((ar, ai), (br, bi)), (&c, &s)) in a.zip(b).zip(cos.iter().zip(sin)) {
                     let (r, i) = (*br * c - *bi * s, *bi * c + *br * s);
                     *br = *ar - r;
                     *bi = *ai - i;
-                    *ar += r;
-                    *ai += i;
+                    *ar = *ar + r;
+                    *ai = *ai + i;
                 }
             }
         }
@@ -74,7 +80,7 @@ impl Fft {
 }
 
 /// The pass over neighbours, which turns nothing.
-fn pairs(x: &mut [f64]) {
+fn pairs<T: Copy + Add<Output = T> + Sub<Output = T>>(x: &mut [T]) {
     for x in x.chunks_exact_mut(2) {
         (x[0], x[1]) = (x[0] + x[1], x[0] - x[1]);
     }
@@ -86,7 +92,7 @@ type Spectra = [Vec<f32>; 2];
 /// One stretch of the response, in parts of one length.
 struct Stage {
     size: usize,
-    fft: Fft,
+    fft: Fft<f64>,
     parts: usize,
     response: Spectra,
     past: Spectra,
@@ -103,7 +109,7 @@ struct Stage {
 impl Stage {
     fn new(size: usize, h: [&[f64]; 2]) -> Self {
         let (n, parts) = (2 * size, h[0].len().div_ceil(size));
-        let fft = Fft::new(n);
+        let fft = Fft::new(n, |x| x);
         let mut response = [Vec::new(), Vec::new()];
         for part in 0..parts {
             // Both sides at once: the right one is the imaginary part.
