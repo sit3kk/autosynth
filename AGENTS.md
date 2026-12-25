@@ -59,7 +59,7 @@ cargo run --release -- render acid out.wav
 |---|---|
 | A module | A test in `tests/dsp.rs`, the table in `README.md` for a new one |
 | A patch field | `docs/format.md`, a case in `tests/refusals.rs`, `plugins/autosynth/skills/write-patch/SKILL.md` if it mentions it |
-| A preset | The list in `src/presets.rs` for a new one; `autosynth audit` on it, without a fault |
+| A preset | The list in `src/presets.rs` and a kind in `web/page/groups.js` for a new one; `autosynth audit` on it, without a fault |
 | A known issue | Remove it from `docs/known-issues.md` |
 | Anything a user notices | One line in `CHANGELOG.md` |
 

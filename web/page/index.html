@@ -19,9 +19,10 @@
 <body>
 <svg hidden>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l11-6.8a.6.6 0 0 0 0-1l-11-6.8a.6.6 0 0 0-.9.5z" fill="currentColor"/></symbol>
-  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5.5h3.500v13H7zM14 5.500h3.500v13H14z" fill="currentColor"/></symbol>
   <symbol id="i-previous" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
   <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.5l3 3-3 3M20 6.5H8a4 4 0 0 0-4 4v1M7 20.500l-3-3 3-3M4 17.500h12a4 4 0 0 0 4-4v-1"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/></symbol>
@@ -36,12 +37,16 @@
     <div class="title">
       <div>
         <p>A modular synthesizer for AI agents. A sound is a JSON patch, rendered here in your browser. <a href="#track">Hear a track an agent wrote</a></p>
-        <select id="preset" aria-label="Preset" aria-describedby="about" disabled></select>
+        <button id="preset" type="button" popovertarget="browser" aria-describedby="about" disabled><span id="name"></span><svg><use href="#i-down"/></svg></button>
+        <div id="browser" popover role="group" aria-label="Presets">
+          <div id="groups" role="group" aria-label="Kinds"></div>
+          <div id="presets" role="group" aria-label="Presets of this kind"></div>
+        </div>
       </div>
       <p id="about" class="about"></p>
     </div>
 
-    <div class="wave" aria-hidden="true"><canvas id="wave"></canvas><div class="track"><div id="head" class="playhead" hidden></div></div></div>
+    <div class="wave"><canvas id="wave" aria-hidden="true"></canvas><div class="track"><div id="head" class="playhead" hidden></div></div><div id="seek" class="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"></div></div>
 
     <div class="bar">
       <div class="transport">
@@ -65,29 +70,31 @@
   </section>
 
   <div class="columns">
-  <section class="part" aria-labelledby="macros-title">
-    <div class="head">
-      <h2 id="macros-title">Macros</h2>
-      <button id="reset" type="button" disabled>Start over</button>
-    </div>
-    <div id="macros" role="group" aria-labelledby="macros-title"></div>
-  </section>
+    <section class="part" aria-labelledby="macros-title">
+      <div class="head"><h2 id="macros-title">Character</h2></div>
+      <div id="macros" class="sliders"></div>
+    </section>
+    <section class="part" aria-labelledby="shape-title">
+      <div class="head">
+        <h2 id="shape-title">Shape</h2>
+        <button id="reset" type="button" disabled>Start over</button>
+      </div>
+      <div id="shape" class="sliders"></div>
+    </section>
+  </div>
+  <div id="refusal" role="alert"></div>
 
-  <section class="part" aria-labelledby="patch-title">
-    <div class="head">
-      <h2 id="patch-title"><label for="patch">Patch</label></h2>
-      <button id="save" type="button" disabled><svg><use href="#i-save"/></svg>JSON</button>
-    </div>
-    <p id="patch-help">The sliders write into this text. Change anything and render it: what is wrong is refused, with its place. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
-    <textarea id="patch" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+  <details id="json">
+    <summary>Edit as JSON</summary>
+    <p id="patch-help">This is the whole sound; the sliders write into it. What is wrong is refused, with its place. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
+    <textarea id="patch" aria-label="Patch" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     <div class="row">
       <button id="render" class="solid" type="button" disabled>Render</button>
       <span class="hint">Ctrl or ⌘ + Enter</span>
+      <button id="save" type="button" disabled><svg><use href="#i-save"/></svg>JSON</button>
     </div>
-    <div id="refusal" role="alert"></div>
     <ul id="notices" aria-label="Notices"></ul>
-  </section>
-  </div>
+  </details>
 
   <section id="track" aria-labelledby="track-title">
     <h2 id="track-title">Written by an agent</h2>
@@ -95,11 +102,12 @@
 
     <div class="bar">
       <button id="track-play" class="play" type="button" aria-label="Play the track"><svg><use href="#i-play"/></svg></button>
-      <p id="track-status" class="hint" role="status">70 s, 116 BPM</p>
+      <p id="track-status" class="hint" role="status">116 BPM</p>
+      <p id="track-time" class="time" aria-hidden="true">0:00 / 1:10</p>
     </div>
     <div class="lanes">
       <ul id="layers" aria-label="Layers"></ul>
-      <div class="over" aria-hidden="true"><div id="track-head" class="playhead" hidden></div></div>
+      <div class="over"><div id="track-head" class="playhead" hidden></div><div id="track-seek" class="seek" role="slider" tabindex="0" aria-label="Position in the track" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"></div></div>
     </div>
 
     <h3>How it went</h3>

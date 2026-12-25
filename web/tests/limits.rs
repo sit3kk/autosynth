@@ -29,6 +29,15 @@ fn every_preset_is_within_the_limits_of_the_page() {
 }
 
 #[test]
+fn every_preset_has_a_kind_in_the_list_of_the_page() {
+    let groups = include_str!("../page/groups.js");
+    for p in presets::PRESETS {
+        let n = groups.matches(&format!("\"{}\"", p.id)).count();
+        assert_eq!(n, 1, "{}", p.id);
+    }
+}
+
+#[test]
 fn every_layer_of_the_track_is_within_them_too() {
     let track: Value = serde_json::from_str(include_str!("../page/track.json")).unwrap();
     let r = Registry::standard();

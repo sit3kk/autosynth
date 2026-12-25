@@ -1,6 +1,6 @@
 # autosynth in a browser
 
-A static page: choose a preset, move its macros, edit the patch, play it, download the WAV, copy a link to it. It reads only its own files and sends nothing.
+A static page: choose a preset, move its macros, shape it with tempo, pitch and four effects, edit the patch, play it, download the WAV, copy a link to it. It reads only its own files and sends nothing.
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -16,9 +16,11 @@ python3 -m http.server -d web/dist
 
 The samples can differ from a native build in the last bits, as `sin`, `exp` and the like come from another library.
 
+`page/groups.js` sorts the presets by kind. The effects of `page/shape.js` are nodes named `page_...` behind the `out` of the patch.
+
 ## The track
 
-`page/track.json` holds the layers of the track at the foot of the page: a name, a level and a patch each, all of one length and in the order in which they come in. Up to four workers render them, once the section is near. It can play as soon as the layers of its first 10 s are there; the others join in when they are rendered. Web Audio plays them together through a compressor.
+`page/track.json` holds the layers of the track at the foot of the page: a name, a level and a patch each, all of one length and in the order in which they come in. Up to four workers render them, once the section is seen. It can play as soon as the layers of the next 10 s are there; the others join in when they are rendered. Web Audio plays them together through a compressor.
 
 ## Links
 
