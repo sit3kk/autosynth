@@ -35,6 +35,7 @@ presets!(
     "sinking_chord",
     "unfolding_chord",
     "string_pluck",
+    "steel_guitar",
     "reopening_pluck",
     "heavy_pluck",
     "sequence",

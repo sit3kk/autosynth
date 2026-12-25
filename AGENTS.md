@@ -32,6 +32,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 - Partials of `additive`: place, level, decay, clicks: `tests/additive.rs`
 - Warps of `wavetable`: shape, aliasing, clicks, the same at each pitch and rate, their cost; the level of its `morph`: `tests/wavetable.rs`
 - The three-band compressor: `tests/multiband.rs`
+- Modes, level and open strings of `body`: `tests/body.rs`
 - The ensemble of `chorus`: `tests/ensemble.rs`
 - The phaser, against the analogue chain: `tests/phaser.rs`
 - `sallen_key`, against the analogue circuit: `tests/circuits.rs`
