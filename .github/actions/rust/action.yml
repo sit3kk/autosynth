@@ -1,0 +1,29 @@
+name: rust
+description: A toolchain, and what earlier runs of the job have compiled
+inputs:
+  toolchain:
+    default: stable
+  options:
+    description: More for `rustup toolchain install`
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: rust
+      shell: bash
+      env:
+        TOOLCHAIN: ${{ inputs.toolchain }}
+        OPTIONS: ${{ inputs.options }}
+      run: |
+        # shellcheck disable=SC2086
+        rustup toolchain install "$TOOLCHAIN" --profile minimal $OPTIONS
+        rustup default "$TOOLCHAIN"
+        echo "version=$(rustc -V | tr ' ' -)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          target
+          web/target
+        key: ${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'web/Cargo.lock') }}
