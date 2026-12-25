@@ -84,7 +84,24 @@ impl NodePlan<'_> {
             Setting::Partials(x) => !x.is_empty() && x.iter().all(|p| p.decay_s.is_some()),
             _ => false,
         });
+        let row = self.highest("count") > 1.0;
+        let (mut lone, mut on_pitch) = (!row, !row);
+        for s in &self.settings {
+            if let Setting::Partials(x) = s {
+                if !x.is_empty() {
+                    (lone, on_pitch) = (x.len() == 1, x.iter().all(|p| p.ratio == 1.0));
+                }
+            }
+        }
         match param {
+            "tilt_db" | "stretch" if on_pitch => over(
+                "no partial is above or below the pitch",
+                "raise `count`, or give `partials` another `ratio`",
+            ),
+            "detune_cents" if lone => over(
+                "there is one partial, and the first stays in its place",
+                "raise `count`, or add to `partials`",
+            ),
             "decay_s" | "damping" if own => over(
                 "every one of `partials` has a `decay_s` of its own",
                 "change those, or take one out",
@@ -260,7 +277,9 @@ impl Plan<'_> {
                         (p.missing(param).is_some()
                             || matches!(
                                 (p.def.id, param.as_str()),
-                                ("lfo", "fade_from") | ("pluck", "hammer")
+                                ("lfo", "fade_from")
+                                    | ("pluck", "hammer")
+                                    | ("additive", "tilt_db" | "stretch" | "detune_cents")
                             ))
                             && all.any(|d| d.id == param && is_default(d, v))
                     });

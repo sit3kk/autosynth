@@ -388,6 +388,21 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
             "`decay_s` of its own",
         ),
         (json!({"motion_hz": 2}), "motion_hz: 2 ", "`motion_db` is 0"),
+        (
+            json!({"count": 1, "tilt_db": -6}),
+            "tilt_db: -6 ",
+            "no partial is above or below",
+        ),
+        (
+            json!({"partials": [{"ratio": 1}], "stretch": 1.1}),
+            "stretch: 1.1 ",
+            "no partial is above or below",
+        ),
+        (
+            json!({"partials": [{"ratio": 2}], "detune_cents": 20}),
+            "detune_cents: 20 ",
+            "there is one partial",
+        ),
     ] {
         let mut p = tone(json!({}), a4());
         p["instrument"]["voice_nodes"][0]["type"] = json!("additive");
@@ -409,6 +424,15 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
     p["instrument"]["voice_nodes"][0]["params"] = json!({"count": 8, "decay_s": 2, "damping": 0.5,
         "motion_db": 3, "motion_hz": 2});
     says(unheard(&p, &[]), &[]);
+    for params in [
+        json!({"count": 2, "tilt_db": -6, "stretch": 1.1, "detune_cents": 20}),
+        json!({"count": 1, "tilt_db": 0, "stretch": 1, "detune_cents": 0}),
+        // One that is off the pitch is tilted and stretched.
+        json!({"partials": [{"ratio": 2}], "tilt_db": -6, "stretch": 1.1}),
+    ] {
+        p["instrument"]["voice_nodes"][0]["params"] = params;
+        says(unheard(&p, &[]), &[]);
+    }
 
     for kind in ["osc", "wavetable", "grains", "additive"] {
         let mut p = tone(json!({}), a4());
