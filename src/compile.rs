@@ -232,7 +232,8 @@ const NOTE: usize = 20_000;
 
 impl<'r> Plan<'r> {
     /// Checks a patch against a registry. Every problem found is listed,
-    /// with paths under `instrument` and `performance`.
+    /// with paths under `instrument` and `performance`; with over twice the
+    /// nodes, routes, buses or macros allowed, only what is seen before them.
     pub fn new(
         reg: &'r Registry,
         instrument: &Instrument,
@@ -243,7 +244,7 @@ impl<'r> Plan<'r> {
         check_head(&mut is, ins);
         let (notes, bends) = check_performance(&mut is, ins, perf);
         // Connecting far too many would take long, only to refuse them.
-        if ins.lists().iter().any(|(_, n, most)| n > most) {
+        if ins.lists().iter().any(|&(_, n, most)| n > 2 * most) {
             std::mem::take(&mut is).finish()?;
         }
 

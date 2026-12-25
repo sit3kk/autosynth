@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The memory of a `delay` is counted: `check` tells it, and a patch whose modules would hold over 512 MB is refused
-- A patch with too many nodes, routes, buses or macros is refused at once; faults inside them are told after that
+- A patch with over twice the nodes, routes, buses or macros allowed is refused at once, without a look at the rest
 
 ## 0.1.0
 

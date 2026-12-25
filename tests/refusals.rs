@@ -416,15 +416,11 @@ fn far_too_many_nodes_are_not_connected() {
     let got = refused(&p);
     assert_eq!(got.len(), 1, "{got:?}");
     assert_eq!(got[0].0, "instrument.shared_nodes");
-    // One past the limit, and one at it, whose own faults are told.
+    // With one too many, the other faults are told as well.
     p["instrument"]["shared_nodes"] = (0..17).map(node).collect();
-    assert_eq!(refused(&p).len(), 1);
-    p["instrument"]["shared_nodes"] = (0..16).map(node).collect();
     let got = refused(&p);
-    assert!(
-        got.iter().all(|(at, _)| at.ends_with("inputs.in")),
-        "{got:?}"
-    );
+    assert_eq!(got[0].0, "instrument.shared_nodes");
+    assert!(got[1].0.ends_with("inputs.in"), "{got:?}");
 }
 
 #[test]
