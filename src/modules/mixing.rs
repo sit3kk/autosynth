@@ -12,6 +12,10 @@ struct Amp {
 }
 
 impl Module for Amp {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let g = &io.params[self.gain];
         let mut gain = db(g.at(0));
@@ -103,6 +107,10 @@ pub(super) fn amp() -> ModuleDef {
 struct ToMono(bool);
 
 impl Module for ToMono {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         for i in 0..io.n {
             let p = &io.ports[0];
@@ -137,6 +145,11 @@ struct Width {
 }
 
 impl Module for Width {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.low = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let hz = io.params[self.below].at(0);
         let a = OnePole::coef(hz.max(1.0), self.rate);

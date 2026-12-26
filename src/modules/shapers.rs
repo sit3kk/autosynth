@@ -264,6 +264,23 @@ impl Circuit {
 }
 
 impl Module for Drive {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        for s in &mut self.s {
+            s.over.clear();
+            s.wave = Smooth::new(self.shape, 0.0);
+            s.rest = s.wave;
+            s.dc = OnePole::default();
+            s.tilt = OnePole::default();
+            if let Some(c) = &mut s.circuit {
+                *c = Circuit::new(
+                    self.shape,
+                    self.rate * Oversampler::factor(self.rate) as f64,
+                );
+            }
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let kind = self.shape;
         let d = &io.params[self.drive];
@@ -376,6 +393,10 @@ struct Ring {
 }
 
 impl Module for Ring {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         for c in 0..self.channels {
             for i in 0..io.n {

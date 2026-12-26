@@ -1,0 +1,647 @@
+//! Live input to the same graphs as a render. A host hears the previous
+//! block while this one fills. Only a note event can split the voice work.
+
+use super::*;
+use crate::patch::{Glide, Voice, VoiceMode};
+use crate::schedule::{GATE_FADE_SECONDS, LONGEST_RELEASE, STEAL_SECONDS};
+use crate::variant::Patch;
+use crate::Registry;
+
+struct Knob {
+    name: String,
+    now: f64,
+    target: f64,
+    left: usize,
+}
+
+struct Clock {
+    key: u64,
+    speed: Option<ParamPlan>,
+    phase: f64,
+    step: f64,
+}
+
+struct Player {
+    graph: Graph,
+    note: NoteNow,
+    random: f64,
+    age: i64,
+    left: i64,
+    fade: i64,
+    from: f64,
+    since: f64,
+    glide: f64,
+    rise: i64,
+    last: Vec<[f64; 2]>,
+}
+
+impl Player {
+    fn new(graph: Graph, taps: usize) -> Self {
+        Self {
+            graph,
+            note: held(),
+            random: 0.0,
+            age: 0,
+            left: 0,
+            fade: 1,
+            from: 0.0,
+            since: 1.0,
+            glide: 1.0,
+            rise: 0,
+            last: vec![[0.0; 2]; taps],
+        }
+    }
+
+    fn pitch(&self) -> f64 {
+        self.from + (f64::from(self.note.midi) - self.from) * (self.since / self.glide).min(1.0)
+    }
+
+    fn run(
+        &mut self,
+        frame: i64,
+        offset: usize,
+        count: usize,
+        env: &Env,
+        taps: &[usize],
+        bus: &mut [(Buf, bool)],
+    ) {
+        let n = (count as i64).min(self.left) as usize;
+        if n == 0 {
+            return;
+        }
+        if self.since >= self.glide {
+            self.note.hz.fill(midi_hz(f64::from(self.note.midi)));
+        } else {
+            for i in 0..n {
+                self.note.hz[i] = midi_hz(self.pitch());
+                self.since += 1.0;
+            }
+        }
+        self.graph.run(
+            n,
+            frame,
+            self.age as u64,
+            1,
+            &self.note,
+            self.random,
+            env,
+            &[],
+            self.note.starts,
+            [false; 2],
+        );
+        self.note.starts = false;
+        self.note.on = None;
+        for ((&tap, (b, _)), last) in taps.iter().zip(bus).zip(&mut self.last) {
+            let out = &self.graph.outs[tap];
+            for i in 0..n {
+                let w = ((self.left - i as i64) as f64 / self.fade as f64).min(1.0);
+                let w = if self.age + (i as i64) < self.rise {
+                    w * (self.age + i as i64) as f64 / self.rise as f64
+                } else {
+                    w
+                };
+                *last = [out.l[i] * w, out.r[i] * w];
+                b.l[offset + i] = f64::from(b.l[offset + i] as f32 + last[0] as f32);
+                b.r[offset + i] = f64::from(b.r[offset + i] as f32 + last[1] as f32);
+            }
+        }
+        self.age += n as i64;
+        self.left -= n as i64;
+    }
+}
+
+struct Slot {
+    voice: Player,
+    tail: Player,
+    // If even the fading voice is stolen, bring its last sample to zero.
+    carry: Vec<[f64; 2]>,
+    left: i64,
+    released: i64,
+}
+
+impl Slot {
+    fn steal(&mut self, fade: i64) {
+        if self.voice.age == 0 || self.voice.left == 0 {
+            return;
+        }
+        if self.tail.left > 0 {
+            for (carry, last) in self.carry.iter_mut().zip(&self.tail.last) {
+                for c in 0..2 {
+                    carry[c] = carry[c] * self.left as f64 / fade as f64 + last[c];
+                }
+            }
+            self.left = fade;
+        }
+        std::mem::swap(&mut self.tail, &mut self.voice);
+        if self.tail.left > fade {
+            self.tail.left = fade;
+            self.tail.fade = fade;
+        }
+    }
+}
+
+/// A prepared instrument. All methods except preparation and destruction
+/// can run on the audio thread. Send events between calls to [Self::process].
+pub struct Live {
+    rate: f64,
+    over: usize,
+    latency: usize,
+    beat: f64,
+    seed: u64,
+    mode: Voice,
+    slots: Vec<Slot>,
+    clocks: Vec<Clock>,
+    release: [(i64, i64); 128],
+    steal: i64,
+    taps: Vec<usize>,
+    bus: Vec<(Buf, bool)>,
+    env: Env,
+    knobs: Vec<Knob>,
+    globals: Graph,
+    shared: Graph,
+    out: Src,
+    filter: Vec<f64>,
+    history: Vec<[f32; 2]>,
+    gain: f64,
+    guard: Guard,
+    frame: i64,
+    filled: usize,
+    rendered: usize,
+    output: [[f32; 2]; BLOCK],
+    twins: [u32; 128],
+    counts: [u32; 128],
+}
+
+impl Live {
+    /// Play the instrument of a patch at its tempo, gain, seed and macro
+    /// settings. Live events replace the score (notes, lanes and looping).
+    /// The host may split buffers freely, even down to a single frame.
+    pub fn prepare(patch: &Patch, rate: u32, max_block: usize) -> Result<Self, Rejected> {
+        if max_block == 0 {
+            return Err(Rejected::one(
+                "max_block",
+                "a block must hold at least one frame",
+            ));
+        }
+        if !(limits::RATES.0..=limits::RATES.1).contains(&rate) {
+            return Err(Rejected::one(
+                "rate",
+                "live rate must be 22050 to 192000 Hz",
+            ));
+        }
+        let mut perf = patch.performance.clone();
+        perf.notes.clear();
+        perf.automation.clear();
+        perf.looped = Some(false);
+        if !perf.triggers.is_empty() {
+            return Err(Rejected::one(
+                "performance.triggers",
+                "a trigger list needs an offline performance",
+            ));
+        }
+        let registry = Registry::standard();
+        let plan = Plan::compile(&registry, &patch.instrument, &perf, true)?;
+        let mode = plan.instrument.voice.clone();
+        let count = if mode.mode == VoiceMode::Mono {
+            1
+        } else {
+            mode.polyphony as usize
+        };
+        let over = plan.instrument.oversample as usize;
+        let rate = f64::from(rate) * over as f64;
+        let beat = plan.beat();
+        let f = Frames {
+            rate,
+            over: over as i64,
+            total: 0,
+            from: 0,
+            to: 0,
+            round: false,
+        };
+        let memory = |nodes: &[NodePlan]| nodes.iter().map(|n| n.fixed(beat, rate)[1]).sum::<f64>();
+        if memory(&plan.voice) * (2 * count) as f64 + memory(&plan.shared) > MOST_HELD {
+            return Err(Rejected::one(
+                "instrument",
+                "live voices and effects need over 512 MB",
+            ));
+        }
+        for n in &plan.voice {
+            if n.def.id == "wavetable"
+                && n.reach(beat).choice("warp") > 0
+                && n.reach(beat).bounds("warp_amount").1 > 0.0
+            {
+                return Err(Rejected::one(
+                    &n.id,
+                    "wavetable warp redraws cycles and allocates during playback",
+                ));
+            }
+        }
+        for n in &plan.shared {
+            if n.def.id == "duck" && n.reach(beat).choice("on") == 1 {
+                return Err(Rejected::one(
+                    &n.id,
+                    "live duck needs beats instead of triggers",
+                ));
+            }
+        }
+        let seed = mix64(u64::from(perf.seed));
+        let key = |id: &str| mix64(seed ^ name_key(id));
+        let late = plan.late(rate);
+        let delay = late_by(plan.out, &late) as usize;
+        let mut shared = plan.graph(&plan.shared, &f, rate, key, false, &[]);
+        shared.align(&late);
+        let globals = plan.graph(&plan.globals, &f, rate / TICK as f64, key, false, &[]);
+        let clocks = plan
+            .voice
+            .iter()
+            .map(|node| {
+                let speed = node.turns(beat).cloned().map(|mut p| {
+                    let song = |s| matches!(s, Src::Global(_));
+                    p.mods.retain(|m| song(m.from) && m.via.is_none_or(song));
+                    p
+                });
+                Clock {
+                    key: seed ^ name_key(&node.id),
+                    speed,
+                    phase: 0.0,
+                    step: 0.0,
+                }
+            })
+            .collect();
+        crate::dsp::classic();
+        let player = || {
+            let mut graph = plan.graph(&plan.voice, &f, rate, key, true, &[]);
+            for (n, node) in plan.voice.iter().zip(&mut graph.nodes) {
+                if !node.module.restart(0, 0.0) {
+                    return Err(Rejected::one(
+                        &n.id,
+                        format!("{} cannot restart live without allocating", n.def.id),
+                    ));
+                }
+            }
+            Ok(Player::new(graph, plan.taps.len()))
+        };
+        let mut slots = Vec::with_capacity(count);
+        for _ in 0..count {
+            slots.push(Slot {
+                voice: player()?,
+                tail: player()?,
+                carry: vec![[0.0; 2]; plan.taps.len()],
+                left: 0,
+                released: 0,
+            });
+        }
+        // Holding a note longer cannot lengthen the time after release.
+        // Querying this here also keeps the table lookup locks off the host.
+        let release = std::array::from_fn(|midi| {
+            let life = plan.voice_life(0.0, midi as i32);
+            if life.is_finite() {
+                let fade = (0.002 * rate) as i64;
+                (
+                    ((life.min(LONGEST_RELEASE) * rate).ceil() as i64).max(fade),
+                    fade,
+                )
+            } else {
+                let fade = (GATE_FADE_SECONDS * rate) as i64;
+                (fade, fade)
+            }
+        });
+        let knobs: Vec<_> = plan
+            .instrument
+            .macros
+            .iter()
+            .map(|m| {
+                let now = perf.macros.get(&m.name).copied().unwrap_or(m.default);
+                Knob {
+                    name: m.name.clone(),
+                    now,
+                    target: now,
+                    left: 0,
+                }
+            })
+            .collect();
+        // One tick ahead for interpolation, and back through all the limiters.
+        let ticks = late
+            .iter()
+            .map(|l| l.into as usize / BLOCK)
+            .max()
+            .unwrap_or(0)
+            + 3;
+        let env = Env {
+            lanes: knobs
+                .iter()
+                .map(|k| vec![k.now as f32; ticks + 1])
+                .collect(),
+            globals: vec![vec![0.0; ticks + 1]; plan.globals.len()],
+            whole: ticks as i64 * TICK,
+            round: true,
+            live: true,
+        };
+        let filter = decimator(over);
+        let history = vec![[0.0; 2]; filter.len() - 1 + BLOCK];
+        let bus = (0..plan.taps.len())
+            .map(|k| (Buf::ZERO, plan.stereo(k)))
+            .collect();
+        let mut live = Self {
+            rate,
+            over,
+            latency: (BLOCK + delay + filter.len() / 2) / over,
+            beat,
+            seed: mix64(u64::from(perf.seed) ^ 0xA570_551D),
+            mode,
+            slots,
+            clocks,
+            release,
+            steal: (STEAL_SECONDS * rate) as i64,
+            taps: plan.taps,
+            bus,
+            env,
+            knobs,
+            globals,
+            shared,
+            out: plan.out,
+            filter,
+            history,
+            gain: db(perf.gain_db),
+            guard: plan.instrument.guard,
+            frame: 0,
+            filled: 0,
+            rendered: 0,
+            output: [[0.0; 2]; BLOCK],
+            twins: [0; 128],
+            counts: [0; 128],
+        };
+        live.tick(0);
+        live.tick(TICK);
+        Ok(live)
+    }
+
+    /// The delay of the output in host frames, including lookahead.
+    pub fn latency(&self) -> usize {
+        self.latency
+    }
+
+    /// Set a knob from 0 to 1. False for an unknown name or invalid value.
+    /// A move takes 5 ms. Per-note settings latch at the next note.
+    pub fn set_macro(&mut self, name: &str, value: f64) -> bool {
+        if !(0.0..=1.0).contains(&value) {
+            return false;
+        }
+        let Some(k) = self.knobs.iter_mut().find(|k| k.name == name) else {
+            return false;
+        };
+        if value != k.target {
+            k.target = value;
+            k.left = (0.005 * self.rate / TICK as f64).round() as usize;
+        }
+        true
+    }
+
+    fn tick(&mut self, frame: i64) {
+        let i = (frame.rem_euclid(self.env.whole) / TICK) as usize;
+        let store = |t: &mut Vec<f32>, x: f32| {
+            t[i] = x;
+            if i == 0 {
+                let end = t.len() - 1;
+                t[end] = x;
+            }
+        };
+        for (k, t) in self.knobs.iter_mut().zip(&mut self.env.lanes) {
+            if k.left > 0 {
+                k.now += (k.target - k.now) / k.left as f64;
+                k.left -= 1;
+            }
+            store(t, k.now as f32);
+        }
+        let at = frame / TICK;
+        self.globals.run(
+            1,
+            at,
+            at as u64,
+            TICK,
+            &held(),
+            0.0,
+            &self.env,
+            &[],
+            frame == 0,
+            [false; 2],
+        );
+        for (b, t) in self.globals.outs.iter().zip(&mut self.env.globals) {
+            store(t, b.l[0] as f32);
+        }
+        if frame > 0 {
+            for c in &mut self.clocks {
+                if let Some(p) = &c.speed {
+                    c.phase += c.step * TICK as f64;
+                    let hz = |at| {
+                        p.value(&self.env, at, |s| match s {
+                            Src::Global(j) => self.env.read(&self.env.globals[j], at),
+                            _ => 0.0,
+                        })
+                    };
+                    c.step = (hz(frame - TICK) + 4.0 * hz(frame - TICK / 2) + hz(frame))
+                        / (6.0 * self.rate);
+                }
+            }
+        }
+    }
+
+    /// Start a key (MIDI 12 to 119, velocity above 0 to 1). False if invalid.
+    pub fn note_on(&mut self, key: u8, velocity: f64) -> bool {
+        self.note_on_accent(key, velocity, 0.0)
+    }
+
+    /// Like [Self::note_on], with a separate accent from 0 to 1.
+    pub fn note_on_accent(&mut self, key: u8, velocity: f64, accent: f64) -> bool {
+        if !(12..=119).contains(&key)
+            || !(velocity > 0.0 && velocity <= 1.0)
+            || !(0.0..=1.0).contains(&accent)
+        {
+            return false;
+        }
+        self.voices();
+        let k = key as usize;
+        let now = self.frame + self.filled as i64;
+        let random = crate::schedule::note_random(
+            self.seed,
+            now as f64 / (self.rate * self.beat),
+            i32::from(key),
+            u64::from(self.twins[k]),
+        );
+        self.twins[k] = self.twins[k].wrapping_add(1);
+        let slot = self
+            .slots
+            .iter_mut()
+            .min_by_key(|s| (s.voice.left > 0, s.released, -s.voice.age));
+        let Some(slot) = slot else {
+            return false;
+        };
+        let mono = self.mode.mode == VoiceMode::Mono && slot.voice.left > 0 && slot.voice.age > 0;
+        if !mono {
+            slot.steal(self.steal);
+        }
+        let v = &mut slot.voice;
+        let overlap = mono && v.note.gate;
+        let glide = mono
+            && self.mode.glide_ms > 0.0
+            && match self.mode.glide {
+                Glide::Overlap => overlap,
+                Glide::Always => true,
+                Glide::Slide => false,
+            };
+        if !mono {
+            for (node, c) in v.graph.nodes.iter_mut().zip(&self.clocks) {
+                node.module.restart(
+                    mix64(c.key ^ random.rotate_left(17)),
+                    c.phase + c.step * self.filled as f64,
+                );
+            }
+            v.age = 0;
+            v.rise = if slot.tail.left > 0 { self.steal } else { 0 };
+        }
+        v.from = if glide { v.pitch() } else { f64::from(key) };
+        v.glide = (self.mode.glide_ms * 0.001 * self.rate).max(1.0);
+        v.since = if glide { 0.0 } else { v.glide };
+        v.random = random_at(random, 7);
+        v.note = NoteNow {
+            midi: i32::from(key),
+            velocity,
+            accent,
+            random: 0.5 + 0.5 * v.random,
+            nth: self.counts[k],
+            starts: true,
+            on: (!(overlap && self.mode.legato)).then_some(mono),
+            ..held()
+        };
+        self.counts[k] = self.counts[k].wrapping_add(1);
+        v.left = i64::MAX;
+        v.fade = 1;
+        slot.released = i64::MAX;
+        true
+    }
+
+    /// Release every held instance of this key.
+    pub fn note_off(&mut self, key: u8) {
+        self.release(Some(key));
+    }
+
+    /// Release all keys. Envelopes and effects ring out.
+    pub fn all_notes_off(&mut self) {
+        self.release(None);
+    }
+
+    fn release(&mut self, key: Option<u8>) {
+        self.voices();
+        for s in &mut self.slots {
+            let v = &mut s.voice;
+            if v.left > 0 && v.note.gate && key.is_none_or(|k| i32::from(k) == v.note.midi) {
+                s.released = self.frame + self.filled as i64;
+                v.note.gate = false;
+                (v.left, v.fade) = self.release[v.note.midi as usize];
+                if v.age == 0 {
+                    v.left = 0;
+                }
+            }
+        }
+    }
+
+    fn voices(&mut self) {
+        let start = self.rendered;
+        let n = self.filled - start;
+        if n == 0 {
+            return;
+        }
+        for s in &mut self.slots {
+            for v in [&mut s.tail, &mut s.voice] {
+                v.run(
+                    self.frame + start as i64,
+                    start,
+                    n,
+                    &self.env,
+                    &self.taps,
+                    &mut self.bus,
+                );
+            }
+            if s.left > 0 {
+                for ((b, _), x) in self.bus.iter_mut().zip(&s.carry) {
+                    for i in 0..n.min(s.left as usize) {
+                        let w = (s.left - i as i64) as f64 / self.steal as f64;
+                        b.l[start + i] += x[0] * w;
+                        b.r[start + i] += x[1] * w;
+                    }
+                }
+                s.left = (s.left - n as i64).max(0);
+            }
+        }
+        self.rendered = self.filled;
+    }
+
+    fn block(&mut self) {
+        self.voices();
+        self.shared.run(
+            BLOCK,
+            self.frame,
+            self.frame as u64,
+            1,
+            &held(),
+            0.0,
+            &self.env,
+            &self.bus,
+            self.frame == 0,
+            [false; 2],
+        );
+        let b = match self.out {
+            Src::Node(j) => &self.shared.outs[j],
+            Src::Voices(j) => &self.bus[j].0,
+            _ => &Buf::ZERO,
+        };
+        let past = self.filter.len() - 1;
+        self.history.copy_within(BLOCK.., 0);
+        for (i, x) in self.history[past..].iter_mut().enumerate() {
+            *x = [b.l[i] as f32, b.r[i] as f32];
+        }
+        for i in (0..BLOCK).step_by(self.over) {
+            let sample = downsample(&self.filter, true, |k| self.history[i + k]);
+            self.output[i / self.over] = sample.map(|x| {
+                let y = x * self.gain;
+                let out = match self.guard {
+                    Guard::Soft => soften(y),
+                    Guard::Off => y,
+                } as f32;
+                if out.is_finite() {
+                    out
+                } else {
+                    0.0
+                }
+            });
+        }
+        for (b, _) in &mut self.bus {
+            *b = Buf::ZERO;
+        }
+        self.filled = 0;
+        self.rendered = 0;
+        self.frame += TICK;
+        self.tick(self.frame + TICK);
+    }
+
+    /// Fill stereo buffers. Unequal lengths are silenced without advancing
+    /// time and return false. No allocations, locks or I/O.
+    pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) -> bool {
+        if left.len() != right.len() {
+            left.fill(0.0);
+            right.fill(0.0);
+            return false;
+        }
+        if !left.is_empty() {
+            self.twins.fill(0);
+        }
+        for (l, r) in left.iter_mut().zip(right) {
+            [*l, *r] = self.output[self.filled / self.over];
+            self.filled += self.over;
+            if self.filled == BLOCK {
+                self.block();
+            }
+        }
+        true
+    }
+}

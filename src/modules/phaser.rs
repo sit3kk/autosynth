@@ -101,6 +101,12 @@ impl Phaser {
 }
 
 impl Module for Phaser {
+    fn restart(&mut self, _: u64, phase: f64) -> bool {
+        self.phase = phase;
+        self.sides = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [hz, .., mix] = self.p;
         if let Some(s) = self.step {

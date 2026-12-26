@@ -35,6 +35,12 @@ fn bend(t: f64, k: f64) -> f64 {
 }
 
 impl Module for Adsr {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.level = 0.0;
+        self.stage = Stage::Idle;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [a, h, d, s, r, curve] = self.p;
         let ms = self.rate * 0.001;
@@ -202,6 +208,12 @@ impl Points {
 }
 
 impl Module for Points {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.at = 0;
+        self.t = 0.0;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         if io.note.on.is_some() {
             self.t = 0.0;
@@ -298,6 +310,7 @@ struct Lfo {
     song: bool,
     positive: bool,
     fade: f64,
+    fade_param: Option<usize>,
     /// Whether every note starts the fade, not only the first of a voice.
     each: bool,
     /// Samples since the fade started, and how far in it was before.
@@ -357,11 +370,24 @@ impl Lfo {
 }
 
 impl Module for Lfo {
+    fn restart(&mut self, key: u64, phase: f64) -> bool {
+        self.since = 0;
+        self.left = 0.0;
+        self.phase = phase;
+        if !self.song {
+            self.key = key;
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         if let (true, Some(s)) = (self.song, self.step) {
             self.phase = io.frame as f64 * s;
         }
-        if self.each && io.note.starts {
+        if let Some(p) = self.fade_param.filter(|_| io.note.starts) {
+            self.fade = io.params[p].at(0) * 0.001 * self.rate;
+        }
+        if self.each && io.note.starts && self.fade > 0.0 {
             self.left = self.come_in(self.since);
             self.since = 0;
         }
@@ -472,7 +498,8 @@ pub(super) fn lfo() -> ModuleDef {
                 song,
                 positive: s.switch("positive"),
                 fade,
-                each: fade > 0.0 && s.choice("fade_from") == 1,
+                fade_param: s.moves("fade_in_ms").then(|| s.param("fade_in_ms")),
+                each: (fade > 0.0 || s.moves("fade_in_ms")) && s.choice("fade_from") == 1,
                 since: 0,
                 left: 0.0,
                 // One movement for the whole song, or one for each note.

@@ -137,6 +137,9 @@ struct Copies {
     rate: f64,
     free: bool,
     started: bool,
+    initial: f64,
+    random: bool,
+    spread: Option<usize>,
 }
 
 impl Copies {
@@ -151,25 +154,16 @@ impl Copies {
                 } else {
                     2.0 * k as f64 / (n - 1) as f64 - 1.0
                 };
-                let key = s.random.wrapping_add(k as u64 * 0x9E37_79B9);
-                let phase = s.number("phase")
-                    + if mode == 2 {
-                        random_at(key, -1) * 0.5 + 0.5
-                    } else {
-                        k as f64 * 0.618_033_988_75
-                    };
-                // Neighbours in pitch go to opposite sides, and so do the two
-                // copies as far above and below the note: the sides balance.
-                let side = if k.min(n - 1 - k) % 2 == 0 { -at } else { at } * spread;
+
                 Copy {
-                    phase: phase.rem_euclid(1.0),
+                    phase: 0.0,
                     at,
-                    pan: ((1.0 - side).min(1.0), (1.0 + side).min(1.0)),
-                    key,
+                    pan: (1.0, 1.0),
+                    key: 0,
                 }
             })
             .collect();
-        Copies {
+        let mut out = Copies {
             copies,
             gain: 1.0 / (n as f64).sqrt(),
             detune: s.param("detune_cents"),
@@ -177,6 +171,40 @@ impl Copies {
             rate: s.rate,
             free: mode == 1,
             started: false,
+            initial: s.number("phase"),
+            random: mode == 2,
+            spread: s.moves("spread").then(|| s.param("spread")),
+        };
+        out.pan(spread);
+        out.restart(s.random);
+        out
+    }
+
+    fn restart(&mut self, seed: u64) {
+        self.started = false;
+        for (k, c) in self.copies.iter_mut().enumerate() {
+            c.key = seed.wrapping_add(k as u64 * 0x9E37_79B9);
+            let phase = self.initial
+                + if self.random {
+                    random_at(c.key, -1) * 0.5 + 0.5
+                } else {
+                    k as f64 * 0.618_033_988_75
+                };
+            c.phase = phase.rem_euclid(1.0);
+        }
+    }
+
+    fn pan(&mut self, spread: f64) {
+        let n = self.copies.len();
+        for (k, c) in self.copies.iter_mut().enumerate() {
+            // Neighbours in pitch go to opposite sides, and so do the two
+            // copies as far above and below the note: the sides balance.
+            let side = if k.min(n - 1 - k) % 2 == 0 {
+                -c.at
+            } else {
+                c.at
+            } * spread;
+            c.pan = ((1.0 - side).min(1.0), (1.0 + side).min(1.0));
         }
     }
 
@@ -499,7 +527,7 @@ impl Edges {
             down + 2.0 * fine
         };
         Some(Edges {
-            lines: Vec::new(),
+            lines: Vec::with_capacity(s.number("unison") as usize),
             bent: Box::new([[0.0; FINE]; 2]),
             fm: Box::new([0.0; FINE]),
             ups: [pm.then(|| over.clone()), fm.then(|| over.clone())],
@@ -671,9 +699,28 @@ struct Osc {
 }
 
 impl Module for Osc {
+    fn restart(&mut self, key: u64, _: f64) -> bool {
+        self.copies.restart(key);
+        self.last.fill(0.0);
+        if let Some(e) = &mut self.edges {
+            e.lines.clear();
+            e.width = None;
+            e.bent.fill([0.0; FINE]);
+            e.fm.fill(0.0);
+            for o in e.down.iter_mut().chain(e.ups.iter_mut().flatten()) {
+                o.clear();
+            }
+            e.dc.fill(OnePole::default());
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let mut hz = [0.0; BLOCK];
         self.pitch.fill(io, &mut hz);
+        if let Some(p) = self.copies.spread.filter(|_| io.note.starts) {
+            self.copies.pan(io.params[p].at(0));
+        }
         let mut pm = [0.0; BLOCK];
         if self.pm {
             for (i, p) in pm.iter_mut().enumerate().take(io.n) {
@@ -832,9 +879,9 @@ struct Steady {
     /// Half the output rate.
     top: f64,
     /// Which semitone the pitch lies over, and the powers at its two ends.
-    near: Option<(f64, [Vec<f64>; 2])>,
+    near: Option<(f64, [[f64; 9]; 2])>,
     /// The power of each frame, then of what each shares with the next.
-    now: Vec<f64>,
+    now: Option<[f64; 9]>,
     gain: [f64; BLOCK],
 }
 
@@ -842,10 +889,10 @@ impl Steady {
     /// Under this pitch the ear's loss of lows is not made up for.
     const LOWEST: f64 = 30.0;
 
-    fn powers(&self, hz: f64) -> Vec<f64> {
+    fn powers(&self, hz: f64) -> [f64; 9] {
         let share = Wave::shares(Wave::level(hz / self.rate));
         let count = self.partials.len();
-        let mut all = vec![0.0; 2 * count - 1];
+        let mut all = [0.0; 9]; // Five frames and four neighbours.
         for n in 1..=((self.top / hz) as usize).clamp(1, self.partials[0].len()) {
             // The weights of ITU-R BS.1770: highs lifted, lows cut.
             let f = (n as f64 * hz).max(Self::LOWEST);
@@ -874,19 +921,19 @@ impl Steady {
             return;
         };
         let aim = a.iter().zip(b).map(|(a, b)| a + (b - a) * (place - key));
-        if self.now.is_empty() {
-            self.now = aim.clone().collect();
-        }
+        let now = self
+            .now
+            .get_or_insert_with(|| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * (place - key)));
         // A new pitch takes about 5 ms to change it.
         let c = 1.0 - (-(n as f64) / (0.005 * self.rate)).exp();
-        let was = self.now.clone();
-        for (now, aim) in self.now.iter_mut().zip(aim) {
+        let was = *now;
+        for (now, aim) in now.iter_mut().zip(aim) {
             *now += (aim - *now) * c;
         }
         let count = self.partials.len();
         for (i, gain) in self.gain.iter_mut().enumerate().take(n) {
             let t = (i + 1) as f64 / n as f64;
-            let power = |k: usize| was[k] + (self.now[k] - was[k]) * t;
+            let power = |k: usize| was[k] + (now[k] - was[k]) * t;
             let x = position.at(i) * (count - 1) as f64;
             let k = (x as usize).min(count - 2);
             let f = x - k as f64;
@@ -923,6 +970,14 @@ fn morph(bank: &[Wave], phase: f64, position: f64, level: f64) -> f64 {
 }
 
 impl Module for Table {
+    fn restart(&mut self, key: u64, _: f64) -> bool {
+        self.copies.restart(key);
+        if let Some(s) = &mut self.steady {
+            s.now = None;
+        }
+        self.warp.is_none()
+    }
+
     fn run(&mut self, io: &mut Io) {
         let mut hz = [0.0; BLOCK];
         self.pitch.fill(io, &mut hz);
@@ -1024,7 +1079,7 @@ pub(super) fn wavetable() -> ModuleDef {
                     rate: s.rate,
                     top: 0.5 * s.rate / s.oversample,
                     near: None,
-                    now: Vec::new(),
+                    now: None,
                     gain: [0.0; BLOCK],
                 }),
                 position: s.param("position"),
@@ -1050,6 +1105,12 @@ struct Noise {
 }
 
 impl Module for Noise {
+    fn restart(&mut self, key: u64, _: f64) -> bool {
+        self.key = key;
+        self.state = [[0.0; 6]; 2];
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let up = self.over.sqrt();
         for c in 0..self.channels {
@@ -1158,6 +1219,14 @@ struct Grains {
 const GRAINS: usize = 32;
 
 impl Module for Grains {
+    fn restart(&mut self, key: u64, _: f64) -> bool {
+        self.key = key;
+        self.live.clear();
+        self.count = 0;
+        self.wait = 0.0;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let mut hz = [0.0; BLOCK];
         self.pitch.fill(io, &mut hz);

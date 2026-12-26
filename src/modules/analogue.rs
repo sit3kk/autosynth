@@ -60,6 +60,16 @@ struct Svf {
 }
 
 impl Module for Svf {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.sweep.clear(self.rate);
+        for (over, state) in &mut self.s {
+            over.clear();
+            *state = Default::default();
+        }
+        self.down = 1.0;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [cutoff, resonance, drive, track] = self.p;
         let track = io.params[track].at(0);
@@ -203,6 +213,15 @@ struct Comb {
 }
 
 impl Module for Comb {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.length = None;
+        for (line, last) in &mut self.s {
+            line.clear();
+            *last = 0.0;
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [tune, feedback, damp, track, mix] = self.p;
         let track = io.params[track].at(0);

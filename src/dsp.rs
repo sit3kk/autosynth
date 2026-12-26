@@ -162,6 +162,13 @@ pub struct Oversampler {
 }
 
 impl Oversampler {
+    pub(crate) fn clear(&mut self) {
+        for s in self.up.iter_mut().chain(&mut self.down) {
+            s.x.fill(0.0);
+            s.y.fill(0.0);
+        }
+    }
+
     /// The power of two that brings `rate` to 352.8 kHz or more, at most `MOST`.
     pub fn factor(rate: f64) -> usize {
         ((352_800.0 / rate).ceil().max(1.0) as usize)
