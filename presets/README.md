@@ -78,6 +78,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [swarming_pluck](plucked/swarming_pluck.json) | a pluck of five saws that rub against each other as they close over a second, softer and duller under a light touch; it comes back faintly on the next beat | Open, Linger, Swarm, Answer |
 | [tossed_pluck](plucked/tossed_pluck.json) | a wide, bright pluck that snaps shut to a soft hum; each note lands at another place between the sides, with echoes on the half beats | Light, Shut, Toss, Bounce |
 | [clean_guitar](plucked/clean_guitar.json) | a deep, clean electric guitar through a small amplifier: soft pick, ringing strings and a slow chorus | Pick, Tone, Ring, Shimmer |
+| [bouzouki](plucked/bouzouki.json) | a bouzouki: pairs of steel strings under a hard plectrum, the low ones in octaves, on a small wooden bowl; short strokes on one string make its tremolo | Plectrum, Pick, Steel, Ring, Room |
 
 ## Chords
 
