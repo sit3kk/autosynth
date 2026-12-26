@@ -369,6 +369,15 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
             ("performance.automation[0]: ", "`fm`"),
         ],
     );
+    let mut table = tone(json!({"pm_depth": 2, "fm_depth": 3}), a4());
+    table["instrument"]["voice_nodes"][0]["type"] = json!("wavetable");
+    says(
+        unheard(&table, &[&own[0], &own[2]]),
+        &[
+            ("instrument.voice_nodes[0].params.fm_depth: 3 ", "`fm`"),
+            ("instrument.voice_nodes[0].params.pm_depth: 2 ", "`pm`"),
+        ],
+    );
     // Off is what they are without the input.
     let off = json!({"pm_depth": 0, "clean": false, "fm_depth": 0});
     says(unheard(&tone(off, a4()), &without[..3]), &[]);

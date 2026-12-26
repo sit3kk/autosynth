@@ -373,4 +373,24 @@ mod tests {
         // The newest input is silent, so only the older parts count.
         assert_eq!(previous, (parts - 1) as f32);
     }
+
+    #[test]
+    fn live_parts_bound_the_transform_and_keep_the_tail() {
+        let mut h = vec![0.0; 96001];
+        for i in [0, 2047, 2048, 16384, 65535, 96000] {
+            h[i] = 0.25;
+        }
+        let mut room = Convolver::live([&h, &h]);
+        assert!(room.stages.iter().all(|s| s.size <= 2048));
+        let mut x = [0.; BLOCK];
+        x[0] = 1.;
+        for part in h.chunks(BLOCK) {
+            let (mut l, mut r) = ([0.; BLOCK], [0.; BLOCK]);
+            room.run(&x, [&mut l, &mut r]);
+            for y in [l, r] {
+                assert!(y.iter().zip(part).all(|(a, b)| (a - b).abs() < 1e-6));
+            }
+            x.fill(0.);
+        }
+    }
 }

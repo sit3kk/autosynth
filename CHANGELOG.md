@@ -5,6 +5,7 @@
 - Library: `Live` plays an instrument from note and macro events into stereo buffers (prototype)
 - Live playback supports custom wave frames without allocating, applies knob settings before the first note, returns to held mono keys and spreads the work of long room responses across blocks
 - `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
+- `wavetable`: inputs `pm` and `fm` with `pm_depth` and `fm_depth`, as on `osc`, for a bank or own frames, with `warp` and `unison`, and almost without aliases while a sine does it
 - Library, breaking: `Holds` and `Setting` have a variant `Frames`; new are `Bank` and `patch::Frame`
 
 ## 0.2.0
