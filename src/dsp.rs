@@ -1,6 +1,7 @@
 //! Small DSP parts shared by the modules: `f64`, single threaded, no state
 //! outside the structs (the wavetables are constants computed once).
 
+use crate::convolve::Fft;
 use std::f64::consts::PI;
 use std::sync::OnceLock;
 
@@ -378,14 +379,18 @@ pub fn fft(re: &mut [f64], im: &mut [f64], inverse: bool) {
     }
 }
 
-const TABLE: usize = 4096;
-const TOP_HARMONIC: usize = 1024;
+pub(crate) const TABLE: usize = 4096;
+/// The size for a wave in which a high partial may be as loud as the first: it
+/// is drawn as cleanly.
+pub(crate) const FINE: usize = 4 * TABLE;
+pub(crate) const TOP_HARMONIC: usize = 1024;
 /// Two tables an octave, down to one harmonic.
 const LEVELS: usize = 21;
 
 /// One cycle stored band-limited at every half octave of pitch, so that no
-/// harmonic above half the sample rate is ever read.
-pub struct Wave {
+/// harmonic above half the sample rate is ever read. A cycle is of `N` samples.
+#[derive(Clone)]
+pub struct Wave<const N: usize = TABLE> {
     levels: Vec<Vec<f32>>,
 }
 
@@ -418,42 +423,19 @@ impl Wave {
         Wave { levels }
     }
 
-    /// The four points round `phase` in `[0, 1)`, blended between the two
-    /// tables of `level`, and how far past the second the phase lies. Both
-    /// tables hold no harmonic above half the rate; the blend keeps a sweep
-    /// from stepping. Blending the points before the curve is drawn is the
-    /// same sum for a fraction of the work.
-    #[inline]
-    pub fn around(&self, phase: f64, level: f64) -> ([f64; 4], f64) {
-        let l = level as usize;
-        let f = level - l as f64;
-        let x = phase * TABLE as f64;
-        let i = (x as usize).min(TABLE - 1);
-        let a = &self.levels[(l + 1).min(LEVELS - 1)][i..i + 4];
-        let b = &self.levels[(l + 2).min(LEVELS - 1)][i..i + 4];
-        let mix = |k: usize| f64::from(a[k]) + (f64::from(b[k]) - f64::from(a[k])) * f;
-        ([mix(0), mix(1), mix(2), mix(3)], x - i as f64)
-    }
-
-    /// Adds `gain` times the cycle of a `level` to `out`, with the sample
-    /// before it and the two after it.
-    pub(crate) fn cycle(&self, level: f64, gain: f64, out: &mut Vec<f32>) {
-        out.resize(TABLE + 3, 0.0);
-        let l = level as usize;
-        let f = level - l as f64;
-        let a = &self.levels[(l + 1).min(LEVELS - 1)];
-        let b = &self.levels[(l + 2).min(LEVELS - 1)];
-        let (ga, gb) = ((gain * (1.0 - f)) as f32, (gain * f) as f32);
-        for ((y, a), b) in out.iter_mut().zip(a).zip(b) {
-            *y += ga * a + gb * b;
-        }
-    }
-
-    /// The wave at `phase` in `[0, 1)`; `level` from [`Wave::level`].
-    #[inline]
-    pub fn read(&self, phase: f64, level: f64) -> f64 {
-        let ([a, b, c, d], t) = self.around(phase, level);
-        hermite(t, a, b, c, d)
+    /// Scales partials to the loudness of a [`bank`]. Those above hearing at A3
+    /// count only where they are most of it, or low notes would be too loud.
+    pub(crate) fn even(partials: &mut [(f64, f64)]) {
+        const HEARD: usize = 90;
+        let power = |from: usize, all: &[(f64, f64)]| -> f64 {
+            let one = |(n, (s, c)): (usize, &(f64, f64))| heard(n, 0.5 * (s * s + c * c));
+            (from + 1..).zip(all).map(one).sum()
+        };
+        let (low, high) = partials.split_at(HEARD);
+        let (low, high) = (power(0, low), power(HEARD, high));
+        let power = low.max(0.25 * (low + high)).max(1e-30);
+        let g = (0.25 / power).sqrt();
+        partials.iter_mut().for_each(|p| *p = (p.0 * g, p.1 * g));
     }
 
     /// The highest harmonic that is read at a `level`.
@@ -486,6 +468,78 @@ impl Wave {
     }
 }
 
+impl<const N: usize> Wave<N> {
+    /// Bytes that one of [`Wave::from_partials`] holds.
+    pub(crate) const BYTES: usize = (LEVELS - 1) * (N + 3) * size_of::<f32>();
+
+    /// The tables of partials given as (sine, cosine), as large as they are.
+    /// The first table is left out, as none is read under the second.
+    pub(crate) fn from_partials(partials: &[(f64, f64)]) -> Self {
+        static T: OnceLock<Fft<f64>> = OnceLock::new();
+        let fft = T.get_or_init(|| Fft::new(N, |x| x));
+        let place = |k: usize| k.reverse_bits() >> (usize::BITS - N.ilog2());
+        let mut levels = vec![Vec::new()];
+        for l in (1..LEVELS).step_by(2) {
+            // Two tables at once, one in each part of a complex signal.
+            let (mut re, mut im) = (vec![0.0; N], vec![0.0; N]);
+            for (k, (s, c)) in (1..=Wave::top(l)).zip(partials) {
+                let (s, c) = (0.5 * s, 0.5 * c);
+                let (a, b) = (place(k), place(N - k));
+                (re[a], im[a], re[b], im[b]) = (c, -s, c, s);
+                if k <= Wave::top(l + 1) {
+                    (re[a], im[a]) = (c + s, c - s);
+                    (re[b], im[b]) = (c - s, c + s);
+                }
+            }
+            fft.inverse(&mut re, &mut im);
+            for x in [re, im] {
+                let round = [x[N - 1], x[0], x[1]];
+                let all = round[..1].iter().chain(&x).chain(&round[1..]);
+                levels.push(all.map(|x| *x as f32).collect());
+            }
+        }
+        Wave { levels }
+    }
+
+    /// The four points round `phase` in `[0, 1)`, blended between the two
+    /// tables of `level`, and how far past the second the phase lies. Both
+    /// tables hold no harmonic above half the rate; the blend keeps a sweep
+    /// from stepping. Blending the points before the curve is drawn is the
+    /// same sum for a fraction of the work.
+    #[inline]
+    pub fn around(&self, phase: f64, level: f64) -> ([f64; 4], f64) {
+        let l = level as usize;
+        let f = level - l as f64;
+        let x = phase * N as f64;
+        let i = (x as usize).min(N - 1);
+        let a = &self.levels[(l + 1).min(LEVELS - 1)][i..i + 4];
+        let b = &self.levels[(l + 2).min(LEVELS - 1)][i..i + 4];
+        let mix = |k: usize| f64::from(a[k]) + (f64::from(b[k]) - f64::from(a[k])) * f;
+        ([mix(0), mix(1), mix(2), mix(3)], x - i as f64)
+    }
+
+    /// Adds `gain` times the cycle of a `level` to `out`, with the sample
+    /// before it and the two after it.
+    pub(crate) fn cycle(&self, level: f64, gain: f64, out: &mut Vec<f32>) {
+        out.resize(N + 3, 0.0);
+        let l = level as usize;
+        let f = level - l as f64;
+        let a = &self.levels[(l + 1).min(LEVELS - 1)];
+        let b = &self.levels[(l + 2).min(LEVELS - 1)];
+        let (ga, gb) = ((gain * (1.0 - f)) as f32, (gain * f) as f32);
+        for ((y, a), b) in out.iter_mut().zip(a).zip(b) {
+            *y += ga * a + gb * b;
+        }
+    }
+
+    /// The wave at `phase` in `[0, 1)`; `level` from [`Wave::level`].
+    #[inline]
+    pub fn read(&self, phase: f64, level: f64) -> f64 {
+        let ([a, b, c, d], t) = self.around(phase, level);
+        hermite(t, a, b, c, d)
+    }
+}
+
 /// The classic waves.
 pub struct Classic {
     /// Rising saw.
@@ -510,6 +564,12 @@ pub fn classic() -> &'static Classic {
 /// The names of the wavetable banks, in the order of [`bank`].
 pub const BANKS: &[&str] = &["classic", "vowel", "glass", "digital"];
 
+/// The power of partial `n` of A3 with the lift of the ear's curve.
+fn heard(n: usize, power: f64) -> f64 {
+    let x = (n as f64 * 220.0 / 1500.0).powi(2);
+    power * (1.0 + 2.5 * x) / (1.0 + x)
+}
+
 /// Scales the frames of a bank to one loudness, that of a sine at -6 dB, so
 /// that a move through it changes the colour and not the level. It is
 /// reckoned for A3, with the lift of the ear's curve above 1.5 kHz.
@@ -519,10 +579,7 @@ fn even(mut frames: Vec<Wave>) -> Vec<Wave> {
         let mut im = vec![0.0; TABLE];
         fft(&mut re, &mut im, false);
         let power: f64 = (1..TABLE / 2)
-            .map(|n| {
-                let x = (n as f64 * 220.0 / 1500.0).powi(2);
-                (re[n].powi(2) + im[n].powi(2)) * (1.0 + 2.5 * x) / (1.0 + x)
-            })
+            .map(|n| heard(n, re[n].powi(2) + im[n].powi(2)))
             .sum::<f64>()
             * 2.0
             / (TABLE * TABLE) as f64;
@@ -544,9 +601,11 @@ pub fn bank(index: usize) -> &'static [Wave] {
 
 /// A bank whose partials all start in one phase, so that a mix of two frames
 /// cancels none, and the size of every partial of each frame.
-pub(crate) struct Aligned {
-    pub(crate) frames: Vec<Wave>,
+pub(crate) struct Aligned<const N: usize = TABLE> {
+    pub(crate) frames: Vec<Wave<N>>,
     pub(crate) partials: Vec<Vec<f64>>,
+    /// Where the frames lie; none for equally far apart.
+    pub(crate) places: Vec<f64>,
 }
 
 /// The [`Aligned`] form of a [`bank`].
@@ -570,7 +629,11 @@ pub(crate) fn aligned(index: usize) -> &'static Aligned {
         };
         let frames = even(bank(index).iter().map(in_phase).collect());
         let partials = frames.iter().map(sizes).collect();
-        Aligned { frames, partials }
+        Aligned {
+            frames,
+            partials,
+            places: Vec::new(),
+        }
     })
 }
 

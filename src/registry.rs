@@ -1,8 +1,9 @@
 //! The registry of module types: the one definition that validation, the
 //! description an agent reads, the defaults and the DSP all come from.
 
+use crate::bank::Bank;
 use crate::compile::ParamPlan;
-use crate::patch::{limits, Curve, EnvPoint, Partial, PartialTable, Zone};
+use crate::patch::{limits, Curve, EnvPoint, Frame, Partial, PartialTable, Zone};
 use crate::sample::{Sample, Samples};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -185,6 +186,8 @@ pub enum Setting {
     /// Lists of partials, in the order of their keys, then of their
     /// velocities.
     Tables(Arc<[PartialTable]>),
+    /// Frames of a wavetable; none leaves the module its own waves.
+    Frames(Arc<Bank>),
     /// Zones with their recordings.
     Zones(Arc<[Placed]>),
 }
@@ -316,6 +319,14 @@ impl Setup<'_> {
         match &self.settings[self.param(id)] {
             Setting::Tables(x) => x.clone(),
             _ => panic!("{id} is not tables"),
+        }
+    }
+
+    /// The frames of a wavetable.
+    pub fn bank(&self, id: &str) -> Arc<Bank> {
+        match &self.settings[self.param(id)] {
+            Setting::Frames(x) => x.clone(),
+            _ => panic!("{id} is not frames"),
         }
     }
 
@@ -612,6 +623,8 @@ pub enum Holds {
     /// Lists of partials at some keys and velocities, empty by default: see
     /// [`PartialTable`].
     Tables,
+    /// Frames of a wavetable, empty by default: see [`Frame`].
+    Frames,
     /// A list of zones, each a recording and the notes that play it; at least
     /// one.
     Zones,
@@ -724,6 +737,17 @@ impl ParamDef {
         ParamDef {
             id,
             holds: Holds::Switch { default },
+            moves: Moves::Fixed,
+            audio_rate: false,
+            help,
+        }
+    }
+
+    /// Frames of a wavetable; fixed.
+    pub const fn frames(id: &'static str, help: &'static str) -> Self {
+        ParamDef {
+            id,
+            holds: Holds::Frames,
             moves: Moves::Fixed,
             audio_rate: false,
             help,
@@ -936,6 +960,20 @@ impl ModuleDef {
                         }));
                         o.insert("default".into(), json!([]));
                     }
+                    Holds::Frames => {
+                        o.insert("frames".into(), json!({
+                            "level_db": {"list_of": Frame::LEVEL_DB, "is": "the levels of partials 1, 2, 3 and on; -96 is silent"},
+                            "partial": {"list_of": Frame::PARTIAL, "is": "the partials that `level_db` is of, when not 1, 2, 3 and on"},
+                            "tilt_db": {"range": Frame::TILT_DB, "is": "every partial, falling so many dB an octave, -6 a saw; `level_db` is then added to it"},
+                            "points": {"list_of": ["place in the cycle, 0 to 1, rising", "value, -1 to 1"], "is": "one cycle drawn in straight lines; two points at one place are a jump; `level_db` and `tilt_db` are added to its partials"},
+                            "position": {"range": Frame::POSITION, "is": "where the frame lies, rising, in every frame or in none; equally far apart when left out"},
+                            "needs": "`level_db`, `tilt_db` or `points`",
+                            "most": limits::FRAMES,
+                            "most_partials": limits::FRAME_LIST,
+                            "most_points": limits::FRAME_LIST,
+                        }));
+                        o.insert("default".into(), json!([]));
+                    }
                     Holds::Zones => {
                         o.insert("zones".into(), json!({
                             "sample": format!("required: {}", crate::sample::NAME),
@@ -1022,7 +1060,11 @@ impl Registry {
                         && (*scale == Scale::Linear || *min > 0.0)
                 }
                 Holds::Choice { options, default } => options.contains(default),
-                Holds::Switch { .. } | Holds::Partials | Holds::Tables | Holds::Zones => true,
+                Holds::Switch { .. }
+                | Holds::Partials
+                | Holds::Tables
+                | Holds::Frames
+                | Holds::Zones => true,
                 Holds::Points { min, max, default } => {
                     !default.is_empty() && default.iter().all(|(_, v)| (min..=max).contains(&v))
                 }

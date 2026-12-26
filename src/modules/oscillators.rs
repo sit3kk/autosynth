@@ -1,4 +1,5 @@
-use crate::dsp::{aligned, bank, classic, hermite, random_at, OnePole, Oversampler, Wave, BANKS};
+use crate::bank::{place, Source, Waves};
+use crate::dsp::{classic, hermite, random_at, OnePole, Oversampler, Wave, BANKS};
 use crate::modules::warp::{Want, Warp, WARPS};
 use crate::registry::*;
 use std::f64::consts::TAU;
@@ -827,7 +828,6 @@ pub(super) fn osc() -> ModuleDef {
 /// Keeps a move through a bank at one loudness, whatever partials two frames
 /// share and however many of them a note has room for.
 struct Steady {
-    partials: &'static [Vec<f64>],
     rate: f64,
     /// Half the output rate.
     top: f64,
@@ -841,20 +841,22 @@ struct Steady {
 impl Steady {
     /// Under this pitch the ear's loss of lows is not made up for.
     const LOWEST: f64 = 30.0;
+    /// The most it lifts a wave that has next to nothing where a note has room.
+    const MOST: f64 = 16.0;
 
-    fn powers(&self, hz: f64) -> Vec<f64> {
+    fn powers(&self, partials: &[Vec<f64>], hz: f64) -> Vec<f64> {
         let share = Wave::shares(Wave::level(hz / self.rate));
-        let count = self.partials.len();
+        let count = partials.len();
         let mut all = vec![0.0; 2 * count - 1];
-        for n in 1..=((self.top / hz) as usize).clamp(1, self.partials[0].len()) {
+        for n in 1..=((self.top / hz) as usize).clamp(1, partials[0].len()) {
             // The weights of ITU-R BS.1770: highs lifted, lows cut.
             let f = (n as f64 * hz).max(Self::LOWEST);
             let (high, low) = ((f / 1682.0).powi(4), (f / 38.1).powi(2));
             let ear = (1.0 + 2.51 * high) / (1.0 + high) * (low / (1.0 + low)).powi(2);
             let w = 0.5 * share(n).powi(2) * ear;
-            for (k, a) in self.partials.iter().enumerate() {
+            for (k, a) in partials.iter().enumerate() {
                 all[k] += w * a[n - 1] * a[n - 1];
-                if let Some(b) = self.partials.get(k + 1) {
+                if let Some(b) = partials.get(k + 1) {
                     all[count + k] += w * a[n - 1] * b[n - 1];
                 }
             }
@@ -863,11 +865,11 @@ impl Steady {
     }
 
     /// Works out the gain of every sample of a block.
-    fn aim(&mut self, hz: f64, n: usize, position: &Track) {
+    fn aim(&mut self, partials: &[Vec<f64>], hz: f64, n: usize, position: &[f64; BLOCK]) {
         let place = 12.0 * (hz.max(1.0) / 440.0).log2();
         let key = place.floor();
         if self.near.as_ref().is_none_or(|(at, _)| *at != key) {
-            let end = |k: f64| self.powers(440.0 * (k / 12.0).exp2());
+            let end = |k: f64| self.powers(partials, 440.0 * (k / 12.0).exp2());
             self.near = Some((key, [end(key), end(key + 1.0)]));
         }
         let Some((_, [a, b])) = &self.near else {
@@ -883,24 +885,24 @@ impl Steady {
         for (now, aim) in self.now.iter_mut().zip(aim) {
             *now += (aim - *now) * c;
         }
-        let count = self.partials.len();
+        let count = partials.len();
         for (i, gain) in self.gain.iter_mut().enumerate().take(n) {
             let t = (i + 1) as f64 / n as f64;
             let power = |k: usize| was[k] + (self.now[k] - was[k]) * t;
-            let x = position.at(i) * (count - 1) as f64;
+            let x = position[i] * (count - 1) as f64;
             let k = (x as usize).min(count - 2);
             let f = x - k as f64;
             let (a, b, both) = (power(k), power(k + 1), power(count + k));
             let sum = (1.0 - f).powi(2) * a + f * f * b + 2.0 * f * (1.0 - f) * both;
-            *gain = (0.25 / sum).sqrt();
+            *gain = (0.25 / sum).sqrt().min(Self::MOST);
         }
     }
 }
 
-struct Table {
+struct Table<const N: usize> {
     pitch: Pitch,
     copies: Copies,
-    bank: &'static [Wave],
+    waves: Waves<N>,
     steady: Option<Steady>,
     position: usize,
     amount: usize,
@@ -912,7 +914,7 @@ struct Table {
 
 /// The wave of a bank at a position.
 #[inline]
-fn morph(bank: &[Wave], phase: f64, position: f64, level: f64) -> f64 {
+fn morph<const N: usize>(bank: &[Wave<N>], phase: f64, position: f64, level: f64) -> f64 {
     let x = position * (bank.len() - 1) as f64;
     let k = (x as usize).min(bank.len() - 2);
     let f = x - k as f64;
@@ -922,27 +924,34 @@ fn morph(bank: &[Wave], phase: f64, position: f64, level: f64) -> f64 {
     hermite(t, mix(0), mix(1), mix(2), mix(3))
 }
 
-impl Module for Table {
+impl<const N: usize> Module for Table<N> {
     fn run(&mut self, io: &mut Io) {
         let mut hz = [0.0; BLOCK];
         self.pitch.fill(io, &mut hz);
-        let pos = &io.params[self.position];
-        let bank = self.bank;
+        let mut pos = io.params[self.position].v;
+        let places = self.waves.places();
+        if !places.is_empty() {
+            pos.iter_mut().for_each(|x| *x = place(places, *x));
+        }
+        let bank = self.waves.frames();
         if let Some(steady) = &mut self.steady {
-            steady.aim(hz[io.n - 1], io.n, pos);
+            steady.aim(self.waves.partials(), hz[io.n - 1], io.n, &pos);
         }
         if let Some(warp) = &mut self.warp {
             let amount = &io.params[self.amount];
             let last = io.n - 1;
             let step = hz[0].max(hz[last]) * self.copies.highest_step(io);
             let level = Wave::level(step * self.spare);
+            // A move from frame to frame is no longer than in a bank of five.
+            let part = (bank.len() - 1).min(4) as f64;
+            let far = (bank.len() - 1) as f64 / part;
             let want = |i: usize| Want {
                 amount: amount.at(i),
-                position: pos.at(i),
+                position: pos[i] * far,
                 level,
             };
             warp.aim(want(0), want(last), &|out, position, level| {
-                let x = position * (bank.len() - 1) as f64;
+                let x = position * part;
                 let k = (x as usize).min(bank.len() - 2);
                 bank[k].cycle(level, 1.0 - (x - k as f64), out);
                 bank[k + 1].cycle(level, x - k as f64, out);
@@ -952,12 +961,12 @@ impl Module for Table {
         match (&self.warp, gain) {
             (None, None) => self
                 .copies
-                .run(io, &hz, self.stereo, |p, l, i| morph(bank, p, pos.at(i), l)),
+                .run(io, &hz, self.stereo, |p, l, i| morph(bank, p, pos[i], l)),
             (None, Some(gain)) => self.copies.run(io, &hz, self.stereo, |p, l, i| {
-                morph(bank, p, pos.at(i), l) * gain[i]
+                morph(bank, p, pos[i], l) * gain[i]
             }),
             (Some(warp), gain) => self.copies.run(io, &hz, self.stereo, |p, l, i| {
-                warp.read(p, i, |p| morph(bank, p, pos.at(i), l)) * gain.map_or(1.0, |g| g[i])
+                warp.read(p, i, |p| morph(bank, p, pos[i], l)) * gain.map_or(1.0, |g| g[i])
             }),
         }
         if let Some(warp) = &mut self.warp {
@@ -971,9 +980,32 @@ fn warps(r: &Reach) -> bool {
     r.choice("warp") > 0 && r.bounds("warp_amount").1 > 0.0
 }
 
+fn table<const N: usize>(s: &Setup, waves: Waves<N>) -> Box<dyn Module> {
+    let bends = s.choice("warp") > 0 && s.highest("warp_amount") > 0.0;
+    let even = s.choice("morph") == 1;
+    Box::new(Table {
+        pitch: Pitch::new(s),
+        copies: Copies::new(s),
+        waves,
+        steady: even.then(|| Steady {
+            rate: s.rate,
+            top: 0.5 * s.rate / s.oversample,
+            near: None,
+            now: Vec::new(),
+            gain: [0.0; BLOCK],
+        }),
+        position: s.param("position"),
+        amount: s.param("warp_amount"),
+        warp: bends.then(|| Warp::new(s.choice("warp"), s.rate)),
+        spare: (0.5 * s.oversample).max(1.0),
+        stereo: s.channels == 2,
+    })
+}
+
 pub(super) fn wavetable() -> ModuleDef {
     let mut params = vec![
         ParamDef::choice("bank", BANKS, "classic", "the waves to morph through: classic (sine, triangle, saw, square, thin pulse), vowel (a e i o u), glass (few high partials), digital (uneven spectra)"),
+        ParamDef::frames("frames", "waves of your own to morph through, in place of `bank`: by the levels of their partials, by points of a drawn cycle, or both; all are made as loud as each other"),
         ParamDef::linear("position", (0.0, 1.0), 0.0, "", "where in the bank; move it for a changing colour"),
         ParamDef::choice("morph", &["blend", "even"], "blend", "between two frames: blend mixes them as they are, so partials of opposite phase cancel; even puts all partials in one phase and keeps the loudness"),
         ParamDef::choice("warp", WARPS, "none", "bends the wave by `warp_amount`: sync (runs faster and starts again with each cycle), squeeze (the wave in a part of the cycle, then a rest), mirror (there and back), fold (driven on and folded over, at the same power)"),
@@ -985,7 +1017,7 @@ pub(super) fn wavetable() -> ModuleDef {
     ModuleDef {
         id: "wavetable",
         group: "source",
-        summary: "oscillator that morphs smoothly through a bank of computed waves and bends them: sync, squeeze, mirror, fold",
+        summary: "oscillator that morphs smoothly through a bank of waves, computed or your own, and bends them: sync, squeeze, mirror, fold",
         params,
         channels: stereo,
         cost: |r| {
@@ -1012,27 +1044,10 @@ pub(super) fn wavetable() -> ModuleDef {
             10.0 + even + 19.0 * unison + drawn
         },
         make: |s| {
-            let bends = s.choice("warp") > 0 && s.highest("warp_amount") > 0.0;
-            let which = s.choice("bank");
-            let even = (s.choice("morph") == 1).then(|| aligned(which));
-            Box::new(Table {
-                pitch: Pitch::new(s),
-                copies: Copies::new(s),
-                bank: even.map_or_else(|| bank(which), |a| &a.frames),
-                steady: even.map(|a| Steady {
-                    partials: &a.partials,
-                    rate: s.rate,
-                    top: 0.5 * s.rate / s.oversample,
-                    near: None,
-                    now: Vec::new(),
-                    gain: [0.0; BLOCK],
-                }),
-                position: s.param("position"),
-                amount: s.param("warp_amount"),
-                warp: bends.then(|| Warp::new(s.choice("warp"), s.rate)),
-                spare: (0.5 * s.oversample).max(1.0),
-                stereo: s.channels == 2,
-            })
+            match Source::new(s, s.choice("morph") == 1) {
+                Source::Computed(waves) => table(s, waves),
+                Source::Own(waves) => table(s, waves),
+            }
         },
         ..ModuleDef::blank()
     }
@@ -1142,9 +1157,9 @@ struct Grain {
     pan: (f64, f64),
 }
 
-struct Grains {
+struct Grains<const N: usize> {
     pitch: Pitch,
-    bank: &'static [Wave],
+    waves: Waves<N>,
     p: [usize; 6],
     key: u64,
     rate: f64,
@@ -1157,12 +1172,13 @@ struct Grains {
 /// The most grains at once.
 const GRAINS: usize = 32;
 
-impl Module for Grains {
+impl<const N: usize> Module for Grains<N> {
     fn run(&mut self, io: &mut Io) {
         let mut hz = [0.0; BLOCK];
         self.pitch.fill(io, &mut hz);
         let [density, size, position, scatter, jitter, spread] = self.p;
         *io.out = Buf::ZERO;
+        let (bank, places) = (self.waves.frames(), self.waves.places());
         for (i, hz) in hz.iter().enumerate().take(io.n) {
             self.wait -= 1.0;
             if self.wait <= 0.0 {
@@ -1174,12 +1190,17 @@ impl Module for Grains {
                 self.wait = self.wait.max(1.0);
                 if self.live.len() < GRAINS {
                     let side = r(1) * v(spread);
+                    let at = (v(position) + r(4) * v(scatter)).clamp(0.0, 1.0);
                     self.live.push(Grain {
                         phase: r(2) * 0.5 + 0.5,
                         ratio: (r(3) * v(jitter) / 1200.0).exp2(),
                         t: 0.0,
                         step: 1.0 / len.max(16.0),
-                        place: (v(position) + r(4) * v(scatter)).clamp(0.0, 1.0),
+                        place: if places.is_empty() {
+                            at
+                        } else {
+                            place(places, at)
+                        },
                         pan: ((1.0 - side).min(1.0), (1.0 + side).min(1.0)),
                     });
                 }
@@ -1188,8 +1209,8 @@ impl Module for Grains {
             let (mut l, mut r) = (0.0, 0.0);
             for g in &mut self.live {
                 let dt = hz * g.ratio / self.rate;
-                let x = g.place * (self.bank.len() - 1) as f64;
-                let wave = &self.bank[(x + 0.5) as usize];
+                let x = g.place * (bank.len() - 1) as f64;
+                let wave = &bank[(x + 0.5) as usize];
                 // A window of -4t(t-1), squared: soft at both ends.
                 let w = 4.0 * g.t * (1.0 - g.t);
                 let y = wave.read(g.phase, Wave::level(dt)) * w * w;
@@ -1206,9 +1227,35 @@ impl Module for Grains {
     }
 }
 
+fn cloud<const N: usize>(s: &Setup, waves: Waves<N>) -> Box<dyn Module> {
+    Box::new(Grains {
+        pitch: Pitch::new(s),
+        waves,
+        p: [
+            "density",
+            "size_ms",
+            "position",
+            "scatter",
+            "jitter_cents",
+            "spread",
+        ]
+        .map(|p| s.param(p)),
+        key: s.random,
+        rate: s.rate,
+        live: Vec::with_capacity(GRAINS),
+        count: 0,
+        wait: 0.0,
+        stereo: s.channels == 2,
+    })
+}
+
 pub(super) fn grains() -> ModuleDef {
     let mut params = vec![
         ParamDef::choice("bank", BANKS, "glass", "the waves a grain is cut from"),
+        ParamDef::frames(
+            "frames",
+            "waves of your own, in place of `bank`, as in `wavetable`; a grain takes the nearest",
+        ),
         ParamDef::log(
             "density",
             (1.0, 200.0),
@@ -1264,26 +1311,9 @@ pub(super) fn grains() -> ModuleDef {
             let at_once = r.bounds("density").1 * r.bounds("size_ms").1 * 0.001;
             20.0 + 22.0 * at_once.min(GRAINS as f64)
         },
-        make: |s| {
-            Box::new(Grains {
-                pitch: Pitch::new(s),
-                bank: bank(s.choice("bank")),
-                p: [
-                    "density",
-                    "size_ms",
-                    "position",
-                    "scatter",
-                    "jitter_cents",
-                    "spread",
-                ]
-                .map(|p| s.param(p)),
-                key: s.random,
-                rate: s.rate,
-                live: Vec::with_capacity(GRAINS),
-                count: 0,
-                wait: 0.0,
-                stereo: s.channels == 2,
-            })
+        make: |s| match Source::new(s, false) {
+            Source::Computed(waves) => cloud(s, waves),
+            Source::Own(waves) => cloud(s, waves),
         },
         ..ModuleDef::blank()
     }

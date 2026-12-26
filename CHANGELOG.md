@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
+- Library, breaking: `Holds` and `Setting` have a variant `Frames`; new are `Bank` and `patch::Frame`
+
 ## 0.2.0
 
 - The memory of a `delay` is counted: `check` tells it, and a patch whose modules would hold over 512 MB is refused
