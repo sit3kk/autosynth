@@ -1,4 +1,4 @@
-// The track at the foot of the page: each layer is a patch of its own, rendered
+// The example track: each layer is a patch of its own, rendered
 // here by several workers and played together.
 import { RATE, module } from "./engine.js";
 import { newContext } from "./player.js";
@@ -207,7 +207,7 @@ function stop() {
 }
 
 /** Stops, and keeps the place. */
-function pause() {
+export function pause() {
   from = here();
   stop();
 }

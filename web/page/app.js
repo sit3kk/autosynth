@@ -7,7 +7,7 @@ import { Player } from "./player.js";
 import { bars, peaks } from "./wave.js";
 import { seek } from "./seek.js";
 import { adopt, shapes } from "./shape.js";
-import "./track.js";
+import { pause as pauseTrack } from "./track.js";
 
 const $ = (id) => document.getElementById(id);
 const player = new Player();
@@ -31,6 +31,13 @@ const current = () => ({
 });
 const { recover, checkpoint, changed, leave, beforeUnload } = edits(current);
 addEventListener("beforeunload", beforeUnload);
+
+let original = current(); // Saving a variation does not change what Start over restores.
+function identify() {
+  const fields = current();
+  $("name").textContent = fields.name || "Untitled";
+  $("edited").hidden = matches(fields, original);
+}
 
 /** JSON with what is short on one line. */
 function pretty(v, indent = "") {
@@ -66,6 +73,7 @@ function edit(change) {
   typed = false;
   const { scrollTop, scrollLeft } = $("patch");
   $("patch").value = pretty(patch);
+  identify();
   changed();
   $("file-error").textContent = "";
   $("export").disabled = true;
@@ -288,6 +296,7 @@ const capital = (text) => text[0].toUpperCase() + text.slice(1);
 /** Room for the longest text about a preset, so that a choice moves nothing. */
 function reserve() {
   const about = $("about");
+  if (!about.clientWidth) return;
   const probe = Object.assign(document.createElement("p"), { className: "about" });
   Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: `${about.clientWidth}px` });
   about.after(probe);
@@ -301,19 +310,21 @@ function reserve() {
 
 function choose(wrong, rendered, draft) {
   $("copied").textContent = "";
-  const title = draft ? draft.name || "Untitled" : titled(chosen);
-  $("name").textContent = title;
-  $("preset").setAttribute("aria-label", `Preset: ${title}`);
   const source = all.find((p) => p.id === chosen);
   const { patch } = source;
-  const about = draft?.about ?? source.about;
-  $("description").value = about;
-  $("instrument-name").value = draft?.name ?? instrumentName(patch);
-  $("about").textContent = about.replaceAll("`", "").replace(/^./, (c) => c.toUpperCase());
+  original = { name: instrumentName(patch), about: source.about, text: pretty(patch) };
+  const fields = draft ?? original;
+  $("description").value = fields.about;
+  $("instrument-name").value = fields.name;
+  $("patch").value = fields.text;
+  $("about").textContent = fields.about.replaceAll("`", "").replace(/^./, (c) => c.toUpperCase());
+  identify();
   $("file-error").textContent = "";
-  $("builder").inert = true;
+  // Built-in presets and checked files are ready before the sound renders.
+  const check = Boolean(draft) || chosen === SHARED;
+  showBuilder(check ? null : patch, true);
+  $("builder").inert = check;
   $("export").disabled = true;
-  $("patch").value = draft?.text ?? pretty(patch);
   if (!draft) checkpoint();
   typed = true;
   newPreset = true;
@@ -322,9 +333,10 @@ function choose(wrong, rendered, draft) {
   player.stop();
   sound = undefined;
   held = 0;
+  browse();
   draw();
   showPlaying();
-  for (const id of ["preset", "previous", "next", "render", "save", "link", "reset", "build", "new", "import"]) $(id).disabled = false;
+  for (const id of ["previous", "next", "render", "save", "link", "reset", "new", "import"]) $(id).disabled = false;
   return update(wrong, rendered);
 }
 
@@ -333,8 +345,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let loaded; // The address of what is in the editor.
 
 function address(hash) {
-  history.replaceState(null, "", hash || location.pathname + location.search);
-  loaded = location.hash;
+  loaded = hash;
+  $("synth-link").href = loaded || "#synth";
+  // A file can finish opening while the example is visible.
+  if (!$("synth").hidden) history.replaceState({ synth: true }, "", hash || location.pathname + location.search);
 }
 
 /** Puts a link to the patch in the address and on the clipboard. */
@@ -385,7 +399,7 @@ async function follow() {
     id = SHARED;
   }
   chosen = id;
-  loaded = hash;
+  address(hash);
   await choose(wrong);
 }
 
@@ -417,6 +431,8 @@ function kinds() {
 
 /** Fills the list of presets with one kind, or with that of the chosen one. */
 function browse(kind) {
+  const presets = $("presets");
+  const focused = presets.contains(document.activeElement);
   const every = kinds();
   const [name, ids] = every.find(([k, x]) => (kind ? k === kind : x.includes(chosen)));
   const button = (textContent, onclick) => Object.assign(document.createElement("button"), { type: "button", textContent, onclick });
@@ -430,15 +446,17 @@ function browse(kind) {
       return b;
     }),
   );
-  $("presets").replaceChildren(
+  presets.replaceChildren(
     ...ids.map((id) => {
       const b = button(titled(id), () => hear(id));
       b.dataset.id = id;
       return b;
     }),
   );
-  $("presets").scrollTop = 0;
   mark();
+  const selected = presets.querySelector("[aria-current=true]");
+  presets.scrollTop = selected ? selected.offsetTop - (presets.clientHeight - selected.offsetHeight) / 2 : 0;
+  if (focused) selected?.focus({ preventScroll: true });
 }
 
 /** Shows in the list what is chosen, and whether it plays. */
@@ -452,25 +470,13 @@ function mark() {
   }
 }
 
-/** Plays a preset of the list, or pauses it. */
+/** Load and play the preset, including a fresh copy of the current one. */
 function hear(id) {
-  if (id === chosen) return $("play").click();
   if (!leave()) return;
   chosen = id;
   player.wake();
   wanted = true;
   anew();
-}
-
-/** Puts the list under the name. */
-function place() {
-  const { left, bottom } = $("preset").getBoundingClientRect();
-  Object.assign($("browser").style, { left: `${left + scrollX}px`, top: `${bottom + scrollY + 4}px` });
-}
-
-function expand(on) {
-  $("builder").hidden = !on;
-  $("build").setAttribute("aria-expanded", on);
 }
 
 function change(set) {
@@ -489,10 +495,9 @@ function filename() {
 }
 
 function local(source, rendered, draft) {
-  all = [{ ...source, id: CUSTOM, kind: "local", hash: "#" }, ...all.filter((p) => p.id !== CUSTOM)];
+  all = [{ ...source, id: CUSTOM, kind: "local", hash: "" }, ...all.filter((p) => p.id !== CUSTOM)];
   chosen = CUSTOM;
-  address("#");
-  expand(true);
+  address("");
   return choose(undefined, rendered, draft);
 }
 
@@ -520,6 +525,7 @@ async function start(file) {
       return;
     }
     await local(source, result);
+    if ($("synth").hidden) return;
     $("instrument-name").focus();
     $("instrument-name").select();
   } catch (e) {
@@ -530,7 +536,6 @@ async function start(file) {
   }
 }
 
-$("build").onclick = () => expand($("builder").hidden);
 $("new").onclick = () => start();
 $("import").onclick = () => $("file").click();
 $("file").onchange = () => {
@@ -543,8 +548,6 @@ $("instrument-name").oninput = () => {
   const disabled = $("export").disabled;
   edit((p) => (p.instrument.name = name));
   $("export").disabled = disabled;
-  $("name").textContent = name || "Untitled";
-  $("preset").setAttribute("aria-label", `Preset: ${$("name").textContent}`);
 };
 $("instrument-name").onchange = () => {
   const input = $("instrument-name");
@@ -556,6 +559,7 @@ $("instrument-name").onchange = () => {
 };
 $("description").oninput = () => {
   $("about").textContent = $("description").value;
+  identify();
   changed();
 };
 $("export").onclick = () => {
@@ -584,18 +588,14 @@ seek($("seek"), {
 });
 $("previous").onclick = () => step(-1);
 $("next").onclick = () => step(1);
-$("browser").addEventListener("beforetoggle", (e) => {
-  if (e.newState !== "open") return;
-  browse();
-  place();
-});
-$("browser").onkeydown = (e) => {
+function moveFocus(e) {
   const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (!by) return;
   e.preventDefault();
   const row = [...e.target.parentElement.children];
   row[(row.indexOf(e.target) + by + row.length) % row.length].focus();
-};
+}
+$("groups").onkeydown = $("presets").onkeydown = moveFocus;
 $("reset").onclick = () => {
   if (leave()) anew();
 };
@@ -611,6 +611,7 @@ $("patch").oninput = () => {
     $("instrument-name").value = instrumentName(patch);
     follows(patch);
   }
+  identify();
 };
 $("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
@@ -640,23 +641,48 @@ $("save").onclick = () => {
 new ResizeObserver(() => {
   draw();
   reserve();
-  place();
 }).observe($("wave"));
 
+function view() {
+  const example = location.hash === "#track";
+  const active = example ? $("example-link") : $("synth-link");
+  const other = example ? $("synth-link") : $("example-link");
+  active.setAttribute("aria-current", "page");
+  other.removeAttribute("aria-current");
+  document.title = `${example ? "Example" : "Synth"} · autosynth`;
+  if (example) pause();
+  else pauseTrack();
+  $("synth").hidden = example;
+  $("track").hidden = !example;
+  (example ? $("track") : $("synth")).focus({ preventScroll: true });
+}
+
+function navigate() {
+  if ($("synth").hidden !== (location.hash === "#track")) view();
+  if ($("synth").hidden || !showBuilder) return;
+  if (!chosen) {
+    const draft = recover();
+    if (draft) {
+      $("json").open = true;
+      return local(starter(), undefined, draft);
+    }
+  }
+  // Back and Forward revisit the workspace, even if a later visit changed
+  // its instrument. Only a fresh preset or patch link replaces the editor.
+  if (chosen && (history.state?.synth || location.hash === loaded || !/^#(preset|patch)=/.test(location.hash))) {
+    return address(loaded);
+  }
+  return follow();
+}
+
+view();
+window.onhashchange = navigate;
 $("shape").append(...shapes.map(slider));
 try {
   all = await presets();
   showBuilder = builder(await modules(), change, macro);
   reserve();
-  // Another place on the page, or the way back from it, changes no sound.
-  window.onhashchange = () => /^#(preset|patch)=/.test(location.hash) && location.hash !== loaded && follow();
-  const draft = recover();
-  if (draft) {
-    $("json").open = true;
-    await local(starter(), undefined, draft);
-  } else {
-    await follow();
-  }
+  await navigate();
 } catch (e) {
   $("status").textContent = "The engine did not load.";
   showIssues($("refusal"), e.message);

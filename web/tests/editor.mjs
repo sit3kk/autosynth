@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { resolveObjectURL } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { pack } from "../page/link.js";
@@ -7,39 +8,80 @@ import { starter } from "../page/preset.js";
 // Exercise the page's event handlers. The worker here accepts the starter
 // synth and refuses unfinished JSON. builder.mjs tests the real renderer.
 const wasm = await readFile(new URL("../dist/autosynth.wasm", import.meta.url));
-globalThis.fetch = async () => ({ ok: true, arrayBuffer: () => wasm, json: () => [] });
+const { instance: { exports: engine } } = await WebAssembly.instantiate(wasm);
+const answer = () => JSON.parse(Buffer.from(engine.memory.buffer, engine.text(), engine.text_len()));
+engine.list_modules();
+const modules = answer();
+engine.list_presets();
+const bass = answer().find((p) => p.id === "pulse_bass");
+const track = ["one", "two"].map((id) => ({
+  id, gain_db: 0, patch: { performance: { beats: 4, bpm: 120, notes: [{ bar: 0, beat: 0 }] } },
+}));
+globalThis.fetch = async () => ({ ok: true, arrayBuffer: () => wasm, json: () => track });
 globalThis.Worker = class {
   postMessage({ call, input }) {
     let answer;
     if (call === "list_presets") {
       const { patch: { instrument, performance: example } } = starter();
       answer = ["acid", "lead"].map((id) => ({ id, kind: "synth", file: { about: id, instrument, example } }));
+      answer.push(bass);
     } else if (call === "list_modules") {
-      answer = [{ type: "osc", params: [] }];
+      answer = modules;
     } else {
       try {
         JSON.parse(new TextDecoder().decode(input));
-        answer = { left: [], seconds: 1, loudness_lufs: null, peak_dbfs: null, notices: [] };
+        answer = { left: new Float32Array(1), right: new Float32Array(1), seconds: 1, loudness_lufs: null, peak_dbfs: null, notices: [] };
       } catch {
         answer = { issues: [] };
       }
     }
     this.onmessage({ data: { answer } });
   }
+  terminate() {}
 };
-globalThis.AudioBuffer = class { copyToChannel() {} };
+globalThis.AudioContext = class { currentTime = 0; resume() {} };
+globalThis.GainNode = globalThis.DynamicsCompressorNode = class {
+  gain = { cancelScheduledValues() {}, setTargetAtTime() {} };
+  connect(to) { return to; }
+};
+const playing = new Set();
+globalThis.AudioBufferSourceNode = class extends GainNode {
+  constructor(context, options) { super(); Object.assign(this, options); }
+  start() { playing.add(this); }
+  stop() { playing.delete(this); }
+};
+globalThis.requestAnimationFrame = globalThis.cancelAnimationFrame = () => {};
+globalThis.AudioBuffer = class { duration = 1; copyToChannel() {} };
 globalThis.ResizeObserver = globalThis.IntersectionObserver = class { observe() {} };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.window = globalThis;
+globalThis.navigator ??= {}; // Node has one from version 21.
 
-function element() {
+globalThis.Option = class {
+  constructor(text, value) { this.text = text; this.value = String(value); }
+};
+
+function element(tag) {
+  const attrs = new Map();
   return {
-    children: [], style: { setProperty() {} }, dataset: {}, classList: { toggle() {} }, value: "",
+    tag, children: [], style: { setProperty() {} }, dataset: {}, classList: { toggle() {}, add() {} }, value: "",
     addEventListener(type, fn) { this[type] = fn; },
     replaceChildren(...items) { this.children = items; },
-    querySelector: element, querySelectorAll: () => [], getBoundingClientRect: () => ({}),
+    contains(el) { return this.children.includes(el); },
+    querySelector(selector) {
+      if (selector === "use") return element("use");
+      return this.children.find((el) => el.getAttribute(selector.split("=")[0].slice(1)) === "true");
+    },
+    querySelectorAll(selector) { return this.children.filter((el) => selector.split(",").includes(el.tag)); },
     append(...items) { this.children.push(...items); },
-    setAttribute() {}, after() {}, remove() {}, click() {}, focus() {}, select() {},
+    prepend(item) { this.children.unshift(item); },
+    add(item) { this.append(item); },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.get(k); },
+    removeAttribute(k) { attrs.delete(k); },
+    click() { if (this.download) document.download = this; else this.onclick?.(); },
+    focus() { document.activeElement = this; },
+    select() {},
   };
 }
 
@@ -60,40 +102,199 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
     if (!fields.has(id)) fields.set(id, element());
     return fields.get(id);
   };
-  get("builder").hidden = true;
-  const events = {};
+  const events = new EventTarget();
+  let entry;
+  const go = (hash, state = null) => {
+    location.hash = hash;
+    entry = { href: location.href, state };
+    return onhashchange();
+  };
   const prompts = [];
   Object.assign(globalThis, {
-    document: { getElementById: get, createElement: element, querySelectorAll: () => [] },
+    document: { getElementById: get, createElement: element, createElementNS: (_, tag) => element(tag), querySelectorAll: () => [] },
     location: new URL(`https://example.org/synth/?test${hash}`), scrollX: 0, scrollY: 0,
-    history: { replaceState: (_, __, url) => (location.href = new URL(url, location).href) },
-    addEventListener: (type, fn) => (events[type] = fn),
+    history: {
+      get state() { return entry?.href === location.href ? entry.state : null; },
+      replaceState(state, _, url) {
+        location.href = new URL(url, location).href;
+        entry = { href: location.href, state };
+      },
+    },
+    addEventListener: events.addEventListener.bind(events), dispatchEvent: events.dispatchEvent.bind(events),
     confirm: (question) => { prompts.push(question); return accept; },
   });
   Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => store });
   await import(`../page/app.js?visit=${visit++}`);
-  assert.match(get("status").textContent, /^(Rendered|There is no sound yet)/);
+  if (hash === "#track") assert.equal(get("track").hidden, false);
+  else assert.match(get("status").textContent, /^(Rendered|There is no sound yet)/);
   const input = (id, value) => {
     get(id).value = value;
     get(id).oninput?.();
   };
   const warned = () => {
-    const event = { preventDefault() { this.prevented = true; } };
-    events.beforeunload?.(event);
-    return Boolean(event.prevented && event.returnValue);
+    const event = new Event("beforeunload", { cancelable: true });
+    Object.defineProperty(event, "returnValue", { writable: true });
+    events.dispatchEvent(event);
+    return Boolean(event.defaultPrevented && event.returnValue);
   };
-  return { get, input, prompts, warned, store };
+  return { get, input, prompts, warned, store, go };
 }
 
 test.beforeEach((t) => t.mock.timers.enable({ apis: ["setTimeout"] }));
 
-test("every replacement asks even with the builder closed", async () => {
+const settled = () => new Promise(setImmediate);
+
+// track.js installs its handlers once, on the first document.
+test("leaving either view stops even pending playback, and each player stops the other", async () => {
+  const { get, go } = await page();
+  get("play").click();
+  assert.equal(playing.size, 1);
+  await go("#track");
+  assert.equal(playing.size, 0);
+  get("track-play").click();
+  await go("#preset=acid");
+  await settled();
+  assert.equal(playing.size, 0);
+
+  await go("#track");
+  get("track-play").click();
+  assert.equal(playing.size, track.length);
+  // Invoke the other handler directly to exercise mutual exclusion separately.
+  get("play").click();
+  assert.equal(playing.size, 1);
+  get("track-play").click();
+  assert.equal(playing.size, track.length);
+  await go("#preset=acid");
+  assert.equal(playing.size, 0);
+  get("next").click();
+  get("play").click();
+  await go("#track");
+  await settled();
+  assert.equal(playing.size, 0);
+});
+
+test("choosing a preset fills the builder immediately and exports just the waveform change", async (t) => {
+  const { get, prompts, warned } = await page();
+  const nodes = () => get("nodes").querySelectorAll("button");
+  const waves = () => get("parameters").children[0].children[0].children;
+  const pressed = (buttons) => buttons.filter((b) => b.getAttribute("aria-pressed") === "true");
+  nodes().find((b) => b.value === "env").click();
+  get("groups").children.find((b) => b.textContent === "Bass").click();
+  get("presets").children[0].click();
+  assert.equal(get("presets").children[0].getAttribute("aria-current"), "true");
+  assert.equal(get("builder").inert, false);
+  const { instrument, about } = bass.file;
+  assert.equal(get("instrument-name").value, instrument.name);
+  assert.equal(get("description").value, about);
+  assert.deepEqual(nodes().map((b) => b.value), [...instrument.voice_nodes, ...instrument.shared_nodes].map((n) => n.id));
+  assert.deepEqual(pressed(nodes()).map((b) => b.value), ["a"]);
+  assert.deepEqual(pressed(waves()).map((b) => b.textContent), ["Pulse"]);
+  assert.ok(get("edited").hidden);
+  assert.equal(warned(), false);
+  await settled();
+  get("play").click();
+  nodes().find((b) => b.value === "wander").click();
+  const shape = get("parameters").children.find((row) => row.children[0].textContent === "Shape");
+  assert.equal(shape.children[1].value, "smooth_random");
+  nodes().find((b) => b.value === "env").click();
+  const attack = get("parameters").children.find((row) => row.children[0].textContent === "Attack");
+  assert.equal(Number(attack.children[1].children[1].value), 2);
+  nodes()[0].click();
+  waves().find((b) => b.textContent === "Triangle").click();
+  assert.equal(get("edited").hidden, false);
+  assert.ok(warned());
+  t.mock.timers.tick(200);
+  await settled();
+  assert.equal(get("export").disabled, false);
+  get("export").click();
+  const expected = structuredClone(bass.file);
+  expected.instrument.voice_nodes[0].params.wave = "triangle";
+  assert.deepEqual(JSON.parse(await resolveObjectURL(document.download.href).text()), expected);
+  assert.equal(warned(), false);
+  assert.equal(get("edited").hidden, false);
+  get("reset").click();
+  assert.ok(get("edited").hidden);
+  assert.deepEqual(pressed(waves()).map((b) => b.textContent), ["Pulse"]);
+  get("previous").click();
+  assert.equal(get("description").value, "lead");
+  nodes().find((b) => b.value === "env").click();
+  get("next").click();
+  assert.deepEqual(pressed(nodes()).map((b) => b.value), ["a"]);
+  assert.deepEqual(prompts, []);
+  await settled();
+});
+
+test("modulation is named on plain and macro settings and the JSON note follows the module", async () => {
+  const { get, input } = await page({ hash: "#preset=pulse_bass" });
+  const select = (id) => get("nodes").children.find((b) => b.value === id).click();
+  const note = (label) => get("parameters").children.find((row) => row.children[0].textContent === label).children.at(-1).textContent;
+  assert.match(note("Width"), /Modulated by wander/);
+  select("filt");
+  assert.match(note("Cutoff · Brightness"), /fenv, note.velocity, wander/);
+  for (const id of ["wander", "room", "vca"]) {
+    select(id);
+    assert.equal(get("complex").hidden, false);
+  }
+  select("a");
+  const patch = JSON.parse(get("patch").value);
+  patch.instrument.modulation[2].from = "note.random";
+  input("patch", JSON.stringify(patch));
+  await get("render").onclick();
+  assert.match(note("Width"), /Modulated by note.random/);
+  const custom = starter().patch;
+  custom.instrument.voice_nodes[0] = { id: "osc", type: "wavetable", params: { frames: [{ tilt_db: -6 }] } };
+  input("patch", JSON.stringify(custom));
+  await get("render").onclick();
+  assert.equal(get("complex").hidden, false);
+  assert.match(note("Bank"), /frames.*JSON/);
+});
+
+test("track, shared patch and history entries follow the view without replacing unsaved edits", async () => {
+  const { get, input, go, prompts, warned } = await page({ hash: "#track" });
+  function visible(id, link, title) {
+    assert.equal(get(id).hidden, false);
+    assert.equal(get(id === "track" ? "synth" : "track").hidden, true);
+    assert.equal(get(link).getAttribute("aria-current"), "page");
+    assert.equal(get(link === "example-link" ? "synth-link" : "example-link").getAttribute("aria-current"), undefined);
+    assert.equal(document.activeElement, get(id));
+    assert.match(document.title, title);
+  }
+  visible("track", "example-link", /Example/);
+  const shared = starter().patch;
+  shared.instrument.name = "Shared sound";
+  const hash = `#patch=${await pack(shared)}`;
+  await go(hash);
+  visible("synth", "synth-link", /Synth/);
+  assert.equal(get("name").textContent, "Shared sound");
+  const first = history.state;
+  await go("#track");
+  await go(get("synth-link").href);
+  await go("#preset=pulse_bass");
+  assert.equal(get("name").textContent, "Pulse bass");
+  const latest = history.state;
+  input("patch", "{unfinished");
+  assert.equal(get("edited").hidden, false);
+  await go("#track");
+  visible("track", "example-link", /Example/);
+  await go(hash, first); // Back to an older visit to Synth.
+  visible("synth", "synth-link", /Synth/);
+  assert.equal(location.hash, "#preset=pulse_bass");
+  await go("#track");
+  await go("#preset=pulse_bass", latest);
+  assert.equal(get("patch").value, "{unfinished");
+  assert.ok(warned());
+  assert.deepEqual(prompts, []);
+});
+
+test("every replacement asks even after leaving the builder for Example", async () => {
   const { get, input, prompts } = await page();
-  get("build").onclick();
   input("description", "mine");
-  get("build").onclick();
-  assert.ok(get("builder").hidden);
-  get("browser").beforetoggle({ newState: "open" });
+  location.hash = "#track";
+  await onhashchange();
+  assert.ok(get("synth").hidden);
+  location.hash = get("synth-link").href;
+  await onhashchange();
+  assert.equal(prompts.length, 0);
   get("file").files = [{ text: () => JSON.stringify(starter().patch) }];
   for (const action of [get("previous").onclick, get("next").onclick, get("presets").children[1].onclick,
     get("reset").onclick, get("new").onclick, get("file").onchange]) {
@@ -102,6 +303,20 @@ test("every replacement asks even with the builder closed", async () => {
     assert.equal(prompts.length, 1);
     assert.equal(get("description").value, "mine");
   }
+});
+
+test("a file finishing in Example leaves the track address and focus alone", async () => {
+  const { get, go, prompts } = await page();
+  get("file").files = [{ text: () => JSON.stringify(bass.file) }];
+  get("file").onchange();
+  await go("#track");
+  await settled();
+  assert.equal(location.hash, "#track");
+  assert.equal(document.activeElement, get("track"));
+  await go(get("synth-link").href);
+  assert.equal(get("instrument-name").value, bass.file.instrument.name);
+  assert.equal(location.hash, "");
+  assert.deepEqual(prompts, []);
 });
 
 test("refusing a hash change restores the address once and keeps unfinished JSON", async () => {

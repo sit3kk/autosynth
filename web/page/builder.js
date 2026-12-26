@@ -19,7 +19,11 @@ const waves = {
 function waveform(id, value, set) {
   const box = element("div", "", { className: "waves" });
   for (const [name, d] of Object.entries(waves)) {
-    const button = element("button", title(name), { type: "button", onclick: () => set(name) });
+    const button = element("button", title(name), { type: "button" });
+    button.onclick = () => {
+      for (const b of box.children) b.setAttribute("aria-pressed", b === button);
+      set(name);
+    };
     button.setAttribute("aria-pressed", name === value);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 46 24");
@@ -79,7 +83,15 @@ function field(spec, value, set) {
   return numeric(spec, value, set);
 }
 
-/** Show only patches accepted by the engine. A module edits the same text as the sliders. */
+/** Connections can name a source directly, with a gain, or in a sum. */
+function connected(patch, node) {
+  const reads = (input) => Array.isArray(input) ? input.some(reads) : (input.from ?? input) === node.id;
+  return Object.keys(node.inputs ?? {}).length > 0 ||
+    nodes(patch).some((n) => Object.values(n.inputs ?? {}).some(reads)) ||
+    patch.instrument.modulation?.some((r) => r.from === node.id || r.via === node.id || r.to.startsWith(`${node.id}.`));
+}
+
+/** A module edits the same text as the sliders. */
 export function builder(catalog, change, macro) {
   const modules = new Map(catalog.map((m) => [m.type, m]));
   let selected;
@@ -94,7 +106,7 @@ export function builder(catalog, change, macro) {
     $("module-help").textContent = module.summary;
     const panel = $("parameters");
     panel.replaceChildren();
-    $("complex").hidden = true;
+    $("complex").hidden = !connected(patch, node);
     for (const spec of module.params) {
       const { id, help } = spec;
       const path = `${node.id}.${id}`;
@@ -110,7 +122,9 @@ export function builder(catalog, change, macro) {
         const n = nodes(p).find((n) => n.id === node.id);
         (n.params ??= {})[id] = x;
       });
-      if (automated) {
+      if (id === "bank" && node.params?.frames?.length) {
+        row.append(element("strong", title(id)), element("p", "Custom frames replace this bank. Edit them in JSON."));
+      } else if (automated) {
         row.append(element("strong", title(id)), element("p", "Controlled by automation in the patch."));
       } else if (knob) {
         const control = macro(knob);
@@ -148,14 +162,28 @@ export function builder(catalog, change, macro) {
       } else {
         row.append(element("strong", title(id)), field(spec, value, set), element("p", help));
       }
+      const routes = patch.instrument.modulation?.filter((r) => r.to === path);
+      if (routes?.length) {
+        const sources = routes.map((r) => r.via ? `${r.from} via ${r.via}` : r.from);
+        row.append(element("p", `Modulated by ${sources.join(", ")}.`));
+      }
       panel.append(row);
     }
   }
 
-  return (p) => {
+  return (p, reset = false) => {
     patch = p;
+    if (reset) {
+      previous = selected = undefined;
+      $("nodes").replaceChildren();
+      $("parameters").replaceChildren();
+      $("module-title").textContent = $("module-help").textContent = "";
+      $("complex").hidden = true;
+      if (!patch) return; // A draft or link still needs checking.
+    }
     const list = nodes(patch);
-    const key = JSON.stringify([patch.instrument.voice_nodes.length, list, patch.instrument.macros, patch.performance.macros, patch.performance.automation]);
+    const key = JSON.stringify([patch.instrument.voice_nodes.length, list, patch.instrument.macros,
+      patch.instrument.modulation, patch.performance.macros, patch.performance.automation]);
     if (document.activeElement !== $("instrument-name")) $("instrument-name").value = patch.instrument.name ?? "";
     if (key === previous) return;
     previous = key;

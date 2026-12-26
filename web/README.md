@@ -10,13 +10,17 @@ python3 -m http.server -d web/dist
 
 `web/dist` can be served from any static host. The workflow `pages` puts it on GitHub Pages; it is started by hand, after Settings > Pages > Source is set to GitHub Actions. Opened as a file it does not run: a browser loads modules and workers only over http.
 
-## Preset builder
+## Synth
 
-Choose a preset and open **Preset builder**, or start with **New synth**. Play the phrase on loop to hear each change after it renders. Pick a voice or shared module to change its settings. A setting mapped to a macro shows the knob and its range. A knob can move several settings at once. Moving it by hand takes over any automation of the knob. Use **Edit as JSON** for the wiring, notes, automation and lists such as partials. Press **Render** after a text edit.
+Choose a kind and a preset, or start with **New synth**. The builder opens on the first voice module. **Previous** and **Next** also load the whole preset. Play the phrase on loop to hear each change after it renders.
+
+Pick a voice or shared module to change its settings. A setting mapped to a macro shows the knob and its range. A knob can move several settings at once. Moving it by hand takes over any automation of the knob. A modulated setting names what moves it. Use **Edit as JSON** for the wiring, notes, automation, modulation and lists such as partials. Press **Render** after a text edit.
+
+**Edited** beside the name means the instrument differs from the one you opened, even after a download. **Start over** brings the original back.
 
 **Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. **JSON** under the text editor gives a patch for the command line. Either download marks the current edits as saved. **Open JSON** reads either file locally and renders it before replacing the current instrument. A shared link carries the patch alone.
 
-The page asks before replacing unsaved edits, even with the builder closed. Your browser may also warn you when you leave. If local storage is available, the page keeps a draft of the name, description and patch text, including unfinished JSON. When the page opens, choose **OK** to restore the draft or **Cancel** to discard it and follow the link. Saving or discarding edits clears the draft.
+The page asks before replacing unsaved edits. Your browser may also warn you when you leave. If local storage is available, the page keeps a draft of the name, description and patch text, including unfinished JSON. When you first open **Synth**, choose **OK** to restore the draft or **Cancel** to discard it and follow the link. Saving or discarding edits clears the draft.
 
 ## How it works
 
@@ -26,16 +30,20 @@ The samples can differ from a native build in the last bits, as `sin`, `exp` and
 
 The presets come in the order of `src/presets.rs` of the engine, by kind. The effects of `page/shape.js` are nodes named `page_...` behind the `out` of the patch.
 
-## The track
+## Example
 
-`page/track.json` holds the layers of the track at the foot of the page: a name, a level and a patch each, all of one length and in the order in which they come in. Up to four workers render them, once the section is seen. It can play as soon as the layers of the next 10 s are there; the others join in when they are rendered. Web Audio plays them together through a compressor.
+Choose **Example** in the header to play the agent's track and read **How it went**. Switching views, including with Back and Forward, stops playback and keeps your instrument and any unfinished edits.
+
+`page/track.json` holds the layers of the track, each with a name, a level and a patch, all of one length and in the order in which they come in. Up to four workers render them once the player is visible. It can play as soon as the layers of the next 10 s are there. The others join in when they are rendered. Web Audio plays them together through a compressor.
 
 ## Links
 
 | After the address | Opens |
 |---|---|
-| `#preset=acid` | A preset |
-| `#patch=...` | The patch itself: compact JSON, deflated (raw), in base64url |
+| No fragment or `#synth` | Synth, starting with Acid |
+| `#preset=acid` | The preset in Synth |
+| `#patch=...` | The patch in Synth, encoded as compact JSON, deflated (raw), in base64url |
+| `#track` | Example |
 
 A browser does not send what follows the `#`, so the patch stays out of the server's logs.
 

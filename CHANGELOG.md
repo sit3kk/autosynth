@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Web: choose and edit presets together in Synth, see what modulates a setting and visit the agent's track in Example without losing edits
 - Web: build a preset from a simple synth or another patch, edit module settings and macro ranges, open and save JSON files
 - The preset builder warns before losing unsaved changes and offers to restore a local draft when the page opens
 - `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
