@@ -15,7 +15,6 @@ const tracks = [
     name: "Breathtaking space",
     about: "A low pulse and far bells grow into drums, strings and a choir.",
     seconds: (136 * 60) / 116,
-    sounds: 13,
     // How loud it is from start to end. A test compares it and says what to put here.
     shape: "111111111112222222222222233333333333333433444444455666776679999cedgb11efgmgdhgdocgkedlehegdndfjccldfjckqggcdlighdemgfb4577899ac22kinsjookitprkktukmjkosjmorytjooozwxypmrnmlnjjijgfgedbb86666666765422211",
     file: "track.json",
@@ -29,7 +28,7 @@ let all = [];
 let chosen;
 const CUSTOM = "custom";
 let showBuilder;
-let pauseExamples;
+let exampleList;
 let sound; // {buffer, wav, seconds}
 let newPreset = false;
 let wanted = false; // It is to play once there is a sound.
@@ -744,9 +743,10 @@ function view() {
   other.removeAttribute("aria-current");
   document.title = `${example ? "Examples" : "Synth"} · autosynth`;
   if (example) pause();
-  else pauseExamples?.();
+  else exampleList?.pause();
   $("synth").hidden = example;
   $("track").hidden = !example;
+  if (example) exampleList?.show();
   (example ? $("track") : $("synth")).focus({ preventScroll: true });
 }
 
@@ -778,7 +778,8 @@ try {
   const catalog = new Map((await modules()).map((m) => [m.type, m]));
   showBuilder = builder(catalog, change, macro);
   agent(all, catalog, current, formattedPatch, start);
-  pauseExamples = examples($("examples"), tracks, catalog, openLayer);
+  exampleList = examples($("examples"), tracks, catalog, openLayer);
+  if (location.hash === "#track") exampleList.show();
   reserve();
   await navigate();
 } catch (e) {

@@ -1,10 +1,10 @@
 // Each example has its own mix and playhead. Nothing renders until a
-// listener presses Play or opens the list of layers; the drawing is stored.
+// listener presses Play; the drawings are stored.
 import { moduleNames } from "./builder.js";
 import { RATE, module } from "./engine.js";
 import { newContext } from "./player.js";
 import { seek } from "./seek.js";
-import { bars, peaks } from "./wave.js";
+import { bars } from "./wave.js";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const FADE = 0.02;
@@ -32,16 +32,16 @@ function icon(b, name) {
   return use;
 }
 
-function disclosure(name, panel, text, opened) {
-  const b = button(name, text);
-  b.className = text ? "layer-name" : "icon";
+function disclosure(name, panel, opened) {
+  const b = button(name, name);
+  b.className = "layer-name";
   icon(b, "#i-next");
   panel.hidden = true;
   b.setAttribute("aria-expanded", false);
   b.onclick = () => {
     panel.hidden = !panel.hidden;
     b.setAttribute("aria-expanded", !panel.hidden);
-    if (!panel.hidden) opened?.();
+    if (!panel.hidden) opened();
   };
   return b;
 }
@@ -82,7 +82,7 @@ async function work(rest, done) {
   }
 }
 
-/** The drawing that a track brings, so that it shows before anything renders: levels from 0 to z. */
+/** A stored drawing, so that a sound shows before it renders: levels from 0 to z. */
 export function drawn(shape, wide) {
   const all = Array.from(shape, (c) => parseInt(c, 36) / 35);
   const count = Math.floor(wide / 6);
@@ -94,10 +94,10 @@ export function drawn(shape, wide) {
 
 export function examples(list, tracks, modules, openLayer) {
   const players = tracks.map((track) => example(list, track, modules, openLayer));
-  return () => players.forEach((pause) => pause());
+  return { show: () => players.forEach((p) => p.show()), pause: () => players.forEach((p) => p.pause()) };
 }
 
-function example(list, { name, about, seconds: duration, sounds, shape, file }, modules, openLayer) {
+function example(list, { name, about, seconds: duration, shape, file }, modules, openLayer) {
   const row = element("li", "example");
   const bar = element("div", "bar");
   const toggle = button(`Play ${name}`);
@@ -112,7 +112,6 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
   const count = element("span", "time");
   const meter = element("progress", "");
   meter.setAttribute("aria-label", `Sounds of ${name} rendered`);
-  meter.max = sounds;
   progress.hidden = true;
   progress.append(status, count, meter);
   const error = element("p", "error");
@@ -120,10 +119,9 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
   const words = element("div", "words");
   words.append(element("h3", "", name), element("p", "hint", about));
   const whole = { name };
-  const expand = disclosure(`The ${sounds} sounds of ${name}`, lanes, `${sounds} sounds`, make);
   const length = `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, "0")}`;
   bar.append(toggle, words, element("span", "time", length));
-  row.append(bar, waveform(whole), progress, error, expand, lanes);
+  row.append(bar, waveform(whole), progress, error, lanes);
   list.append(row);
 
   let layers;
@@ -135,7 +133,13 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
   let drag;
   let run;
 
-  async function load() {
+  let loading;
+  const load = () => (loading ??= fetchLayers().catch((e) => {
+    loading = undefined;
+    throw e;
+  }));
+
+  async function fetchLayers() {
     const r = await fetch(file);
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
     const all = await r.json();
@@ -148,6 +152,12 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
     }));
     lanes.replaceChildren(...layers.map(lane));
     mix();
+    layers.forEach(draw);
+  }
+
+  /** Shows the layers; nothing renders yet. */
+  function reveal() {
+    load().then(() => (error.textContent = ""), (e) => (error.textContent = `Could not load ${name}. ${e.message}`));
   }
 
   function make() {
@@ -165,11 +175,12 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
     status.textContent = "Rendering the sounds in your browser";
     progress.hidden = false;
     const counted = () => {
-      meter.value = layers?.filter((l) => l.sound).length ?? 0;
-      count.textContent = `${meter.value} of ${sounds}`;
+      meter.max = layers.length;
+      meter.value = layers.filter((l) => l.sound).length;
+      count.textContent = `${meter.value} of ${meter.max}`;
     };
+    await load();
     counted();
-    if (!layers) await load();
     const rest = layers.filter((l) => !l.sound);
     let failed = false;
     const done = (layer, sound) => {
@@ -177,7 +188,6 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
       layer.sound = sound;
       layer.controls.row.classList.remove("waiting");
       counted();
-      draw(layer);
       if (playing) join(layer);
       else if (wanted && ready()) play();
     };
@@ -196,16 +206,8 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
   const ready = () => layers?.every((l) => !l.on || l.sound || l.enters > from + FIRST);
 
   /** Draws a layer in its lane, all to one scale. */
-  function draw(layer) {
-    const { canvas } = layer;
-    const wide = canvas.clientWidth;
-    if (!layer.sound || !wide) return;
-    if (layer.wide !== wide) {
-      const { buffer, at } = layer.sound;
-      layer.peaks = peaks(buffer, wide, 2 * factor(layer.gain_db), at / duration, buffer.duration / duration);
-      layer.wide = wide;
-    }
-    bars(canvas, layer.peaks, layer.color);
+  function draw({ canvas, shape, color }) {
+    if (canvas.clientWidth) bars(canvas, drawn(shape, canvas.clientWidth), color);
   }
 
   function drawWhole() {
@@ -382,7 +384,7 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
     };
 
     const info = element("div", "layer-info");
-    const expand = disclosure(name, info, name, () => {
+    const expand = disclosure(name, info, () => {
       if (!info.children.length) describe(info, name, patch);
     });
     row.append(play, expand, element("p", "hint", about), mute, solo, waveform(layer), info);
@@ -454,5 +456,5 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
     }, 150);
   }).observe(row);
 
-  return pause;
+  return { pause, show: reveal };
 }

@@ -18,6 +18,7 @@ const preset = (id) => answerList.find((p) => p.id === id);
 const bass = preset("pulse_bass");
 const format = await readFile(new URL("../dist/format.md", import.meta.url), "utf8");
 const track = ["one", "two"].map((id) => ({
+  shape: "0z",
   id, name: id, gain_db: 0, patch: { instrument: starter().patch.instrument, performance: { beats: 4, bpm: 120, notes: [{ bar: 0, beat: 0 }] } },
 }));
 let renders = 0;
@@ -641,11 +642,11 @@ function example(get) {
 }
 
 function controls(row) {
-  const [bar, wave, progress, error, expand, layers] = row.children;
+  const [bar, wave, progress, error, layers] = row.children;
   const [status, count, meter] = progress.children;
   const [play, words, time] = bar.children;
   const [title, about] = words.children;
-  return { row, play, title, about, time, expand, progress, count, meter, status, error, layers, canvas: wave.children[0], seek: wave.children[2] };
+  return { row, play, title, about, time, progress, count, meter, status, error, layers, canvas: wave.children[0], seek: wave.children[2] };
 }
 
 function layer(row) {
@@ -654,7 +655,15 @@ function layer(row) {
   return { row, play, about, expand, mute, solo, canvas, head, seek, info };
 }
 
-test("Examples lists the length without loading or rendering until Play, even after visiting Synth", async () => {
+/** Renders the sounds without leaving them playing. */
+async function render({ play }) {
+  play.click();
+  await settled();
+  play.click();
+  assert.equal(playing.size, 0);
+}
+
+test("Examples shows the sounds at once and renders nothing until Play, even after visiting Synth", async () => {
   const { get, go } = await page();
   const before = renders;
   requests.length = 0;
@@ -662,21 +671,21 @@ test("Examples lists the length without loading or rendering until Play, even af
   await settled();
   assert.equal(document.title, "Examples · autosynth");
   assert.equal(get("examples").children.length, 1);
-  const { play, title, about, time, expand, status, error, layers, seek } = example(get);
+  const { play, title, about, time, progress, status, error, layers, seek } = example(get);
   assert.ok(about.textContent);
-  assert.equal(expand.textContent, "13 sounds");
   assert.equal(seek.getAttribute("aria-label"), "Position in Breathtaking space");
   assert.equal(title.textContent, "Breathtaking space");
   const [{ patch: { performance: { beats, bpm } } }] = JSON.parse(await readFile(new URL("../page/track.json", import.meta.url)));
   const seconds = beats * 60 / bpm;
   assert.equal(time.textContent, Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0"));
   assert.equal(play.getAttribute("aria-label"), "Play Breathtaking space");
-  assert.equal(expand.getAttribute("aria-expanded"), "false");
   assert.equal(status.getAttribute("role"), "status");
   assert.equal(error.getAttribute("role"), "alert");
+  assert.equal(layers.children.length, track.length);
+  assert.ok(!layers.hidden);
+  assert.ok(progress.hidden);
   assert.equal(status.textContent, "");
   assert.equal(renders, before);
-  assert.deepEqual(requests, []);
   play.click();
   assert.equal(play.getAttribute("aria-label"), "Pause Breathtaking space");
   assert.equal(status.textContent, "Rendering the sounds in your browser");
@@ -684,38 +693,29 @@ test("Examples lists the length without loading or rendering until Play, even af
   assert.equal(status.textContent, "");
   assert.equal(error.textContent, "");
   assert.equal(playing.size, track.length);
-  assert.ok(layers.hidden);
   play.click();
   assert.equal(playing.size, 0);
-  expand.click();
-  assert.equal(layers.hidden, false);
-  assert.equal(expand.getAttribute("aria-expanded"), "true");
-  expand.click();
-  assert.ok(layers.hidden);
+  await go("#preset=acid");
+  await go("#track");
   await settled();
   assert.equal(renders - before, track.length);
   assert.deepEqual(requests, ["track.json"]);
 });
 
-test("expanding renders once without playback, with the builder order and note counts for each real layer", async (t) => {
-  const { get } = await page({ hash: "#track" });
+test("every real sound has a description, a drawing and its details, in the builder order", async (t) => {
   const all = JSON.parse(await readFile(new URL("../page/track.json", import.meta.url)));
   t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: () => all }));
-  const { play, expand, layers, status } = example(get);
-  const before = renders;
-  expand.click();
-  assert.equal(status.textContent, "Rendering the sounds in your browser");
-  expand.click();
-  expand.click();
+  const { get } = await page({ hash: "#track" });
   await settled();
-  assert.equal(playing.size, 0);
-  assert.equal(renders - before, all.length);
+  const { play, layers } = example(get);
+  const before = renders;
   assert.equal(layers.children.length, all.length);
   for (const [i, row] of layers.children.entries()) {
-    const { name, about, patch } = all[i];
+    const { name, about, shape, patch } = all[i];
     const { play, about: words, expand, info, canvas, head, seek } = layer(row);
     assert.equal(play.getAttribute("aria-label"), `Play ${name}`);
     assert.ok(about);
+    assert.match(shape, /^[0-9a-z]{200}$/);
     assert.equal(words.textContent, about);
     assert.equal(expand.textContent, name);
     assert.equal(canvas.tag, "canvas");
@@ -735,9 +735,12 @@ test("expanding renders once without playback, with the builder order and note c
     assert.ok(info.hidden);
     assert.equal(expand.getAttribute("aria-expanded"), "false");
   }
+  assert.equal(renders, before);
   const first = layer(layers.children[0]);
   first.expand.click();
   play.click();
+  await settled();
+  assert.equal(renders - before, all.length);
   assert.equal(playing.size, all.length);
   await first.info.children[2].onclick();
   assert.equal(playing.size, 0);
@@ -747,9 +750,9 @@ test("expanding renders once without playback, with the builder order and note c
 
 test("solo overrides mutes, combines layers and restores both the waveforms and the gains, including after seek", async () => {
   const { get } = await page({ hash: "#track" });
-  const { row, play, expand, layers } = example(get);
-  expand.click();
+  const { row, play, layers } = example(get);
   await settled();
+  await render({ play });
   const [a, b] = layers.children.map(layer);
   const mix = (...on) => {
     assert.deepEqual([...playing].map((s) => s.output.gain.value), on.map(Number));
@@ -800,14 +803,14 @@ test("while an example renders, a bar counts its sounds and the pressed button s
   assert.equal(status.textContent, "Rendering the sounds in your browser");
   assert.ok(play.classList.contains("busy"));
   await settled();
-  assert.deepEqual([meter.value, meter.max, count.textContent], [0, 13, "0 of 13"]);
+  assert.deepEqual([meter.value, meter.max, count.textContent], [0, 2, "0 of 2"]);
   const waiting = () => layers.children.map((l) => l.classList.contains("waiting"));
   assert.deepEqual(waiting(), [true, true]);
   while (!meter.value) {
     answers.shift()();
     await settled();
   }
-  assert.equal(count.textContent, "1 of 13");
+  assert.equal(count.textContent, "1 of 2");
   assert.ok(waiting().includes(false) && waiting().includes(true));
   assert.ok(play.classList.contains("busy"));
   while (answers.length) {
@@ -823,9 +826,9 @@ test("while an example renders, a bar counts its sounds and the pressed button s
 
 test("each sound plays by itself, and the example, a mute or a solo goes back to the mix", async () => {
   const { get } = await page({ hash: "#track" });
-  const { play, expand, layers, seek } = example(get);
-  expand.click();
+  const { play, layers, seek } = example(get);
   await settled();
+  await render({ play });
   const [a, b] = layers.children.map(layer);
   const gains = (...on) => assert.deepEqual([...playing].map((s) => s.output.gain.value), on);
   const labels = (...all) => assert.deepEqual([play, a.play, b.play].map((x) => x.getAttribute("aria-label").split(" ")[0]), all);
@@ -857,13 +860,13 @@ test("each sound plays by itself, and the example, a mute or a solo goes back to
 });
 
 test("a sound played by itself starts where it enters unless it is heard at the playhead", async (t) => {
-  const { get } = await page({ hash: "#track" });
   const note = (bar) => ({ bar, beat: 0, length_beats: 4 });
   const late = { ...track[1], patch: { ...track[1].patch, performance: { beats: 40, bpm: 120, notes: [note(5)] } } };
   t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: () => [track[0], late] }));
-  const { row, expand, layers } = example(get);
-  expand.click();
+  const { get } = await page({ hash: "#track" });
+  const { row, play: whole, layers } = example(get);
   await settled();
+  await render({ play: whole });
   const { play, seek } = layer(layers.children[1]);
   const seconds = (136 * 60) / 116;
   play.click();
@@ -877,10 +880,9 @@ test("a sound played by itself starts where it enters unless it is heard at the 
   play.click();
 });
 
-test("Open in Synth uses a playable shared patch and Back keeps both disclosures and the mix", async () => {
+test("Open in Synth uses a playable shared patch and Back keeps the open details and the mix", async () => {
   const { get, prompts, warned } = await page({ hash: "#track" });
-  const { expand, layers } = example(get);
-  expand.click();
+  const { layers } = example(get);
   await settled();
   const a = layer(layers.children[0]);
   a.expand.click();
@@ -902,7 +904,6 @@ test("Open in Synth uses a playable shared patch and Back keeps both disclosures
   assert.equal(location.hash, "#track");
   assert.equal(document.activeElement, get("track"));
   assert.equal(get("track").hidden, false);
-  assert.equal(layers.hidden, false);
   assert.equal(a.info.hidden, false);
   assert.equal(a.solo.getAttribute("aria-pressed"), "true");
 });
@@ -914,8 +915,7 @@ test("Open in Synth asks once before discarding unfinished edits, even for the s
     input("patch", "{unfinished");
     assert.ok(warned());
     await go("#track");
-    const { expand, layers } = example(get);
-    expand.click();
+    const { layers } = example(get);
     await settled();
     const a = layer(layers.children[0]);
     a.expand.click();
@@ -938,20 +938,27 @@ test("Open in Synth asks once before discarding unfinished edits, even for the s
   }
 });
 
-test("a failed example announces the error, clears pending play and can be retried", async (t) => {
-  const { get } = await page({ hash: "#track" });
-  const { play, status, error } = example(get);
+test("an example that does not load says so, and opening the view or Play tries again", async (t) => {
   const fail = t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 404 }));
+  const { get, go } = await page({ hash: "#track" });
+  await settled();
+  const { play, progress, status, error, layers } = example(get);
+  assert.match(error.textContent, /track.json: 404/);
   play.click();
   await settled();
   assert.match(error.textContent, /track.json: 404/);
   assert.equal(status.textContent, "");
+  assert.ok(progress.hidden);
   assert.match(play.getAttribute("aria-label"), /^Play /);
   assert.equal(playing.size, 0);
   fail.mock.restore();
-  play.click();
+  await go("#preset=acid");
+  await go("#track");
   await settled();
   assert.equal(error.textContent, "");
+  assert.equal(layers.children.length, track.length);
+  play.click();
+  await settled();
   assert.equal(playing.size, track.length);
   play.click();
 });
@@ -960,13 +967,13 @@ test("two rows load separately and playing one cancels the other, even while pen
   const { get } = await page({ hash: "#track" });
   const { examples } = await import("../page/track.js");
   const list = element("ul");
-  const entry = { name: "Twice", about: "", seconds: 2, sounds: 2, shape: "0z", file: "track.json" };
-  examples(list, [entry, entry], new Map(modules.map((m) => [m.type, m])));
+  const entry = { name: "Twice", about: "", seconds: 2, shape: "0z", file: "track.json" };
+  const { show } = examples(list, [entry, entry], new Map(modules.map((m) => [m.type, m])));
   const [first, second] = list.children.map(controls);
-  first.expand.click();
+  assert.equal(first.layers.children.length, 0);
+  show();
   await settled();
-  assert.equal(first.layers.children.length, track.length);
-  assert.equal(second.layers.children.length, 0);
+  for (const { layers } of [first, second]) assert.equal(layers.children.length, track.length);
   second.play.click();
   first.play.click();
   await settled();

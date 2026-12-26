@@ -49,30 +49,37 @@ test("every preset opens and its modules have controls in the web catalogue", ()
   assert.throws(() => unpack('{"instrument":{}}'));
 });
 
-test("every example layer survives a shared link and renders in Synth, and the drawing of the example is theirs", async () => {
+test("every example layer survives a shared link and renders in Synth, and the drawings are theirs", async () => {
   const layers = JSON.parse(await readFile(new URL("../page/track.json", import.meta.url)));
+  // The highest level in each of 200 parts, from 0 to z; `most` is z.
+  const drawing = (samples, most) => {
+    const parts = new Float32Array(200);
+    samples.forEach((x, i) => {
+      const k = Math.floor((i * parts.length) / samples.length);
+      parts[k] = Math.max(parts[k], Math.abs(x));
+    });
+    most ??= Math.max(...parts);
+    return Array.from(parts, (x) => Math.round(35 * Math.min(1, x / most)).toString(36)).join("");
+  };
+  const compare = (shape, real, where) => {
+    const near = shape?.length === real.length && [...shape].every((c, i) => Math.abs(parseInt(c, 36) - parseInt(real[i], 36)) <= 1);
+    if (!near) stale.push(`${where}: "shape": "${real}"`);
+  };
+  const stale = [];
   let sum;
-  for (const { patch, gain_db } of layers) {
+  for (const { name, patch, gain_db, shape } of layers) {
     const linked = await open(await pack(patch));
     assert.deepEqual(linked, patch);
     const wav = render(linked);
     assert.ok(wav.length > 58);
-    const samples = new Float32Array(wav.slice(58).buffer);
+    const samples = new Float32Array(wav.slice(58).buffer).map((x) => x * 10 ** (gain_db / 20));
+    compare(shape, drawing(samples, 0.5), `page/track.json, ${name}`);
     sum ??= new Float32Array(samples.length);
-    samples.forEach((x, i) => (sum[i] += x * 10 ** (gain_db / 20)));
+    samples.forEach((x, i) => (sum[i] += x));
   }
-  // The drawing of the example: the highest level in each part of the mix.
-  const parts = new Float32Array(200);
-  sum.forEach((x, i) => {
-    const k = Math.floor((i * parts.length) / sum.length);
-    parts[k] = Math.max(parts[k], Math.abs(x));
-  });
-  const most = Math.max(...parts);
-  const drawn = Array.from(parts, (x) => Math.round((35 * x) / most).toString(36)).join("");
   const page = await readFile(new URL("../page/app.js", import.meta.url), "utf8");
-  const [, shape] = page.match(/shape: "([^"]*)"/);
-  const near = shape.length === drawn.length && [...shape].every((c, i) => Math.abs(parseInt(c, 36) - parseInt(drawn[i], 36)) <= 1);
-  assert.ok(near, `Put this in page/app.js: shape: "${drawn}"`);
+  compare(page.match(/shape: "([^"]*)"/)[1], drawing(sum), "page/app.js");
+  assert.deepEqual(stale, [], "The drawings are not those of the sounds; put these there");
 });
 
 const format = await readFile(new URL("../dist/format.md", import.meta.url), "utf8");
