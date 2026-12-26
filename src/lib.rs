@@ -1,4 +1,5 @@
-//! Offline modular synthesizer. An instrument is a JSON graph of modules: a
+//! Modular synthesizer for offline rendering and live input.
+//! An instrument is a JSON graph of modules: a
 //! [`Patch`](variant::Patch) is checked against a [`Registry`] into a [`Plan`],
 //! which renders to samples. A wrong patch is [`Rejected`] with the path of the
 //! field.
@@ -42,7 +43,7 @@ pub use compile::Plan;
 pub use issue::{Issue, Rejected};
 pub use patch::{Instrument, Performance};
 pub use registry::Registry;
-pub use render::{Cost, Options, Rendered, Report, MOST_HELD, MOST_WORK};
+pub use render::{Cost, Live, Options, Rendered, Report, MOST_HELD, MOST_WORK};
 
 /// The form of a patch in words, for a person or a program that writes one.
 pub const FORMAT: &str = include_str!("../docs/format.md");

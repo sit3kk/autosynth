@@ -165,6 +165,12 @@ impl Turns {
 
 /// A running module. It keeps its own state and shares none.
 pub trait Module: Send {
+    /// Restore a prepared voice for a new random stream and song phase.
+    /// False if the module cannot be reused without allocating.
+    fn restart(&mut self, _key: u64, _phase: f64) -> bool {
+        false
+    }
+
     /// Computes one block.
     fn run(&mut self, io: &mut Io);
 }
@@ -200,6 +206,7 @@ pub struct Placed {
 
 /// What a module is made from.
 pub struct Setup<'a> {
+    pub(crate) live: bool,
     /// The engine's rate (the output rate times the oversampling).
     pub rate: f64,
     /// Seconds of one beat.

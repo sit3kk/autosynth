@@ -1,6 +1,6 @@
 # Agent guide
 
-Offline modular synthesizer, one Rust crate with a library and a command line. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Modular synthesizer, one Rust crate with a library and a command line. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Layout
 
@@ -13,6 +13,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/convolve.rs` | Convolution with a long response, without delay |
 | `src/sample.rs` | Recordings: names, limits, the WAV reader |
 | `src/schedule.rs`, `src/render.rs` | Notes to voices, voices to samples |
+| `src/render/live.rs` | Live input, voice reuse and host buffers (prototype) |
 | `src/variant.rs`, `src/measure.rs` | Variants of a patch, measures of a sound |
 | `src/audit.rs` | What is likely wrong with a sound; limits in `docs/audit.md` |
 | `src/bin/autosynth/` | Command line, and the MCP server over the same calls |

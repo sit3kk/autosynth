@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Library: `Live` plays an instrument from note and macro events into stereo buffers (prototype)
+
 ## 0.2.0
 
 - The memory of a `delay` is counted: `check` tells it, and a patch whose modules would hold over 512 MB is refused

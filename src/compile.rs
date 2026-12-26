@@ -276,10 +276,19 @@ impl<'r> Plan<'r> {
         instrument: &Instrument,
         performance: &Performance,
     ) -> Result<Plan<'r>, Rejected> {
+        Self::compile(reg, instrument, performance, false)
+    }
+
+    pub(crate) fn compile(
+        reg: &'r Registry,
+        instrument: &Instrument,
+        performance: &Performance,
+        live: bool,
+    ) -> Result<Plan<'r>, Rejected> {
         let mut is = Issues::default();
         let (ins, perf) = (instrument, performance);
         check_head(&mut is, ins);
-        let (notes, bends) = check_performance(&mut is, ins, perf);
+        let (notes, bends) = check_performance(&mut is, ins, perf, live);
         // Connecting far too many would take long, only to refuse them.
         if ins.lists().iter().any(|&(_, n, most)| n > 2 * most) {
             std::mem::take(&mut is).finish()?;
@@ -305,7 +314,7 @@ impl<'r> Plan<'r> {
         }
 
         connect(&mut is, &ins.voice_buses, &mut nodes);
-        let lanes = targets(&mut is, reg, ins, perf, &mut nodes);
+        let lanes = targets(&mut is, reg, ins, perf, &mut nodes, live);
         std::mem::take(&mut is).finish()?;
 
         let order = order(&nodes).map_err(|at| {
@@ -346,7 +355,11 @@ impl<'r> Plan<'r> {
     fn place(&mut self, is: &mut Issues, nodes: Vec<Named<'_, 'r>>, order: &[usize]) {
         let beat = self.beat();
         let bends = !self.bends.is_empty() || self.notes.iter().any(|n| n.string.is_some());
-        let keys = span(self.notes.iter().map(|n| f64::from(n.midi)));
+        let keys = if self.notes.is_empty() {
+            (12.0, 119.0)
+        } else {
+            span(self.notes.iter().map(|n| f64::from(n.midi)))
+        };
         let bent = span(self.bends.iter().flatten().map(|p| p.value).chain([0.0]));
         let bent = ((bent.0 / 12.0).exp2(), (bent.1 / 12.0).exp2());
         let hz = (midi_hz(keys.0) * bent.0, midi_hz(keys.1) * bent.1);
@@ -873,6 +886,7 @@ fn check_performance(
     is: &mut Issues,
     ins: &Instrument,
     p: &Performance,
+    live: bool,
 ) -> (Vec<NotePlan>, Vec<Vec<EnvPoint>>) {
     let poly = ins.voice.mode == crate::patch::VoiceMode::Poly;
     match (p.bars, p.beats) {
@@ -1060,7 +1074,7 @@ fn check_performance(
             Err((f, m)) => is.add(at(f), m),
         }
     }
-    if p.notes.is_empty() {
+    if p.notes.is_empty() && !live {
         is.add("performance.notes", "there is no note to play");
     }
     // The order of the list does not change the sound.
@@ -1705,6 +1719,7 @@ fn targets(
     ins: &Instrument,
     perf: &Performance,
     nodes: &mut [Named],
+    live: bool,
 ) -> Vec<LanePlan> {
     let mut lanes: Vec<LanePlan> = Vec::new();
     let total = f64::from(perf.total_beats());
@@ -1814,11 +1829,26 @@ fn targets(
         if m.maps.is_empty() {
             is.add(format!("{at}.maps"), "a macro needs a parameter to set");
         }
+        if live {
+            macro_lane.insert(&m.name, lanes.len());
+            lanes.push(LanePlan {
+                points: [0.0, 1.0]
+                    .map(|value| EnvPoint {
+                        at: value,
+                        value,
+                        curve: Default::default(),
+                    })
+                    .to_vec(),
+                smooth_ms: 5.0,
+            });
+        }
         let stands = perf.macros.get(&m.name).copied().unwrap_or(m.default);
         for (k, map) in m.maps.iter().enumerate().take(limits::MACRO_MAPS) {
             let at = format!("{at}.maps[{k}]");
             let auto = macro_lane.get(m.name.as_str()).copied();
-            let needs = auto.map(|_| "automation, which this macro has");
+            let needs = auto
+                .filter(|_| !live)
+                .map(|_| "automation, which this macro has");
             let Some((n, p)) = target(is, &format!("{at}.to"), &map.to, nodes, needs) else {
                 continue;
             };
@@ -1828,9 +1858,25 @@ fn targets(
                     format!("{} is set by the macro \"{other}\" already", map.to),
                 );
             }
+            let def = nodes[n].def;
+            let fixed = live && def.params[p].moves == Moves::Fixed;
+            if fixed
+                && (nodes[n].shared
+                    || !matches!(
+                        (def.id, def.params[p].id),
+                        ("osc", "spread") | ("lfo", "fade_in_ms")
+                    ))
+            {
+                is.add(
+                    format!("{at}.to"),
+                    format!("{} is fixed and cannot follow a live macro", map.to),
+                );
+                continue;
+            }
             let Some(plan) = nodes[n].params[p].as_mut() else {
                 continue;
             };
+            plan.per_note |= fixed;
             let ok = is.range(format!("{at}.min"), map.min, plan.min, plan.max)
                 & is.range(format!("{at}.max"), map.max, plan.min, plan.max)
                 & is.range(format!("{at}.curve"), map.curve, 0.1, 10.0);

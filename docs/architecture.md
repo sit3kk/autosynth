@@ -12,6 +12,17 @@ A shared module that looks ahead, such as `limiter`, comes out late. Paths besid
 
 A render comes with measures, not with a verdict. `audit` is the one part that judges: it renders a patch in short probes and lists what passes [its limits](audit.md). It changes nothing; what to change next is up to whoever sent the patch.
 
+## Live input
+
+The [live prototype](live.md) keeps the same graphs between calls. It
+prepares a voice and a fading voice per slot, the shared effects and
+short circular tables for controls. A note can split the work of the
+voices. The shared graph always gets a full block. While the host takes
+one block, the next fills. Lookahead and the centre of the output filter
+add to that delay. A stolen voice fades over 4 ms. If its slot is stolen
+again during that fade, the oldest contribution falls from its last
+sample to zero.
+
 ## Where it is in the source
 
 | Step | File |
@@ -24,6 +35,7 @@ A render comes with measures, not with a verdict. `audit` is the one part that j
 | Convolve with a long response | `src/convolve.rs` |
 | Turn notes into voices | `src/schedule.rs` |
 | Estimate the cost, run voices, shared graph and guard, make up for latency | `src/render.rs` |
+| Play live events through the graphs | `src/render/live.rs` |
 | Write the WAV | `src/wav.rs` |
 | Measure | `src/measure.rs` |
 | Find what is likely wrong with a sound | `src/audit.rs` |

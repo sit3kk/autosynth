@@ -101,6 +101,8 @@ struct Stage {
     head: usize,
     at: usize,
     input: Vec<f64>,
+    work: [Vec<f64>; 2],
+    sum: Spectra,
     /// What this stage adds from `at` on, left and right, and after it the
     /// half that runs into the next part.
     out: [Vec<f64>; 2],
@@ -135,6 +137,8 @@ impl Stage {
             head: 0,
             at: 0,
             input: vec![0.0; size],
+            work: [(); 2].map(|_| vec![0.0; n]),
+            sum: [(); 2].map(|_| vec![0.0; n]),
             out: [(); 2].map(|_| vec![0.0; n]),
         }
     }
@@ -147,13 +151,14 @@ impl Stage {
         let head = self.head;
         self.loud[head] = self.input.iter().any(|x| *x != 0.0);
         if self.loud[head] {
-            let mut re = self.input.clone();
-            re.resize(n, 0.0);
-            let mut im = vec![0.0; n];
-            self.fft.forward(&mut re, &mut im);
-            for (past, x) in self.past.iter_mut().zip([re, im]) {
+            let [re, im] = &mut self.work;
+            re[..size].copy_from_slice(&self.input);
+            re[size..].fill(0.0);
+            im.fill(0.0);
+            self.fft.forward(re, im);
+            for (past, x) in self.past.iter_mut().zip(&self.work) {
                 for (past, x) in past[head * n..].iter_mut().zip(x) {
-                    *past = x as f32;
+                    *past = *x as f32;
                 }
             }
         }
@@ -164,8 +169,9 @@ impl Stage {
         if !self.loud.contains(&true) {
             return;
         }
-        let mut sum = [(); 2].map(|_| vec![0.0f32; n]);
-        let [re, im] = &mut sum;
+        let [re, im] = &mut self.sum;
+        re.fill(0.0);
+        im.fill(0.0);
         for part in 0..self.parts {
             let old = (head + self.parts - part) % self.parts;
             if !self.loud[old] {
@@ -183,9 +189,14 @@ impl Stage {
                 *im += xr * hi + xi * hr;
             }
         }
-        let [mut re, mut im] = sum.map(|x| x.into_iter().map(f64::from).collect::<Vec<_>>());
-        self.fft.inverse(&mut re, &mut im);
-        for (out, x) in self.out.iter_mut().zip([re, im]) {
+        for (work, sum) in self.work.iter_mut().zip(&self.sum) {
+            for (x, y) in work.iter_mut().zip(sum) {
+                *x = f64::from(*y);
+            }
+        }
+        let [re, im] = &mut self.work;
+        self.fft.inverse(re, im);
+        for (out, x) in self.out.iter_mut().zip(&self.work) {
             for (out, x) in out.iter_mut().zip(x) {
                 *out += x;
             }
