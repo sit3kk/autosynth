@@ -94,9 +94,28 @@ pub(crate) struct ParamPlan {
     pub audio: bool,
 }
 
+/// Blocks of a note in which what follows it moves: two where it starts and
+/// two where it ends.
+const STEPS: f64 = 4.0;
+
 impl ParamPlan {
     pub fn moves(&self) -> bool {
         !self.mods.is_empty() || !matches!(self.base, Base::Still(_))
+    }
+
+    /// Whether nothing but the note moves it, so that it stands still while
+    /// the note does.
+    pub fn follows_note(&self) -> bool {
+        let note = |s: Src| matches!(s, Src::Note(_));
+        let mut mods = self.mods.iter();
+        matches!(self.base, Base::Still(_)) && mods.all(|m| note(m.from) && m.via.is_none_or(note))
+    }
+
+    /// Whether the pitch of the note is among its sources.
+    pub fn reads_key(&self) -> bool {
+        let key = Src::Note(2);
+        let mut mods = self.mods.iter();
+        mods.any(|m| m.from == key || m.via == Some(key))
     }
 }
 
@@ -132,6 +151,7 @@ impl NodePlan<'_> {
             settings: &self.settings,
             bounds: &self.bounds,
             audio: &self.audio,
+            params: &self.params,
             bends: self.bends,
             beat,
             inputs: &self.in_channels,
@@ -143,6 +163,7 @@ impl NodePlan<'_> {
             key: None,
             rate: 48_000.0,
             sung: None,
+            settled: false,
         }
     }
 
@@ -167,9 +188,19 @@ impl NodePlan<'_> {
         let mut reach = self.reach(beat);
         reach.sung = sung;
         reach.rate = rate;
-        let moving = self.moving.iter().filter(|m| **m).count();
+        let of = |reach: &Reach| {
+            let moving = (0..self.params.len()).filter(|k| reach.moves_at(*k));
+            (self.def.cost)(reach) + 4.0 * moving.count() as f64
+        };
         let ports: usize = self.inputs.iter().map(Vec::len).sum();
-        (self.def.cost)(&reach) + 4.0 * moving as f64 + 1.0 * ports as f64
+        let mut ns = of(&reach);
+        if let Some(sung) = sung.filter(|_| !self.wanders) {
+            // What only follows the note moves for a moment in each.
+            let short = (STEPS * BLOCK as f64 / (sung.seconds * rate)).min(1.0);
+            reach.settled = true;
+            ns = ns * short + of(&reach) * (1.0 - short);
+        }
+        ns + ports as f64
     }
 
     /// Nanoseconds to make one and the bytes it holds.

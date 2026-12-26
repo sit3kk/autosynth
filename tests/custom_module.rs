@@ -6,7 +6,8 @@ use autosynth::registry::{Buf, Ends, Io, Module, ModuleDef, ParamDef, PortDef, S
 use autosynth::variant::{Explore, Patch};
 use autosynth::{Options, Registry};
 use common::*;
-use serde_json::json;
+use serde_json::{json, Value};
+use std::sync::Mutex;
 
 /// Holds every few samples: a crude sampler.
 struct Crush {
@@ -123,4 +124,81 @@ fn audio_rate_is_for_a_number_that_moves_in_a_voice() {
         let e = with(scope, p).unwrap_err();
         assert!(e.contains("every") && e.contains(why), "{e}");
     }
+}
+
+/// Blocks run, those in which the velocity and the key varied, and those that
+/// had a wrong value.
+static SEEN: Mutex<[usize; 4]> = Mutex::new([0; 4]);
+
+struct Watch([usize; 2]);
+
+impl Module for Watch {
+    fn run(&mut self, io: &mut Io) {
+        let end = io.n - 1;
+        let key = (io.note.hz[end] / 261.625_565_300_598_6).log2();
+        let mut seen = SEEN.lock().unwrap();
+        seen[0] += 1;
+        for (k, want) in [io.note.velocity, key].into_iter().enumerate() {
+            let t = &io.params[self.0[k]];
+            seen[1 + k] += usize::from(t.varies());
+            let flat = (0..io.n).all(|i| t.at(i) == t.at(0));
+            let wrong = (t.at(end) - want).abs() > 1e-9 || !t.varies() && !flat;
+            seen[3] += usize::from(wrong);
+        }
+        io.out.l[..io.n].copy_from_slice(&io.ports[0].l[..io.n]);
+    }
+}
+
+#[test]
+fn a_route_from_the_note_varies_only_where_the_note_does() {
+    let number = |id| ParamDef::linear(id, (-8.0, 8.0), 0.0, "", "what the note says");
+    let mut r = Registry::standard();
+    r.register(ModuleDef {
+        id: "watch",
+        params: vec![number("velocity"), number("key")],
+        make: |s: &Setup| Box::new(Watch([s.param("velocity"), s.param("key")])),
+        ..crush()
+    })
+    .unwrap();
+    let seen = |voice: Value, notes: Value| {
+        let mut v = tone(json!({"wave": "sine"}), notes);
+        let i = &mut v["instrument"];
+        i["voice"] = voice;
+        let nodes = i["voice_nodes"].as_array_mut().unwrap();
+        nodes.push(json!({"id": "w", "type": "watch", "inputs": {"in": "vca"}}));
+        i["voice_out"] = json!("w");
+        i["modulation"] = json!([
+            {"from": "note.velocity", "to": "w.velocity", "amount": 1},
+            {"from": "note.key", "to": "w.key", "amount": 1}
+        ]);
+        *SEEN.lock().unwrap() = [0; 4];
+        let p = Patch::from_json(&v).unwrap();
+        p.plan(&r).unwrap().render(&Options::default()).unwrap();
+        let [blocks, velocity, key, wrong] = *SEEN.lock().unwrap();
+        assert!(blocks > 1000, "{blocks}");
+        assert_eq!(wrong, 0, "of {blocks}");
+        (blocks, velocity, key)
+    };
+    let two = |slide: bool| {
+        json!([
+            {"bar": 0, "beat": 0, "length_beats": 1.9, "note": "A3", "velocity": 0.4, "slide": slide},
+            {"bar": 0, "beat": 1.5, "length_beats": 2, "note": "E4", "velocity": 0.9}
+        ])
+    };
+    // Two blocks where a note starts, is tied to the next or ends.
+    let (_, velocity, key) = seen(json!({"mode": "poly"}), two(false));
+    assert!(velocity <= 8 && key <= 8, "{velocity} {key}");
+    let (_, velocity, key) = seen(json!({"mode": "mono"}), two(true));
+    assert!(
+        (2..=10).contains(&velocity) && key <= 10,
+        "{velocity} {key}"
+    );
+    // A glide moves the key as long as it lasts, a bend up to its last point.
+    let glide = json!({"mode": "mono", "glide_ms": 200, "glide": "always"});
+    let (_, velocity, key) = seen(glide, two(true));
+    assert!(velocity <= 10 && key > 500, "{velocity} {key}");
+    let mut bent = a4();
+    bent[0]["bend"] = json!([{"beat": 0, "value": 0}, {"beat": 3, "value": 2}]);
+    let (blocks, velocity, key) = seen(json!({"mode": "poly"}), bent);
+    assert!(velocity <= 8 && key > blocks / 2, "{velocity} {key}");
 }

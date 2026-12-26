@@ -336,3 +336,26 @@ fn the_estimate_counts_every_cycle_drawn_anew() {
     assert!(pitch > 5.0 * plain, "{pitch} {plain}");
     assert!(amount > 3.0 * pitch, "{amount} {pitch}");
 }
+
+#[test]
+fn the_estimate_counts_the_cycles_a_note_draws_as_it_starts() {
+    let cost = |from: Option<&str>, notes: usize, length: f64| {
+        let mut v = table(json!({"warp": "sync", "warp_amount": 0.5}), "A1");
+        if let Some(from) = from {
+            v["instrument"]["modulation"] =
+                json!([{"from": from, "to": "osc.warp_amount", "amount": 0.2}]);
+        }
+        let all = (0..notes).map(|k| json!({"bar": 0, "beat": k as f64 * 4.0 / notes as f64, "length_beats": length, "note": "A1"}));
+        v["performance"]["notes"] = all.collect();
+        let p = autosynth::variant::Patch::from_json(&v).unwrap();
+        let r = autosynth::Registry::standard();
+        let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
+        c.estimated_seconds
+    };
+    let extra =
+        |notes, length| cost(Some("note.velocity"), notes, length) - cost(None, notes, length);
+    let (one, many) = (extra(1, 0.1), extra(32, 0.1));
+    assert!(one > 0.0 && (many / one - 32.0).abs() < 0.5, "{one} {many}");
+    let long = extra(1, 3.5);
+    assert!((long / one - 1.0).abs() < 0.1, "{long} {one}");
+}

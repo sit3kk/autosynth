@@ -866,7 +866,7 @@ fn cost(r: &Reach) -> f64 {
             None => listed(r.partials("partials"), r.bounds("count").1 as usize),
         },
     };
-    let moves = |p| r.bounds(p).0 < r.bounds(p).1;
+    let moves = |p| r.moves(p);
     let still = r.bounds("motion_db").1 <= 0.0
         && ![
             "tilt_db",

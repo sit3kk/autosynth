@@ -1174,3 +1174,44 @@ fn the_estimate_counts_a_bend() {
         json!([{"beat": 0, "value": 0}, {"beat": 7, "value": 2}]);
     assert!(seconds(&p) > 1.8 * still);
 }
+
+#[test]
+fn the_estimate_counts_a_route_from_the_note_where_the_note_moves() {
+    let seconds = |from: Option<&str>, voice: Value, bend: Value| {
+        let mut p = note("additive", json!({"count": 128}), "C2");
+        p["instrument"]["voice"] = voice;
+        let nodes = p["instrument"]["voice_nodes"].as_array_mut().unwrap();
+        nodes.push(json!({"id": "l", "type": "lfo", "params": {"rate_hz": 1}}));
+        if let Some(from) = from {
+            p["instrument"]["modulation"] =
+                json!([{"from": from, "to": "x.fine_cents", "amount": 5}]);
+        }
+        p["performance"]["notes"][0]["bend"] = bend;
+        let p = autosynth::variant::Patch::from_json(&p).unwrap();
+        let r = autosynth::Registry::standard();
+        let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
+        c.estimated_seconds
+    };
+    let poly = || json!({"mode": "poly"});
+    let none = seconds(None, poly(), json!([]));
+    let lfo = seconds(Some("l"), poly(), json!([]));
+    assert!(lfo > 1.5 * none, "{lfo} {none}");
+    for from in ["note.key", "note.velocity", "note.random", "note.gate"] {
+        let still = seconds(Some(from), poly(), json!([]));
+        assert!(
+            still >= none && still < 1.02 * none,
+            "{from} {still} {none}"
+        );
+    }
+    // In a glide and in a bend the key moves.
+    let glide = json!({"mode": "mono", "glide_ms": 500});
+    assert!(seconds(Some("note.key"), glide, json!([])) > 1.5 * none);
+    let bend = || json!([{"beat": 0, "value": 0}, {"beat": 1, "value": 2}]);
+    let held = seconds(None, poly(), bend());
+    let key = seconds(Some("note.key"), poly(), bend());
+    let velocity = seconds(Some("note.velocity"), poly(), bend());
+    assert!(
+        key >= velocity && velocity < 1.02 * held,
+        "{key} {velocity} {held}"
+    );
+}

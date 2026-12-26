@@ -660,7 +660,18 @@ impl Plan<'_> {
         let mut at = 0;
         while at < ticks {
             let n = BLOCK.min(ticks - at);
-            g.run(n, at as i64, at as u64, TICK, &note, 0.0, env, &[], at == 0);
+            g.run(
+                n,
+                at as i64,
+                at as u64,
+                TICK,
+                &note,
+                0.0,
+                env,
+                &[],
+                at == 0,
+                [false; 2],
+            );
             for (o, b) in out.iter_mut().zip(&g.outs) {
                 for (o, x) in o[at..at + n].iter_mut().zip(&b.l) {
                     *o = *x as f32;
@@ -713,7 +724,13 @@ impl Plan<'_> {
         let per_beat = self.beat() * f.rate;
         let mut next = 0;
         let mut at = 0i64;
+        // Whether the last block was a whole one in which nothing of the note
+        // moved, but for its pitch, and whether its pitch stood still too.
+        let mut stood = [false; 2];
+        // The last sample of the last block.
+        let mut ended = 0;
         while at < last {
+            let events = next;
             note.on = None;
             note.starts = false;
             while next < v.events.len() && v.events[next].0 <= at {
@@ -754,6 +771,8 @@ impl Plan<'_> {
                 n = n.min(e.0 - at);
             }
             let n = n as usize;
+            let same = next == events;
+            let before = note.hz[ended];
             if !bend.points.is_empty() {
                 let begun = at - bend.start;
                 for (i, hz) in note.hz.iter_mut().enumerate().take(n) {
@@ -770,9 +789,23 @@ impl Plan<'_> {
                 }
                 since -= (BLOCK - n) as f64;
             }
+            let still = [same, same && note.hz[..n].iter().all(|hz| *hz == before)];
+            ended = n - 1;
             let random = random_at(now.random, 7);
             let frame = v.start + at;
-            g.run(n, frame, at as u64, 1, &note, random, env, &[], note.starts);
+            g.run(
+                n,
+                frame,
+                at as u64,
+                1,
+                &note,
+                random,
+                env,
+                &[],
+                note.starts,
+                [still[0] && stood[0], still[1] && stood[1]],
+            );
+            stood = still.map(|s| s && n == BLOCK);
             for (k, &tap) in self.taps.iter().enumerate() {
                 let out = &g.outs[tap];
                 let stereo = self.stereo(k);
@@ -858,6 +891,7 @@ impl Plan<'_> {
                 env,
                 &voices,
                 at == start,
+                [false; 2],
             );
             let o = &g.outs[out];
             let stereo = self.shared[out].channels == 2;
@@ -1103,6 +1137,8 @@ impl ParamPlan {
 
 struct ParamRun {
     plan: ParamPlan,
+    follows_note: bool,
+    reads_key: bool,
     last: f64,
 }
 
@@ -1111,6 +1147,8 @@ impl ParamRun {
         let p = p.as_ref()?;
         p.moves().then(|| ParamRun {
             plan: p.clone(),
+            follows_note: p.follows_note(),
+            reads_key: p.reads_key(),
             last: 0.0,
         })
     }
@@ -1135,6 +1173,7 @@ fn first_track(p: &Option<ParamPlan>) -> Track {
     Track {
         v: [v; BLOCK],
         moving,
+        rests: false,
         audio: p.as_ref().is_some_and(|p| p.audio),
     }
 }
@@ -1187,7 +1226,8 @@ struct Graph {
 impl Graph {
     /// One block. `scale` is engine frames a sample (a tick in the graph of
     /// the shared controls); `fresh` is true when a note starts or the graph
-    /// does.
+    /// does; `still` when the note is as it was all through the last
+    /// block, but for its pitch, and when its pitch is too.
     #[allow(clippy::too_many_arguments)]
     fn run(
         &mut self,
@@ -1200,6 +1240,7 @@ impl Graph {
         env: &Env,
         voices: &[(Buf, bool)],
         fresh: bool,
+        still: [bool; 2],
     ) {
         for k in 0..self.nodes.len() {
             let (done, rest) = self.outs.split_at_mut(k);
@@ -1220,6 +1261,10 @@ impl Graph {
             for (p, t) in node.params.iter_mut().zip(&mut node.values) {
                 let Some(p) = p else { continue };
                 if p.plan.per_note && !fresh {
+                    continue;
+                }
+                t.rests = p.follows_note && still[usize::from(p.reads_key)];
+                if t.rests {
                     continue;
                 }
                 let value = |i: usize| -> f64 {

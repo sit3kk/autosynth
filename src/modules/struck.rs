@@ -317,8 +317,7 @@ pub(super) fn pluck() -> ModuleDef {
                 return 30.0;
             }
             let hand = if r.bounds("mute").1 > 0.0 { 60.0 } else { 0.0 };
-            let (low, high) = r.bounds("bend_st");
-            let bends = if low < high { 20.0 } else { 0.0 };
+            let bends = if r.moves("bend_st") { 20.0 } else { 0.0 };
             58.0 + hand + bends
         },
         make: |s| {
