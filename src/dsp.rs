@@ -245,6 +245,50 @@ impl Oversampler {
     }
 }
 
+/// Takes out what lies over hearing, down to what a rate of 48 kHz has room
+/// for. It has no part at a rate that low.
+pub(crate) struct Cut {
+    /// Each halves the band: a filter for each of the samples that lie so
+    /// many apart that it reads them alone, and the last samples.
+    stages: Vec<(Vec<HalfBand>, Vec<f64>)>,
+    at: usize,
+}
+
+impl Cut {
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut stages = Vec::new();
+        let (mut r, mut apart) = (rate, 1);
+        while r > 64_000.0 {
+            let half = HalfBand::new((20_500.0 / r).min(0.225));
+            stages.push((vec![half; 2 * apart], vec![0.0; apart]));
+            r *= 0.5;
+            apart *= 2;
+        }
+        Cut { stages, at: 0 }
+    }
+
+    /// How many samples it is late, at low frequencies.
+    pub(crate) fn lag(&self) -> f64 {
+        let one = |(halves, last): &(Vec<HalfBand>, Vec<f64>)| {
+            let s = &halves[0];
+            let all: f64 = s.a[..s.n].iter().map(|a| (1.0 - a) / (1.0 + a)).sum();
+            (all + 0.5) * last.len() as f64
+        };
+        self.stages.iter().map(one).sum()
+    }
+
+    #[inline]
+    pub(crate) fn run(&mut self, mut x: f64) -> f64 {
+        for (halves, last) in &mut self.stages {
+            let (which, place) = (self.at % halves.len(), self.at % last.len());
+            let (p, q) = halves[which].chains(x, std::mem::replace(&mut last[place], x));
+            x = 0.5 * (p + q);
+        }
+        self.at = self.at.wrapping_add(1);
+        x
+    }
+}
+
 /// How much of a voltage gets through a transistor pair or a diode: a curve
 /// that bends like `tanh`, as a factor.
 #[inline]

@@ -1,5 +1,5 @@
 use crate::bank::{place, Source, Waves};
-use crate::dsp::{classic, hermite, octave, random_at, OnePole, Oversampler, Wave, BANKS};
+use crate::dsp::{classic, hermite, octave, random_at, Cut, OnePole, Oversampler, Wave, BANKS};
 use crate::modules::warp::{Want, Warp, WARPS};
 use crate::registry::*;
 use std::f64::consts::TAU;
@@ -523,6 +523,9 @@ struct Edges {
     wide: Box<[f64; FINE]>,
     fm: Box<[f64; FINE]>,
     ups: [Option<Oversampler>; 2],
+    /// Takes out what is over hearing in what bends a table: with it, more of
+    /// the bent partials would alias the higher the engine's rate is.
+    cuts: Option<[Cut; 2]>,
     down: Vec<Oversampler>,
     dc: Vec<OnePole>,
     factor: usize,
@@ -535,13 +538,14 @@ struct Edges {
 }
 
 impl Edges {
-    fn new(s: &Setup, sync: Option<usize>) -> Self {
+    fn new(s: &Setup, sync: Option<usize>, cut: bool) -> Self {
         let (pm, fm) = (s.inputs[0] > 0, s.inputs[1] > 0);
         let over = Oversampler::new(s.rate);
         let (up, down) = over.lag();
         let fine = 1.0 / Oversampler::factor(s.rate) as f64;
+        let cuts = cut.then(|| [(); 2].map(|()| Cut::new(s.rate)));
         let ahead = if pm || fm {
-            -up - fine
+            -up - fine - cuts.as_ref().map_or(0.0, |[c, _]| c.lag())
         } else {
             down + 2.0 * fine
         };
@@ -550,6 +554,7 @@ impl Edges {
             bent: Box::new([0.0; FINE]),
             wide: Box::new([0.0; FINE]),
             fm: Box::new([0.0; FINE]),
+            cuts,
             ups: [pm.then(|| over.clone()), fm.then(|| over.clone())],
             down: vec![over; s.channels],
             dc: vec![OnePole::default(); s.channels],
@@ -565,15 +570,16 @@ impl Edges {
     fn inputs(&mut self, io: &Io, pm: &[f64; BLOCK], width: Option<usize>) {
         let f = self.factor;
         let (bent, wide) = (&mut self.bent, &mut self.wide);
+        let mut cut = |k: usize, x: f64| self.cuts.as_mut().map_or(x, |c| c[k].run(x));
         if let Some(up) = &mut self.ups[0] {
             for (i, x) in pm.iter().enumerate().take(io.n) {
-                bent[3 + i * f..][..f].copy_from_slice(&up.up(*x)[..f]);
+                bent[3 + i * f..][..f].copy_from_slice(&up.up(cut(0, *x))[..f]);
             }
         }
         if let Some(up) = &mut self.ups[1] {
             for i in 0..io.n {
                 let x = io.ports[1].l[i] * io.params[self.depth].at(i);
-                self.fm[1 + i * f..][..f].copy_from_slice(&up.up(x)[..f]);
+                self.fm[1 + i * f..][..f].copy_from_slice(&up.up(cut(1, x))[..f]);
             }
         }
         if let Some(width) = width {
@@ -872,7 +878,7 @@ pub(super) fn osc() -> ModuleDef {
                 edges: {
                     let (depth, sync) = (s.highest("fm_depth"), s.highest("sync_st"));
                     needs_edges(s.inputs, depth, sync, s.switch("clean"))
-                        .then(|| Edges::new(s, (sync > 0.0).then(|| s.param("sync_st"))))
+                        .then(|| Edges::new(s, (sync > 0.0).then(|| s.param("sync_st")), false))
                 },
             })
         },
@@ -948,8 +954,15 @@ impl Steady {
         let place = 12.0 * (hz.max(1.0) / 440.0).log2();
         let key = place.floor();
         if self.near.as_ref().is_none_or(|(at, _)| *at != key) {
+            let near = self.near.take();
             let end = |k: f64| self.powers(partials, 440.0 * (k / 12.0).exp2());
-            self.near = Some((key, [end(key), end(key + 1.0)]));
+            // A step to the next semitone keeps one end.
+            let ends = match near {
+                Some((at, [_, b])) if at + 1.0 == key => [b, end(key + 1.0)],
+                Some((at, [a, _])) if at - 1.0 == key => [end(key), a],
+                _ => [end(key), end(key + 1.0)],
+            };
+            self.near = Some((key, ends));
         }
         let Some((_, [a, b])) = &self.near else {
             return;
@@ -1129,7 +1142,7 @@ fn table<const N: usize>(s: &Setup, waves: Waves<N>) -> Box<dyn Module> {
         warp: bends.then(|| Warp::new(s.choice("warp"), s.rate, pm || fm)),
         spare: (0.5 * s.oversample).max(1.0),
         stereo: s.channels == 2,
-        edges: (pm || fm).then(|| Edges::new(s, None)),
+        edges: (pm || fm).then(|| Edges::new(s, None, true)),
         pm: pm.then(|| s.param("pm_depth")),
         last: None,
     })
@@ -1158,13 +1171,23 @@ pub(super) fn wavetable() -> ModuleDef {
         channels: stereo,
         cost: |r| {
             let unison = r.bounds("unison").1;
-            let even = if r.choice("morph") == 1 { 8.0 } else { 0.0 };
             // By how much the pitch moves, in semitones.
             let sweep = {
                 let ends = |p| if r.moves(p) { r.bounds(p) } else { (1.0, 1.0) };
                 let span = |p, st: f64| (ends(p).1 - ends(p).0) * st;
                 let times = |p| 12.0 * (ends(p).1 / ends(p).0.max(1e-3)).max(1.0).log2();
                 span("tune_st", 1.0) + span("fine_cents", 0.01) + times("ratio") + times("fixed_hz")
+            };
+            // With `even`, each semitone on the way asks for the powers of all
+            // partials of all frames.
+            let even = if r.choice("morph") == 1 {
+                let far = if r.bends { 1.0 } else { (sweep / 24.0).min(1.0) };
+                let own = r.frames("frames");
+                let (frames, top) = if own > 0 { (own, 0.5) } else { (5, 0.25) };
+                let partials = (top * r.rate / r.hz.0.max(1.0)).min(1024.0);
+                8.0 + 0.012 * far * partials * frames as f64
+            } else {
+                0.0
             };
             // The time of a cycle at about 55 Hz, where it takes the longest,
             // drawn in every block; a pitch moves less far in one.
@@ -1188,7 +1211,7 @@ pub(super) fn wavetable() -> ModuleDef {
                     _ => 108.0,
                 };
                 let fine = 8.0 * (stereo(r) + ways) as f64 + one * unison;
-                return 10.0 + even + fine * Oversampler::factor(r.rate) as f64 + drawn;
+                return 10.0 + 15.0 * ways as f64 + even + fine * Oversampler::factor(r.rate) as f64 + drawn;
             }
             10.0 + even + 19.0 * unison + drawn
         },

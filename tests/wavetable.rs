@@ -335,6 +335,13 @@ fn the_estimate_counts_every_cycle_drawn_anew() {
     assert!((still / plain - 1.0).abs() < 0.01, "{still} {plain}");
     assert!(pitch > 5.0 * plain, "{pitch} {plain}");
     assert!(amount > 3.0 * pitch, "{amount} {pitch}");
+    // An even morph reckons all frames anew for each semitone.
+    let even = |n: i32| {
+        let frames: Vec<_> = (0..n).map(|k| json!({"tilt_db": -k % 24})).collect();
+        let p = json!({"frames": frames, "morph": "even"});
+        cost(p, "osc.tune_st", 12.0)
+    };
+    assert!(even(32) > 2.0 * even(2));
     // Bent, it runs at four times the rate; an input at a depth of 0 is free.
     let bent = |depth: f64, unison: usize| {
         let p = json!({"pm_depth": depth, "unison": unison});
@@ -593,8 +600,12 @@ fn modulation_of_a_sine_is_that_of_an_osc() {
             if port == "pm" {
                 osc["instrument"]["voice_nodes"][0]["params"]["clean"] = json!(true);
             }
-            let own = render(&driven(own, port, by, note)).left;
-            let osc = render(&osc).left;
+            let mut own = driven(own, port, by, note);
+            // A wavetable takes more out of its input over hearing, and is later.
+            for v in [&mut own, &mut osc] {
+                v["instrument"]["oversample"] = json!(1);
+            }
+            let (own, osc) = (render(&own).left, render(&osc).left);
             // A frame has a loudness of its own.
             let times = 10f64.powf((rms_db(&own) - rms_db(&osc)) / 20.0) as f32;
             let off: Vec<f32> = own.iter().zip(&osc).map(|(a, b)| a - times * b).collect();
@@ -605,32 +616,37 @@ fn modulation_of_a_sine_is_that_of_an_osc() {
 }
 
 #[test]
-fn modulated_tables_do_not_alias() {
+fn modulated_tables_hardly_alias() {
     // Whole ratios: every partial that belongs is a multiple of the note.
     let frames =
         json!([{"tilt_db": -3}, {"partial": [1, 3, 30, 31, 200], "level_db": [0, -6, 0, 0, -6]}]);
     let sources = [json!({"frames": frames}), json!({"bank": "digital"})];
-    for (note, f0) in [("A2", 110.0), ("A4", 440.0), ("A6", 1760.0)] {
+    // A saw leaves more than a sine, on high notes most.
+    for (note, f0, saw) in [
+        ("A2", 110.0, 80.0),
+        ("A4", 440.0, 60.0),
+        ("A6", 1760.0, 44.0),
+    ] {
         for warp in ["none", "sync", "squeeze", "mirror", "fold"] {
             for (k, source) in sources.iter().enumerate() {
-                for (port, param, depth, ratio) in [
-                    ("pm", "pm_depth", 1.1, 3),
-                    ("pm", "pm_depth", 12.0, 1),
-                    ("pm", "pm_depth", 4.0, 3),
-                    ("fm", "fm_depth", 6.0, 1),
-                    ("fm", "fm_depth", 6.0, 3),
+                for (wave, port, param, depth, ratio, least) in [
+                    ("saw", "pm", "pm_depth", 1.0, 1, saw),
+                    ("sine", "pm", "pm_depth", 1.1, 3, 65.0),
+                    ("sine", "pm", "pm_depth", 12.0, 1, 65.0),
+                    ("sine", "pm", "pm_depth", 4.0, 3, 65.0),
+                    ("sine", "fm", "fm_depth", 6.0, 1, 65.0),
+                    ("sine", "fm", "fm_depth", 6.0, 3, 65.0),
                 ] {
                     let mut p = source.clone();
                     p["position"] = json!(0.5);
                     p["warp"] = json!(warp);
                     p["warp_amount"] = json!(0.5);
                     p[param] = json!(depth);
-                    let mut v = driven(p, port, json!({"wave": "sine", "ratio": ratio}), note);
-                    v["instrument"]["oversample"] = json!(1);
+                    let v = driven(p, port, json!({"wave": wave, "ratio": ratio}), note);
                     let clear = off_harmonic(&render(&v).left[14_400..80_000], 48_000, f0);
                     assert!(
-                        clear > 65.0,
-                        "{note} {warp} {k}, {port} {depth} at {ratio}: {clear:.1} dB"
+                        clear > least,
+                        "{note} {warp} {k}, {wave} {port} {depth} at {ratio}: {clear:.1} dB"
                     );
                 }
             }
