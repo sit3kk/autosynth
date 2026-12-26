@@ -6,7 +6,7 @@
 
 Modular synthesizer for AI agents and programs: JSON patches in, WAV files out. It names the field that is wrong, and measures the sound.
 
-**[▶ Play it in your browser](https://sit3kk.github.io/autosynth/)**: 103 presets to hear and shape, and a track that an AI agent wrote.
+**[▶ Play it in your browser](https://sit3kk.github.io/autosynth/)**: 111 presets to hear and shape, and a track that an AI agent wrote.
 
 ```text
 $ autosynth check patch.json
@@ -32,7 +32,7 @@ Made by [autodeck.studio](https://autodeck.studio), where your AI assistant mixe
 | Space | `chorus` `phaser` `delay` `reverb` `room` |
 | Level | `amp` `width` `to_mono` |
 
-103 [presets](https://github.com/sit3kk/autosynth/tree/main/presets), sorted by kind, with macros show how they fit together.
+111 [presets](https://github.com/sit3kk/autosynth/tree/main/presets), sorted by kind, with macros show how they fit together.
 
 ## Install
 

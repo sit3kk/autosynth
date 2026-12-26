@@ -1,0 +1,187 @@
+{
+  "about": "one held note that turns into an alarm: a heavy, beating low tone stays where it is while a howl climbs about an octave out of it over eight bars, its breath quickening as it goes",
+  "instrument": {
+    "format": 1,
+    "name": "Looming drone",
+    "voice": {"polyphony": 3},
+    "voice_nodes": [
+      {
+        "id": "climb",
+        "type": "points",
+        "params": {
+          "unit": "beats",
+          "points": [
+            {"at": 0, "value": 0, "curve": "smooth"},
+            {"at": 8, "value": 0.16}, {"at": 20, "value": 0.5},
+            {"at": 32, "value": 1}
+          ]
+        }
+      },
+      {
+        "id": "breath",
+        "type": "lfo",
+        "params": {
+          "shape": "sine",
+          "rate_hz": 0.6125,
+          "start": "note",
+          "phase": 0.75,
+          "positive": true
+        }
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {
+          "attack_ms": 900,
+          "decay_ms": 100,
+          "sustain": 1,
+          "release_ms": 700,
+          "curve": 0.3
+        }
+      },
+      {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
+      {
+        "id": "left",
+        "type": "osc",
+        "params": {"wave": "saw", "fine_cents": -7, "phase_mode": "free"}
+      },
+      {
+        "id": "right",
+        "type": "osc",
+        "params": {"wave": "saw", "fine_cents": 8, "phase_mode": "free", "phase": 0.4}
+      },
+      {
+        "id": "horn",
+        "type": "osc",
+        "inputs": {"pm": "sub"},
+        "params": {"wave": "sine", "tune_st": 24}
+      },
+      {
+        "id": "pile",
+        "type": "amp",
+        "inputs": {
+          "in": [
+            "sub", {"from": "left", "gain_db": -9},
+            {"from": "right", "gain_db": -9}
+          ]
+        },
+        "params": {"velocity": 0, "level_db": -8}
+      },
+      {"id": "howl", "type": "amp", "inputs": {"in": "horn"}, "params": {"velocity": 0}},
+      {
+        "id": "lid",
+        "type": "ladder",
+        "inputs": {"in": "pile"},
+        "params": {"cutoff_hz": 260, "resonance": 0.45, "drive_db": 10, "bass_keep": 0.8}
+      },
+      {
+        "id": "lung",
+        "type": "amp",
+        "inputs": {"in": ["lid", "howl"], "gain": "env"},
+        "params": {"velocity": 1, "level_db": -7}
+      }
+    ],
+    "voice_out": "lung",
+    "shared_nodes": [
+      {
+        "id": "grit",
+        "type": "drive",
+        "inputs": {"in": "voices"},
+        "params": {"shape": "tube", "tone_db": 0}
+      },
+      {
+        "id": "wide",
+        "type": "chorus",
+        "inputs": {"in": "grit"},
+        "params": {"mix": 0.3, "rate_hz": 0.25, "depth_ms": 3}
+      },
+      {
+        "id": "far",
+        "type": "reverb",
+        "inputs": {"in": "wide"},
+        "params": {
+          "character": "hall",
+          "decay_s": 5,
+          "predelay_ms": 30,
+          "damping_hz": 2600,
+          "lowcut_hz": 110
+        }
+      },
+      {
+        "id": "sides",
+        "type": "width",
+        "inputs": {"in": "far"},
+        "params": {"mono_below_hz": 140}
+      },
+      {
+        "id": "trim",
+        "type": "eq",
+        "inputs": {"in": "sides"},
+        "params": {
+          "lowcut_hz": 32,
+          "low_db": 0.5,
+          "low_hz": 90,
+          "high_db": 5,
+          "high_hz": 1500
+        }
+      },
+      {"id": "level", "type": "amp", "inputs": {"in": "trim"}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "level"},
+        "params": {"ceiling_db": -3.5, "release_ms": 250}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "climb", "to": "horn.tune_st", "amount": 18},
+      {"from": "climb", "to": "breath.rate_hz", "amount": 2},
+      {"from": "climb", "to": "lid.cutoff_hz", "amount": 2},
+      {"from": "climb", "to": "howl.level_db", "amount": 8},
+      {"from": "climb", "to": "horn.pm_depth", "amount": 1.2},
+      {"from": "note.velocity", "to": "lung.level_db", "amount": 5},
+      {"from": "breath", "to": "lid.cutoff_hz", "amount": 2},
+      {"from": "breath", "to": "lung.level_db", "amount": 10}
+    ],
+    "macros": [
+      {
+        "name": "Climb",
+        "help": "a drone that stays to one that rises and quickens",
+        "default": 0.65,
+        "maps": [
+          {"to": "climb.scale", "min": 0, "max": 1},
+          {"to": "howl.level_db", "min": -26, "max": -12},
+          {"to": "level.level_db", "min": 1, "max": -4.5}
+        ]
+      },
+      {
+        "name": "Breath",
+        "help": "held to gasping",
+        "default": 0.5,
+        "maps": [{"to": "breath.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Grit",
+        "help": "a clean hum to a rusted one",
+        "default": 0.6,
+        "maps": [
+          {"to": "grit.drive_db", "min": 2, "max": 26},
+          {"to": "horn.pm_depth", "min": 0, "max": 2.4}
+        ]
+      },
+      {
+        "name": "Far",
+        "help": "close to the end of a tunnel",
+        "default": 0.45,
+        "maps": [{"to": "far.mix", "min": 0, "max": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 36,
+    "bpm": 147,
+    "seed": 1,
+    "notes": [{"bar": 0, "beat": 0, "length_beats": 31.5, "note": "F1", "velocity": 0.9}]
+  }
+}

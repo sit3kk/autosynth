@@ -1,0 +1,174 @@
+{
+  "about": "a thick mono bass: two oscillators that never quite agree and a rough one an octave under them, pushed into a ladder filter over a plain low sine; a held note begins to growl after half a second, overlapping notes glide",
+  "instrument": {
+    "format": 1,
+    "name": "Smouldering bass",
+    "voice": {"mode": "mono", "legato": false, "glide_ms": 85},
+    "voice_nodes": [
+      {
+        "id": "saw",
+        "type": "osc",
+        "params": {"wave": "saw", "drift_cents": 4, "phase_mode": "free"}
+      },
+      {
+        "id": "pulse",
+        "type": "osc",
+        "params": {
+          "wave": "pulse",
+          "width": 0.36,
+          "fine_cents": 9,
+          "drift_cents": 6,
+          "phase_mode": "free",
+          "phase": 0.3
+        }
+      },
+      {
+        "id": "under",
+        "type": "osc",
+        "params": {
+          "wave": "pulse",
+          "tune_st": -12,
+          "drift_cents": 5,
+          "phase_mode": "free",
+          "phase": 0.6
+        }
+      },
+      {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
+      {
+        "id": "snap",
+        "type": "adsr",
+        "params": {"attack_ms": 3, "decay_ms": 480, "sustain": 0.3, "release_ms": 120}
+      },
+      {
+        "id": "burn",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0}, {"at": 250, "value": 0.08},
+            {"at": 1100, "value": 1}
+          ]
+        }
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 4, "decay_ms": 1400, "sustain": 0.8, "release_ms": 110}
+      },
+      {
+        "id": "ladder",
+        "type": "ladder",
+        "inputs": {
+          "in": [
+            "saw", {"from": "pulse", "gain_db": -2},
+            {"from": "under", "gain_db": 3},
+            {"from": "sub", "gain_db": -6}
+          ]
+        },
+        "params": {"resonance": 0.4, "bass_keep": 0.8, "key_track": 0.35}
+      },
+      {
+        "id": "thin",
+        "type": "filter",
+        "inputs": {"in": "ladder"},
+        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 500, "key_track": 1}
+      },
+      {
+        "id": "floor",
+        "type": "amp",
+        "inputs": {"in": "sub", "gain": "env"},
+        "params": {"velocity": 0.7}
+      },
+      {
+        "id": "body",
+        "type": "amp",
+        "inputs": {"in": "thin", "gain": "env"},
+        "params": {"velocity": 0.95, "level_db": 8.5}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["body", "floor"]},
+        "params": {"velocity": 0, "level_db": -15}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "heat",
+        "type": "drive",
+        "inputs": {"in": "voices"},
+        "params": {"shape": "tanh", "tone_db": 2}
+      },
+      {
+        "id": "eq",
+        "type": "eq",
+        "inputs": {"in": "heat"},
+        "params": {"lowcut_hz": 28, "bell_db": -2.5, "bell_hz": 230, "bell_q": 0.8}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -3.5, "release_ms": 160, "lookahead_ms": 10}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "snap", "to": "ladder.cutoff_hz", "amount": 2.2},
+      {"from": "note.velocity", "to": "ladder.cutoff_hz", "amount": 1.2},
+      {"from": "burn", "to": "ladder.cutoff_hz", "amount": 0.7},
+      {"from": "pulse", "to": "ladder.cutoff_hz", "amount": 1.6, "via": "burn"}
+    ],
+    "macros": [
+      {
+        "name": "Light",
+        "help": "covered to open",
+        "default": 0.62,
+        "maps": [{"to": "ladder.cutoff_hz", "min": 210, "max": 1500}]
+      },
+      {
+        "name": "Growl",
+        "help": "how far a held note catches fire",
+        "default": 0.55,
+        "maps": [{"to": "burn.scale", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Push",
+        "help": "clean to driven hard into the filter: thicker and darker",
+        "default": 0.6,
+        "maps": [
+          {"to": "ladder.drive_db", "min": 0, "max": 24},
+          {"to": "heat.drive_db", "min": 2, "max": 16},
+          {"to": "lim.gain_db", "min": 2.4, "max": 0}
+        ]
+      },
+      {
+        "name": "Weight",
+        "help": "how much of the low sine lies under it",
+        "default": 0.5,
+        "maps": [{"to": "floor.level_db", "min": -14, "max": 2}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 16,
+    "bpm": 88,
+    "seed": 4,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.9, "note": "D2", "velocity": 0.95},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.4, "note": "D2", "velocity": 0.6},
+      {"bar": 0, "beat": 3, "length_beats": 0.55, "note": "F2", "velocity": 0.75},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.5, "note": "E2", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 3.1, "note": "A#1", "velocity": 0.95},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "note": "C2", "velocity": 0.75},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "D2", "velocity": 0.9},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.3, "note": "D3", "velocity": 0.55},
+      {"bar": 2, "beat": 2, "length_beats": 0.35, "note": "D2", "velocity": 0.65},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.8, "note": "G2", "velocity": 0.8},
+      {"bar": 2, "beat": 3.25, "length_beats": 0.75, "note": "F2", "velocity": 0.75},
+      {"bar": 3, "beat": 0, "length_beats": 0.6, "note": "E2", "velocity": 0.8},
+      {"bar": 3, "beat": 0.5, "length_beats": 3.2, "note": "A1", "velocity": 1}
+    ]
+  }
+}

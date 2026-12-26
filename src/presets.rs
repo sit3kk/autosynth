@@ -48,6 +48,8 @@ presets! {
         "picked_bass",
         "grinding_bass",
         "prowling_bass",
+        "heaving_bass",
+        "smouldering_bass",
     ],
     "lead": [
         "lead",
@@ -61,6 +63,7 @@ presets! {
         "yowling_lead",
         "bowed_cello",
         "gulping_lead",
+        "faded_lead",
     ],
     "keys": [
         "electric_piano",
@@ -95,6 +98,8 @@ presets! {
         "tossed_pluck",
         "clean_guitar",
         "bouzouki",
+        "winding_blip",
+        "tunnel_pulse",
     ],
     "chords": [
         "blooming_saws",
@@ -106,6 +111,7 @@ presets! {
         "rave_stab",
         "grainy_chord",
         "flint_stab",
+        "clashing_stab",
     ],
     "pads": [
         "breathing_pad",
@@ -118,6 +124,7 @@ presets! {
         "frozen_pad",
         "warehouse",
         "trembling_voices",
+        "rising_skyline",
     ],
     "drums": [
         "deep_kick",
@@ -150,6 +157,7 @@ presets! {
         "reverse_swell",
         "siren",
         "night_wind",
+        "looming_drone",
     ],
 }
 

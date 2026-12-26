@@ -18,6 +18,7 @@
 - 4 presets more, 100 in all: a bowed cello, a clean electric guitar and two short chords
 - 2 presets more, 102 in all: `grand_piano`, a concert grand with its own overtones for every key and touch, and `gulping_lead`
 - 1 preset more, 103 in all: `bouzouki`, pairs of steel strings under a hard plectrum
+- 8 presets more, 111 in all, for techno and slow, dark electronic music: `heaving_bass`, `smouldering_bass`, `faded_lead`, `winding_blip`, `tunnel_pulse`, `clashing_stab`, `rising_skyline` and `looming_drone`
 
 ## 0.1.0
 
