@@ -32,7 +32,9 @@ pub mod limits {
     /// Points of one automation lane or envelope.
     pub const POINTS: usize = 512;
     /// Partials of one source.
-    pub const PARTIALS: usize = 64;
+    pub const PARTIALS: usize = 128;
+    /// Lists of partials of one source.
+    pub const TABLES: usize = 128;
     /// Zones of one sampler.
     pub const ZONES: usize = 512;
     /// Notes.
@@ -400,6 +402,74 @@ pub struct Partial {
     /// How long it rings, to -60 dB, in place of what the module gives it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decay_s: Option<f64>,
+    /// How long its slow part rings, to 60 dB under where that starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slow_s: Option<f64>,
+    /// Where the slow part starts, against `level_db`; the rest of the level
+    /// rings for `decay_s`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slow_db: Option<f64>,
+}
+
+/// One list of a module's `tables` parameter: the partials of one key at one
+/// velocity, a column for each field of [`Partial`]. A column that is empty
+/// is left out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartialTable {
+    /// The key it was taken at.
+    pub key: NoteName,
+    /// The velocity it was taken at.
+    #[serde(default = "PartialTable::loudest")]
+    pub velocity: f64,
+    /// The levels: as many as there are partials.
+    pub level_db: Vec<f64>,
+    /// The ratios; 1, 2, 3 and on when left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ratio: Vec<f64>,
+    /// How long they ring; as the module says when left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decay_s: Vec<f64>,
+    /// How long their slow parts ring.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slow_s: Vec<f64>,
+    /// Where the slow parts start, against `level_db`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slow_db: Vec<f64>,
+}
+
+impl PartialTable {
+    fn loudest() -> f64 {
+        1.0
+    }
+
+    /// Its columns by name, each with its range.
+    pub(crate) fn columns(&self) -> [(&'static str, &[f64], (f64, f64)); 5] {
+        [
+            ("level_db", &self.level_db, Partial::LEVEL_DB),
+            ("ratio", &self.ratio, Partial::RATIO),
+            ("decay_s", &self.decay_s, Partial::DECAY_S),
+            ("slow_s", &self.slow_s, Partial::DECAY_S),
+            ("slow_db", &self.slow_db, Partial::SLOW_DB),
+        ]
+    }
+
+    /// One of its partials, from 0.
+    pub(crate) fn partial(&self, k: usize) -> Option<Partial> {
+        Some(Partial {
+            level_db: *self.level_db.get(k)?,
+            ratio: self.ratio.get(k).copied().unwrap_or(k as f64 + 1.0),
+            decay_s: self.decay_s.get(k).copied(),
+            slow_s: self.slow_s.get(k).copied(),
+            slow_db: self.slow_db.get(k).copied(),
+        })
+    }
+
+    /// Bytes it takes.
+    pub(crate) fn bytes(&self) -> usize {
+        let numbers: usize = self.columns().iter().map(|(_, x, _)| x.len()).sum();
+        size_of::<Self>() + 8 * numbers
+    }
 }
 
 /// A key by its name: `C4`, `F#2`, `Bb3`.
@@ -506,6 +576,27 @@ impl Partial {
     pub const LEVEL_DB: (f64, f64) = (-96.0, 0.0);
     /// Range of `decay_s`; at the top it holds.
     pub const DECAY_S: (f64, f64) = (0.01, 100.0);
+    /// Range of `slow_db`; that of `slow_s` is the one of `decay_s`.
+    pub const SLOW_DB: (f64, f64) = (-96.0, 0.0);
+
+    /// One at a ratio, at full level and with the decay of the module.
+    pub fn at(ratio: f64) -> Self {
+        Partial {
+            ratio,
+            level_db: 0.0,
+            decay_s: None,
+            slow_s: None,
+            slow_db: None,
+        }
+    }
+
+    /// The share of the slow part at the start, 0 without one.
+    pub(crate) fn share(&self) -> f64 {
+        match self.slow_s {
+            Some(_) => crate::dsp::db(self.slow_db.unwrap_or(0.0)),
+            None => 0.0,
+        }
+    }
 
     /// Whether a decay is at the top; a logarithm and back leaves it just
     /// under.

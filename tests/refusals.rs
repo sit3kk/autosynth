@@ -284,18 +284,96 @@ fn a_wrong_partial_names_its_place() {
             "[0].decay_s",
             "0.01 to 100",
         ),
+        (
+            json!([{"ratio": 1, "slow_s": 200, "slow_db": -20}]),
+            "[0].slow_s",
+            "0.01 to 100",
+        ),
+        (
+            json!([{"ratio": 1, "slow_s": 2, "slow_db": 1}]),
+            "[0].slow_db",
+            "-96 to 0",
+        ),
+        (json!([{"ratio": 1, "slow_s": 2}]), "[0].slow_db", "both"),
+        (json!([{"ratio": 1, "slow_db": -9}]), "[0].slow_s", "both"),
         (json!([{"level_db": -3}]), "[0].ratio", "missing"),
         (json!([{"ratio": 1, "level": -3}]), "[0].level", "level_db"),
-        (json!(vec![json!({"ratio": 1}); 65]), "", "up to 64"),
+        (json!(vec![json!({"ratio": 1}); 129]), "", "up to 128"),
         (json!("saw"), "", "saw"),
     ] {
         wrong(with(partials), &format!("{at}{path}"), word);
     }
+    let tables = |tables: Value| {
+        move |p: &mut Value| {
+            p["instrument"]["voice_nodes"][0] =
+                json!({"id": "osc", "type": "additive", "params": {"tables": tables}});
+        }
+    };
+    let at = "instrument.voice_nodes[0].params.tables";
+    let one = |v: Value| {
+        let mut t = json!({"key": "C4", "level_db": [0, -6]});
+        for (k, v) in v.as_object().unwrap() {
+            t[k] = v.clone();
+        }
+        json!([{"key": "C2", "level_db": [0]}, t])
+    };
+    let both = |v: Value| {
+        let mut t = json!({"key": "C4", "level_db": [0, -6]});
+        for (k, v) in v.as_object().unwrap() {
+            t[k] = v.clone();
+        }
+        json!([t])
+    };
+    for (list, path, word) in [
+        (
+            one(json!({"level_db": [0, 3]})),
+            "[1].level_db[1]",
+            "-96 to 0",
+        ),
+        (one(json!({"level_db": []})), "[1].level_db", "1 to 128"),
+        (
+            one(json!({"level_db": vec![0; 129]})),
+            "[1].level_db",
+            "1 to 128",
+        ),
+        (one(json!({"velocity": 1.5})), "[1].velocity", "0 to 1"),
+        (one(json!({"key": "H4"})), "[1].key", "H4"),
+        (one(json!({"key": "C2"})), "[1].key", "one table"),
+        (one(json!({"ratio": [1, 2]})), "[1].ratio", "in every table"),
+        (one(json!({"loud": 1})), "[1].loud", "level_db"),
+        (json!([{"level_db": [0]}]), "[0].key", "missing"),
+        (json!([{"key": "C4"}]), "[0].level_db", "missing"),
+        (both(json!({"ratio": [1]})), "[0].ratio", "as many as"),
+        (
+            both(json!({"ratio": [1, 300]})),
+            "[0].ratio[1]",
+            "0.01 to 256",
+        ),
+        (
+            both(json!({"decay_s": [1, 0]})),
+            "[0].decay_s[1]",
+            "0.01 to 100",
+        ),
+        (
+            both(json!({"decay_s": [1, null]})),
+            "[0].decay_s[1]",
+            "number",
+        ),
+        (both(json!({"slow_s": [1, 2]})), "[0].slow_db", "both"),
+        (both(json!({"slow_db": [-9, -9]})), "[0].slow_s", "both"),
+        (
+            json!(vec![json!({"key": "C4", "level_db": [0]}); 129]),
+            "",
+            "up to 128",
+        ),
+    ] {
+        wrong(tables(list), &format!("{at}{path}"), word);
+    }
     let count = |p: &mut Value| {
         p["instrument"]["voice_nodes"][0] =
-            json!({"id": "osc", "type": "additive", "params": {"count": 65}});
+            json!({"id": "osc", "type": "additive", "params": {"count": 129}});
     };
-    wrong(count, "instrument.voice_nodes[0].params.count", "1 to 64");
+    wrong(count, "instrument.voice_nodes[0].params.count", "1 to 128");
 }
 
 #[test]

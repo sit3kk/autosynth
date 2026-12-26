@@ -19,6 +19,7 @@ mod sampler;
 mod shapers;
 mod space;
 mod struck;
+mod tables;
 mod warp;
 
 /// Every standard module.

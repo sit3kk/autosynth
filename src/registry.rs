@@ -1,11 +1,12 @@
 //! The registry of module types: the one definition that validation, the
 //! description an agent reads, the defaults and the DSP all come from.
 
-use crate::patch::{limits, Curve, EnvPoint, Partial, Zone};
+use crate::patch::{limits, Curve, EnvPoint, Partial, PartialTable, Zone};
 use crate::sample::{Sample, Samples};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 /// Samples of a block at the engine's rate.
 pub const BLOCK: usize = 32;
@@ -172,6 +173,9 @@ pub enum Setting {
     Points(Vec<EnvPoint>),
     /// A list of partials.
     Partials(Vec<Partial>),
+    /// Lists of partials, in the order of their keys, then of their
+    /// velocities.
+    Tables(Arc<[PartialTable]>),
     /// Zones with their recordings.
     Zones(Arc<[Placed]>),
 }
@@ -298,6 +302,14 @@ impl Setup<'_> {
         }
     }
 
+    /// The lists of partials.
+    pub fn tables(&self, id: &str) -> Arc<[PartialTable]> {
+        match &self.settings[self.param(id)] {
+            Setting::Tables(x) => x.clone(),
+            _ => panic!("{id} is not tables"),
+        }
+    }
+
     /// The zones.
     pub fn zones(&self, id: &str) -> Arc<[Placed]> {
         match &self.settings[self.param(id)] {
@@ -337,6 +349,31 @@ pub struct Reach<'a> {
     /// The engine's rate, where the cost or the latency is asked for; else
     /// 48 kHz.
     pub rate: f64,
+    /// What has been worked out for the tables of this node, as every note
+    /// asks again.
+    pub(crate) lives: &'a Lives,
+    /// What a voice plays, where its cost is asked for.
+    pub sung: Option<Sung>,
+}
+
+/// The longest a note is heard that lies among some tables, by the first of
+/// them and the one after the last.
+pub(crate) type Lives = Mutex<BTreeMap<(usize, usize), f64>>;
+
+/// What a voice plays from one attack to the next or to its end.
+#[derive(Debug, Clone, Copy)]
+pub struct Sung {
+    /// The key that is struck. When [`Reach::wanders`], the pitch may leave
+    /// it.
+    pub key: i32,
+    /// Its velocity.
+    pub velocity: f64,
+    /// Whether it bends.
+    pub bends: bool,
+    /// For how long it is rendered.
+    pub seconds: f64,
+    /// The oversampling factor.
+    pub oversample: f64,
 }
 
 impl Reach<'_> {
@@ -384,6 +421,14 @@ impl Reach<'_> {
     pub fn partials(&self, id: &str) -> &[Partial] {
         match &self.settings[self.at(id)] {
             Setting::Partials(x) => x,
+            _ => &[],
+        }
+    }
+
+    /// The lists of partials.
+    pub fn tables(&self, id: &str) -> &[PartialTable] {
+        match &self.settings[self.at(id)] {
+            Setting::Tables(x) => x,
             _ => &[],
         }
     }
@@ -532,8 +577,12 @@ pub enum Holds {
         /// The `at` and `value` of the default points.
         default: &'static [(f64, f64)],
     },
-    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`.
+    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`,
+    /// `slow_s`, `slow_db`.
     Partials,
+    /// Lists of partials at some keys and velocities, empty by default: see
+    /// [`PartialTable`].
+    Tables,
     /// A list of zones, each a recording and the notes that play it; at least
     /// one.
     Zones,
@@ -838,8 +887,24 @@ impl ModuleDef {
                     Holds::Partials => {
                         o.insert(
                             "partials".into(),
-                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "most": limits::PARTIALS}),
+                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "slow_s": Partial::DECAY_S, "slow_db": Partial::SLOW_DB, "most": limits::PARTIALS}),
                         );
+                        o.insert("default".into(), json!([]));
+                    }
+                    Holds::Tables => {
+                        let list = |(a, b): (f64, f64)| json!({"list_of": [a, b]});
+                        o.insert("tables".into(), json!({
+                            "key": "required: a note name",
+                            "velocity": "0 to 1; 1",
+                            "level_db": list(Partial::LEVEL_DB),
+                            "ratio": list(Partial::RATIO),
+                            "decay_s": list(Partial::DECAY_S),
+                            "slow_s": list(Partial::DECAY_S),
+                            "slow_db": list(Partial::SLOW_DB),
+                            "columns": "`level_db` is required; the others are as long as it, in every table or in none",
+                            "most": limits::TABLES,
+                            "most_partials": limits::PARTIALS,
+                        }));
                         o.insert("default".into(), json!([]));
                     }
                     Holds::Zones => {
@@ -928,7 +993,7 @@ impl Registry {
                         && (*scale == Scale::Linear || *min > 0.0)
                 }
                 Holds::Choice { options, default } => options.contains(default),
-                Holds::Switch { .. } | Holds::Partials | Holds::Zones => true,
+                Holds::Switch { .. } | Holds::Partials | Holds::Tables | Holds::Zones => true,
                 Holds::Points { min, max, default } => {
                     !default.is_empty() && default.iter().all(|(_, v)| (min..=max).contains(&v))
                 }
