@@ -12,11 +12,15 @@ python3 -m http.server -d web/dist
 
 ## Synth
 
-Choose a kind and a preset, or start with **New synth**. The builder opens on the first voice module. **Previous** and **Next** also load the whole preset. Play the phrase on loop to hear each change after it renders.
+1. Choose a kind and a preset, start with **New synth**, or use **Open JSON** for a local file.
+2. Press **Play** and turn on **Loop** to hear each change after it renders. **Previous** and **Next** load the whole preset.
+3. Under **Change the sound**, try the instrument's main knobs (macros). One knob can change several settings. Moving it by hand takes over any automatic changes to that knob. If there are no macros, the page points to **Modules**. Open **Tempo, pitch and effects** for controls that work on any instrument.
+4. Look at **Modules** to follow the sound. **Voice** runs for each note, then **Shared** works on the combined sound. The numbers follow the audio inputs, starting over for the shared part. Parallel sources share a number. Envelopes, LFOs and other sources outside the sound path appear separately. The first module on the path is selected when you load an instrument.
+5. Use **Edit as JSON** for connections, notes, automation, modulation and lists such as partials. Press **Render** after a text edit.
 
-Pick a voice or shared module to change its settings. A setting mapped to a macro shows the knob and its range. A knob can move several settings at once. Moving it by hand takes over any automation of the knob. A modulated setting names what moves it. Use **Edit as JSON** for the wiring, notes, automation, modulation and lists such as partials. Press **Render** after a text edit.
+Select a module to see its main choice (such as the waveform), settings written in the patch and those moved by a knob, modulation or automation. A setting mapped to a macro shows the knob and its range. A modulated setting names what moves it. **More settings** counts the remaining controls. Open it to edit them. A control stays in its group as you adjust it, even after a render.
 
-**Edited** beside the name means the instrument differs from the one you opened, even after a download. **Start over** brings the original back.
+**Save preset** stays beside the name as you scroll. Change the name and description under **Preset name and description**. **Edited** means the instrument differs from the one you opened, even after a download. **Start over** brings the original back.
 
 **Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. **JSON** under the text editor gives a patch for the command line. Either download marks the current edits as saved. **Open JSON** reads either file locally and renders it before replacing the current instrument. A shared link carries the patch alone.
 

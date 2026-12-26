@@ -72,7 +72,12 @@ function element(tag) {
       if (selector === "use") return element("use");
       return this.children.find((el) => el.getAttribute(selector.split("=")[0].slice(1)) === "true");
     },
-    querySelectorAll(selector) { return this.children.filter((el) => selector.split(",").includes(el.tag)); },
+    querySelectorAll(selector) {
+      return this.children.flatMap((el) => [
+        ...(selector.split(",").includes(el.tag) ? [el] : []),
+        ...(el.querySelectorAll?.(selector) ?? []),
+      ]);
+    },
     append(...items) { this.children.push(...items); },
     prepend(item) { this.children.unshift(item); },
     add(item) { this.append(item); },
@@ -186,7 +191,9 @@ test("choosing a preset fills the builder immediately and exports just the wavef
   const { instrument, about } = bass.file;
   assert.equal(get("instrument-name").value, instrument.name);
   assert.equal(get("description").value, about);
-  assert.deepEqual(nodes().map((b) => b.value), [...instrument.voice_nodes, ...instrument.shared_nodes].map((n) => n.id));
+  // The display follows the sound. The patch keeps the preset's exact order.
+  assert.deepEqual(nodes().map((b) => b.value), ["a", "sub", "filt", "vca", "room", "lim", "fenv", "env", "wander"]);
+  assert.deepEqual(JSON.parse(get("patch").value).instrument, instrument);
   assert.deepEqual(pressed(nodes()).map((b) => b.value), ["a"]);
   assert.deepEqual(pressed(waves()).map((b) => b.textContent), ["Pulse"]);
   assert.ok(get("edited").hidden);
@@ -222,6 +229,107 @@ test("choosing a preset fills the builder immediately and exports just the wavef
   assert.deepEqual(pressed(nodes()).map((b) => b.value), ["a"]);
   assert.deepEqual(prompts, []);
   await settled();
+});
+
+test("the chain follows summed inputs and shared effects even in reverse file order", async () => {
+  const { get, input } = await page({ hash: "#preset=pulse_bass" });
+  const patch = JSON.parse(get("patch").value);
+  const { voice_nodes, shared_nodes } = patch.instrument;
+  voice_nodes.reverse();
+  shared_nodes.reverse();
+  input("patch", JSON.stringify(patch));
+  await get("render").onclick();
+  const buttons = get("nodes").querySelectorAll("button");
+  assert.deepEqual(get("nodes").children.map((el) => el.tag === "h3" ? el.textContent : [el.value, el.dataset.step]), [
+    "Voice · each note", ["sub", "1"], ["a", "1"], ["filt", "2"], ["vca", "3"],
+    "Shared · all notes", ["room", "1"], ["lim", "2"],
+    "Controls and other sources · voice", ["wander", undefined], ["env", undefined], ["fenv", undefined],
+  ]);
+  assert.deepEqual(buttons.slice(-3).map((b) => b.textContent), ["LFO", "Envelope (ADSR)", "Envelope (ADSR)"]);
+  buttons[2].click();
+  assert.deepEqual(buttons.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.value), ["filt"]);
+});
+
+test("a voice bus reaches the shared output while a modulation-only oscillator stays separate", async () => {
+  const { get, input } = await page();
+  const patch = starter().patch;
+  const ins = patch.instrument;
+  ins.voice_nodes.unshift({ id: "mod", type: "osc" }, { id: "sub", type: "osc" });
+  ins.voice_buses = { low: "sub" };
+  ins.modulation = [{ from: "mod", to: "filter.cutoff_hz", amount: 0.1 }];
+  ins.shared_nodes = [{ id: "end", type: "limiter", inputs: { in: ["voices", { from: "voices.low", gain_db: -6 }] } }];
+  ins.out = "end";
+  input("patch", JSON.stringify(patch));
+  await get("render").onclick();
+  const buttons = get("nodes").querySelectorAll("button");
+  assert.deepEqual(buttons.map((b) => b.value), ["sub", "osc", "filter", "amp", "end", "mod", "env"]);
+  assert.deepEqual(buttons.map((b) => b.dataset.step), ["1", "1", "2", "3", "1", undefined, undefined]);
+});
+
+test("the main choice, explicit settings, macro targets and modulation come first", async () => {
+  const { get, input } = await page({ hash: "#preset=pulse_bass" });
+  const patch = JSON.parse(get("patch").value);
+  patch.instrument.voice_nodes[0].params = { clean: false, tune_st: 0 };
+  input("patch", JSON.stringify(patch));
+  await get("render").onclick();
+  const label = (row) => row.children[0].getAttribute("aria-label") ?? row.children[0].textContent;
+  const rows = () => get("parameters").children;
+  assert.deepEqual(rows().slice(0, -1).map(label), ["Wave", "Tuning", "Width", "Clean"]);
+  const more = rows().at(-1);
+  assert.equal(more.tag, "details");
+  assert.equal(more.open, false);
+  assert.equal(label(more), "More settings (13)");
+  assert.deepEqual(more.children[1].children.map(label), [
+    "Fine tune", "Ratio", "Fixed pitch", "PM depth", "Feedback", "FM depth", "Sync",
+    "Phase mode", "Phase", "Unison", "Detune", "Spread", "Drift",
+  ]);
+  get("nodes").children.find((b) => b.value === "filt").click();
+  assert.deepEqual(rows().map(label), [
+    "Circuit", "Cutoff · Brightness", "Resonance", "Drive · Grit", "Bass keep", "More settings (1)",
+  ]);
+});
+
+test("editing a setting under More settings keeps its place through render and saves it", async (t) => {
+  const { get } = await page();
+  const more = () => get("parameters").children.at(-1);
+  const tune = () => more().children[1].children[0].children[1].children[1];
+  assert.equal(more().children[0].textContent, "More settings (16)");
+  more().open = true;
+  const field = tune();
+  assert.equal(field.getAttribute("aria-label"), "Tuning");
+  field.focus();
+  field.reportValidity = () => true;
+  field.valueAsNumber = -7;
+  field.onchange();
+  assert.equal(get("export").disabled, true);
+  t.mock.timers.tick(200);
+  await settled();
+  assert.equal(more().open, true);
+  assert.equal(more().children[0].textContent, "More settings (16)");
+  assert.equal(tune().value, -7);
+  assert.equal(document.activeElement, tune());
+  assert.equal(get("export").disabled, false);
+  get("export").click();
+  const expected = starter().patch.instrument;
+  expected.voice_nodes[0].params.tune_st = -7;
+  assert.deepEqual(JSON.parse(await resolveObjectURL(document.download.href).text()).instrument, expected);
+  get("nodes").querySelectorAll("button")[1].click();
+  get("nodes").querySelectorAll("button")[0].click();
+  assert.equal(tune().value, -7);
+});
+
+test("a synth without macros points to the selected module", async () => {
+  const { get, input } = await page();
+  assert.ok(get("no-macros").hidden);
+  const patch = starter().patch;
+  delete patch.instrument.macros;
+  input("patch", JSON.stringify(patch));
+  await get("render").onclick();
+  assert.equal(get("macros").children.length, 0);
+  assert.equal(get("no-macros").hidden, false);
+  get("show-modules").click();
+  assert.ok(get("studio").open);
+  assert.equal(document.activeElement.value, "osc");
 });
 
 test("modulation is named on plain and macro settings and the JSON note follows the module", async () => {

@@ -110,6 +110,7 @@ function showSliders(patch) {
   if (key !== shown) {
     shown = key;
     $("macros").replaceChildren(...named.map((m) => slider(macro(m))));
+    $("no-macros").hidden = named.length !== 0;
   }
   for (const row of document.querySelectorAll(".slider")) row.show(patch);
 }
@@ -198,7 +199,7 @@ async function update(wrong, rendered) {
   try {
     const text = $("patch").value;
     const x = rendered ?? (await render(text));
-    if (x.issues) return refused("The patch was refused", x.issues);
+    if (x.issues) return refused("Check these settings", x.issues);
     if ($("patch").value === text) {
       showBuilder(patch);
       $("builder").inert = false;
@@ -229,7 +230,7 @@ function refused(title, issues) {
   if (!sound) for (const id of ["length", "loudness", "peak"]) $(id).textContent = "–";
   wanted = false;
   busy(false);
-  $("status").textContent = sound ? "You still hear the last sound that rendered." : "There is no sound yet.";
+  $("status").textContent = sound ? "You can still play the last version." : "There is no sound yet.";
   $("notices").replaceChildren();
   showIssues($("refusal"), title, issues);
   showPlaying();
@@ -395,7 +396,7 @@ async function follow() {
   }
   if (!leave()) return address(loaded);
   if (patch) {
-    all = [{ id: SHARED, kind: "link", about: "The patch of the link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
+    all = [{ id: SHARED, kind: "link", about: "From a shared link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
     id = SHARED;
   }
   chosen = id;
@@ -526,6 +527,7 @@ async function start(file) {
     }
     await local(source, result);
     if ($("synth").hidden) return;
+    $("identity").open = true;
     $("instrument-name").focus();
     $("instrument-name").select();
   } catch (e) {
@@ -537,6 +539,10 @@ async function start(file) {
 }
 
 $("new").onclick = () => start();
+$("show-modules").onclick = () => {
+  $("studio").open = true;
+  $("nodes").querySelector("[aria-pressed=true]")?.focus();
+};
 $("import").onclick = () => $("file").click();
 $("file").onchange = () => {
   const [file] = $("file").files;

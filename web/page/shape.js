@@ -8,7 +8,7 @@ const percent = (x) => (x ? `${Math.round(100 * x)} %` : "Off");
 const effects = [
   {
     name: "Filter",
-    help: "left takes the highs away, right the lows",
+    help: "move left to cut highs, right to cut lows",
     min: -1,
     text: (x) => (x ? signed(Math.round(100 * x), " %") : "Off"),
     node: (x) => ({
@@ -25,13 +25,13 @@ const effects = [
   },
   {
     name: "Echo",
-    help: "repeats in time with the tempo",
+    help: "repeats in time with the beat",
     node: (x) => ({ type: "delay", params: { time_beats: 0.75, feedback: round(0.25 + 0.35 * x), ping_pong: true, mix: round(0.5 * x) } }),
     value: (p) => p.mix / 0.5,
   },
   {
     name: "Hall",
-    help: "dry to large and far",
+    help: "make the room sound larger",
     node: (x) => ({ type: "reverb", params: { decay_s: round(1 + 5 * x), mix: round(0.6 * x) } }),
     value: (p) => p.mix / 0.6,
   },
@@ -119,7 +119,7 @@ export function adopt(patch) {
 export const shapes = [
   {
     name: "Tempo",
-    help: "in beats a minute",
+    help: "beats per minute",
     get min() {
       return Math.max(40, Math.round(0.6 * bpm));
     },
@@ -133,7 +133,7 @@ export const shapes = [
   },
   {
     name: "Pitch",
-    help: "in semitones",
+    help: "lower or raise the notes in semitones",
     min: -12,
     max: 12,
     step: 1,

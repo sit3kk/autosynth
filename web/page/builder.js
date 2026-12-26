@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const element = (tag, textContent, props) => Object.assign(document.createElement(tag), { textContent }, props);
 const names = new Map(Object.entries({
-  osc: "Oscillator", amp: "Amplifier", adsr: "ADSR", lfo: "LFO", eq: "EQ", svf: "SVF",
+  osc: "Oscillator", amp: "Amplifier", adsr: "Envelope (ADSR)", points: "Point envelope", lfo: "LFO", eq: "EQ", svf: "SVF",
   tune_st: "Tuning", fine_cents: "Fine tune", fixed_hz: "Fixed pitch", pm_depth: "PM depth", fm_depth: "FM depth",
 }));
 function title(id) {
@@ -83,17 +83,54 @@ function field(spec, value, set) {
   return numeric(spec, value, set);
 }
 
-/** Connections can name a source directly, with a gain, or in a sum. */
+/** A port takes a name, a source with a gain, or a sum of either. */
+function sources(node) {
+  return Object.values(node.inputs ?? {}).flat().map((input) => input.from ?? input);
+}
+
+/** Work back from the output. Parallel sources share a step. Only audio
+    inputs count here, so a gain envelope or modulation stays off the path. */
+function chain(instrument, modules) {
+  const { voice_nodes: voice, shared_nodes: shared = [], voice_out, voice_buses, out = "voices" } = instrument;
+  const byId = new Map([...voice, ...shared].map((n) => [n.id, n]));
+  const step = new Map();
+  function visit(id) {
+    if (id === "voices" || id.startsWith("voices.")) {
+      visit(id === "voices" ? voice_out : voice_buses[id.slice(7)]);
+      return 0; // Shared steps start after the voices.
+    }
+    if (step.has(id)) return step.get(id);
+    const node = byId.get(id);
+    if (!node || modules.get(node.type).output !== "audio") return 0; // e.g. note.velocity or an envelope
+    const depth = 1 + Math.max(0, ...sources(node).map(visit));
+    step.set(id, depth);
+    return depth;
+  }
+  visit(out);
+  const path = (group) => group.filter((n) => step.has(n.id)).sort((a, b) => step.get(a.id) - step.get(b.id));
+  const others = (group) => group.filter((n) => !step.has(n.id));
+  const groups = [
+    ["Voice · each note", path(voice)],
+    ["Shared · all notes", path(shared)],
+    ["Controls and other sources · voice", others(voice)],
+    ["Controls and other sources · shared", others(shared)],
+  ].filter(([, group]) => group.length);
+  return { groups, step };
+}
+
 function connected(patch, node) {
-  const reads = (input) => Array.isArray(input) ? input.some(reads) : (input.from ?? input) === node.id;
   return Object.keys(node.inputs ?? {}).length > 0 ||
-    nodes(patch).some((n) => Object.values(n.inputs ?? {}).some(reads)) ||
+    nodes(patch).some((n) => sources(n).includes(node.id)) ||
     patch.instrument.modulation?.some((r) => r.from === node.id || r.via === node.id || r.to.startsWith(`${node.id}.`));
 }
+
+// The main choice of sound, even when the instrument uses the default.
+const mainChoices = new Set(["wave", "shape", "bank", "color", "model", "mode", "circuit", "voice", "character", "stages", "on"]);
 
 /** A module edits the same text as the sliders. */
 export function builder(catalog, change, macro) {
   const modules = new Map(catalog.map((m) => [m.type, m]));
+  const editedExtras = new Set();
   let selected;
   let previous;
   let patch;
@@ -102,10 +139,11 @@ export function builder(catalog, change, macro) {
     const node = nodes(patch).find((n) => n.id === selected);
     const module = modules.get(node.type);
     for (const b of $("nodes").querySelectorAll("button")) b.setAttribute("aria-pressed", b.value === selected);
-    $("module-title").textContent = title(node.type);
+    $("module-title").textContent = `${title(node.type)} · ${node.id}`;
     $("module-help").textContent = module.summary;
     const panel = $("parameters");
     panel.replaceChildren();
+    const more = [];
     $("complex").hidden = !connected(patch, node);
     for (const spec of module.params) {
       const { id, help } = spec;
@@ -118,21 +156,27 @@ export function builder(catalog, change, macro) {
         continue;
       }
       const row = element("div", "", { className: "setting" });
+      const routes = patch.instrument.modulation?.filter((r) => r.to === path);
+      const key = `${node.type}.${path}`;
+      const explicit = Object.hasOwn(node.params ?? {}, id) && !editedExtras.has(key);
+      const first = explicit || knob || routes?.length || automated || mainChoices.has(id);
       const set = (x) => change((p) => {
         const n = nodes(p).find((n) => n.id === node.id);
         (n.params ??= {})[id] = x;
+        // Writing a default into the patch must not move its control on the next render.
+        if (!first) editedExtras.add(key);
       });
       if (id === "bank" && node.params?.frames?.length) {
         row.append(element("strong", title(id)), element("p", "Custom frames replace this bank. Edit them in JSON."));
       } else if (automated) {
-        row.append(element("strong", title(id)), element("p", "Controlled by automation in the patch."));
+        row.append(element("strong", title(id)), element("p", "The patch changes this setting as it plays."));
       } else if (knob) {
         const control = macro(knob);
         const moving = control.moves(patch);
         row.append(
           element("strong", `${title(id)} · ${knob.name}`),
           numeric({ id: knob.name, min: 0, max: 1 }, control.get(patch), (x) => change((p) => control.set(p, x))),
-          element("p", moving ? "Moving this macro replaces its automation." : help),
+          element("p", moving ? "Move this knob to take over from the patch." : help),
         );
         const map = knob.maps.find((m) => m.to === path);
         const limits = element("details", "");
@@ -162,18 +206,26 @@ export function builder(catalog, change, macro) {
       } else {
         row.append(element("strong", title(id)), field(spec, value, set), element("p", help));
       }
-      const routes = patch.instrument.modulation?.filter((r) => r.to === path);
       if (routes?.length) {
         const sources = routes.map((r) => r.via ? `${r.from} via ${r.via}` : r.from);
         row.append(element("p", `Modulated by ${sources.join(", ")}.`));
       }
-      panel.append(row);
+      if (first) panel.append(row);
+      else more.push(row);
+    }
+    if (more.length) {
+      const fold = element("details", "", { className: "more" });
+      const fields = element("div", "", { className: "settings" });
+      fields.append(...more);
+      fold.append(element("summary", `More settings (${more.length})`), fields);
+      panel.append(fold);
     }
   }
 
   return (p, reset = false) => {
     patch = p;
     if (reset) {
+      editedExtras.clear();
       previous = selected = undefined;
       $("nodes").replaceChildren();
       $("parameters").replaceChildren();
@@ -182,23 +234,24 @@ export function builder(catalog, change, macro) {
       if (!patch) return; // A draft or link still needs checking.
     }
     const list = nodes(patch);
-    const key = JSON.stringify([patch.instrument.voice_nodes.length, list, patch.instrument.macros,
-      patch.instrument.modulation, patch.performance.macros, patch.performance.automation]);
+    const key = JSON.stringify([patch.instrument, patch.performance.macros, patch.performance.automation]);
     if (document.activeElement !== $("instrument-name")) $("instrument-name").value = patch.instrument.name ?? "";
     if (key === previous) return;
     previous = key;
-    if (!list.some((n) => n.id === selected)) selected = list[0].id;
+    const { groups, step } = chain(patch.instrument, modules);
+    if (!list.some((n) => n.id === selected)) selected = groups[0][1][0].id;
     const focus = [...$("parameters").querySelectorAll("input,select,button")].indexOf(document.activeElement);
     const open = [...$("parameters").querySelectorAll("details")].map((d) => d.open);
     const { scrollTop, scrollLeft } = $("nodes");
     $("nodes").replaceChildren();
-    for (const [label, group] of [["Voice", patch.instrument.voice_nodes], ["Shared", patch.instrument.shared_nodes]]) {
-      if (!group?.length) continue;
+    for (const [label, group] of groups) {
       $("nodes").append(element("h3", label));
       for (const n of group) {
         const b = element("button", title(n.type), { type: "button", value: n.id });
+        if (step.has(n.id)) b.dataset.step = String(step.get(n.id));
         b.append(element("small", n.id));
         b.onclick = () => {
+          if (selected === n.id) return;
           selected = n.id;
           inspect();
         };

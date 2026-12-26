@@ -37,6 +37,12 @@
 </header>
 <noscript><p class="note">This page renders sound with JavaScript and WebAssembly, and needs both.</p></noscript>
 <main id="synth" aria-label="Synth" tabindex="-1">
+  <div id="save-bar">
+    <h2 id="name"></h2>
+    <span id="edited" hidden>Edited</span>
+    <button id="export" class="solid" type="button" disabled><svg><use href="#i-save"/></svg>Save preset</button>
+  </div>
+
   <section id="browser" aria-label="Presets">
     <div class="row">
       <h2>Presets</h2>
@@ -49,13 +55,14 @@
   </section>
   <div id="file-error" role="alert"></div>
 
-  <section id="top" aria-label="Sound">
+  <section id="top" aria-label="Listen">
     <div class="title">
-      <div class="row">
-        <h2 id="name"></h2>
-        <span id="edited" hidden>Edited</span>
-      </div>
       <p id="about" class="about"></p>
+      <div class="row" id="downloads">
+        <button id="link" type="button" disabled><svg><use href="#i-link"/></svg>Copy link</button>
+        <button id="wav" type="button" disabled><svg><use href="#i-save"/></svg>WAV</button>
+        <p id="copied" role="status"></p>
+      </div>
     </div>
 
     <div class="wave"><canvas id="wave" aria-hidden="true"></canvas><div class="track"><div id="head" class="playhead" hidden></div></div><div id="seek" class="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"></div></div>
@@ -78,44 +85,48 @@
     </div>
   </section>
 
-  <section id="studio" aria-labelledby="builder-title">
+  <div id="refusal" role="alert"></div>
+  <ul id="notices" aria-label="Notices"></ul>
+
+  <section id="sound" aria-labelledby="macros-title">
     <div class="head">
-      <h2 id="builder-title">Preset builder</h2>
+      <h2 id="macros-title">Change the sound</h2>
       <button id="reset" type="button" disabled>Start over</button>
     </div>
-    <div id="builder" inert>
+    <div id="macros" class="sliders"></div>
+    <p id="no-macros" class="hint" hidden>No main knobs (macros). Try <button id="show-modules" type="button">Modules</button>.</p>
+    <details>
+      <summary>Tempo, pitch and effects</summary>
+      <div id="shape" class="sliders"></div>
+    </details>
+  </section>
+
+  <div id="builder" inert>
+    <details id="identity">
+      <summary>Preset name and description</summary>
       <div class="identity">
         <label>Preset name<input id="instrument-name" maxlength="64" placeholder="Untitled"></label>
         <label>Description<input id="description" placeholder="Describe this sound"></label>
       </div>
+    </details>
+    <details id="studio" open>
+      <summary>Modules</summary>
+      <p class="hint">Follow the numbers to see where the sound goes. Modules with the same number in a group work side by side.</p>
       <div class="rack">
         <div id="nodes" role="group" aria-label="Modules"></div>
         <div class="inspector">
           <h2 id="module-title"></h2>
           <p id="module-help" class="hint"></p>
-          <p id="complex" class="hint" hidden>Edit lists, connections and modulation under “Edit as JSON”.</p>
           <div id="parameters" role="group" aria-labelledby="module-title"></div>
+          <p id="complex" class="hint" hidden>Use “Edit as JSON” to change lists, connections and what moves a setting.</p>
         </div>
       </div>
-    </div>
-  </section>
-  <div id="refusal" role="alert"></div>
-  <ul id="notices" aria-label="Notices"></ul>
-
-  <div class="columns">
-    <section class="part" aria-labelledby="macros-title">
-      <div class="head"><h2 id="macros-title">Character</h2></div>
-      <div id="macros" class="sliders"></div>
-    </section>
-    <section class="part" aria-labelledby="shape-title">
-      <div class="head"><h2 id="shape-title">Shape</h2></div>
-      <div id="shape" class="sliders"></div>
-    </section>
+    </details>
   </div>
 
   <details id="json">
     <summary>Edit as JSON</summary>
-    <p id="patch-help">This is the whole sound; the sliders write into it. What is wrong is refused, with its place. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
+    <p id="patch-help">The sliders update this text. After typing here, press Render to check your changes and hear them. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
     <textarea id="patch" aria-label="Patch" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     <div class="row">
       <button id="render" class="solid" type="button" disabled>Render</button>
@@ -123,13 +134,6 @@
       <button id="save" type="button" disabled><svg><use href="#i-save"/></svg>JSON</button>
     </div>
   </details>
-
-  <div class="row" id="downloads">
-    <button id="export" class="solid" type="button" disabled><svg><use href="#i-save"/></svg>Save preset</button>
-    <button id="link" type="button" disabled><svg><use href="#i-link"/></svg>Copy link</button>
-    <button id="wav" type="button" disabled><svg><use href="#i-save"/></svg>WAV</button>
-    <p id="copied" role="status"></p>
-  </div>
 </main>
 
 <main id="track" aria-labelledby="track-title" tabindex="-1" hidden>
