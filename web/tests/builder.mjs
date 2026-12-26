@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { open, pack } from "../page/link.js";
 import { presetFile, starter, unpack } from "../page/preset.js";
 
 const wasm = await readFile(new URL("../dist/autosynth.wasm", import.meta.url));
@@ -45,4 +46,13 @@ test("every preset opens and its modules have controls in the web catalogue", ()
     }
   }
   assert.throws(() => unpack('{"instrument":{}}'));
+});
+
+test("every example layer survives a shared link and renders in Synth", async () => {
+  const layers = JSON.parse(await readFile(new URL("../page/track.json", import.meta.url)));
+  for (const { patch } of layers) {
+    const linked = await open(await pack(patch));
+    assert.deepEqual(linked, patch);
+    assert.ok(render(linked).length > 58);
+  }
 });

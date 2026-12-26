@@ -113,7 +113,7 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .wave { position: relative; height: 6rem; margin: 1rem 0; }
 .wave canvas { display: block; width: 100%; height: 100%; }
 .wave canvas.old { opacity: 0.25; }
-.track, .over { position: absolute; inset: 0; overflow: hidden; }
+.track { position: absolute; inset: 0; overflow: hidden; }
 .seek { position: absolute; inset: 0; cursor: pointer; touch-action: pan-y; }
 .seek[aria-disabled="true"] { cursor: default; }
 .seek:focus-visible { outline-offset: -2px; }
@@ -242,27 +242,41 @@ textarea { display: block; width: 100%; height: 24rem; padding: 0.75rem 0.875rem
 code { font-family: var(--mono); }
 
 #track-title { margin: 0.5rem 0 0.75rem; font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.1; letter-spacing: -0.04em; }
-#track .about { font-size: 1.0625rem; }
-#track .bar { gap: 1rem; margin: 1.75rem 0 1.25rem; }
-#track h3 { margin: 2.5rem 0 0.75rem; }
-.lanes { --name: 6rem; position: relative; }
-#layers { padding: 0; list-style: none; }
-#layers li { display: grid; grid-template-columns: var(--name) minmax(0, 1fr); align-items: center; border-top: 1px solid var(--line); }
-#layers li:last-child { border-bottom: 1px solid var(--line); }
-#layers canvas { width: 100%; height: 2.5rem; transition: opacity 0.16s; }
-.mute[aria-checked="false"] + canvas { opacity: 0.12; }
-.over { inset: 0 0 0 var(--name); }
+#examples, .layers { padding: 0; list-style: none; }
+#examples-error, .example .error { color: var(--bad); overflow-wrap: anywhere; }
+.example, .layer { border-top: 1px solid var(--line); }
+.example:last-child { border-bottom: 1px solid var(--line); }
+.example .bar { padding-block: 0.875rem; gap: clamp(0.5rem, 2vw, 1rem); }
+.example .icon { flex: none; }
+.example h3 { overflow-wrap: anywhere; }
+.example [aria-expanded="true"] svg { transform: rotate(90deg); }
+.example > p:not(:empty) { padding-bottom: 0.75rem; }
 .time { margin-left: auto; color: var(--soft); font: 500 0.875rem/1.25rem var(--mono); }
-.mute { justify-self: start; min-height: 2.5rem; padding: 0; }
-.mute:hover:enabled { background: none; }
-/* The lamp of a switch. */
-.mute::before { content: ""; width: 0.5rem; height: 0.5rem; border: 1px solid var(--text); border-radius: 50%; background: var(--text); }
-.mute[aria-checked="false"] { color: var(--soft); }
-.mute[aria-checked="false"]::before { background: none; border-color: var(--edge); }
-
-.log { display: grid; gap: 0.75rem 1.5rem; max-width: 52rem; color: var(--soft); }
-.log dt { color: var(--text); font-weight: 500; }
-.log code { color: var(--text); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.layer {
+  display: grid;
+  grid-template-columns: auto 7rem 4rem 4rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.375rem;
+  padding-block: 0.25rem;
+}
+.layer button { justify-content: center; padding-inline: 0.5rem; }
+.layer .layer-name { justify-content: space-between; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.layer-name svg { flex: none; color: var(--soft); }
+.layer [aria-pressed] { color: var(--soft); font-size: 0.875rem; }
+.layer [aria-pressed="true"] { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px; }
+.lamp { width: 0.5rem; height: 0.5rem; border: 1px solid var(--text); border-radius: 50%; background: var(--text); }
+.quiet .lamp { background: none; border-color: var(--edge); }
+.quiet canvas { opacity: 0.15; }
+.layer .wave { margin: 0; height: 2.5rem; min-width: 0; }
+.layers .playhead { display: none; left: var(--at); }
+.layers.positioned .playhead { display: block; }
+.layer-info { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 0 0.75rem; }
+.layer-info p { flex: 1 1 24rem; max-width: none; overflow-wrap: anywhere; }
+@media (max-width: 40rem) {
+  .layer { grid-template-columns: auto minmax(0, 1fr) 4rem 4rem; }
+  .layer .wave { grid-column: 1 / -1; }
+  .example .play { width: 2.75rem; height: 2.75rem; }
+}
 
 /* There the backgrounds that draw a slider and a lamp are not shown. */
 @media (forced-colors: active) {
@@ -272,16 +286,14 @@ code { font-family: var(--mono); }
   .playhead { forced-color-adjust: none; background: CanvasText; }
   #nodes [aria-pressed="true"], .waves [aria-pressed="true"], #browser [aria-pressed="true"], #browser [aria-current="true"] { text-decoration: underline; }
   #presets button.on::after { forced-color-adjust: none; background: Highlight; }
-  .mute[aria-checked="true"]::before { forced-color-adjust: none; background: Highlight; }
+  .layer [aria-pressed="true"] { text-decoration: underline; }
+  .layer:not(.quiet) .lamp { forced-color-adjust: none; background: Highlight; }
 }
 @media (min-width: 62rem) {
   .title { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   #shape { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* Under 16 px a phone zooms in on what is edited. */
   textarea { height: 17rem; font-size: 0.8125rem; }
-}
-@media (min-width: 40rem) {
-  .log { grid-template-columns: 4rem minmax(0, 1fr); }
 }
 @media (max-width: 61.99rem) {
   .title { grid-template-columns: minmax(0, 1fr); }
@@ -290,11 +302,6 @@ code { font-family: var(--mono); }
   #top .bar { flex-wrap: wrap; }
   .facts { order: 1; flex: 1 0 100%; justify-content: flex-start; margin: 0.75rem 0 0.25rem; }
   .says { flex-direction: column; gap: 0; min-height: 2.5rem; }
-  .lanes { --name: 5rem; }
-}
-
-@media (max-width: 30rem) {
-  .time { white-space: nowrap; }
 }
 
 #refusal:not(:empty) { border-left: 2px solid var(--bad); padding-left: 0.875rem; }

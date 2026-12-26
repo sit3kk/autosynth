@@ -34,11 +34,15 @@ The samples can differ from a native build in the last bits, as `sin`, `exp` and
 
 The presets come in the order of `src/presets.rs` of the engine, by kind. The effects of `page/shape.js` are nodes named `page_...` behind the `out` of the patch.
 
-## Example
+## Examples
 
-Choose **Example** in the header to play the agent's track and read **How it went**. Switching views, including with Back and Forward, stops playback and keeps your instrument and any unfinished edits.
+Play **Breathtaking space** or expand it to see its layers. Either action starts rendering. Choose a place on any waveform to move all the layers together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
 
-`page/track.json` holds the layers of the track, each with a name, a level and a patch, all of one length and in the order in which they come in. Up to four workers render them once the player is visible. It can play as soon as the layers of the next 10 s are there. The others join in when they are rendered. Web Audio plays them together through a compressor.
+A filled dot and a bright waveform show which layers are in the mix. **Mute** turns a layer off. **Solo** plays just the layers you solo. Clear the last solo to bring back your mute choices.
+
+Expand a layer by its name to see its modules in Synth order and its note count. **Open in Synth** opens the patch like a shared link. The page asks before replacing unsaved edits. **Back** returns to the same mix. Switching views stops playback.
+
+Each entry in `tracks` in `page/app.js` gives a name, length and JSON file. The length lets the page list examples before it loads the files. In `page/track.json`, each layer has a name, level and patch. The patches have the same length and are listed in order of entry. Workers render the layers in parallel. Playback can start while later layers are still rendering. Web Audio mixes them through a compressor.
 
 ## Links
 
@@ -47,7 +51,7 @@ Choose **Example** in the header to play the agent's track and read **How it wen
 | No fragment or `#synth` | Synth, starting with Acid |
 | `#preset=acid` | The preset in Synth |
 | `#patch=...` | The patch in Synth, encoded as compact JSON, deflated (raw), in base64url |
-| `#track` | Example |
+| `#track` | Examples |
 
 A browser does not send what follows the `#`, so the patch stays out of the server's logs.
 

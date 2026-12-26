@@ -31,7 +31,7 @@
   <h1>autosynth</h1>
   <nav aria-label="Views">
     <a id="synth-link" href="#synth" aria-current="page">Synth</a>
-    <a id="example-link" href="#track">Example</a>
+    <a id="example-link" href="#track">Examples</a>
   </nav>
   <nav aria-label="Links"><a href="https://github.com/sit3kk/autosynth">GitHub</a><a href="https://autodeck.studio">autodeck.studio</a></nav>
 </header>
@@ -137,25 +137,9 @@
 </main>
 
 <main id="track" aria-labelledby="track-title" tabindex="-1" hidden>
-  <h2 id="track-title">Written by an agent</h2>
-  <p class="about">The request: breathtaking space, with a better ending than the version before. The agent wrote 13 patches and 1831 notes. Nothing is recorded; your browser renders it all.</p>
-
-  <div class="bar">
-    <button id="track-play" class="play" type="button" aria-label="Play the track"><svg><use href="#i-play"/></svg></button>
-    <p id="track-status" class="hint" role="status">116 BPM</p>
-    <p id="track-time" class="time" aria-hidden="true">0:00 / 1:10</p>
-  </div>
-  <div class="lanes">
-    <ul id="layers" aria-label="Layers"></ul>
-    <div class="over"><div id="track-head" class="playhead" hidden></div><div id="track-seek" class="seek" role="slider" tabindex="0" aria-label="Position in the track" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"></div></div>
-  </div>
-
-  <h3>How it went</h3>
-  <dl class="log">
-    <dt>Check</dt><dd>All 13 patches passed at the first try. The render of the stars came with a notice: <code>13 notes are cut short because voice.polyphony is 22</code> The agent gave them 32 voices.</dd>
-    <dt>Measure</dt><dd>An agent cannot hear, but it gets the loudness of each render and can set one layer against another. The track grows by 18 LU, from a pulse in the dark to all 13 layers.</dd>
-    <dt>Audit</dt><dd><code>autosynth audit</code> plays a patch and looks for clicks, wrong pitch, bent peaks and silence. It called four layers silent, as it hears 20 s of a patch and they come in later. Heard from their entry, they passed like the rest.</dd>
-  </dl>
+  <h2 id="track-title">Examples</h2>
+  <ul id="examples" aria-label="Examples"></ul>
+  <p id="examples-error" role="alert"></p>
 </main>
 <footer><p>Made by <a href="https://autodeck.studio">autodeck.studio</a>, where your AI assistant mixes your own tracks.</p></footer>
 </body>

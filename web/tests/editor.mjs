@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { resolveObjectURL } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { pack } from "../page/link.js";
+import { open, pack } from "../page/link.js";
 import { starter } from "../page/preset.js";
 
 // Exercise the page's event handlers. The worker here accepts the starter
@@ -15,9 +15,14 @@ const modules = answer();
 engine.list_presets();
 const bass = answer().find((p) => p.id === "pulse_bass");
 const track = ["one", "two"].map((id) => ({
-  id, gain_db: 0, patch: { performance: { beats: 4, bpm: 120, notes: [{ bar: 0, beat: 0 }] } },
+  id, name: id, gain_db: 0, patch: { instrument: starter().patch.instrument, performance: { beats: 4, bpm: 120, notes: [{ bar: 0, beat: 0 }] } },
 }));
-globalThis.fetch = async () => ({ ok: true, arrayBuffer: () => wasm, json: () => track });
+let renders = 0;
+const requests = [];
+globalThis.fetch = async (url) => {
+  requests.push(url);
+  return { ok: true, arrayBuffer: () => wasm, json: () => track };
+};
 globalThis.Worker = class {
   postMessage({ call, input }) {
     let answer;
@@ -29,6 +34,7 @@ globalThis.Worker = class {
       answer = modules;
     } else {
       try {
+        renders++;
         JSON.parse(new TextDecoder().decode(input));
         answer = { left: new Float32Array(1), right: new Float32Array(1), seconds: 1, loudness_lufs: null, peak_dbfs: null, notices: [] };
       } catch {
@@ -41,8 +47,16 @@ globalThis.Worker = class {
 };
 globalThis.AudioContext = class { currentTime = 0; resume() {} };
 globalThis.GainNode = globalThis.DynamicsCompressorNode = class {
-  gain = { cancelScheduledValues() {}, setTargetAtTime() {} };
-  connect(to) { return to; }
+  constructor(context, options) {
+    this.gain = {
+      value: options?.gain,
+      cancelScheduledValues() {},
+      setTargetAtTime(value) { this.value = value; },
+      setValueAtTime(value) { this.value = value; return this; },
+      linearRampToValueAtTime(value) { this.value = value; },
+    };
+  }
+  connect(to) { this.output = to; return to; }
 };
 const playing = new Set();
 globalThis.AudioBufferSourceNode = class extends GainNode {
@@ -52,10 +66,9 @@ globalThis.AudioBufferSourceNode = class extends GainNode {
 };
 globalThis.requestAnimationFrame = globalThis.cancelAnimationFrame = () => {};
 globalThis.AudioBuffer = class { duration = 1; copyToChannel() {} };
-globalThis.ResizeObserver = globalThis.IntersectionObserver = class { observe() {} };
+globalThis.ResizeObserver = class { observe() {} };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.window = globalThis;
-globalThis.navigator ??= {}; // Node has one from version 21.
 
 globalThis.Option = class {
   constructor(text, value) { this.text = text; this.value = String(value); }
@@ -63,8 +76,14 @@ globalThis.Option = class {
 
 function element(tag) {
   const attrs = new Map();
+  const classes = new Set();
   return {
-    tag, children: [], style: { setProperty() {} }, dataset: {}, classList: { toggle() {}, add() {} }, value: "",
+    tag, children: [], style: { setProperty(k, v) { this[k] = v; } }, dataset: {},
+    classList: {
+      add(key) { classes.add(key); },
+      contains(key) { return classes.has(key); },
+      toggle(key, on) { if (on) classes.add(key); else classes.delete(key); },
+    }, value: "",
     addEventListener(type, fn) { this[type] = fn; },
     replaceChildren(...items) { this.children = items; },
     contains(el) { return this.children.includes(el); },
@@ -86,6 +105,7 @@ function element(tag) {
     removeAttribute(k) { attrs.delete(k); },
     click() { if (this.download) document.download = this; else this.onclick?.(); },
     focus() { document.activeElement = this; },
+    scrollIntoView() { this.scrolled = true; },
     select() {},
   };
 }
@@ -109,6 +129,7 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
   };
   const events = new EventTarget();
   let entry;
+  const stack = [];
   const go = (hash, state = null) => {
     location.hash = hash;
     entry = { href: location.href, state };
@@ -120,6 +141,14 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
     location: new URL(`https://example.org/synth/?test${hash}`), scrollX: 0, scrollY: 0,
     history: {
       get state() { return entry?.href === location.href ? entry.state : null; },
+      pushState(state, title, url) {
+        stack.push({ hash: location.hash, state: this.state });
+        this.replaceState(state, title, url);
+      },
+      back() {
+        const { hash, state } = stack.pop();
+        return go(hash, state);
+      },
       replaceState(state, _, url) {
         location.href = new URL(url, location).href;
         entry = { href: location.href, state };
@@ -149,25 +178,26 @@ test.beforeEach((t) => t.mock.timers.enable({ apis: ["setTimeout"] }));
 
 const settled = () => new Promise(setImmediate);
 
-// track.js installs its handlers once, on the first document.
+const trackPlay = (get) => example(get).play;
+
 test("leaving either view stops even pending playback, and each player stops the other", async () => {
   const { get, go } = await page();
   get("play").click();
   assert.equal(playing.size, 1);
   await go("#track");
   assert.equal(playing.size, 0);
-  get("track-play").click();
+  trackPlay(get).click();
   await go("#preset=acid");
   await settled();
   assert.equal(playing.size, 0);
 
   await go("#track");
-  get("track-play").click();
+  trackPlay(get).click();
   assert.equal(playing.size, track.length);
   // Invoke the other handler directly to exercise mutual exclusion separately.
   get("play").click();
   assert.equal(playing.size, 1);
-  get("track-play").click();
+  trackPlay(get).click();
   assert.equal(playing.size, track.length);
   await go("#preset=acid");
   assert.equal(playing.size, 0);
@@ -367,7 +397,7 @@ test("track, shared patch and history entries follow the view without replacing 
     assert.equal(document.activeElement, get(id));
     assert.match(document.title, title);
   }
-  visible("track", "example-link", /Example/);
+  visible("track", "example-link", /Examples/);
   const shared = starter().patch;
   shared.instrument.name = "Shared sound";
   const hash = `#patch=${await pack(shared)}`;
@@ -383,7 +413,7 @@ test("track, shared patch and history entries follow the view without replacing 
   input("patch", "{unfinished");
   assert.equal(get("edited").hidden, false);
   await go("#track");
-  visible("track", "example-link", /Example/);
+  visible("track", "example-link", /Examples/);
   await go(hash, first); // Back to an older visit to Synth.
   visible("synth", "synth-link", /Synth/);
   assert.equal(location.hash, "#preset=pulse_bass");
@@ -394,7 +424,7 @@ test("track, shared patch and history entries follow the view without replacing 
   assert.deepEqual(prompts, []);
 });
 
-test("every replacement asks even after leaving the builder for Example", async () => {
+test("every replacement asks even after leaving the builder for Examples", async () => {
   const { get, input, prompts } = await page();
   input("description", "mine");
   location.hash = "#track";
@@ -413,7 +443,7 @@ test("every replacement asks even after leaving the builder for Example", async 
   }
 });
 
-test("a file finishing in Example leaves the track address and focus alone", async () => {
+test("a file finishing in Examples leaves the track address and focus alone", async () => {
   const { get, go, prompts } = await page();
   get("file").files = [{ text: () => JSON.stringify(bass.file) }];
   get("file").onchange();
@@ -573,4 +603,266 @@ test("even empty fields in a restored draft are unsaved", async () => {
   const restored = await page({ store, accept: true });
   assert.equal(restored.get("patch").value, "");
   assert.ok(restored.warned());
+});
+
+function example(get) {
+  return controls(get("examples").children[0]);
+}
+
+function controls(row) {
+  const [bar, status, error, layers] = row.children;
+  const [play, title, time, expand] = bar.children;
+  return { play, title, time, expand, status, error, layers };
+}
+
+function layer(row) {
+  const [lamp, expand, mute, solo, wave, info] = row.children;
+  const [canvas, head, seek] = wave.children;
+  return { row, lamp, expand, mute, solo, canvas, head, seek, info };
+}
+
+test("Examples lists the length without loading or rendering until Play, even after visiting Synth", async () => {
+  const { get, go } = await page();
+  const before = renders;
+  requests.length = 0;
+  await go("#track");
+  await settled();
+  assert.equal(document.title, "Examples · autosynth");
+  assert.equal(get("examples").children.length, 1);
+  const { play, title, time, expand, status, error, layers } = example(get);
+  assert.equal(title.textContent, "Breathtaking space");
+  const [{ patch: { performance: { beats, bpm } } }] = JSON.parse(await readFile(new URL("../page/track.json", import.meta.url)));
+  const seconds = beats * 60 / bpm;
+  assert.equal(time.textContent, Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0"));
+  assert.equal(play.getAttribute("aria-label"), "Play Breathtaking space");
+  assert.equal(expand.getAttribute("aria-expanded"), "false");
+  assert.equal(status.getAttribute("role"), "status");
+  assert.equal(error.getAttribute("role"), "alert");
+  assert.equal(status.textContent, "");
+  assert.equal(renders, before);
+  assert.deepEqual(requests, []);
+  play.click();
+  assert.equal(play.getAttribute("aria-label"), "Pause Breathtaking space");
+  assert.equal(status.textContent, "Rendering");
+  await settled();
+  assert.equal(status.textContent, "");
+  assert.equal(error.textContent, "");
+  assert.equal(playing.size, track.length);
+  assert.ok(layers.hidden);
+  play.click();
+  assert.equal(playing.size, 0);
+  expand.click();
+  assert.equal(layers.hidden, false);
+  assert.equal(expand.getAttribute("aria-expanded"), "true");
+  expand.click();
+  assert.ok(layers.hidden);
+  await settled();
+  assert.equal(renders - before, track.length);
+  assert.deepEqual(requests, ["track.json"]);
+});
+
+test("expanding renders once without playback, with the builder order and note counts for each real layer", async (t) => {
+  const { get } = await page({ hash: "#track" });
+  const all = JSON.parse(await readFile(new URL("../page/track.json", import.meta.url)));
+  t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: () => all }));
+  const { play, expand, layers, status } = example(get);
+  const before = renders;
+  expand.click();
+  assert.equal(status.textContent, "Rendering");
+  expand.click();
+  expand.click();
+  await settled();
+  assert.equal(playing.size, 0);
+  assert.equal(renders - before, all.length);
+  assert.equal(layers.children.length, all.length);
+  for (const [i, row] of layers.children.entries()) {
+    const { name, patch } = all[i];
+    const { expand, info, canvas, head, seek } = layer(row);
+    assert.equal(expand.textContent, name);
+    assert.equal(canvas.tag, "canvas");
+    assert.equal(head.children[0].className, "playhead");
+    assert.equal(seek.getAttribute("role"), "slider");
+    assert.equal(seek.tabIndex, 0);
+    assert.ok(info.hidden);
+    expand.click();
+    assert.equal(info.hidden, false);
+    assert.equal(expand.getAttribute("aria-expanded"), "true");
+    const [names, notes, open] = info.children;
+    assert.equal(notes.textContent, `${patch.performance.notes.length} notes`);
+    assert.equal(open.textContent, "Open in Synth");
+    const { voice_nodes, shared_nodes = [] } = patch.instrument;
+    assert.equal(names.textContent.split(" · ").length, voice_nodes.length + shared_nodes.length);
+    expand.click();
+    assert.ok(info.hidden);
+    assert.equal(expand.getAttribute("aria-expanded"), "false");
+  }
+  const first = layer(layers.children[0]);
+  first.expand.click();
+  play.click();
+  assert.equal(playing.size, all.length);
+  await first.info.children[2].onclick();
+  assert.equal(playing.size, 0);
+  assert.deepEqual(JSON.parse(get("patch").value), all[0].patch);
+  assert.deepEqual(first.info.children[0].textContent.split(" · "), get("nodes").querySelectorAll("button").map((b) => b.textContent));
+});
+
+test("solo overrides mutes, combines layers and restores both the lamps and the gains, including after seek", async () => {
+  const { get } = await page({ hash: "#track" });
+  const { play, expand, layers } = example(get);
+  expand.click();
+  await settled();
+  const [a, b] = layers.children.map(layer);
+  const mix = (...on) => {
+    assert.deepEqual([...playing].map((s) => s.output.gain.value), on.map(Number));
+    assert.deepEqual([a, b].map((l) => !l.row.classList.contains("quiet")), on);
+    assert.deepEqual([a, b].map((l) => l.lamp.getAttribute("aria-label")), on.map((x) => x ? "In the mix" : "Out of the mix"));
+  };
+  a.mute.click();
+  assert.equal(a.mute.getAttribute("aria-pressed"), "true");
+  play.click();
+  mix(false, true);
+  a.solo.click();
+  assert.equal(a.solo.getAttribute("aria-pressed"), "true");
+  assert.equal(a.mute.getAttribute("aria-pressed"), "false");
+  assert.ok(a.mute.disabled && b.mute.disabled);
+  mix(true, false);
+  b.solo.click();
+  mix(true, true);
+  a.solo.click();
+  mix(false, true);
+  let prevented = false;
+  b.seek.onkeydown({ key: "ArrowRight", preventDefault() { prevented = true; } });
+  assert.ok(prevented);
+  assert.equal(b.seek.getAttribute("aria-valuenow"), "5");
+  assert.ok(layers.classList.contains("positioned"));
+  assert.equal(layers.style["--at"], "5%");
+  a.seek.onfocus();
+  assert.equal(a.seek.getAttribute("aria-valuenow"), "5");
+  mix(false, true);
+  b.solo.click();
+  assert.equal(a.mute.disabled, false);
+  assert.equal(a.mute.getAttribute("aria-pressed"), "true");
+  mix(false, true);
+  a.mute.click();
+  mix(true, true);
+  play.click();
+  assert.equal(playing.size, 0);
+});
+
+test("Open in Synth uses a playable shared patch and Back keeps both disclosures and the mix", async () => {
+  const { get, prompts, warned } = await page({ hash: "#track" });
+  const { expand, layers } = example(get);
+  expand.click();
+  await settled();
+  const a = layer(layers.children[0]);
+  a.expand.click();
+  a.solo.click();
+  assert.equal(a.info.children[1].textContent, "1 note");
+  await a.info.children[2].onclick();
+  assert.deepEqual(prompts, []);
+  assert.match(location.hash, /^#patch=/);
+  assert.deepEqual(await open(location.hash.slice(7)), track[0].patch);
+  assert.deepEqual(JSON.parse(get("patch").value), track[0].patch);
+  assert.equal(get("builder").inert, false);
+  assert.ok(get("synth").scrolled);
+  assert.equal(get("play").disabled, false);
+  assert.equal(warned(), false);
+  get("play").click();
+  assert.equal(playing.size, 1);
+  await history.back();
+  assert.equal(playing.size, 0);
+  assert.equal(location.hash, "#track");
+  assert.equal(document.activeElement, get("track"));
+  assert.equal(get("track").hidden, false);
+  assert.equal(layers.hidden, false);
+  assert.equal(a.info.hidden, false);
+  assert.equal(a.solo.getAttribute("aria-pressed"), "true");
+});
+
+test("Open in Synth asks once before discarding unfinished edits, even for the same layer", async () => {
+  for (const accept of [false, true]) {
+    const hash = `#patch=${await pack(track[0].patch)}`;
+    const { get, go, input, prompts, warned, store } = await page({ hash, accept });
+    input("patch", "{unfinished");
+    assert.ok(warned());
+    await go("#track");
+    const { expand, layers } = example(get);
+    expand.click();
+    await settled();
+    const a = layer(layers.children[0]);
+    a.expand.click();
+    await a.info.children[2].onclick();
+    assert.deepEqual(prompts, ["Discard changes to this instrument?"]);
+    assert.equal(warned(), !accept);
+    if (accept) {
+      assert.equal(location.hash, hash);
+      assert.equal(store.values.size, 0);
+      assert.deepEqual(JSON.parse(get("patch").value), track[0].patch);
+      assert.equal(get("play").disabled, false);
+      await history.back();
+    } else {
+      assert.equal(get("patch").value, "{unfinished");
+      assert.equal(store.values.size, 1);
+      assert.equal(get("synth-link").href, hash);
+    }
+    assert.equal(location.hash, "#track");
+    assert.equal(get("track").hidden, false);
+  }
+});
+
+test("a failed example announces the error, clears pending play and can be retried", async (t) => {
+  const { get } = await page({ hash: "#track" });
+  const { play, status, error } = example(get);
+  const fail = t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 404 }));
+  play.click();
+  await settled();
+  assert.match(error.textContent, /track.json: 404/);
+  assert.equal(status.textContent, "");
+  assert.match(play.getAttribute("aria-label"), /^Play /);
+  assert.equal(playing.size, 0);
+  fail.mock.restore();
+  play.click();
+  await settled();
+  assert.equal(error.textContent, "");
+  assert.equal(playing.size, track.length);
+  play.click();
+});
+
+test("two rows load separately and playing one cancels the other, even while pending", async () => {
+  const { get } = await page({ hash: "#track" });
+  const { examples } = await import("../page/track.js");
+  const list = element("ul");
+  const { title, time } = example(get);
+  const entry = { name: title.textContent, length: time.textContent, file: "track.json" };
+  examples(list, [entry, entry], new Map(modules.map((m) => [m.type, m])));
+  const [first, second] = list.children.map(controls);
+  first.expand.click();
+  await settled();
+  assert.equal(first.layers.children.length, track.length);
+  assert.equal(second.layers.children.length, 0);
+  second.play.click();
+  first.play.click();
+  await settled();
+  assert.equal(playing.size, track.length);
+  assert.match(second.play.getAttribute("aria-label"), /^Play /);
+  assert.match(first.play.getAttribute("aria-label"), /^Pause /);
+  second.play.click();
+  assert.equal(playing.size, track.length);
+  assert.match(first.play.getAttribute("aria-label"), /^Play /);
+  second.play.click();
+  assert.equal(playing.size, 0);
+});
+
+test("Examples keeps the track address, strict policy and narrow layout with full-width waveforms", async () => {
+  const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
+  assert.match(html, /href="#track">Examples<\/a>/);
+  assert.match(html, /<h2 id="track-title">Examples<\/h2>/);
+  assert.doesNotMatch(html, /Written by an agent|How it went|track-status|track-time/);
+  assert.match(html, /content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"/);
+  const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
+  const narrow = css.split("@media (max-width: 40rem)").at(-1).split("@media")[0];
+  assert.match(narrow, /\.layer \{[^}]*minmax\(0, 1fr\)/);
+  assert.match(narrow, /\.layer \.wave \{[^}]*grid-column: 1 \/ -1/);
+  assert.match(css, /\.layer \.wave \{[^}]*height: 2\.5rem/);
+  assert.match(css, /button, \.loop \{[^}]*min-height: 2\.5rem/);
 });

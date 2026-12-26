@@ -7,7 +7,11 @@ import { Player } from "./player.js";
 import { bars, peaks } from "./wave.js";
 import { seek } from "./seek.js";
 import { adopt, shapes } from "./shape.js";
-import { pause as pauseTrack } from "./track.js";
+import { examples } from "./track.js";
+
+const tracks = [
+  { name: "Breathtaking space", length: "1:10", file: "track.json" },
+];
 
 const $ = (id) => document.getElementById(id);
 const player = new Player();
@@ -16,6 +20,7 @@ let all = [];
 let chosen;
 const CUSTOM = "custom";
 let showBuilder;
+let pauseExamples;
 let sound; // {buffer, wav, seconds, name}
 let newPreset = false;
 let wanted = false; // It is to play once there is a sound.
@@ -395,13 +400,26 @@ async function follow() {
     if (location.hash !== hash) return; // Another choice came meanwhile.
   }
   if (!leave()) return address(loaded);
-  if (patch) {
-    all = [{ id: SHARED, kind: "link", about: "From a shared link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
-    id = SHARED;
-  }
+  if (patch) return shared(patch, hash);
   chosen = id;
   address(hash);
   await choose(wrong);
+}
+
+function shared(patch, hash) {
+  all = [{ id: SHARED, kind: "link", about: "From a shared link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
+  chosen = SHARED;
+  address(hash);
+  return choose();
+}
+
+async function openLayer(patch) {
+  const hash = `#patch=${await pack(patch)}`;
+  if (location.hash !== "#track" || !leave()) return;
+  // Keep Examples on the Back stack. Even the same link must reload the
+  // original layer if the user just agreed to discard edits to it.
+  history.pushState(null, "", hash);
+  return navigate(patch);
 }
 
 /** Starts what is chosen from its beginning, with the address that belongs to it. */
@@ -655,17 +673,18 @@ function view() {
   const other = example ? $("synth-link") : $("example-link");
   active.setAttribute("aria-current", "page");
   other.removeAttribute("aria-current");
-  document.title = `${example ? "Example" : "Synth"} · autosynth`;
+  document.title = `${example ? "Examples" : "Synth"} · autosynth`;
   if (example) pause();
-  else pauseTrack();
+  else pauseExamples?.();
   $("synth").hidden = example;
   $("track").hidden = !example;
   (example ? $("track") : $("synth")).focus({ preventScroll: true });
 }
 
-function navigate() {
+function navigate(layer) {
   if ($("synth").hidden !== (location.hash === "#track")) view();
   if ($("synth").hidden || !showBuilder) return;
+  if (layer) $("synth").scrollIntoView();
   if (!chosen) {
     const draft = recover();
     if (draft) {
@@ -673,6 +692,7 @@ function navigate() {
       return local(starter(), undefined, draft);
     }
   }
+  if (layer) return shared(layer, location.hash);
   // Back and Forward revisit the workspace, even if a later visit changed
   // its instrument. Only a fresh preset or patch link replaces the editor.
   if (chosen && (history.state?.synth || location.hash === loaded || !/^#(preset|patch)=/.test(location.hash))) {
@@ -682,14 +702,16 @@ function navigate() {
 }
 
 view();
-window.onhashchange = navigate;
+window.onhashchange = () => navigate();
 $("shape").append(...shapes.map(slider));
 try {
   all = await presets();
-  showBuilder = builder(await modules(), change, macro);
+  const catalog = new Map((await modules()).map((m) => [m.type, m]));
+  showBuilder = builder(catalog, change, macro);
+  pauseExamples = examples($("examples"), tracks, catalog, openLayer);
   reserve();
   await navigate();
 } catch (e) {
-  $("status").textContent = "The engine did not load.";
+  $("status").textContent = $("examples-error").textContent = "The engine did not load.";
   showIssues($("refusal"), e.message);
 }
