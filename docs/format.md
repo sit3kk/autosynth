@@ -45,6 +45,7 @@ On `pluck`, with the note fields above:
 - Slide: the same, with a `bend` that starts at the old pitch, such as from -2 to 0, or with `voice.glide_ms` for all of them.
 - Palm mute: `mute`, from 0, open, to 1, dead. One note alone is muted by a route from `note.accent`, a passage by automation. The strings ring shorter as `mute` rises, the high partials most.
 - A finger that lifts: a `mute` of 0.7 and a route from `note.gate` to it with an `amount` of -0.7, so the hand comes down when the note ends.
+- Equal notes: the pick strikes with noise, so each partial, and with it the loudness and tone of a note, comes out by chance. `evenness` takes that away, up to 1, where all partials are struck with one strength; the average loudness and tone stay, and no two notes are copies. Two `pluck` at nearly one pitch still add up differently from note to note.
 - Pick or finger: `hardness` and `pick`; for the noise of either, a `noise` with a short `adsr` beside the string.
 
 ## Samples

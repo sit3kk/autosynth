@@ -102,6 +102,14 @@ fn every_kind_of_mistake_names_its_place() {
         "number",
     );
     wrong(
+        |p| {
+            p["instrument"]["voice_nodes"][0] =
+                json!({"id": "osc", "type": "pluck", "params": {"evenness": 1.5}});
+        },
+        &format!("{}.params.evenness", v(0)),
+        "0 to 1",
+    );
+    wrong(
         |p| p["instrument"]["voice_nodes"][2]["inputs"]["in"] = json!("oscc"),
         &format!("{}.inputs.in", v(2)),
         "osc",

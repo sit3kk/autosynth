@@ -1,6 +1,8 @@
 //! What hands do to a string of `pluck`: bends, ties, strings and mutes.
 mod common;
-use autosynth::Options;
+use autosynth::measure::{loudness, Sound};
+use autosynth::variant::Patch;
+use autosynth::{Options, Registry};
 use common::*;
 use serde_json::{json, Value};
 use std::f64::consts::TAU;
@@ -633,4 +635,135 @@ fn strings_count_in_the_cost() {
         json!([{"from": "note.accent", "to": "str.mute", "amount": 0.5}]);
     let muted = render(&p).report.cost.estimated_seconds;
     assert!(muted > 1.3 * open, "{open} {muted}");
+    let mut p = plucked(json!({"evenness": 0}), a2(json!({})));
+    let of = |p: &Value| render(p).report.cost.estimated_seconds;
+    assert_eq!(of(&p), open);
+    p["instrument"]["voice_nodes"][0]["params"]["evenness"] = json!(0.1);
+    assert!(of(&p) > open, "{open} {}", of(&p));
+}
+
+#[test]
+fn every_strike_of_an_even_string_counts() {
+    // Ties strike one voice at two pitches in turn, the lowest there are.
+    let cost = |count: usize, evenness: f64, oversample: u32| {
+        let n: Vec<Value> = (0..count)
+            .map(|i| {
+                let note = if i % 2 == 0 { "C0" } else { "D0" };
+                json!({"bar": 0, "beat": i as f64 / 128.0, "length_beats": 0.0078125,
+                    "note": note, "string": 1, "slide": i > 0})
+            })
+            .chain([json!({"bar": 0, "beat": 7.9, "length_beats": 0.1, "note": "D0"})])
+            .collect();
+        let params = json!({"hammer": 1, "bend_st": -12, "evenness": evenness});
+        let mut p = plucked(params, json!(n));
+        p["instrument"]["oversample"] = json!(oversample);
+        let r = Registry::standard();
+        let c = Patch::from_json(&p).unwrap().plan(&r).unwrap();
+        c.cost(&Options::default()).unwrap().estimated_seconds
+    };
+    for oversample in [1, 4] {
+        let more = |n| cost(n, 1.0, oversample) - cost(n, 0.0, oversample);
+        // A table for the 2445 partials of 8.2 Hz up to 20 kHz, at eight
+        // points each: at least a nanosecond for each of its butterflies.
+        let table = 32_768.0 * 15.0 / 2.0 * 1e-9;
+        let each = (more(1001) - more(1)) / 1000.0;
+        assert!(each > table, "x{oversample}: {each} s a strike");
+        // It does not grow with the rate beyond the reading of the cycle.
+        assert!(each < 0.01, "x{oversample}: {each} s a strike");
+    }
+}
+
+#[test]
+fn an_even_high_note_is_even_too() {
+    for (rate, note) in [(48_000, "C8"), (22_050, "C7")] {
+        let spread = |evenness: f64| {
+            let n: Vec<Value> = (0..32)
+                .map(|i| json!({"bar": 0, "beat": i, "length_beats": 0.9, "note": note}))
+                .collect();
+            let params = json!({"release_s": 0.05, "evenness": evenness});
+            let mut p = plucked(params, json!(n));
+            p["performance"]["beats"] = json!(32);
+            p["instrument"]["oversample"] = json!(1);
+            let x = at_rate(&p, rate);
+            let l = x.chunks_exact(rate as usize / 2).map(rms_db);
+            let (a, b) = l.fold((f64::MAX, f64::MIN), |(a, b), l| (a.min(l), b.max(l)));
+            b - a
+        };
+        let (random, even) = (spread(0.0), spread(1.0));
+        println!("{rate} {note}: {random:.1} {even:.1} dB");
+        assert!(random > 5.0 && even < 1.5, "{rate} {note}: {random} {even}");
+    }
+}
+
+#[test]
+fn evenness_makes_equal_notes_alike_and_keeps_their_average() {
+    // A hand that hardly touches takes the way of a string that bends.
+    for (rate, note, hz, mute) in [
+        (22_050, "E3", 164.814, 0.0),
+        (48_000, "E2", 82.407, 0.0),
+        (48_000, "E5", 659.255, 0.001),
+        (96_000, "A3", 220.0, 0.0),
+    ] {
+        // For each of 32 notes the loudness and the level of its partials.
+        let play = |evenness: f64| {
+            let n: Vec<Value> = (0..32)
+                .map(|i| json!({"bar": 0, "beat": i, "length_beats": 0.9, "note": note}))
+                .collect();
+            let params = json!({"release_s": 0.05, "evenness": evenness, "mute": mute});
+            let mut p = plucked(params, json!(n));
+            p["performance"]["beats"] = json!(32);
+            let x = at_rate(&p, rate);
+            let notes: Vec<Vec<f32>> = (x.chunks_exact(rate as usize / 2))
+                .map(<[f32]>::to_vec)
+                .collect();
+            let loud: Vec<f64> = (notes.iter())
+                .map(|x| {
+                    let (left, right) = (&x[..], &x[..]);
+                    loudness(&Sound { rate, left, right }).unwrap()
+                })
+                .collect();
+            let partials: Vec<Vec<f64>> = (1..=7)
+                .map(|k| {
+                    let of = |x: &Vec<f32>| at_hz(x, rate, hz * f64::from(k));
+                    notes.iter().map(of).collect()
+                })
+                .collect();
+            (notes, loud, partials)
+        };
+        let range = |x: &[f64]| {
+            let over = |a: f64, f: fn(f64, f64) -> f64| x.iter().copied().fold(a, f);
+            over(f64::MIN, f64::max) - over(f64::MAX, f64::min)
+        };
+        let mean = |x: &[f64]| {
+            let p: f64 = x.iter().map(|x| 10f64.powf(x / 10.0)).sum();
+            10.0 * (p / x.len() as f64).log10()
+        };
+        let (_, loud, partials) = play(0.0);
+        let (_, near, _) = play(0.75);
+        let (_, half, _) = play(0.5);
+        let (notes, even, evens) = play(1.0);
+        let [a, b, c] = [&loud, &near, &even].map(|x| range(x));
+        println!("{rate} {note}: {a:.1} {b:.1} {c:.1} LU");
+        assert!(
+            a > 1.5 && c < b && b < a && c < 0.6,
+            "{rate} {note}: {a} {b} {c}"
+        );
+        for x in [&half, &even] {
+            let more = mean(x) - mean(&loud);
+            assert!(more.abs() < 0.8, "{rate} {note}: {more:.2} LU");
+        }
+        for (random, even) in partials.iter().zip(&evens) {
+            let (a, b) = (range(random), range(even));
+            assert!(a > 10.0 && b < 2.0, "{rate} {note}: {a} {b}");
+        }
+        // The averages of the partials from 4 to 7, an octave.
+        let more = mean(&evens[3..].concat()) - mean(&partials[3..].concat());
+        assert!(more.abs() < 1.0, "{rate} {note}: {more:.2} dB");
+        // Alike, but no copies: the difference is as strong as the notes.
+        for x in &notes[1..] {
+            let d: Vec<f32> = x.iter().zip(&notes[0]).map(|(a, b)| a - b).collect();
+            let d = rms_db(&d) - rms_db(x);
+            assert!(d > -3.0, "{rate} {note}: {d}");
+        }
+    }
 }

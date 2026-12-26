@@ -1,4 +1,4 @@
-use crate::dsp::{random_at, Delay, OnePole};
+use crate::dsp::{fft, hermite, random_at, Delay, OnePole};
 use crate::registry::*;
 use std::f64::consts::{PI, TAU};
 
@@ -26,6 +26,13 @@ fn muted(t60: f64, mute: f64) -> f64 {
     }
 }
 
+/// How many partials an even burst has, those up to 20 kHz, and the length of
+/// their table: eight points or more to a cycle of the highest.
+fn even(period: f64, rate: f64) -> (usize, usize) {
+    let partials = (period * (20_000.0 / rate).min(0.5)).ceil() as usize - 1;
+    (partials, (8 * partials.max(1)).next_power_of_two())
+}
+
 /// Whether the pitch holds for as long as a note rings and no hand comes.
 fn still(bends: bool, bounds: impl Fn(&str) -> (f64, f64)) -> bool {
     let off = |p: &&str| bounds(p) == (0.0, 0.0);
@@ -36,11 +43,18 @@ struct Pluck {
     line: Delay,
     key: u64,
     rate: f64,
-    p: [usize; 9],
+    p: [usize; 10],
     lp: f64,
     burst: OnePole,
     dc: OnePole,
     left: i64,
+    /// One cycle of so many partials of one strength, and how loud each is in
+    /// the burst beside the noise. The cycle of the burst is in samples.
+    even: Vec<f64>,
+    partials: usize,
+    each: f64,
+    noise: f64,
+    cycle: f64,
     period: f64,
     fed: i64,
     loop_a: f64,
@@ -104,27 +118,70 @@ impl Pluck {
         self.gain = (10f64.powf(-3.0 / (hz * t60)) / mag).min(0.999_995);
     }
 
+    /// Readies the burst of a pick, one cycle long. In noise each partial has a
+    /// random strength; `evenness` trades it, at the same mean power, for a sum
+    /// of all partials with one strength and random phases.
+    fn pick(&mut self, evenness: f64) {
+        self.left = self.period.round() as i64;
+        self.fed = 0;
+        self.noise = 1.0 - evenness;
+        if evenness <= 0.0 {
+            return;
+        }
+        self.cycle = self.period;
+        self.left = self.cycle.ceil() as i64 + 1;
+        // The noise has a power of 1/3, spread over half a cycle of partials.
+        let power = 1.0 - self.noise * self.noise;
+        self.each = (power * 4.0 / (3.0 * self.cycle)).sqrt();
+        let (partials, size) = even(self.cycle, self.rate);
+        // A string struck again at its pitch has them already.
+        if self.partials == partials {
+            return;
+        }
+        self.partials = partials;
+        let (mut re, mut im) = (vec![0.0; size], vec![0.0; size]);
+        for k in 1..=partials {
+            (im[k], re[k]) = (PI * random_at(self.key, -(k as i64))).sin_cos();
+        }
+        fft(&mut re, &mut im, true);
+        self.even = re;
+    }
+
+    /// The burst at sample `k`.
+    #[inline]
+    fn burst_at(&self, k: i64) -> f64 {
+        if !(0..self.left).contains(&k) {
+            return 0.0;
+        }
+        let noise = random_at(self.key, k);
+        if self.noise >= 1.0 {
+            return noise;
+        }
+        let size = self.even.len();
+        let x = k as f64 / self.cycle * size as f64;
+        let at = |j: usize| self.even[(x as usize + size + j - 1) & (size - 1)];
+        let even = hermite(x.fract(), at(0), at(1), at(2), at(3));
+        // Its ends overlap by two samples when the string repeats it: cut to
+        // whole samples, the partials of a high note would mix.
+        let ramp = |t: f64| (0.5 * t).clamp(0.0, 1.0);
+        let k = k as f64 + 1.0;
+        (self.noise * noise + self.each * even) * (ramp(k) - ramp(k - self.cycle))
+    }
+
     /// The next sample of the pick, with a node at `notch`.
     #[inline]
     fn strike(&mut self, notch: i64) -> f64 {
         if self.fed >= self.left + notch {
             return 0.0;
         }
-        let at = |k: i64| {
-            if (0..self.left).contains(&k) {
-                random_at(self.key, k)
-            } else {
-                0.0
-            }
-        };
         // Picking at a place cancels the partials with a node there.
-        let x = (at(self.fed) - at(self.fed - notch)) * self.level;
+        let x = (self.burst_at(self.fed) - self.burst_at(self.fed - notch)) * self.level;
         self.fed += 1;
         x
     }
 
     fn played(&mut self, io: &mut Io, string: &mut Played) {
-        let [_, bright, pick, _, fine, hard, mute, bend, hammer] =
+        let [_, bright, pick, _, fine, hard, mute, bend, hammer, evenness] =
             self.p.map(|p| io.params[p].at(io.n - 1));
         let [decay, release] = [self.p[0], self.p[3]].map(|p| io.params[p].at(0));
         let rate = self.rate;
@@ -151,8 +208,7 @@ impl Pluck {
         let anew = io.note.starts && (io.note.on.is_some() || dead());
         if anew || (io.note.starts && hammer > 0.0) {
             self.period = rate / tuned(io.note.hz[0], io.params[self.p[7]].at(0));
-            self.left = self.period.round() as i64;
-            self.fed = 0;
+            self.pick(evenness);
             self.level = io.note.velocity * if anew { 1.0 } else { hammer };
         }
         let burst = OnePole::coef((hz * (2.0 + 6.0 * hard).exp2()).min(rate * 0.4), rate);
@@ -206,8 +262,7 @@ impl Module for Pluck {
         let hz = (io.note.hz[0] * (fine / 1200.0).exp2()).min(self.rate * 0.2);
         self.period = self.rate / hz;
         if io.note.on.is_some() {
-            self.left = self.period.round() as i64;
-            self.fed = 0;
+            self.pick(io.params[self.p[9]].at(0));
             self.level = io.note.velocity;
         }
         let t60 = if io.note.gate {
@@ -305,6 +360,14 @@ pub(super) fn pluck() -> ModuleDef {
                 "how hard a tied note strikes the ringing string, against a pick; 0 only moves its pitch",
             )
             .per_note(),
+            ParamDef::linear(
+                "evenness",
+                (0.0, 1.0),
+                0.0,
+                "",
+                "how alike equal notes are: 0 picks each partial at random, 1 all as strongly; the average stays",
+            )
+            .per_note(),
         ],
         ends: Ends::At(|r, held| {
             let mute = r.bounds("mute").0;
@@ -320,6 +383,17 @@ pub(super) fn pluck() -> ModuleDef {
             let (low, high) = r.bounds("bend_st");
             let bends = if low < high { 20.0 } else { 0.0 };
             58.0 + hand + bends
+        },
+        // The table of an even burst, as if each strike had another pitch,
+        // and the reading of one cycle.
+        strike: |r| {
+            if r.bounds("evenness").1 <= 0.0 {
+                return 0.0;
+            }
+            let st = r.bounds("bend_st").0 + r.bounds("fine_cents").0 / 100.0;
+            let hz = (r.hz.0 * (st / 12.0).exp2()).clamp(LOWEST_HZ, r.rate * 0.2);
+            let size = even(r.rate / hz, r.rate).1 as f64;
+            3.0 * size * size.log2() + 40.0 * r.rate / hz
         },
         make: |s| {
             let still = still(s.bends, |p| s.bounds(p));
@@ -337,12 +411,18 @@ pub(super) fn pluck() -> ModuleDef {
                     "mute",
                     "bend_st",
                     "hammer",
+                    "evenness",
                 ]
                 .map(|p| s.param(p)),
                 lp: 0.0,
                 burst: OnePole::default(),
                 dc: OnePole::default(),
                 left: 0,
+                even: vec![],
+                partials: usize::MAX,
+                each: 0.0,
+                noise: 1.0,
+                cycle: 1.0,
                 period: 1.0,
                 fed: 1 << 40,
                 loop_a: 1.0,
