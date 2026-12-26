@@ -1459,14 +1459,14 @@ test("New synth offers a shortcut to edit connections and notes until another pr
   await settled();
 });
 
-test("Synth names distinguish actions, extra effects and folded audio details", async () => {
+test("Synth names distinguish actions, extra effects and the measures", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   for (const [id, label] of Object.entries({
     wav: "Download WAV", render: "Apply now", import: "Open file",
     edited: "Not saved", reset: "Reset to original", undo: "Undo", keep: "Save", export: "Download JSON",
   })) assert.match(html, new RegExp('id="' + id + '".*>' + label + '<'));
   assert.match(html, /Tempo, transpose and extra effects[\s\S]*after the instrument/);
-  assert.match(html, /id="length"[\s\S]*<details>\s*<summary>Audio details<\/summary>[\s\S]*id="loudness"[\s\S]*id="peak"/);
+  assert.match(html, /<dl id="facts"[^>]*>(?:(?!<\/dl>|<details)[\s\S])*id="length"(?:(?!<\/dl>|<details)[\s\S])*id="loudness"(?:(?!<\/dl>|<details)[\s\S])*id="peak"/);
   const editor = await page();
   assert.equal(editor.get("status").textContent, "Ready");
   await apply(editor, examplePatch("chip_lead"));
@@ -1676,10 +1676,13 @@ test("Save keeps a sound in the browser, updates it in place, and Reset still fi
   draft.get("keep").click();
   assert.equal(JSON.parse(store.getItem("autosynth.sounds")).length, 1);
   assert.equal(JSON.parse(store.getItem("autosynth.sounds"))[0].about, "draft");
+  assert.equal(draft.get("delete").hidden, false);
+  assert.equal(draft.get("or").textContent, ", describe or delete");
   draft.get("delete").click();
   assert.deepEqual(JSON.parse(store.getItem("autosynth.sounds")), []);
   assert.ok(!kinds(draft.get).includes("My sounds"));
   assert.ok(draft.get("delete").hidden);
+  assert.equal(draft.get("or").textContent, " or describe");
   await settled();
 });
 

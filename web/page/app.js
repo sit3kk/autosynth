@@ -466,7 +466,7 @@ function choose(wrong, rendered, draft) {
   const { patch } = source;
   original = opened(source);
   $("intro").hidden = true;
-  $("delete").hidden = !source.saved;
+  deletable(source.saved);
   const fields = draft ?? source.saved ?? original;
   $("description").value = fields.about;
   $("instrument-name").value = fields.name;
@@ -824,10 +824,15 @@ $("keep").onclick = () => {
   address(entry.hash);
   identify();
   browse();
-  $("delete").hidden = false;
+  deletable(true);
   $("link-error").textContent = "";
   $("status").textContent = "Saved in My sounds";
 };
+function deletable(yes) {
+  $("delete").hidden = !yes;
+  $("or").textContent = yes ? ", describe or delete" : " or describe";
+}
+
 $("delete").onclick = () => {
   if (!confirm(`Delete “${titled(chosen)}” from My sounds? This cannot be undone.`)) return;
   try {
