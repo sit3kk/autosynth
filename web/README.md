@@ -12,7 +12,7 @@ python3 -m http.server -d web/dist
 
 ## Synth
 
-1. Choose a kind and a preset, start with **New synth**, or use **Open file** for a local file.
+1. Choose a kind and a preset, make one with **New synth**, or use **Open file** for a local file.
 2. Press **Play**, beside the waveform, and check **Loop** to hear changes as they render. Loop leaves the patch alone. The arrows on both sides of **Play** open the previous and the next preset.
 3. Under **Change the sound**, try the instrument's main knobs (macros). Shared knobs list the settings they change. Moving an **Automated** knob removes its automation. Automation on a setting itself takes priority over the knob. If there are no macros, the page points to **Modules**. Under **Tempo, transpose and extra effects**, **Transpose notes** is relative to the loaded notes or the last pitch edit in JSON. It leaves fixed oscillators alone.
 4. Open **Modules** for every setting. **Voice** runs for each note, then **Shared** works on the combined sound. The numbers follow the audio inputs, starting over for the shared part. Parallel sources share a number. Envelopes, LFOs and other sources outside the sound path appear separately. The first module on the path is selected when you load an instrument.
@@ -21,6 +21,8 @@ python3 -m http.server -d web/dist
 Select a module to see its main choice (such as the waveform), settings written in the patch and those moved by a knob, modulation or automation. A setting mapped to a macro shows the knob and its range. A modulated setting names what moves it. **More settings** counts the remaining controls. Open it to edit them. A control stays in its group as you adjust it, even after a render.
 
 Extra effects follow the instrument. Editing one in **Modules** marks its slider **Custom**. Use its reset button to replace those settings with the simple effect.
+
+**New synth** asks what the sound plays, how it sounds, what each note does and which effects it has. **Listen** plays the choices and leaves the open sound alone; **Create** opens them in Synth, with knobs for what was chosen. The questions and the patch they make are in `page/recipe.js`.
 
 Paste a preset or a patch into the JSON to open it in place of the current sound. The text around it, as in the answer of an AI chat, does not matter. If there are several sounds, the page checks each and lists them to hear and open; one that does not work shows why and leaves the current sound alone. **Prompt template** opens a form that writes the request for the chat and copies it.
 
@@ -38,7 +40,7 @@ The samples can differ from a native build in the last bits, as `sin`, `exp` and
 
 The presets come in the order of `src/presets.rs` of the engine, by kind. The effects of `page/shape.js` are nodes named `page_...` behind the `out` of the patch.
 
-## Examples
+## Example
 
 Below **Breathtaking space** are the sounds it is made of, each with a description and its waveform. Press Play: that starts rendering them, and a bar counts them. Choose a place on any waveform to move all of them together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
 
@@ -54,7 +56,7 @@ Each entry in `tracks` in `page/app.js` gives a name, a description, the length,
 | `#preset=acid` | The preset in Synth |
 | `#mine=...` | A sound saved in this browser |
 | `#patch=...` | The patch in Synth, encoded as compact JSON, deflated (raw), in base64url |
-| `#track` | Examples |
+| `#track` | Example |
 
 A browser does not send what follows the `#`, so the patch stays out of the server's logs.
 

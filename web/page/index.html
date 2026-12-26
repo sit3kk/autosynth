@@ -30,7 +30,7 @@
   <h1>autosynth</h1>
   <nav aria-label="Views">
     <a id="synth-link" href="#synth" aria-current="page">Synth</a>
-    <a id="example-link" href="#track">Examples</a>
+    <a id="example-link" href="#track">Example</a>
   </nav>
   <nav aria-label="Links"><a href="https://github.com/sit3kk/autosynth">GitHub</a><a href="https://autodeck.studio">autodeck.studio</a></nav>
 </header>
@@ -41,7 +41,7 @@
     <div class="row">
       <h2>Presets</h2>
       <button id="ask-top" type="button" aria-haspopup="dialog" disabled>Prompt template</button>
-      <button id="new" type="button" disabled>+ New synth</button>
+      <button id="new" type="button" aria-haspopup="dialog" disabled>+ New synth</button>
       <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open file</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
@@ -51,6 +51,23 @@
     <div id="presets" role="toolbar" aria-label="Presets of this kind"></div>
   </section>
   <div id="file-error" role="alert"></div>
+
+  <dialog id="create" aria-labelledby="create-title">
+    <div class="head">
+      <h2 id="create-title">New synth</h2>
+      <button id="close-create" type="button">Close</button>
+    </div>
+    <p class="hint">Choose the basics and listen. You can change everything later.</p>
+    <div id="questions"></div>
+    <label>Name
+      <input id="create-name" type="text" maxlength="80" autocomplete="off" placeholder="New synth">
+    </label>
+    <div class="row">
+      <button id="create-listen" type="button" aria-label="Listen to this synth">Listen</button>
+      <button id="create-open" class="solid" type="button">Create</button>
+      <span id="create-status" role="status"></span>
+    </div>
+  </dialog>
 
   <dialog id="agent" aria-labelledby="agent-title">
     <div class="head">
@@ -194,8 +211,8 @@
 </main>
 
 <main id="track" aria-labelledby="track-title" tabindex="-1" hidden>
-  <h2 id="track-title">Examples</h2>
-  <ul id="examples" aria-label="Examples"></ul>
+  <h2 id="track-title">Example</h2>
+  <ul id="examples" aria-label="Example"></ul>
   <p id="examples-error" role="alert"></p>
 </main>
 <footer><p>Made by <a href="https://autodeck.studio">autodeck.studio</a>, where your AI assistant mixes your own tracks.</p></footer>

@@ -3,7 +3,8 @@ import { resolveObjectURL } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { open, pack } from "../page/link.js";
-import { starter } from "../page/preset.js";
+import { effects, questions } from "../page/recipe.js";
+import { starter } from "./fixtures/starter.js";
 
 // Exercise the page's event handlers. The worker here accepts the starter
 // synth and refuses unfinished JSON. builder.mjs tests the real renderer.
@@ -429,7 +430,7 @@ test("track, shared patch and history entries follow the view without replacing 
     assert.equal(document.activeElement, get(id));
     assert.match(document.title, title);
   }
-  visible("track", "example-link", /Examples/);
+  visible("track", "example-link", /Example/);
   const shared = starter().patch;
   shared.instrument.name = "Shared sound";
   const hash = `#patch=${await pack(shared)}`;
@@ -445,7 +446,7 @@ test("track, shared patch and history entries follow the view without replacing 
   input("patch", "{unfinished");
   assert.equal(get("edited").hidden, false);
   await go("#track");
-  visible("track", "example-link", /Examples/);
+  visible("track", "example-link", /Example/);
   await go(hash, first); // Back to an older visit to Synth.
   visible("synth", "synth-link", /Synth/);
   assert.equal(location.hash, "#preset=pulse_bass");
@@ -456,7 +457,7 @@ test("track, shared patch and history entries follow the view without replacing 
   assert.deepEqual(prompts, []);
 });
 
-test("every replacement asks even after leaving the builder for Examples", async () => {
+test("every replacement asks even after leaving the builder for Example", async () => {
   const { get, input, prompts } = await page();
   input("description", "mine");
   location.hash = "#track";
@@ -467,7 +468,7 @@ test("every replacement asks even after leaving the builder for Examples", async
   assert.equal(prompts.length, 0);
   get("file").files = [{ text: () => JSON.stringify(starter().patch) }];
   for (const action of [get("previous").onclick, get("next").onclick, get("presets").children[1].onclick,
-    get("new").onclick, get("file").onchange]) {
+    get("create-open").onclick, get("file").onchange]) {
     prompts.length = 0;
     await action();
     assert.equal(prompts.length, 1);
@@ -475,7 +476,7 @@ test("every replacement asks even after leaving the builder for Examples", async
   }
 });
 
-test("a file finishing in Examples leaves the track address and focus alone", async () => {
+test("a file finishing in Example leaves the track address and focus alone", async () => {
   const { get, go, prompts } = await page();
   get("file").files = [{ text: () => JSON.stringify(bass.file) }];
   get("file").onchange();
@@ -672,13 +673,13 @@ async function render({ play }) {
   assert.equal(playing.size, 0);
 }
 
-test("Examples shows the sounds at once and renders nothing until Play, even after visiting Synth", async () => {
+test("Example shows the sounds at once and renders nothing until Play, even after visiting Synth", async () => {
   const { get, go } = await page();
   const before = renders;
   requests.length = 0;
   await go("#track");
   await settled();
-  assert.equal(document.title, "Examples · autosynth");
+  assert.equal(document.title, "Example · autosynth");
   assert.equal(get("examples").children.length, 1);
   const { play, title, about, time, progress, status, error, layers, seek } = example(get);
   assert.ok(about.textContent);
@@ -900,10 +901,10 @@ test("the arrows for the presets stand around Play, named for a screen reader", 
   assert.match(transport, /#i-previous[^]*#i-next/);
 });
 
-test("Examples keeps the track address, strict policy and narrow layout with full-width waveforms", async () => {
+test("Example keeps the track address, strict policy and narrow layout with full-width waveforms", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
-  assert.match(html, /href="#track">Examples<\/a>/);
-  assert.match(html, /<h2 id="track-title">Examples<\/h2>/);
+  assert.match(html, /href="#track">Example<\/a>/);
+  assert.match(html, /<h2 id="track-title">Example<\/h2>/);
   assert.doesNotMatch(html, /Written by an agent|How it went|track-status|track-time/);
   assert.match(html, /content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"/);
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
@@ -1107,7 +1108,7 @@ test("the keyboard dialog starts folded and fits the narrow layout at 375 px", a
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /<textarea id="prompt"[^>]+readonly/);
-  assert.match(css, /#agent \{[^}]*width: min\(42rem, 95vw\)[^}]*overflow-wrap: anywhere/);
+  assert.match(css, /\ndialog \{[^}]*width: min\(42rem, 95vw\)[^}]*overflow-wrap: anywhere/);
   const narrow = css.split("@media (max-width: 40rem)")[1];
   assert.match(narrow, /#wish \{ grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(narrow, /#browser h2 \{ width: 100%/);
@@ -1145,7 +1146,7 @@ function examplePatch(id) {
 
 test("patch download protects an unsaved description on Next and reload", async () => {
   const { get, input, store, warned, prompts } = await page();
-  await get("new").onclick();
+  await get("create-open").onclick();
   input("description", "mine");
   get("save").click();
   get("next").click();
@@ -1344,7 +1345,7 @@ test("transposition survives unrelated JSON edits and resets for new notes", asy
 
 test("all downloads use the name at click time", async () => {
   const { get, input } = await page();
-  await get("new").onclick();
+  await get("create-open").onclick();
   input("instrument-name", "Mine");
   for (const [id, file] of [["export", "mine.json"], ["wav", "mine.wav"], ["save", "mine.patch.json"]]) {
     assert.equal(get(id).disabled, false);
@@ -1392,10 +1393,61 @@ test("Play sits beside the waveform and both stay in reach with the name, status
   assert.equal(get("status").textContent, "Error");
 });
 
+test("New synth asks first, plays the choices without touching the editor, and Create opens them", async () => {
+  const { get, prompts } = await page();
+  const inputs = () => get("questions").querySelectorAll("input");
+  const choose = (name, value) => {
+    const input = inputs().find((el) => el.name === name && el.value === value);
+    input.checked = true;
+    input.onchange();
+  };
+  assert.deepEqual(inputs().filter((el) => el.checked).map((el) => el.value), questions.map((q) => q.options[0][0]));
+  assert.equal(inputs().filter((el) => el.type === "checkbox").length, effects.length);
+  const before = get("patch").value;
+  get("play").click();
+  get("new").click();
+  assert.ok(get("create").open);
+  assert.equal(get("patch").value, before);
+
+  choose("plays", "chords");
+  assert.equal(get("create-listen").textContent, undefined); // A choice alone is silent.
+  await get("create-listen").onclick();
+  assert.equal(playing.size, 1); // The dialog has stopped the editor.
+  assert.equal(get("create-listen").textContent, "Stop");
+  const [first] = playing;
+  choose("space", "on");
+  await settled();
+  assert.equal(playing.size, 1);
+  assert.ok(!playing.has(first)); // What plays follows the choices.
+  assert.equal(get("patch").value, before);
+  get("close-create").click();
+  assert.equal(playing.size, 0);
+  assert.equal(get("patch").value, before);
+
+  get("new").click();
+  get("create-name").value = " Fog ";
+  await get("create-open").onclick();
+  assert.equal(get("create").open, false);
+  assert.equal(playing.size, 1);
+  assert.equal(get("instrument-name").value, "Fog");
+  assert.equal(get("create-name").value, ""); // The next one is not called the same.
+  const { instrument } = JSON.parse(get("patch").value);
+  assert.deepEqual(instrument.shared_nodes.map((n) => n.id), ["space", "limit"]);
+  assert.equal(instrument.voice, undefined); // Chords need more than one voice.
+  assert.ok(instrument.macros.some((m) => m.name === "Space"));
+  assert.deepEqual(prompts, []);
+  get("play").click();
+});
+
+test("the arrow of a select is drawn inside its outline", async () => {
+  const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
+  assert.match(css, /#builder select, #wish select \{\s*appearance: none;\s*padding-right: 2\.25rem;[^}]*right 0\.75rem center/);
+});
+
 test("New synth offers a shortcut to edit connections and notes until another preset opens", async () => {
   const { get } = await page();
   assert.ok(get("intro").hidden);
-  await get("new").onclick();
+  await get("create-open").onclick();
   assert.equal(playing.size, 1); // Heard at once, like a preset.
   get("play").click();
   assert.equal(document.activeElement, get("play"));

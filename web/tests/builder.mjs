@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fields, prompt } from "../page/prompt.js";
 import { open, pack } from "../page/link.js";
-import { presetFile, starter, unpack } from "../page/preset.js";
+import { presetFile, unpack } from "../page/preset.js";
+import { starter } from "./fixtures/starter.js";
 
 const wasm = await readFile(new URL("../dist/autosynth.wasm", import.meta.url));
 const { instance } = await WebAssembly.instantiate(wasm);

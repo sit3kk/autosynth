@@ -1,7 +1,8 @@
 import { agent } from "./agent.js";
 import { builder, targetName } from "./builder.js";
+import { creator } from "./create.js";
 import { edits, matches } from "./draft.js";
-import { presetFile, starter, unpack } from "./preset.js";
+import { presetFile, unpack } from "./preset.js";
 import { MOST_TEXT, Replaced, modules, presets, render, save, showIssues } from "./engine.js";
 import { open, pack } from "./link.js";
 import { Player } from "./player.js";
@@ -653,14 +654,15 @@ function formattedPatch(source) {
   return formatted;
 }
 
-async function start(file) {
+/** Opens a file, or a sound that New synth made. */
+async function start(file, made) {
   const before = current();
   const unchanged = () => matches(current(), before);
   if (!leave()) return;
   $("file-error").textContent = "";
   try {
     if (file?.size > MOST_TEXT) throw new Error("Choose a JSON file up to 1 MiB.");
-    const source = file ? unpack(await file.text()) : starter();
+    const source = made ?? unpack(await file.text());
     const formatted = formattedPatch(source);
     if (!unchanged()) return;
     busy(true);
@@ -676,9 +678,9 @@ async function start(file) {
       showIssues($("file-error"), "Could not open this file", result.issues);
       return;
     }
-    if (!file) wanted = true; // It is heard at once, like a preset.
+    if (made) wanted = true; // It is heard at once, like a preset.
     await local(source, result);
-    $("intro").hidden = Boolean(file);
+    $("intro").hidden = !made;
     if ($("synth").hidden) return;
     $("save-bar").scrollIntoView({ block: "nearest" });
     $("play").focus({ preventScroll: true });
@@ -690,10 +692,10 @@ async function start(file) {
   }
 }
 
-$("new").onclick = () => {
+creator((made) => {
   player.wake();
-  return start();
-};
+  return start(undefined, made);
+});
 $("edit-notes").onclick = () => {
   $("patch").focus();
 };
@@ -913,7 +915,7 @@ function view() {
   const other = example ? $("synth-link") : $("example-link");
   active.setAttribute("aria-current", "page");
   other.removeAttribute("aria-current");
-  document.title = `${example ? "Examples" : "Synth"} · autosynth`;
+  document.title = `${example ? "Example" : "Synth"} · autosynth`;
   if (example) pause();
   else exampleList?.pause();
   $("synth").hidden = example;

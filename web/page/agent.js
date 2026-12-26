@@ -1,5 +1,5 @@
 import { MOST_TEXT, requests, Replaced } from "./engine.js";
-import { Player } from "./player.js";
+import { listener } from "./listen.js";
 import { presetFile, unpack } from "./preset.js";
 import { fields, prompt } from "./prompt.js";
 
@@ -140,44 +140,7 @@ export function agent(presets, catalog, current, formattedPatch, start) {
     panel.close();
   };
 
-  // Hears a result without replacing the sound in the editor.
-  const sounds = requests();
-  const player = new Player();
-  let heard; // {button, name}
-  function hush() {
-    if (!heard) return;
-    const { button, name } = heard;
-    heard = undefined;
-    sounds.stop();
-    player.stop();
-    button.textContent = "Listen";
-    button.setAttribute("aria-label", "Listen to " + name);
-  }
-  player.onend = player.onbreak = hush;
-  addEventListener("sounds", (e) => e.detail !== "agent" && hush());
-  addEventListener("hashchange", hush); // To the other view.
-
-  async function listen(button, name, text, status) {
-    const again = heard?.button === button;
-    hush();
-    status.textContent = "";
-    if (again) return;
-    const mine = (heard = { button, name });
-    dispatchEvent(new CustomEvent("sounds", { detail: "agent" }));
-    player.wake();
-    button.textContent = "Rendering…";
-    button.setAttribute("aria-label", "Stop " + name);
-    try {
-      const sound = await sounds.ask("render", encoder.encode(text));
-      if (heard !== mine) return;
-      player.play(Player.buffer(sound));
-      button.textContent = "Stop";
-    } catch (e) {
-      if (heard !== mine) return;
-      hush();
-      status.textContent = e.message;
-    }
-  }
+  const { listen, hush } = listener("agent");
 
   // Check in order, without keeping the audio buffers for every version.
   const checks = requests();
