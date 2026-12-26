@@ -95,8 +95,9 @@ taskset -c 4 target/release/examples/live --measure 5 > live.csv
 `--measure` plays 1125 consecutive blocks of 128 frames at 48 kHz per
 run, long enough to cross the boundaries of large convolution stages. The
 argument is an odd number of runs, by default one. Each run starts fresh.
-The [recorded results for every preset](live.csv) and the table below are
-from earlier runs of 375 blocks on one logical CPU. A block has 2666.67 µs.
+The [recorded results](live.csv) and the tables below are from earlier
+runs of 375 blocks on one logical CPU, with 111 presets and before the work
+on older input was spread across blocks. A block has 2666.67 µs.
 Preparation is outside the measurement. The first block includes all
 note starts. The one-key run holds MIDI 48, the eight-key run holds
 48, 52, 55, 59, 62, 65, 69 and 72. All velocities are 0.8. Both runs
@@ -218,8 +219,8 @@ done
 Retrigger C3 every 16384 internal samples. Take the median CPU time
 of the 24 calls marked `boundary=true`. For long responses these used to
 include a 32768-point FFT. With the live partition limit of 2048 samples
-the largest FFT has 4096 points. For the old partition sizes pass `false`
-in place of `s.live` to `Convolver::partition` in `room.rs` and rebuild.
+the largest FFT has 4096 points. For the old partition sizes use
+`Convolver::new` in place of `Convolver::live` in `room.rs` and rebuild.
 
 | Preset | Former boundary (µs) | Same calls now (µs) |
 |---|---:|---:|
