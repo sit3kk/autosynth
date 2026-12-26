@@ -575,11 +575,10 @@ function formattedPatch(source) {
   return formatted;
 }
 
-async function start(file, panel) {
+async function start(file, pasted) {
   const before = current();
   const unchanged = () => matches(current(), before);
   if (!leave()) return;
-  panel?.close();
   $("file-error").textContent = "";
   try {
     if (file?.size > MOST_TEXT) throw new Error("Choose a JSON file up to 1 MiB.");
@@ -601,7 +600,8 @@ async function start(file, panel) {
     }
     await local(source, result);
     $("intro").hidden = Boolean(file);
-    if (panel || $("synth").hidden) return;
+    if ($("synth").hidden) return;
+    if (pasted) return $("play").focus({ preventScroll: true });
     $("identity").open = true;
     $("instrument-name").focus();
     $("instrument-name").select();

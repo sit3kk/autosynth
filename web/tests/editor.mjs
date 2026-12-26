@@ -1012,7 +1012,7 @@ function clipboard(t) {
   return clipboard;
 }
 
-test("Ask an agent copies plain text, the optional wishes and the live sound, then restores focus", async (t) => {
+test("Make a prompt copies plain text and the live sound, then closes and points to the box for the answer", async (t) => {
   const { get, input } = await page();
   const clip = clipboard(t);
   const markup = '</textarea><img src=x onerror="bad()">';
@@ -1036,13 +1036,15 @@ test("Ask an agent copies plain text, the optional wishes and the live sound, th
   get("wish").oninput();
   await get("copy-prompt").onclick();
   assert.equal(clip.text, get("prompt").value);
-  assert.match(get("prompt-status").textContent, /^Copied\. Paste it into/);
-  assert.equal(get("paste").hidden, false);
+  assert.equal(get("agent").open, false);
+  assert.match(get("checking").textContent, /^Prompt copied\./);
   assert.equal(document.activeElement, get("answer"));
   assert.match(clip.text, /^Role: bass$/m);
   assert.ok(clip.text.includes(JSON.stringify(bass.file)));
   for (const value of Object.values(fields)) assert.ok(clip.text.includes(": " + value + "\n"));
   assert.equal(get("prompt").children.length, 0);
+  await get("ask").onclick();
+  assert.equal(get("description-wish").value, markup);
   get("start-current").checked = true;
   get("wish").oninput();
   await get("copy-prompt").onclick();
@@ -1053,7 +1055,9 @@ test("Ask an agent copies plain text, the optional wishes and the live sound, th
   assert.deepEqual(example.notes, patch.performance.notes);
   assert.deepEqual(requests, ["format.md"]);
   clip.writeText = () => { throw new Error("blocked"); };
+  await get("ask").onclick();
   await get("copy-prompt").onclick();
+  assert.ok(get("agent").open);
   assert.ok(get("preview").open);
   assert.equal(document.activeElement, get("prompt"));
   get("close-agent").click();
@@ -1070,7 +1074,6 @@ test("three files with prose are checked independently, named safely and opened 
   for (const accept of [false, true]) {
     const { get, input, prompts, warned } = await page({ accept });
     input("description", "unsaved");
-    await get("ask").onclick();
     const names = ["<img src=x>", "Two", "Three"];
     const files = names.map((name) => {
       const { instrument, performance } = starter().patch;
@@ -1083,17 +1086,17 @@ test("three files with prose are checked independently, named safely and opened 
     assert.deepEqual(rows.map((r) => r.children[0].textContent), names);
     assert.deepEqual(rows.map((r) => r.children.slice(1, 3).map((b) => b.textContent)), names.map(() => ["Listen", "Open"]));
     assert.equal(get("checking").textContent, "3 of 3 sounds work.");
-    assert.ok(get("checking").scrolled);
+    assert.ok(get("results").scrolled);
     assert.deepEqual(prompts, []);
     assert.ok(warned());
     await rows[1].children[2].onclick();
     assert.deepEqual(prompts, ["Discard changes to this instrument?"]);
     assert.equal(warned(), !accept);
-    assert.equal(get("agent").open, !accept);
     assert.equal(get("description").value, accept ? "from chat" : "unsaved");
     if (accept) {
       assert.equal(get("name").textContent, "Two");
-      assert.equal(document.activeElement, get("ask"));
+      assert.equal(document.activeElement, get("play"));
+      assert.equal(get("results").children.length, 3);
     }
   }
 });
@@ -1102,10 +1105,6 @@ test("Listen plays one pasted sound at a time and leaves the editor alone", asyn
   const { get, input } = await page();
   const before = get("patch").value;
   get("play").click();
-  await get("ask").onclick();
-  get("have-answer").click();
-  assert.equal(get("paste").hidden, false);
-  assert.equal(document.activeElement, get("answer"));
   const text = JSON.stringify(starter().patch);
   input("answer", fence(text) + "\n" + fence(text));
   await settled();
@@ -1133,7 +1132,10 @@ test("Listen plays one pasted sound at a time and leaves the editor alone", asyn
   await pending;
   assert.equal(playing.size, 0);
   await a.onclick();
-  get("close-agent").click();
+  get("play").click();
+  assert.deepEqual(texts(), ["Listen", "Listen"]);
+  assert.equal(playing.size, 1);
+  get("play").click();
   assert.equal(playing.size, 0);
   assert.equal(get("patch").value, before);
 });
@@ -1141,7 +1143,6 @@ test("Listen plays one pasted sound at a time and leaves the editor alone", asyn
 test("syntax and engine errors stay beside their file and copy back with the path and reason", async (t) => {
   const clip = clipboard(t);
   const { get, input } = await page();
-  await get("ask").onclick();
   const wrong = starter().patch;
   wrong.instrument.voice_nodes[0].params.wave = "<script>bad()</script>";
   const valid = JSON.stringify(starter().patch);
@@ -1167,7 +1168,6 @@ test("syntax and engine errors stay beside their file and copy back with the pat
 
 test("pasted JSON observes Open file limits on raw UTF-8 bytes, depth and formatted size", async () => {
   const { get, input } = await page();
-  await get("ask").onclick();
   input("answer", "音".repeat(350000));
   assert.match(get("checking").textContent, /1 MiB/);
   assert.equal(get("results").children.length, 0);
@@ -1182,11 +1182,11 @@ test("pasted JSON observes Open file limits on raw UTF-8 bytes, depth and format
 test("the keyboard dialog starts folded and fits the narrow layout at 375 px", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
-  assert.match(html, /id="import".*Open file<\/button>\s*<button id="ask".*aria-haspopup="dialog".*>Ask an agent<\/button>/);
+  assert.match(html, /id="import".*Open file<\/button>/);
+  assert.match(html, /<section id="paste"[\s\S]*id="ask".*aria-haspopup="dialog".*>Make a prompt<\/button>[\s\S]*id="answer"[\s\S]*<dialog id="agent"/);
   assert.match(html, /<dialog id="agent" aria-labelledby="agent-title">/);
   assert.match(html, /<textarea id="description-wish"[^>]* autofocus>/);
   assert.match(html, /<details id="preview">\s*<summary>See the prompt<\/summary>/);
-  assert.match(html, /<section id="paste"[^>]* hidden>/);
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /<textarea id="prompt"[^>]+readonly/);
@@ -1200,7 +1200,6 @@ test("the keyboard dialog starts folded and fits the narrow layout at 375 px", a
 
 test("only JSON files become results even with other fenced prose and an unfinished block", async () => {
   const { get, input } = await page();
-  await get("ask").onclick();
   const valid = JSON.stringify(starter().patch);
   input("answer", "```text\nDesign notes\n```\n```JSON\n{\n" + fence(valid) + "\n```\n" + valid + "\n```");
   await settled();

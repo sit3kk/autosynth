@@ -55,52 +55,51 @@
       <h2>Presets</h2>
       <button id="new" type="button" disabled>+ New synth</button>
       <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open file</button>
-      <button id="ask" type="button" aria-haspopup="dialog" disabled>Ask an agent</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
     <div id="groups" role="group" aria-label="Kinds"></div>
     <div id="presets" role="group" aria-label="Presets of this kind"></div>
   </section>
+  <section id="paste" aria-labelledby="paste-title">
+    <div class="row">
+      <h2 id="paste-title">Paste a sound from an AI chat</h2>
+      <button id="ask" class="solid" type="button" aria-haspopup="dialog" disabled>Make a prompt</button>
+    </div>
+    <p id="paste-help" class="hint">Make a prompt, send it to ChatGPT, Claude or any other chat, then paste its whole answer here.</p>
+    <textarea id="answer" aria-labelledby="paste-title" aria-describedby="paste-help" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste the answer or JSON here"></textarea>
+    <p id="checking" role="status"></p>
+    <ol id="results" aria-label="Sounds in the answer"></ol>
+  </section>
   <div id="file-error" role="alert"></div>
 
   <dialog id="agent" aria-labelledby="agent-title">
     <div class="head">
-      <h2 id="agent-title">Ask an agent</h2>
+      <h2 id="agent-title">Make a prompt</h2>
       <button id="close-agent" type="button">Close</button>
     </div>
-    <p class="hint">Any AI chat can write a sound for this synth. This page sends nothing.</p>
-    <section aria-labelledby="describe-title">
-      <h3 id="describe-title">1. Describe it</h3>
-      <div id="wish">
-        <label for="description-wish">What should it sound like?</label>
-        <textarea id="description-wish" maxlength="600" placeholder="A dark pad that opens slowly, like fog over water" autofocus></textarea>
-        <fieldset id="role" class="chips"><legend>Role</legend></fieldset>
-        <fieldset class="chips">
-          <legend>Start from</legend>
-          <label><input type="radio" name="start" checked>A new sound</label>
-          <label><input id="start-current" type="radio" name="start">The sound I have open</label>
-        </fieldset>
-        <details>
-          <summary>Tempo, key and more</summary>
-          <div id="more"></div>
-        </details>
-      </div>
-      <div class="row">
-        <button id="copy-prompt" class="solid" type="button" disabled>Copy prompt</button>
-        <button id="have-answer" type="button">I have an answer</button>
-      </div>
-      <p id="prompt-status" role="status"></p>
-      <details id="preview">
-        <summary>See the prompt</summary>
-        <textarea id="prompt" aria-label="Prompt" readonly spellcheck="false"></textarea>
+    <p class="hint">Describe a sound and copy the prompt into any AI chat. This page sends nothing.</p>
+    <div id="wish">
+      <label for="description-wish">What should it sound like?</label>
+      <textarea id="description-wish" maxlength="600" placeholder="A dark pad that opens slowly, like fog over water" autofocus></textarea>
+      <fieldset id="role" class="chips"><legend>Role</legend></fieldset>
+      <fieldset class="chips">
+        <legend>Start from</legend>
+        <label><input type="radio" name="start" checked>A new sound</label>
+        <label><input id="start-current" type="radio" name="start">The sound I have open</label>
+      </fieldset>
+      <details>
+        <summary>Tempo, key and more</summary>
+        <div id="more"></div>
       </details>
-    </section>
-    <section id="paste" aria-labelledby="paste-title" hidden>
-      <h3 id="paste-title">2. Paste the answer</h3>
-      <textarea id="answer" aria-labelledby="paste-title" spellcheck="false" autocomplete="off" placeholder="The whole reply, with everything in it"></textarea>
-      <p id="checking" role="status"></p>
-      <ol id="results" aria-label="Sounds in the answer"></ol>
-    </section>
+    </div>
+    <div class="row">
+      <button id="copy-prompt" class="solid" type="button" disabled>Copy prompt</button>
+    </div>
+    <p id="prompt-status" role="status"></p>
+    <details id="preview">
+      <summary>See the prompt</summary>
+      <textarea id="prompt" aria-label="Prompt" readonly spellcheck="false"></textarea>
+    </details>
   </dialog>
 
   <section id="top" aria-label="Listen">

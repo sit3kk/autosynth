@@ -202,10 +202,8 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
   overflow-wrap: anywhere;
 }
 #agent::backdrop { background: #000a; }
-#agent section { margin-top: 1.25rem; }
-#agent h3 { margin: 0 0 0.75rem; font-size: 1.125rem; }
+#wish { margin-top: 1.25rem; }
 #agent textarea { margin-top: 0.25rem; }
-#checking { scroll-margin-top: 1rem; }
 #description-wish { height: 5rem; font: inherit; }
 #more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem; padding-bottom: 1rem; }
 #more label { font-size: 0.875rem; }
@@ -219,7 +217,10 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .chips label:has(:focus-visible) { outline: 2px solid #62d9e6; outline-offset: 2px; }
 #agent details { margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
 #agent #prompt { height: 14rem; margin-bottom: 1rem; }
-#answer { height: 6rem; }
+#paste { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+#paste h2 { margin-right: auto; }
+#answer { height: 5.5rem; margin-top: 0.5rem; }
+#checking:empty { display: none; }
 #checking, #prompt-status, #results span { font-size: 0.875rem; color: var(--soft); }
 #results { padding: 0; list-style: none; margin: 0; }
 #results li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; border-top: 1px solid var(--line); margin-top: 0.75rem; padding-top: 0.75rem; }

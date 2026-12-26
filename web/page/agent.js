@@ -31,13 +31,12 @@ function blocks(text) {
   return files.length ? files : [text];
 }
 
-async function copy(text, status, copied, fallback) {
+async function copyError(text, status) {
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = copied;
+    status.textContent = "Copied. Paste it into the same chat.";
   } catch {
-    status.textContent = "Select the text and copy it manually.";
-    fallback?.();
+    status.textContent = "Could not copy. Select the message and copy it manually.";
   }
 }
 
@@ -62,7 +61,7 @@ function result(name, error, listen, open) {
     const message = document.createElement("p");
     message.textContent = error;
     const text = `Please correct ${name} and return the complete JSON file. autosynth reported:\n${error}`;
-    row.append(message, button("Copy the error for the agent", "", () => copy(text, status, "Copied. Paste it into the same chat.")), status);
+    row.append(message, button("Copy the error for the agent", "", () => copyError(text, status)), status);
   } else {
     const hear = button("Listen", "Listen to " + name, () => listen(hear, name, status));
     row.append(hear, button("Open", "Open " + name, open), status);
@@ -122,21 +121,19 @@ export function agent(presets, catalog, current, formattedPatch, start) {
 
   $("wish").oninput = refresh;
   const answer = $("answer");
-  const toAnswer = () => {
-    $("paste").hidden = false;
-    answer.focus();
-  };
-  $("have-answer").onclick = toAnswer;
+  let copied = false;
   copying.onclick = async () => {
-    let selected = false;
-    await copy(preview.value, status, "Copied. Paste it into ChatGPT, Claude or any other chat, then paste the whole answer below.", () => {
-      selected = true;
-      $("paste").hidden = false;
+    try {
+      await navigator.clipboard.writeText(preview.value);
+    } catch {
+      status.textContent = "Select the text and copy it manually.";
       $("preview").open = true;
       preview.focus();
       preview.select();
-    });
-    if (!selected) toAnswer();
+      return;
+    }
+    copied = true;
+    panel.close();
   };
 
   // Hears a result without replacing the sound in the editor.
@@ -154,6 +151,7 @@ export function agent(presets, catalog, current, formattedPatch, start) {
   }
   player.onend = player.onbreak = hush;
   addEventListener("sounds", (e) => e.detail !== "agent" && hush());
+  addEventListener("hashchange", hush); // To the other view.
 
   async function listen(button, name, text, status) {
     const again = heard?.button === button;
@@ -214,17 +212,21 @@ export function agent(presets, catalog, current, formattedPatch, start) {
       }
       if (version !== revision) return;
       if (!error) right++;
-      result(name, error, (button, name, status) => listen(button, name, patch, status), () => start(new Blob([json]), panel));
+      result(name, error, (button, name, status) => listen(button, name, patch, status), () => start(new Blob([json]), true));
     }
     checks.stop();
     checking.textContent = `${right} of ${files.length} ${files.length === 1 ? "sound works" : "sounds work"}.`;
-    checking.scrollIntoView({ block: "start" });
+    $("results").scrollIntoView({ block: "nearest" });
   };
 
   $("close-agent").onclick = () => panel.close();
   panel.onclose = () => {
-    hush();
-    $("ask").focus();
+    if (!copied) return $("ask").focus();
+    copied = false;
+    if (!answer.value) checking.textContent = "Prompt copied. Send it to your chat, then paste the whole answer here.";
+    else checking.textContent = "Prompt copied. The new answer can replace the old one here.";
+    answer.focus();
+    answer.select();
   };
   $("ask").disabled = false;
   $("ask").onclick = async () => {
