@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { fields, prompt } from "../page/prompt.js";
 import { open, pack } from "../page/link.js";
 import { presetFile, starter, unpack } from "../page/preset.js";
 
@@ -55,4 +56,101 @@ test("every example layer survives a shared link and renders in Synth", async ()
     assert.deepEqual(linked, patch);
     assert.ok(render(linked).length > 58);
   }
+});
+
+const format = await readFile(new URL("../dist/format.md", import.meta.url), "utf8");
+engine.list_modules();
+const catalog = new Map(answer().map((m) => [m.type, m]));
+engine.list_presets();
+const presets = answer().map(({ id, kind, file }) => ({ id, kind, file, ...unpack(JSON.stringify(file)) }));
+
+function checkPrompt(text) {
+  assert.ok(Buffer.byteLength(text) < 40000);
+  const file = JSON.parse(text.match(/^```json\n(.*)\n```/m)[1]);
+  const { voice_nodes, shared_nodes = [] } = file.instrument;
+  const listed = new Set();
+  for (const section of text.split("# Catalog\n")[1].split("# Format\n")[0].trim().split("\n\n").slice(1)) {
+    const [head, ports, ...params] = section.split("\n");
+    const type = head.split(" ")[0];
+    const m = catalog.get(type);
+    assert.ok(m, type);
+    assert.ok(!listed.has(type));
+    listed.add(type);
+    assert.ok(head.includes(`[${m.scope}]`));
+    for (const i of m.inputs) assert.ok(ports.includes(i.id + " " + i.signal + (i.required ? " required" : "")));
+    assert.deepEqual(params.map((p) => p.trim().split(":")[0]), m.params.map((p) => p.id));
+    for (const [i, p] of m.params.entries()) {
+      const line = params[i];
+      assert.ok(line.includes(`default ${JSON.stringify(p.default)}; ${p.moves}`));
+      if (p.min !== undefined) assert.ok(line.includes(`${p.min}..${p.max}`));
+      for (const option of p.options ?? []) assert.ok(line.includes(JSON.stringify(option)));
+      if (Array.isArray(p.default)) assert.ok(line.includes(JSON.stringify(p[p.id])));
+    }
+  }
+  for (const n of [...voice_nodes, ...shared_nodes]) assert.ok(listed.has(n.type), n.type);
+  assert.ok(listed.has("limiter") && !listed.has("sampler"));
+  assert.match(text, /## instrument[\s\S]*## performance/);
+  assert.doesNotMatch(text, /https?:|autosynth modules|## Samples|## Locks/);
+  return file;
+}
+
+test("every role gives a playable preset, its real catalog and the engine's format within 40 kB", async () => {
+  assert.equal(format, await readFile(new URL("../../docs/format.md", import.meta.url), "utf8"));
+  const wish = Object.fromEntries(Object.keys(fields).map((id) => [id, "音".repeat(160)]));
+  for (const role of new Set(presets.map((p) => p.kind))) {
+    const text = prompt({ ...wish, role }, null, presets, catalog, format);
+    const file = checkPrompt(text);
+    const original = presets.find((p) => p.kind === role && p.file.instrument.name === file.instrument.name);
+    assert.deepEqual(file, original.file);
+    assert.ok(render(original.patch).length > 58);
+  }
+});
+
+test("current sounds keep even unusual modules and never get silently truncated", () => {
+  for (const { id, about, patch } of presets) {
+    const file = presetFile(patch, about);
+    const make = () => prompt({
+      role: "bass", character: "gentle but clear", similar: "a plucked string",
+      change: "open the filter over two bars", context: "132 BPM, F minor, F1–F2",
+      avoid: "reverb", knobs: "Brightness, Grit, Decay, Movement",
+    }, file, presets, catalog, format);
+    if (Buffer.byteLength(JSON.stringify(file)) >= 40000) assert.throws(make, /40 kB/);
+    else assert.deepEqual(checkPrompt(make()), file, id);
+  }
+});
+
+test("the prompt gives the file shape, level controls in signal order and omits blank wishes", () => {
+  const text = prompt({ role: "bass", character: "  ", avoid: "\t" }, null, presets, catalog, format);
+  assert.match(text, /Role: bass/);
+  assert.doesNotMatch(text, /^(Character|Avoid|Knob names):/m);
+  assert.match(text, /3 clearly different.*complete file.*```json/);
+  assert.match(text, /"about".*"instrument".*"example"/);
+  assert.match(text, /amp.params.level_db[\s\S]*limiter last[\s\S]*ceiling_db at -4[\s\S]*params.gain_db[\s\S]*example.gain_db at 0/);
+  assert.match(text, /unverified/);
+  assert.match(text, /Choose any details I left out and say/);
+});
+
+test("the limiter example lifts a quiet input before limiting and example.gain_db follows it", () => {
+  const text = prompt({}, null, presets, catalog, format);
+  const limiter = JSON.parse(text.match(/^\{"id":"lim","type":"limiter".*\}$/m)[0]);
+  const { patch } = starter();
+  const { instrument, performance } = patch;
+  instrument.shared_nodes = [limiter];
+  instrument.out = limiter.id;
+  const amp = instrument.voice_nodes.find((n) => n.type === "amp");
+  function measure(level, gain, output = 0) {
+    amp.params.level_db = level;
+    limiter.params.gain_db = gain;
+    performance.gain_db = output;
+    render(patch);
+    return answer();
+  }
+  const boost = limiter.params.gain_db;
+  const quiet = measure(-18, 0);
+  const raised = measure(-18, boost);
+  assert.ok(boost > 0 && Math.abs(raised.loudness_lufs - quiet.loudness_lufs - boost) < 0.1);
+  const limited = measure(-9, 24);
+  const lowered = measure(-9, 24, -6);
+  assert.ok(Math.abs(limited.peak_dbfs - limiter.params.ceiling_db) < 0.5);
+  assert.ok(Math.abs(limited.peak_dbfs - lowered.peak_dbfs - 6) < 0.1);
 });

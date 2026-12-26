@@ -14,6 +14,7 @@ engine.list_modules();
 const modules = answer();
 engine.list_presets();
 const bass = answer().find((p) => p.id === "pulse_bass");
+const format = await readFile(new URL("../dist/format.md", import.meta.url), "utf8");
 const track = ["one", "two"].map((id) => ({
   id, name: id, gain_db: 0, patch: { instrument: starter().patch.instrument, performance: { beats: 4, bpm: 120, notes: [{ bar: 0, beat: 0 }] } },
 }));
@@ -21,10 +22,11 @@ let renders = 0;
 const requests = [];
 globalThis.fetch = async (url) => {
   requests.push(url);
+  if (url === "format.md") return { ok: true, text: () => format };
   return { ok: true, arrayBuffer: () => wasm, json: () => track };
 };
 globalThis.Worker = class {
-  postMessage({ call, input }) {
+  postMessage({ call, input, checkOnly }) {
     let answer;
     if (call === "list_presets") {
       const { patch: { instrument, performance: example } } = starter();
@@ -32,6 +34,11 @@ globalThis.Worker = class {
       answer.push(bass);
     } else if (call === "list_modules") {
       answer = modules;
+    } else if (checkOnly) {
+      const at = engine.input(input.length);
+      new Uint8Array(engine.memory.buffer, at, input.length).set(input);
+      engine.render();
+      answer = JSON.parse(Buffer.from(engine.memory.buffer, engine.text(), engine.text_len()));
     } else {
       try {
         renders++;
@@ -107,6 +114,8 @@ function element(tag) {
     focus() { document.activeElement = this; },
     scrollIntoView() { this.scrolled = true; },
     select() {},
+    showModal() { this.open = true; },
+    close() { this.open = false; this.onclose(); },
   };
 }
 
@@ -124,7 +133,10 @@ let visit = 0;
 async function page({ hash = "#preset=acid", store = storage(), accept = false } = {}) {
   const fields = new Map();
   const get = (id) => {
-    if (!fields.has(id)) fields.set(id, element());
+    if (!fields.has(id)) {
+      const field = fields.get("wish")?.querySelectorAll("input,select").find((el) => el.id === id);
+      fields.set(id, field ?? element());
+    }
     return fields.get(id);
   };
   const events = new EventTarget();
@@ -865,4 +877,157 @@ test("Examples keeps the track address, strict policy and narrow layout with ful
   assert.match(narrow, /\.layer \.wave \{[^}]*grid-column: 1 \/ -1/);
   assert.match(css, /\.layer \.wave \{[^}]*height: 2\.5rem/);
   assert.match(css, /button, \.loop \{[^}]*min-height: 2\.5rem/);
+});
+
+function clipboard(t) {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const clipboard = { writeText: async (text) => { clipboard.text = text; } };
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard } });
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, "navigator", prior);
+    else delete globalThis.navigator;
+  });
+  return clipboard;
+}
+
+test("Ask an agent copies plain text, the optional wishes and the live sound, then restores focus", async (t) => {
+  const { get, input } = await page();
+  const clip = clipboard(t);
+  const markup = '</textarea><img src=x onerror="bad()">';
+  input("instrument-name", "Edited synth");
+  input("description", "my sound");
+  const patch = JSON.parse(get("patch").value);
+  patch.performance.macros = { Brightness: 0.23 };
+  input("patch", JSON.stringify(patch));
+  requests.length = 0;
+  await get("ask").onclick();
+  assert.ok(get("agent").open);
+  assert.ok(!get("preview").open);
+  assert.deepEqual(get("role").children.map((o) => o.value), ["", "synth", "bass"]);
+  assert.doesNotMatch(get("prompt").value, /^Role:|^Character:|Edited synth/m);
+  const fields = { role: "bass", character: markup, similar: "bells", change: "gets darker",
+    context: "110 BPM, F minor, F1–F2", avoid: "echoes", knobs: "Glow, Rust" };
+  for (const [k, v] of Object.entries(fields)) input(k, v);
+  get("wish").oninput();
+  await get("copy-prompt").onclick();
+  assert.equal(clip.text, get("prompt").value);
+  assert.ok(clip.text.includes(JSON.stringify(bass.file)));
+  for (const value of Object.values(fields)) assert.ok(clip.text.includes(": " + value + "\n"));
+  assert.equal(get("prompt").children.length, 0);
+  get("starting-point").value = "current";
+  get("wish").oninput();
+  await get("copy-prompt").onclick();
+  const { about, instrument, example } = JSON.parse(clip.text.match(/^```json\n(.*)/m)[1]);
+  assert.equal(about, "my sound");
+  assert.equal(instrument.name, "Edited synth");
+  assert.equal(instrument.macros[0].default, 0.23);
+  assert.deepEqual(example.notes, patch.performance.notes);
+  assert.deepEqual(requests, ["format.md"]);
+  clip.writeText = () => { throw new Error("blocked"); };
+  await get("copy-prompt").onclick();
+  assert.ok(get("preview").open);
+  assert.equal(document.activeElement, get("prompt"));
+  get("close-agent").click();
+  assert.equal(document.activeElement, get("ask"));
+  input("patch", "{");
+  await get("ask").onclick();
+  assert.ok(get("copy-prompt").disabled);
+  assert.equal(get("prompt").value, "");
+});
+
+const fence = (text) => "```json\n" + text + "\n```";
+
+test("three files with prose are checked independently, named safely and opened only after consent", async () => {
+  for (const accept of [false, true]) {
+    const { get, input, prompts, warned } = await page({ accept });
+    input("description", "unsaved");
+    await get("ask").onclick();
+    const names = ["<img src=x>", "Two", "Three"];
+    const files = names.map((name) => {
+      const { instrument, performance } = starter().patch;
+      instrument.name = name;
+      return fence(JSON.stringify({ about: "from chat", instrument, example: performance }));
+    });
+    input("answer", "Here you go\n" + files.join("\nDifferent envelopes.\n") + "\nUnverified.");
+    await settled();
+    const rows = get("results").children;
+    assert.deepEqual(rows.map((r) => r.children[0].textContent), names);
+    assert.deepEqual(rows.map((r) => r.children[1].textContent), names.map(() => "Open"));
+    assert.deepEqual(prompts, []);
+    assert.ok(warned());
+    await rows[1].children[1].onclick();
+    assert.deepEqual(prompts, ["Discard changes to this instrument?"]);
+    assert.equal(warned(), !accept);
+    assert.equal(get("agent").open, !accept);
+    assert.equal(get("description").value, accept ? "from chat" : "unsaved");
+    if (accept) {
+      assert.equal(get("name").textContent, "Two");
+      assert.equal(document.activeElement, get("ask"));
+    }
+  }
+});
+
+test("syntax and engine errors stay beside their file and copy back with the path and reason", async (t) => {
+  const clip = clipboard(t);
+  const { get, input } = await page();
+  await get("ask").onclick();
+  const wrong = starter().patch;
+  wrong.instrument.voice_nodes[0].params.wave = "<script>bad()</script>";
+  const valid = JSON.stringify(starter().patch);
+  input("answer", [fence("{"), fence(JSON.stringify(wrong)), fence(valid)].join("\nNotes\n").replaceAll("\n", "\r\n"));
+  await settled();
+  const [syntax, engineError, good] = get("results").children;
+  assert.equal(syntax.children[0].textContent, "File 1");
+  assert.equal(syntax.children[2].textContent, "Copy the error for the agent");
+  const message = engineError.children[1].textContent;
+  assert.match(message, /^instrument\.voice_nodes\[0\]\.params\.wave:/);
+  assert.match(message, /<script>bad\(\)<\/script>/);
+  assert.match(message, /saw/);
+  await engineError.children[2].onclick();
+  assert.ok(clip.text.includes(message));
+  assert.equal(good.children[1].textContent, "Open");
+  input("answer", JSON.stringify(wrong));
+  input("answer", valid);
+  await settled();
+  assert.equal(get("results").children.length, 1);
+  assert.equal(get("results").children[0].children[1].textContent, "Open");
+});
+
+test("pasted JSON observes Open JSON limits on raw UTF-8 bytes, depth and formatted size", async () => {
+  const { get, input } = await page();
+  await get("ask").onclick();
+  input("answer", "音".repeat(350000));
+  assert.match(get("checking").textContent, /1 MiB/);
+  assert.equal(get("results").children.length, 0);
+  input("answer", JSON.stringify({ instrument: JSON.parse("[".repeat(18) + "]".repeat(18)), performance: {} }));
+  assert.match(get("results").children[0].children[1].textContent, /nested too deep/);
+  const large = JSON.stringify({ instrument: {}, performance: { notes: Array(130000).fill({}) } });
+  assert.ok(Buffer.byteLength(large) < 1 << 20);
+  input("answer", large);
+  assert.match(get("results").children[0].children[1].textContent, /formatted patch exceeds 1 MiB/);
+});
+
+test("the keyboard dialog starts folded and fits the narrow layout at 375 px", async () => {
+  const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
+  const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
+  assert.match(html, /id="import".*Open JSON<\/button>\s*<button id="ask".*aria-haspopup="dialog".*>Ask an agent<\/button>/);
+  assert.match(html, /<dialog id="agent" aria-labelledby="agent-title">/);
+  assert.match(html, /<select id="starting-point" autofocus>/);
+  assert.match(html, /<details id="preview">\s*<summary>Full prompt<\/summary>/);
+  assert.match(html, /<textarea id="prompt"[^>]+readonly/);
+  assert.match(html, /<label for="answer">Paste the answer<\/label>/);
+  assert.match(css, /#agent \{[^}]*width: min\(42rem, 95vw\)[^}]*overflow-wrap: anywhere/);
+  const narrow = css.split("@media (max-width: 40rem)")[1];
+  assert.match(narrow, /#wish \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(narrow, /#browser h2 \{ width: 100%/);
+  assert.match(css, /\.row \{ display: flex; flex-wrap: wrap/);
+});
+
+test("only JSON files become results even with other fenced prose and an unfinished block", async () => {
+  const { get, input } = await page();
+  await get("ask").onclick();
+  const valid = JSON.stringify(starter().patch);
+  input("answer", "```text\nDesign notes\n```\n```JSON\n{\n" + fence(valid) + "\n```\n" + valid + "\n```");
+  await settled();
+  assert.deepEqual(get("results").children.map((row) => row.children[0].textContent), ["File 1", "New synth", "New synth"]);
 });

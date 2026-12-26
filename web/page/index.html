@@ -48,12 +48,41 @@
       <h2>Presets</h2>
       <button id="new" type="button" disabled>+ New synth</button>
       <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open JSON</button>
+      <button id="ask" type="button" aria-haspopup="dialog" disabled>Ask an agent</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
     <div id="groups" role="group" aria-label="Kinds"></div>
     <div id="presets" role="group" aria-label="Presets of this kind"></div>
   </section>
   <div id="file-error" role="alert"></div>
+
+  <dialog id="agent" aria-labelledby="agent-title">
+    <div class="head">
+      <h2 id="agent-title">Ask an agent</h2>
+      <button id="close-agent" type="button">Close</button>
+    </div>
+    <p class="hint">Fill in as much as you like. Copy the prompt into any AI chat. This page sends nothing.</p>
+    <div id="wish">
+      <label>Starting point
+        <select id="starting-point" autofocus>
+          <option value="scratch">From scratch</option>
+          <option value="current">Change this sound</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button id="copy-prompt" class="solid" type="button" disabled>Copy prompt</button>
+      <span id="prompt-status" role="status"></span>
+    </div>
+    <details id="preview">
+      <summary>Full prompt</summary>
+      <textarea id="prompt" aria-label="Full prompt" readonly spellcheck="false"></textarea>
+    </details>
+    <label for="answer">Paste the answer</label>
+    <textarea id="answer" spellcheck="false" autocomplete="off" placeholder="The whole reply or a single JSON file"></textarea>
+    <p id="checking" role="status"></p>
+    <ol id="results" aria-label="Sounds in the answer"></ol>
+  </dialog>
 
   <section id="top" aria-label="Listen">
     <div class="title">

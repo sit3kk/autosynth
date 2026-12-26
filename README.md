@@ -99,6 +99,14 @@ A patch with a `sampler` takes `--samples DIR`, the folder of its WAV files.
 
 [sit3kk.github.io/autosynth](https://sit3kk.github.io/autosynth/) renders the presets and your own patches in the browser and sends nothing. A link can hold a patch. Its source is in [`web/`](https://github.com/sit3kk/autosynth/tree/main/web).
 
+## Ask an agent for a sound
+
+In **Synth**, choose **Ask an agent**. Pick **From scratch** or **Change this sound** and fill in any wishes. Press **Copy prompt** and paste it into any AI chat. The prompt includes the preset and the instructions the agent needs. The page sends nothing.
+
+Paste the whole reply into **Paste the answer**. The browser checks each file. Choose **Open** to try one, or **Copy the error for the agent** to ask for a correction.
+
+An agent with the [MCP tools](#use-with-an-mcp-client) can check a patch and measure the sound itself.
+
 ## Use with an MCP client
 
 `autosynth mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout. With uv nothing has to be installed first; add it to the client's configuration, with a folder of yours:

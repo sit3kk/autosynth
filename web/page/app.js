@@ -1,7 +1,8 @@
+import { agent } from "./agent.js";
 import { builder } from "./builder.js";
 import { edits, matches } from "./draft.js";
 import { presetFile, starter, unpack } from "./preset.js";
-import { Replaced, modules, presets, render, save, showIssues } from "./engine.js";
+import { MOST_TEXT, Replaced, modules, presets, render, save, showIssues } from "./engine.js";
 import { open, pack } from "./link.js";
 import { Player } from "./player.js";
 import { bars, peaks } from "./wave.js";
@@ -520,16 +521,22 @@ function local(source, rendered, draft) {
   return choose(undefined, rendered, draft);
 }
 
-async function start(file) {
+function formattedPatch(source) {
+  const formatted = pretty(source.patch);
+  if (new TextEncoder().encode(formatted).length > MOST_TEXT) throw new Error("The formatted patch exceeds 1 MiB.");
+  return formatted;
+}
+
+async function start(file, panel) {
   const before = current();
   const unchanged = () => matches(current(), before);
   if (!leave()) return;
+  panel?.close();
   $("file-error").textContent = "";
   try {
-    if (file?.size > 1 << 20) throw new Error("Choose a JSON file up to 1 MiB.");
+    if (file?.size > MOST_TEXT) throw new Error("Choose a JSON file up to 1 MiB.");
     const source = file ? unpack(await file.text()) : starter();
-    const formatted = pretty(source.patch);
-    if (new TextEncoder().encode(formatted).length > 1 << 20) throw new Error("The formatted patch exceeds 1 MiB.");
+    const formatted = formattedPatch(source);
     if (!unchanged()) return;
     busy(true);
     const result = await render(formatted);
@@ -544,7 +551,7 @@ async function start(file) {
       return;
     }
     await local(source, result);
-    if ($("synth").hidden) return;
+    if (panel || $("synth").hidden) return;
     $("identity").open = true;
     $("instrument-name").focus();
     $("instrument-name").select();
@@ -589,7 +596,7 @@ $("description").oninput = () => {
 $("export").onclick = () => {
   const file = presetFile(read(), $("description").value);
   const text = pretty(file) + "\n";
-  if (new TextEncoder().encode(text).length > 1 << 20) {
+  if (new TextEncoder().encode(text).length > MOST_TEXT) {
     $("file-error").textContent = "The preset exceeds 1 MiB. Shorten the description or the patch.";
     return;
   }
@@ -708,6 +715,7 @@ try {
   all = await presets();
   const catalog = new Map((await modules()).map((m) => [m.type, m]));
   showBuilder = builder(catalog, change, macro);
+  agent(all, catalog, current, formattedPatch, start);
   pauseExamples = examples($("examples"), tracks, catalog, openLayer);
   reserve();
   await navigate();
