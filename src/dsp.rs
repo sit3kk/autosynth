@@ -245,6 +245,50 @@ impl Oversampler {
     }
 }
 
+/// Takes out what lies over hearing, down to what a rate of 48 kHz has room
+/// for. It has no part at a rate that low.
+pub(crate) struct Cut {
+    /// Each halves the band: a filter for each of the samples that lie so
+    /// many apart that it reads them alone, and the last samples.
+    stages: Vec<(Vec<HalfBand>, Vec<f64>)>,
+    at: usize,
+}
+
+impl Cut {
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut stages = Vec::new();
+        let (mut r, mut apart) = (rate, 1);
+        while r > 64_000.0 {
+            let half = HalfBand::new((20_500.0 / r).min(0.225));
+            stages.push((vec![half; 2 * apart], vec![0.0; apart]));
+            r *= 0.5;
+            apart *= 2;
+        }
+        Cut { stages, at: 0 }
+    }
+
+    /// How many samples it is late, at low frequencies.
+    pub(crate) fn lag(&self) -> f64 {
+        let one = |(halves, last): &(Vec<HalfBand>, Vec<f64>)| {
+            let s = &halves[0];
+            let all: f64 = s.a[..s.n].iter().map(|a| (1.0 - a) / (1.0 + a)).sum();
+            (all + 0.5) * last.len() as f64
+        };
+        self.stages.iter().map(one).sum()
+    }
+
+    #[inline]
+    pub(crate) fn run(&mut self, mut x: f64) -> f64 {
+        for (halves, last) in &mut self.stages {
+            let (which, place) = (self.at % halves.len(), self.at % last.len());
+            let (p, q) = halves[which].chains(x, std::mem::replace(&mut last[place], x));
+            x = 0.5 * (p + q);
+        }
+        self.at = self.at.wrapping_add(1);
+        x
+    }
+}
+
 /// How much of a voltage gets through a transistor pair or a diode: a curve
 /// that bends like `tanh`, as a factor.
 #[inline]
@@ -468,6 +512,17 @@ impl Wave {
     }
 }
 
+/// The octave of the tables for a phase that is bent and moves by `dt` cycles
+/// a sample now, and how far the next one has faded in. A harmonic comes and
+/// goes with the bends, so it takes an octave and starts and ends softly.
+#[inline]
+pub(crate) fn octave(dt: f64) -> (usize, f64) {
+    let x = (dt * 2.0 * TOP_HARMONIC as f64).clamp(1.0, 1e6);
+    let k = x.to_bits() >> 52 & 0x7FF;
+    let f = x / f64::from_bits(k << 52) - 1.0;
+    (k as usize - 1023, f * f * (3.0 - 2.0 * f))
+}
+
 impl Wave<FINE> {
     /// Bytes that one of [`Wave::from_partials`] holds.
     pub(crate) const BYTES: usize = (LEVELS - 1) * (FINE + 3) * size_of::<f32>();
@@ -516,6 +571,17 @@ impl<const N: usize> Wave<N> {
         let i = (x as usize).min(N - 1);
         let a = &self.levels[(l + 1).min(LEVELS - 1)][i..i + 4];
         let b = &self.levels[(l + 2).min(LEVELS - 1)][i..i + 4];
+        let mix = |k: usize| f64::from(a[k]) + (f64::from(b[k]) - f64::from(a[k])) * f;
+        ([mix(0), mix(1), mix(2), mix(3)], x - i as f64)
+    }
+
+    /// Like [`Wave::around`] for a phase that is bent, at an [`octave`].
+    #[inline]
+    pub(crate) fn bent(&self, phase: f64, (k, f): (usize, f64)) -> ([f64; 4], f64) {
+        let table = |k: usize| &self.levels[(2 * k + 1).min(LEVELS - 1)];
+        let x = phase * N as f64;
+        let i = (x as usize).min(N - 1);
+        let (a, b) = (&table(k)[i..i + 4], &table(k + 1)[i..i + 4]);
         let mix = |k: usize| f64::from(a[k]) + (f64::from(b[k]) - f64::from(a[k])) * f;
         ([mix(0), mix(1), mix(2), mix(3)], x - i as f64)
     }

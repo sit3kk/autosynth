@@ -473,6 +473,14 @@ impl Reach<'_> {
         }
     }
 
+    /// How many frames of its own a wavetable has; 0 leaves it a bank.
+    pub(crate) fn frames(&self, id: &str) -> usize {
+        match &self.settings[self.at(id)] {
+            Setting::Frames(x) => x.frames().len(),
+            _ => 0,
+        }
+    }
+
     /// The zones.
     pub fn zones(&self, id: &str) -> &[Placed] {
         match &self.settings[self.at(id)] {
