@@ -63,6 +63,7 @@ jobs:
         with:
           options: --target wasm32-unknown-unknown
       - run: web/build.sh
+      - run: node --test web/tests/builder.mjs
       - run: cargo test --locked --manifest-path web/Cargo.toml
 
   dependencies:

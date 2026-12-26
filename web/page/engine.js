@@ -41,6 +41,8 @@ async function ask(call, input) {
   });
 }
 
+export const modules = () => ask("list_modules");
+
 /** The presets: `[{id, kind, about, patch}]`. */
 export const presets = async () =>
   (await ask("list_presets")).map(({ id, kind, file }) => ({

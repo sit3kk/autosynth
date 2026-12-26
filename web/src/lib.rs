@@ -68,6 +68,17 @@ pub extern "C" fn list_presets() {
     TEXT.set(format!("[{}]", all.join(",")).into_bytes());
 }
 
+/// The same module descriptions as `autosynth modules ID`.
+#[no_mangle]
+pub extern "C" fn list_modules() {
+    let modules: Vec<_> = Registry::standard()
+        .all()
+        .iter()
+        .map(|module| module.describe())
+        .collect();
+    TEXT.set(Value::Array(modules).to_string().into_bytes());
+}
+
 /// Renders the patch in the input. Answers with `{"seconds", "loop",
 /// "loudness_lufs", "peak_dbfs", "notices"}` and a WAV file, or with
 /// `{"issues": [{"path", "problem", "allowed"}]}`.

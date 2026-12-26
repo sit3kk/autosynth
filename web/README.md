@@ -10,6 +10,12 @@ python3 -m http.server -d web/dist
 
 `web/dist` can be served from any static host. The workflow `pages` puts it on GitHub Pages; it is started by hand, after Settings > Pages > Source is set to GitHub Actions. Opened as a file it does not run: a browser loads modules and workers only over http.
 
+## Preset builder
+
+Choose a preset and open **Preset builder**, or start with **New synth**. Play the phrase on loop to hear each change after it renders. Pick a voice or shared module to change its settings. A setting mapped to a macro shows the knob and its range. A knob can move several settings at once. Moving it by hand takes over any automation of the knob. Use **Edit as JSON** for the wiring, notes, automation and lists such as partials. Press **Render** after a text edit.
+
+**Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. **JSON** under the text editor still gives a patch for the command line. **Open JSON** reads either file locally and renders it before replacing the current instrument. The page keeps no files across visits. A shared link carries the patch alone.
+
 ## How it works
 
 `src/lib.rs` compiles the engine to WebAssembly with a few `extern "C"` functions that pass bytes: a patch in, JSON and a WAV file out. That needs no `wasm-bindgen`, so no tool beside cargo and no dependency the engine does not have. A Web Worker renders the whole sound, then Web Audio plays it; nothing is synthesized in real time. A new render ends the one before.
@@ -48,5 +54,7 @@ The work is estimated in seconds of the machine the costs were measured on; a br
 ## Test
 
 ```bash
-cargo test --manifest-path web/Cargo.toml
+cargo test --locked --manifest-path web/Cargo.toml
+web/build.sh
+node --test web/tests/builder.mjs
 ```
