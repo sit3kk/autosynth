@@ -1,5 +1,5 @@
 // Each example has its own mix and playhead. Nothing renders until a
-// listener presses Play or opens the list of layers.
+// listener presses Play or opens the list of layers; the drawing is stored.
 import { moduleNames } from "./builder.js";
 import { RATE, module } from "./engine.js";
 import { newContext } from "./player.js";
@@ -82,12 +82,22 @@ async function work(rest, done) {
   }
 }
 
+/** The drawing that a track brings, so that it shows before anything renders: levels from 0 to z. */
+export function drawn(shape, wide) {
+  const all = Array.from(shape, (c) => parseInt(c, 36) / 35);
+  const count = Math.floor(wide / 6);
+  return Array.from({ length: count }, (_, k) => {
+    const from = Math.floor((k * all.length) / count);
+    return Math.max(...all.slice(from, Math.max(from + 1, Math.floor(((k + 1) * all.length) / count))));
+  });
+}
+
 export function examples(list, tracks, modules, openLayer) {
   const players = tracks.map((track) => example(list, track, modules, openLayer));
   return () => players.forEach((pause) => pause());
 }
 
-function example(list, { name, length, file }, modules, openLayer) {
+function example(list, { name, about, seconds: duration, sounds, shape, file }, modules, openLayer) {
   const row = element("li", "example");
   const bar = element("div", "bar");
   const toggle = button(`Play ${name}`);
@@ -99,13 +109,17 @@ function example(list, { name, length, file }, modules, openLayer) {
   status.setAttribute("role", "status");
   const error = element("p", "error");
   error.setAttribute("role", "alert");
-  const expand = disclosure(`Layers of ${name}`, lanes, "", make);
-  bar.append(toggle, element("h3", "", name), element("span", "time", length), expand);
-  row.append(bar, status, error, lanes);
+  const words = element("div", "words");
+  words.append(element("h3", "", name), element("p", "hint", about));
+  const whole = { name };
+  const expand = disclosure(`The ${sounds} sounds of ${name}`, lanes, `${sounds} sounds`, make);
+  const length = `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, "0")}`;
+  bar.append(toggle, words, element("span", "time", length));
+  row.append(bar, waveform(whole), status, error, expand, lanes);
   list.append(row);
 
   let layers;
-  let duration;
+  let piece; // The one layer that is listened to by itself.
   let context;
   let playing; // {out, press, start, sources, end}
   let wanted = false;
@@ -117,12 +131,12 @@ function example(list, { name, length, file }, modules, openLayer) {
     const r = await fetch(file);
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
     const all = await r.json();
-    const { beats, bpm } = all[0].patch.performance;
-    duration = (beats * 60) / bpm;
+    const { bpm } = all[0].patch.performance;
     layers = all.map((l, i) => ({
       ...l,
       color: `rgb(${FROM.map((c, k) => Math.round(c + ((TO[k] - c) * i) / Math.max(1, all.length - 1))).join(" ")})`,
       enters: (Math.min(...l.patch.performance.notes.map((n) => 4 * n.bar + n.beat)) * 60) / bpm,
+      leaves: (Math.max(...l.patch.performance.notes.map((n) => 4 * n.bar + n.beat + n.length_beats)) * 60) / bpm,
     }));
     lanes.replaceChildren(...layers.map(lane));
     mix();
@@ -161,7 +175,7 @@ function example(list, { name, length, file }, modules, openLayer) {
     }
   }
 
-  const ready = () => layers?.every((l) => l.sound || l.enters > from + FIRST);
+  const ready = () => layers?.every((l) => !l.on || l.sound || l.enters > from + FIRST);
 
   /** Draws a layer in its lane, all to one scale. */
   function draw(layer) {
@@ -176,10 +190,19 @@ function example(list, { name, length, file }, modules, openLayer) {
     bars(canvas, layer.peaks, layer.color);
   }
 
+  function drawWhole() {
+    const wide = whole.canvas.clientWidth;
+    if (wide) bars(whole.canvas, drawn(shape, wide), `rgb(${FROM.join(" ")})`, `rgb(${TO.join(" ")})`);
+  }
+
   function show() {
     const on = playing || wanted;
-    toggle.setAttribute("aria-label", `${on ? "Pause" : "Play"} ${name}`);
-    symbol.setAttribute("href", on ? "#i-pause" : "#i-play");
+    const mark = (b, use, what, mine) => {
+      b.setAttribute("aria-label", `${mine ? "Pause" : "Play"} ${what}`);
+      use.setAttribute("href", mine ? "#i-pause" : "#i-play");
+    };
+    mark(toggle, symbol, name, on && !piece);
+    for (const l of layers ?? []) mark(l.controls.play, l.controls.symbol, l.name, on && piece === l);
     showHead();
   }
 
@@ -188,9 +211,9 @@ function example(list, { name, length, file }, modules, openLayer) {
 
   function showHead() {
     const at = drag ?? here();
-    lanes.classList.toggle("positioned", Boolean(playing || at));
+    row.classList.toggle("positioned", Boolean(playing || at));
     const position = still.matches && drag === undefined ? Math.floor(at) : at;
-    if (duration) lanes.style.setProperty("--at", `${100 * position / duration}%`);
+    row.style.setProperty("--at", `${100 * position / duration}%`);
   }
 
   function wake() {
@@ -210,7 +233,7 @@ function example(list, { name, length, file }, modules, openLayer) {
       stop();
       from = 0;
       show();
-    }, (duration - from) * 1000 + 100);
+    }, Math.max(0, (piece?.sound ? piece.sound.at + piece.sound.buffer.duration : duration) - from) * 1000 + 100);
     playing = { out, press, start: context.currentTime + 0.05 - from, sources: [], end };
     for (const layer of layers) if (layer.sound) join(layer);
     show();
@@ -268,6 +291,21 @@ function example(list, { name, length, file }, modules, openLayer) {
     make();
   }
 
+  /** Goes on with one layer by itself, or with the mix. */
+  function choose(layer) {
+    pause();
+    piece = layer;
+    if (layers) mix();
+  }
+
+  /** A mute or a solo is about the mix, so it ends the listening to one layer. */
+  function remix() {
+    const on = playing || wanted;
+    if (piece) choose();
+    else mix();
+    if (on && !playing) begin();
+  }
+
   let frame;
   let tick;
 
@@ -278,17 +316,16 @@ function example(list, { name, length, file }, modules, openLayer) {
     else frame = requestAnimationFrame(move);
   }
 
-  // The lamp, waveform and gain all follow the same decision. Keep the
+  // The waveform and gain all follow the same decision. Keep the
   // mute choices untouched until the last solo is cleared.
   function mix() {
     const soloing = layers.some((l) => l.solo);
     for (const layer of layers) {
-      const on = soloing ? layer.solo : !layer.muted;
-      const { mute, solo, lamp, row } = layer.controls;
+      const on = piece ? layer === piece : soloing ? layer.solo : !layer.muted;
+      const { mute, solo, row } = layer.controls;
       mute.disabled = soloing;
       mute.setAttribute("aria-pressed", !soloing && layer.muted);
       solo.setAttribute("aria-pressed", layer.solo);
-      lamp.setAttribute("aria-label", on ? "In the mix" : "Out of the mix");
       row.classList.toggle("quiet", !on);
       if (playing && layer.level && on !== layer.on) {
         const { gain } = layer.level;
@@ -300,28 +337,35 @@ function example(list, { name, length, file }, modules, openLayer) {
   }
 
   function lane(layer) {
-    const { name, patch } = layer;
+    const { name, about, patch } = layer;
     const row = element("li", "layer");
-    const lamp = element("span", "lamp");
-    lamp.setAttribute("role", "img");
+    const play = button(`Play ${name}`);
+    play.className = "play";
+    const symbol = icon(play, "#i-play");
+    play.onclick = () => {
+      if (piece === layer && (playing || wanted)) return pause();
+      choose(layer);
+      if (from < layer.enters || from >= layer.leaves) from = layer.enters;
+      begin();
+    };
     const mute = button(`Mute ${name}`, "Mute");
     const solo = button(`Solo ${name}`, "Solo");
-    layer.controls = { mute, solo, lamp, row };
+    layer.controls = { play, symbol, mute, solo, row };
     layer.muted = layer.solo = false;
     mute.onclick = () => {
       layer.muted = !layer.muted;
-      mix();
+      remix();
     };
     solo.onclick = () => {
       layer.solo = !layer.solo;
-      mix();
+      remix();
     };
 
     const info = element("div", "layer-info");
     const expand = disclosure(name, info, name, () => {
       if (!info.children.length) describe(info, name, patch);
     });
-    row.append(lamp, expand, mute, solo, waveform(layer), info);
+    row.append(play, expand, element("p", "hint", about), mute, solo, waveform(layer), info);
     return row;
   }
 
@@ -341,9 +385,10 @@ function example(list, { name, length, file }, modules, openLayer) {
     slider.setAttribute("aria-disabled", false);
     seek(slider, {
       length: () => duration,
-      at: here,
+      at: () => here(),
       go: (at) => {
         stop();
+        if (layer === whole && piece) choose();
         from = at;
         begin();
       },
@@ -375,12 +420,19 @@ function example(list, { name, length, file }, modules, openLayer) {
   }
 
   addEventListener("sounds", (e) => e.detail !== row && pause());
-  toggle.onclick = () => (playing || wanted ? pause() : begin());
+  toggle.onclick = () => {
+    if (!piece && (playing || wanted)) return pause();
+    if (piece) choose();
+    begin();
+  };
   let resized;
   new ResizeObserver(() => {
     clearTimeout(resized);
-    resized = setTimeout(() => layers?.forEach(draw), 150);
-  }).observe(lanes);
+    resized = setTimeout(() => {
+      drawWhole();
+      layers?.forEach(draw);
+    }, 150);
+  }).observe(row);
 
   return pause;
 }

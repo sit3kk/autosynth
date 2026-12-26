@@ -40,13 +40,13 @@ The presets come in the order of `src/presets.rs` of the engine, by kind. The ef
 
 ## Examples
 
-Play **Breathtaking space** or expand it to see its layers. Either action starts rendering. Choose a place on any waveform to move all the layers together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
+Play **Breathtaking space**, or open **13 sounds** to see what it is made of. The waveform of the whole shows at once; either action starts rendering the sounds. Choose a place on any waveform to move all of them together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
 
-A filled dot and a bright waveform show which layers are in the mix. **Mute** turns a layer off. **Solo** plays just the layers you solo. Clear the last solo to bring back your mute choices.
+The play button of a sound plays it by itself, from where it enters unless the playhead is already within its notes. The large button goes back to the whole. **Mute** turns a sound off and **Solo** keeps just those you solo; bright waveforms are in the mix. Clear the last solo to bring back your mute choices.
 
-Expand a layer by its name to see its modules in Synth order and its note count. **Open in Synth** opens the patch like a shared link. The page asks before replacing unsaved edits. **Back** returns to the same mix. Switching views stops playback.
+Expand a sound by its name to see its modules in Synth order and its note count. **Open in Synth** opens the patch like a shared link. The page asks before replacing unsaved edits. **Back** returns to the same mix. Switching views stops playback.
 
-Each entry in `tracks` in `page/app.js` gives a name, length and JSON file. The length lets the page list examples before it loads the files. In `page/track.json`, each layer has a name, level and patch. The patches have the same length and are listed in order of entry. Workers render the layers in parallel. Playback can start while later layers are still rendering. Web Audio mixes them through a compressor.
+Each entry in `tracks` in `page/app.js` gives a name, a description, the length, the number of sounds, the drawing of the whole and a JSON file, so the page lists examples before it loads the files. A test compares the drawing with the rendered sounds. In `page/track.json`, each layer has a name, a description, a level and a patch. The patches have the same length and are listed in order of entry. Workers render the layers in parallel. Playback can start while later layers are still rendering. Web Audio mixes them through a compressor.
 
 ## Links
 

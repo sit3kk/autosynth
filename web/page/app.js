@@ -11,7 +11,15 @@ import { adopt, customize, shapes } from "./shape.js";
 import { examples } from "./track.js";
 
 const tracks = [
-  { name: "Breathtaking space", length: "1:10", file: "track.json" },
+  {
+    name: "Breathtaking space",
+    about: "A low pulse and far bells grow into drums, strings and a choir.",
+    seconds: (136 * 60) / 116,
+    sounds: 13,
+    // How loud it is from start to end. A test compares it and says what to put here.
+    shape: "111111111112222222222222233333333333333433444444455666776679999cedgb11efgmgdhgdocgkedlehegdndfjccldfjckqggcdlighdemgfb4577899ac22kinsjookitprkktukmjkosjmorytjooozwxypmrnmlnjjijgfgedbb86666666765422211",
+    file: "track.json",
+  },
 ];
 
 const $ = (id) => document.getElementById(id);

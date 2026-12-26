@@ -75,7 +75,7 @@ globalThis.AudioBufferSourceNode = class extends GainNode {
   stop() { playing.delete(this); }
 };
 globalThis.requestAnimationFrame = globalThis.cancelAnimationFrame = () => {};
-globalThis.AudioBuffer = class { duration = 1; copyToChannel() {} };
+globalThis.AudioBuffer = class { duration = 100; copyToChannel() {} };
 globalThis.ResizeObserver = class { observe() {} };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.window = globalThis;
@@ -640,15 +640,16 @@ function example(get) {
 }
 
 function controls(row) {
-  const [bar, status, error, layers] = row.children;
-  const [play, title, time, expand] = bar.children;
-  return { play, title, time, expand, status, error, layers };
+  const [bar, wave, status, error, expand, layers] = row.children;
+  const [play, words, time] = bar.children;
+  const [title, about] = words.children;
+  return { row, play, title, about, time, expand, status, error, layers, canvas: wave.children[0], seek: wave.children[2] };
 }
 
 function layer(row) {
-  const [lamp, expand, mute, solo, wave, info] = row.children;
+  const [play, expand, about, mute, solo, wave, info] = row.children;
   const [canvas, head, seek] = wave.children;
-  return { row, lamp, expand, mute, solo, canvas, head, seek, info };
+  return { row, play, about, expand, mute, solo, canvas, head, seek, info };
 }
 
 test("Examples lists the length without loading or rendering until Play, even after visiting Synth", async () => {
@@ -659,7 +660,10 @@ test("Examples lists the length without loading or rendering until Play, even af
   await settled();
   assert.equal(document.title, "Examples · autosynth");
   assert.equal(get("examples").children.length, 1);
-  const { play, title, time, expand, status, error, layers } = example(get);
+  const { play, title, about, time, expand, status, error, layers, seek } = example(get);
+  assert.ok(about.textContent);
+  assert.equal(expand.textContent, "13 sounds");
+  assert.equal(seek.getAttribute("aria-label"), "Position in Breathtaking space");
   assert.equal(title.textContent, "Breathtaking space");
   const [{ patch: { performance: { beats, bpm } } }] = JSON.parse(await readFile(new URL("../page/track.json", import.meta.url)));
   const seconds = beats * 60 / bpm;
@@ -706,8 +710,11 @@ test("expanding renders once without playback, with the builder order and note c
   assert.equal(renders - before, all.length);
   assert.equal(layers.children.length, all.length);
   for (const [i, row] of layers.children.entries()) {
-    const { name, patch } = all[i];
-    const { expand, info, canvas, head, seek } = layer(row);
+    const { name, about, patch } = all[i];
+    const { play, about: words, expand, info, canvas, head, seek } = layer(row);
+    assert.equal(play.getAttribute("aria-label"), `Play ${name}`);
+    assert.ok(about);
+    assert.equal(words.textContent, about);
     assert.equal(expand.textContent, name);
     assert.equal(canvas.tag, "canvas");
     assert.equal(head.children[0].className, "playhead");
@@ -736,16 +743,15 @@ test("expanding renders once without playback, with the builder order and note c
   assert.deepEqual(first.info.children[0].textContent.split(" · "), get("nodes").querySelectorAll("button").map((b) => b.textContent));
 });
 
-test("solo overrides mutes, combines layers and restores both the lamps and the gains, including after seek", async () => {
+test("solo overrides mutes, combines layers and restores both the waveforms and the gains, including after seek", async () => {
   const { get } = await page({ hash: "#track" });
-  const { play, expand, layers } = example(get);
+  const { row, play, expand, layers } = example(get);
   expand.click();
   await settled();
   const [a, b] = layers.children.map(layer);
   const mix = (...on) => {
     assert.deepEqual([...playing].map((s) => s.output.gain.value), on.map(Number));
     assert.deepEqual([a, b].map((l) => !l.row.classList.contains("quiet")), on);
-    assert.deepEqual([a, b].map((l) => l.lamp.getAttribute("aria-label")), on.map((x) => x ? "In the mix" : "Out of the mix"));
   };
   a.mute.click();
   assert.equal(a.mute.getAttribute("aria-pressed"), "true");
@@ -764,8 +770,8 @@ test("solo overrides mutes, combines layers and restores both the lamps and the 
   b.seek.onkeydown({ key: "ArrowRight", preventDefault() { prevented = true; } });
   assert.ok(prevented);
   assert.equal(b.seek.getAttribute("aria-valuenow"), "5");
-  assert.ok(layers.classList.contains("positioned"));
-  assert.equal(layers.style["--at"], "5%");
+  assert.ok(row.classList.contains("positioned"));
+  assert.equal(row.style["--at"], "5%");
   a.seek.onfocus();
   assert.equal(a.seek.getAttribute("aria-valuenow"), "5");
   mix(false, true);
@@ -777,6 +783,62 @@ test("solo overrides mutes, combines layers and restores both the lamps and the 
   mix(true, true);
   play.click();
   assert.equal(playing.size, 0);
+});
+
+test("each sound plays by itself, and the example, a mute or a solo goes back to the mix", async () => {
+  const { get } = await page({ hash: "#track" });
+  const { play, expand, layers, seek } = example(get);
+  expand.click();
+  await settled();
+  const [a, b] = layers.children.map(layer);
+  const gains = (...on) => assert.deepEqual([...playing].map((s) => s.output.gain.value), on);
+  const labels = (...all) => assert.deepEqual([play, a.play, b.play].map((x) => x.getAttribute("aria-label").split(" ")[0]), all);
+  b.play.click();
+  gains(0, 1);
+  labels("Play", "Play", "Pause");
+  assert.ok(a.row.classList.contains("quiet"));
+  a.play.click();
+  gains(1, 0);
+  labels("Play", "Pause", "Play");
+  a.play.click();
+  gains();
+  labels("Play", "Play", "Play");
+  a.play.click();
+  play.click();
+  gains(1, 1);
+  labels("Pause", "Play", "Play");
+  b.play.click();
+  a.mute.click();
+  gains(0, 1);
+  labels("Pause", "Play", "Play");
+  a.play.click();
+  gains(1, 0);
+  seek.onkeydown({ key: "ArrowRight", preventDefault() {} });
+  gains(0, 1);
+  labels("Pause", "Play", "Play");
+  play.click();
+  gains();
+});
+
+test("a sound played by itself starts where it enters unless it is heard at the playhead", async (t) => {
+  const { get } = await page({ hash: "#track" });
+  const note = (bar) => ({ bar, beat: 0, length_beats: 4 });
+  const late = { ...track[1], patch: { ...track[1].patch, performance: { beats: 40, bpm: 120, notes: [note(5)] } } };
+  t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: () => [track[0], late] }));
+  const { row, expand, layers } = example(get);
+  expand.click();
+  await settled();
+  const { play, seek } = layer(layers.children[1]);
+  const seconds = (136 * 60) / 116;
+  play.click();
+  assert.equal(row.style["--at"], `${1000 / seconds}%`);
+  play.click();
+  seek.onkeydown({ key: "Home", preventDefault() {} });
+  assert.equal(row.style["--at"], "0%");
+  play.click();
+  play.click();
+  assert.equal(row.style["--at"], `${1000 / seconds}%`);
+  play.click();
 });
 
 test("Open in Synth uses a playable shared patch and Back keeps both disclosures and the mix", async () => {
@@ -862,8 +924,7 @@ test("two rows load separately and playing one cancels the other, even while pen
   const { get } = await page({ hash: "#track" });
   const { examples } = await import("../page/track.js");
   const list = element("ul");
-  const { title, time } = example(get);
-  const entry = { name: title.textContent, length: time.textContent, file: "track.json" };
+  const entry = { name: "Twice", about: "", seconds: 2, sounds: 2, shape: "0z", file: "track.json" };
   examples(list, [entry, entry], new Map(modules.map((m) => [m.type, m])));
   const [first, second] = list.children.map(controls);
   first.expand.click();
