@@ -417,7 +417,7 @@ test("modulation is named on plain and macro settings and the JSON note follows 
   input("patch", JSON.stringify(custom));
   await get("render").onclick();
   assert.equal(get("complex").hidden, false);
-  assert.match(note("Bank"), /frames.*JSON/);
+  assert.ok(!get("parameters").children.some((row) => row.children[0]?.textContent === "Bank")); // The frames replace it.
 });
 
 test("track, shared patch and history entries follow the view without replacing unsaved edits", async () => {

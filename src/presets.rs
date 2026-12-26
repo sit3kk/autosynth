@@ -50,6 +50,8 @@ presets! {
         "prowling_bass",
         "heaving_bass",
         "smouldering_bass",
+        "gnashing_bass",
+        "babbling_bass",
     ],
     "lead": [
         "lead",
@@ -64,6 +66,7 @@ presets! {
         "bowed_cello",
         "gulping_lead",
         "faded_lead",
+        "hollow_lead",
     ],
     "keys": [
         "electric_piano",
@@ -125,6 +128,7 @@ presets! {
         "warehouse",
         "trembling_voices",
         "rising_skyline",
+        "aurora",
     ],
     "drums": [
         "deep_kick",

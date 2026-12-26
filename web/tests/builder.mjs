@@ -180,3 +180,32 @@ test("the limiter example lifts a quiet input before limiting and example.gain_d
   assert.ok(Math.abs(limited.peak_dbfs - limiter.params.ceiling_db) < 0.5);
   assert.ok(Math.abs(limited.peak_dbfs - lowered.peak_dbfs - 6) < 0.1);
 });
+
+test("editing a wavetable keeps its frames and both modulation inputs", () => {
+  const { patch } = starter();
+  const table = {
+    id: "osc", type: "wavetable", inputs: { pm: "phase", fm: "pitch" },
+    params: {
+      frames: [
+        { position: 0, level_db: [0, -6] },
+        { position: 0.4, tilt_db: -6, partial: [3], level_db: [-96] },
+        { position: 1, points: [[0, 0], [0.25, 1], [0.75, -1]] },
+      ],
+      pm_depth: 1, fm_depth: 0.3, position: 0.2, morph: "even",
+    },
+  };
+  patch.instrument.voice_nodes.splice(0, 1, table,
+    { id: "phase", type: "osc", params: { ratio: 2 } },
+    { id: "pitch", type: "osc", params: { ratio: 3 } });
+  patch.performance.notes[0].length_beats = 0.25;
+  const opened = unpack(JSON.stringify(patch)).patch;
+  const original = render(opened);
+  opened.instrument.voice_nodes[0].params.position = 0.7;
+  const changed = render(opened);
+  assert.notDeepEqual(original, changed);
+  const saved = presetFile(opened, "Waves");
+  const restored = unpack(JSON.stringify(saved));
+  table.params.position = 0.7;
+  assert.deepEqual(restored, { patch, about: "Waves" });
+  assert.deepEqual(render(restored.patch), changed);
+});

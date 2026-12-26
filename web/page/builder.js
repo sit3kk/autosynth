@@ -152,6 +152,7 @@ export function builder(modules, change, macro) {
     $("complex").hidden = !connected(patch, node);
     for (const spec of module.params) {
       const { id, help } = spec;
+      if (id === "bank" && node.params?.frames?.length) continue;
       const path = `${node.id}.${id}`;
       const knob = patch.instrument.macros?.find((m) => m.maps.some((map) => map.to === path));
       const automated = patch.performance.automation?.some((l) => l.target === path);
@@ -174,9 +175,7 @@ export function builder(modules, change, macro) {
         // Writing a default into the patch must not move its control on the next render.
         if (!first) editedExtras.add(key);
       }, node.id);
-      if (id === "bank" && node.params?.frames?.length) {
-        row.append(element("strong", title(id)), element("p", "Custom frames replace this bank. Edit them in JSON."));
-      } else if (automated) {
+      if (automated) {
         row.append(element("strong", title(id)), element("p", "The patch changes this setting as it plays."));
       } else if (knob) {
         const control = macro(knob);
