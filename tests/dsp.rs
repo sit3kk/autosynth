@@ -991,7 +991,12 @@ fn extreme_settings_stay_finite_and_under_the_ceiling() {
                     Holds::Zones => {
                         params[p.id] = json!([{"sample": "x.wav", "level_db": 24}]);
                     }
-                    Holds::Points { .. } | Holds::Partials | Holds::Tables => {}
+                    // At the high end one that has no partial for a high note.
+                    Holds::Frames if high => {
+                        params[p.id] =
+                            json!([{"level_db": [48]}, {"partial": [512], "level_db": [0]}]);
+                    }
+                    Holds::Points { .. } | Holds::Partials | Holds::Tables | Holds::Frames => {}
                 }
                 let _ = Moves::Fixed;
             }

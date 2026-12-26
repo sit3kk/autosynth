@@ -28,6 +28,7 @@ pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
         ("delay", "right_ms") => Some("right_beats"),
         ("delay", "cross") => Some("ping_pong"),
         ("osc" | "wavetable" | "grains" | "additive", "ratio") => Some("fixed_hz"),
+        ("wavetable" | "grains", "bank") => Some("frames"),
         ("additive", "count") => Some("partials"),
         ("additive", "partials") => Some("tables"),
         ("duck", "every_beats" | "offset_beats") => Some("on"),
@@ -38,8 +39,8 @@ pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
 /// The input without which a parameter does nothing.
 fn needs_input(kind: &str, param: &str) -> Option<&'static str> {
     match (kind, param) {
-        ("osc", "pm_depth" | "clean") => Some("pm"),
-        ("osc", "fm_depth") => Some("fm"),
+        ("osc", "pm_depth" | "clean") | ("wavetable", "pm_depth") => Some("pm"),
+        ("osc" | "wavetable", "fm_depth") => Some("fm"),
         _ => None,
     }
 }
@@ -70,6 +71,7 @@ impl NodePlan<'_> {
             Setting::Switch(on) => f64::from(u8::from(on)),
             Setting::Partials(ref x) => x.len() as f64,
             Setting::Tables(ref x) => x.len() as f64,
+            Setting::Frames(ref x) => x.frames().len() as f64,
             _ => 0.0,
         })
     }
@@ -166,6 +168,11 @@ impl NodePlan<'_> {
             None
         } else if by == "partials" {
             over("`partials` lists them", "change `partials`, or take it out")
+        } else if by == "frames" {
+            over(
+                "`frames` gives the waves",
+                "change `frames`, or take it out",
+            )
         } else if by == "ping_pong" {
             over(
                 "`ping_pong` sends every echo across",

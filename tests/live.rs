@@ -157,3 +157,43 @@ fn stealing_and_a_knob_move_do_not_step() {
         .to_string()
         .contains("fixed"));
 }
+
+#[test]
+fn own_waves_move_and_restart_without_heap_calls() {
+    use serde_json::json;
+    let frames: Vec<_> = (0..32).map(|i| json!({"level_db":[0, -i]})).collect();
+    for warp in ["none", "sync", "mirror", "squeeze", "fold"] {
+        let p = autosynth::variant::Patch::from_json(&json!({
+            "instrument":{"voice":{"polyphony":1},"oversample":2,"voice_nodes":[
+                {"id":"by","type":"osc","params":{"ratio":2}},
+                {"id":"table","type":"wavetable","inputs":{"pm":"by","fm":"by"},
+                "params":{"frames":frames,"morph":"even","warp":warp,"warp_amount":0.35,
+                "pm_depth":1.1,"fm_depth":0.6}}
+            ],"voice_out":"table","macros":[{"name":"Place","default":0,
+                "maps":[{"to":"table.position","min":0,"max":1}]}]},
+            "performance":{"beats":1,"bpm":120,"notes":[{"bar":0,"beat":0,"length_beats":0.5,"note":"C3","velocity":0.8}]}
+        })).unwrap();
+        let offline = p
+            .plan(&Registry::standard())
+            .unwrap()
+            .render(&Options::default())
+            .unwrap();
+        let mut live = Live::prepare(&p, 48000, 128).unwrap();
+        let (mut l, mut r) = ([0.; 2048], [0.; 2048]);
+        CALLS.with(|c| c.set(0));
+        live.note_on(48, 0.8);
+        live.process(&mut l[..768], &mut r[..768]);
+        assert!(live.set_macro("Place", 1.));
+        live.process(&mut l[768..1171], &mut r[768..1171]);
+        for key in [82, 36, 67] {
+            live.note_on(key, 0.8);
+            live.process(&mut l[1171..], &mut r[1171..]);
+        }
+        assert_eq!(CALLS.with(Cell::get), 0, "{warp}");
+        assert!(l.iter().chain(&r).all(|x| x.is_finite()));
+        let played = &l[live.latency()..];
+        let error = |i: usize| (played[i] - offline.left[i]).abs();
+        assert!((0..600).all(|i| error(i) < 0.001), "{warp}");
+        assert!((900..1080).any(|i| error(i) > 0.001), "{warp}");
+    }
+}
