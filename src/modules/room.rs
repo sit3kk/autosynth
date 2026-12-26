@@ -476,7 +476,7 @@ pub(super) fn room() -> ModuleDef {
             let still = !s.moves("predelay_ms");
             Box::new(Room {
                 before: Delay::new(most as usize + 4),
-                room: Convolver::new([&l, &r]),
+                room: Convolver::partition([&l, &r], s.live),
                 wait: still.then(|| (0.001 * s.number("predelay_ms") * s.rate).round() as usize),
                 p: ["predelay_ms", "level_db", "mix"].map(|p| s.param(p)),
                 rate: s.rate,

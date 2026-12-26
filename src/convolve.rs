@@ -215,12 +215,13 @@ pub struct Convolver {
 }
 
 /// Length of the parts and where they end in the response, for each stage.
-fn stages(length: usize) -> Vec<(usize, usize)> {
+fn stages(length: usize, live: bool) -> Vec<(usize, usize)> {
     let mut all = Vec::new();
     let mut size = BLOCK;
     loop {
         // Longer parts pay when there are at least two of them.
-        if length <= 2 * GROWTH * size {
+        // Keep a long room from making one callback do a 32768-point FFT.
+        if length <= 2 * GROWTH * size || live && size >= 2048 {
             all.push((size, length));
             return all;
         }
@@ -232,6 +233,10 @@ fn stages(length: usize) -> Vec<(usize, usize)> {
 impl Convolver {
     /// From the left and the right response, equally long and not empty.
     pub fn new(response: [&[f64]; 2]) -> Self {
+        Self::partition(response, false)
+    }
+
+    pub(crate) fn partition(response: [&[f64]; 2], live: bool) -> Self {
         let length = response[0].len();
         assert!(length > 0 && response[1].len() == length);
         let mut from = 0;
@@ -241,7 +246,7 @@ impl Convolver {
             s
         };
         Convolver {
-            stages: stages(length).into_iter().map(stage).collect(),
+            stages: stages(length, live).into_iter().map(stage).collect(),
             length,
             left: 0,
         }
@@ -293,7 +298,7 @@ impl Convolver {
     /// with a response of so many samples.
     pub(crate) fn work(length: usize) -> (f64, f64) {
         let mut from = 0;
-        stages(length)
+        stages(length, false)
             .into_iter()
             .fold((0.0, 0.0), |(passes, parts), (size, end)| {
                 let more = (end - from).div_ceil(size);
@@ -303,5 +308,25 @@ impl Convolver {
                     parts + 2.0 * more as f64,
                 )
             })
+    }
+}
+
+#[test]
+fn live_parts_bound_the_transform_and_keep_the_tail() {
+    let mut h = vec![0.0; 96001];
+    for i in [0, 2047, 2048, 16384, 65535, 96000] {
+        h[i] = 0.25;
+    }
+    let mut room = Convolver::partition([&h, &h], true);
+    assert!(room.stages.iter().all(|s| s.size <= 2048));
+    let mut x = [0.; BLOCK];
+    x[0] = 1.;
+    for part in h.chunks(BLOCK) {
+        let (mut l, mut r) = ([0.; BLOCK], [0.; BLOCK]);
+        room.run(&x, [&mut l, &mut r]);
+        for y in [l, r] {
+            assert!(y.iter().zip(part).all(|(a, b)| (a - b).abs() < 1e-6));
+        }
+        x.fill(0.);
     }
 }
