@@ -905,13 +905,15 @@ impl Steady {
         }
         // A new pitch takes about 5 ms to change it.
         let c = 1.0 - (-(n as f64) / (0.005 * self.rate)).exp();
+        let mut was = self.now.clone();
         if self.own {
-            // Partials that come with it are loud at once.
-            for (now, aim) in self.now.iter_mut().zip(aim.clone()) {
+            // Partials that come with it are loud at once: nearly all of the
+            // way down is made before the block, and no step where it is short.
+            for ((was, now), aim) in was.iter_mut().zip(&mut self.now).zip(aim.clone()) {
+                *was = was.max(0.9 * aim);
                 *now = now.max(aim);
             }
         }
-        let was = self.now.clone();
         for (now, aim) in self.now.iter_mut().zip(aim) {
             *now += (aim - *now) * c;
         }

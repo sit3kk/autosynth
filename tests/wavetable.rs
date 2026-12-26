@@ -555,3 +555,19 @@ fn frames_are_held_once_for_all_voices() {
     assert!((want..1.1 * want).contains(&more), "{more}");
     assert!(cost(full.clone(), 1) > want);
 }
+
+#[test]
+fn an_even_morph_makes_no_steps_while_the_pitch_moves() {
+    let sine = json!({"partial": [1], "level_db": [0]});
+    let mut v = table(json!({"frames": [sine, sine], "morph": "even"}), "C3");
+    let nodes = v["instrument"]["voice_nodes"].as_array_mut().unwrap();
+    nodes.push(json!({"id": "l", "type": "lfo", "params": {"rate_hz": 5}}));
+    v["instrument"]["modulation"] = json!([{"from": "l", "to": "osc.tune_st", "amount": 12}]);
+    let x = render(&v).left;
+    // 2000 Hz is over the sine and what the vibrato puts around it.
+    let most = (2..20)
+        .map(|k| at_hz(&x[9600..57_600], 48_000, 1000.0 * f64::from(k)))
+        .fold(f64::MIN, f64::max);
+    let clear = rms_db(&x[9600..57_600]) - most;
+    assert!(clear > 100.0, "{clear:.1} dB");
+}
