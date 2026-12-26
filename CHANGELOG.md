@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Web: build a preset from a simple synth or another patch, edit module settings and macro ranges, open and save JSON files
+
 ## 0.2.0
 
 - The memory of a `delay` is counted: `check` tells it, and a patch whose modules would hold over 512 MB is refused

@@ -1,4 +1,6 @@
-import { Replaced, presets, render, save, showIssues } from "./engine.js";
+import { builder } from "./builder.js";
+import { presetFile, starter, unpack } from "./preset.js";
+import { Replaced, modules, presets, render, save, showIssues } from "./engine.js";
 import { open, pack } from "./link.js";
 import { Player } from "./player.js";
 import { bars, peaks } from "./wave.js";
@@ -10,7 +12,9 @@ const $ = (id) => document.getElementById(id);
 const player = new Player();
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let all = [];
-let chosen; // The id of a preset, or `SHARED`.
+let chosen;
+const CUSTOM = "custom";
+let showBuilder;
 let sound; // {buffer, wav, seconds, name}
 let newPreset = false;
 let wanted = false; // It is to play once there is a sound.
@@ -53,6 +57,8 @@ function edit(change) {
   typed = false;
   const { scrollTop, scrollLeft } = $("patch");
   $("patch").value = pretty(patch);
+  $("file-error").textContent = "";
+  $("export").disabled = true;
   Object.assign($("patch"), { scrollTop, scrollLeft });
   $("copied").textContent = "";
 }
@@ -162,18 +168,24 @@ function busy(on) {
 }
 
 /** Renders the text. `wrong` is what to say of the link that led here. */
-async function update(wrong) {
+async function update(wrong, rendered) {
   clearTimeout(soon);
   const patch = read();
   if (patch !== undefined) follows(patch);
-  const name = chosen;
+  const name = chosen === CUSTOM ? filename() : chosen;
   const start = performance.now();
   busy(true);
   $("refusal").replaceChildren();
   if (wrong) $("status").textContent = wrong;
   try {
-    const x = await render($("patch").value);
+    const text = $("patch").value;
+    const x = rendered ?? (await render(text));
     if (x.issues) return refused("The patch was refused", x.issues);
+    if ($("patch").value === text) {
+      showBuilder(patch);
+      $("builder").inert = false;
+      $("export").disabled = false;
+    }
     const took = (performance.now() - start) / 1000;
     sound = { buffer: Player.buffer(x), wav: x.wav, seconds: x.seconds, name };
     busy(false);
@@ -181,7 +193,7 @@ async function update(wrong) {
     fact("length", x.seconds, "s");
     fact("loudness", x.loudness_lufs, "LUFS", "–");
     fact("peak", x.peak_dbfs, "dBFS", "silent");
-    $("status").textContent = wrong ?? `Rendered in ${took.toFixed(1)} s`;
+    $("status").textContent = wrong ?? (rendered ? "Ready to play" : `Rendered in ${took.toFixed(1)} s`);
     $("notices").replaceChildren(
       ...x.notices.map((n) => Object.assign(document.createElement("li"), { textContent: n })),
     );
@@ -269,7 +281,7 @@ function reserve() {
   const probe = Object.assign(document.createElement("p"), { className: "about" });
   Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: `${about.clientWidth}px` });
   about.after(probe);
-  const heights = all.map((p) => {
+  const heights = all.filter((p) => p.id !== CUSTOM).map((p) => {
     probe.textContent = p.about;
     return probe.offsetHeight;
   });
@@ -277,12 +289,17 @@ function reserve() {
   about.style.minHeight = `${Math.max(0, ...heights)}px`;
 }
 
-function choose(wrong) {
+function choose(wrong, rendered) {
   $("copied").textContent = "";
   $("name").textContent = titled(chosen);
   $("preset").setAttribute("aria-label", `Preset: ${titled(chosen)}`);
   const { about, patch } = all.find((p) => p.id === chosen);
-  $("about").textContent = capital(about.replaceAll("`", ""));
+  $("description").value = about;
+  $("instrument-name").value = typeof patch?.instrument?.name === "string" ? patch.instrument.name : "";
+  $("about").textContent = about.replaceAll("`", "").replace(/^./, (c) => c.toUpperCase());
+  $("file-error").textContent = "";
+  $("builder").inert = true;
+  $("export").disabled = true;
   $("patch").value = pretty(patch);
   typed = true;
   newPreset = true;
@@ -293,8 +310,8 @@ function choose(wrong) {
   held = 0;
   draw();
   showPlaying();
-  for (const id of ["preset", "previous", "next", "render", "save", "link", "reset"]) $(id).disabled = false;
-  return update(wrong);
+  for (const id of ["preset", "previous", "next", "render", "save", "link", "reset", "build", "new", "import"]) $(id).disabled = false;
+  return update(wrong, rendered);
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -315,7 +332,7 @@ async function copyLink() {
   const patch = read();
   if (patch === undefined) return ($("copied").textContent = "There is no link: the text is not JSON.");
   try {
-    const preset = id !== SHARED && same(patch, all.find((p) => p.id === id).patch);
+    const preset = id !== SHARED && id !== CUSTOM && same(patch, all.find((p) => p.id === id).patch);
     const hash = preset ? `#preset=${id}` : `#patch=${await pack(patch)}`;
     if ($("patch").value !== text || location.hash !== before) return; // Another patch came meanwhile.
     address(hash);
@@ -337,7 +354,7 @@ async function follow() {
   let id = "acid";
   let wrong;
   if (kind === "preset") {
-    if (all.some((p) => p.id === value && p.id !== SHARED)) id = value;
+    if (all.some((p) => p.id === value && p.id !== SHARED && p.id !== CUSTOM)) id = value;
     else wrong = "The link names a preset that is not here.";
   } else if (kind === "patch") {
     let patch;
@@ -364,13 +381,23 @@ function anew() {
   choose();
 }
 
+function leave() {
+  const before = all.find((p) => p.id === chosen);
+  return (same(read(), before.patch) && before.about === $("description").value)
+    || confirm("Discard changes to this instrument?");
+}
+
 function step(by) {
+  if (!$("builder").hidden && !leave()) return;
   const at = all.findIndex((p) => p.id === chosen);
   chosen = all[(at + by + all.length) % all.length].id;
   anew();
 }
 
-const titled = (id) => (id === SHARED ? "From the link" : capital(id.replaceAll("_", " ")));
+function titled(id) {
+  if (id === CUSTOM) return all.find((p) => p.id === id).patch.instrument.name || "Untitled";
+  return id === SHARED ? "From the link" : capital(id.replaceAll("_", " "));
+}
 
 /** The kinds with the ids of each, in the order of the presets. */
 function kinds() {
@@ -419,6 +446,7 @@ function mark() {
 /** Plays a preset of the list, or pauses it. */
 function hear(id) {
   if (id === chosen) return $("play").click();
+  if (!$("builder").hidden && !leave()) return;
   chosen = id;
   player.wake();
   wanted = true;
@@ -430,6 +458,92 @@ function place() {
   const { left, bottom } = $("preset").getBoundingClientRect();
   Object.assign($("browser").style, { left: `${left + scrollX}px`, top: `${bottom + scrollY + 4}px` });
 }
+
+function expand(on) {
+  $("builder").hidden = !on;
+  $("build").setAttribute("aria-expanded", on);
+}
+
+function change(set) {
+  edit(set);
+  clearTimeout(soon);
+  soon = setTimeout(update, 160);
+}
+
+function filename() {
+  const name = read()?.instrument?.name;
+  if (typeof name !== "string") return "untitled";
+  return name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_") || "untitled";
+}
+
+async function start(file) {
+  const text = $("patch").value;
+  const about = $("description").value;
+  const unchanged = () => $("patch").value === text && $("description").value === about;
+  if (!leave()) return;
+  $("file-error").textContent = "";
+  try {
+    if (file?.size > 1 << 20) throw new Error("Choose a JSON file up to 1 MiB.");
+    const source = file ? unpack(await file.text()) : starter();
+    const formatted = pretty(source.patch);
+    if (new TextEncoder().encode(formatted).length > 1 << 20) throw new Error("The formatted patch exceeds 1 MiB.");
+    if (!unchanged()) return;
+    busy(true);
+    const result = await render(formatted);
+    busy(false);
+    if (!unchanged()) {
+      $("status").textContent = "The file was not opened because the patch changed.";
+      return;
+    }
+    if (result.issues) {
+      $("status").textContent = "The current patch is unchanged.";
+      showIssues($("file-error"), "Could not open this file", result.issues);
+      return;
+    }
+    all = [{ ...source, id: CUSTOM, kind: "local", hash: "#" }, ...all.filter((p) => p.id !== CUSTOM)];
+    chosen = CUSTOM;
+    address("#");
+    expand(true);
+    await choose(undefined, result);
+    $("instrument-name").focus();
+    $("instrument-name").select();
+  } catch (e) {
+    if (e instanceof Replaced) return;
+    busy(false);
+    $("status").textContent = "The current patch is unchanged.";
+    $("file-error").textContent = e.message;
+  }
+}
+
+$("build").onclick = () => expand($("builder").hidden);
+$("new").onclick = () => start();
+$("import").onclick = () => $("file").click();
+$("file").onchange = () => {
+  const [file] = $("file").files;
+  $("file").value = "";
+  if (file) start(file);
+};
+$("instrument-name").onchange = () => {
+  const name = $("instrument-name").value.trim();
+  $("instrument-name").value = name;
+  const disabled = $("export").disabled;
+  edit((p) => (p.instrument.name = name));
+  $("export").disabled = disabled;
+  if (disabled) update();
+  $("name").textContent = name || "Untitled";
+  $("preset").setAttribute("aria-label", `Preset: ${$("name").textContent}`);
+};
+$("description").oninput = () => ($("about").textContent = $("description").value);
+$("export").onclick = () => {
+  const file = presetFile(read(), $("description").value);
+  const text = pretty(file) + "\n";
+  if (new TextEncoder().encode(text).length > 1 << 20) {
+    $("file-error").textContent = "The preset exceeds 1 MiB. Shorten the description or the patch.";
+    return;
+  }
+  $("file-error").textContent = "";
+  save(`${filename()}.json`, text, "application/json");
+};
 
 player.onend = showPlaying;
 player.onbreak = () => player.playing && pause();
@@ -457,10 +571,15 @@ $("browser").onkeydown = (e) => {
   const row = [...e.target.parentElement.children];
   row[(row.indexOf(e.target) + by + row.length) % row.length].focus();
 };
-$("reset").onclick = anew;
+$("reset").onclick = () => {
+  if ($("builder").hidden || leave()) anew();
+};
 $("patch").oninput = () => {
   $("copied").textContent = "";
   typed = true;
+  $("builder").inert = true;
+  $("export").disabled = true;
+  clearTimeout(soon);
   const patch = read();
   if (patch !== undefined) follows(patch);
 };
@@ -495,6 +614,7 @@ new ResizeObserver(() => {
 $("shape").append(...shapes.map(slider));
 try {
   all = await presets();
+  showBuilder = builder(await modules(), change, macro);
   reserve();
   // Another place on the page, or the way back from it, changes no sound.
   window.onhashchange = () => /^#(preset|patch)=/.test(location.hash) && location.hash !== loaded && follow();

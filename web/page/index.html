@@ -25,6 +25,8 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
   <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.5l3 3-3 3M20 6.5H8a4 4 0 0 0-4 4v1M7 20.500l-3-3 3-3M4 17.500h12a4 4 0 0 0 4-4v-1"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/></symbol>
 </svg>
 <header>
@@ -69,6 +71,34 @@
     </div>
   </section>
 
+  <section id="studio" aria-label="Preset builder">
+    <div class="row">
+      <button id="build" type="button" aria-controls="builder" aria-expanded="false" disabled><svg><use href="#i-tune"/></svg>Preset builder<svg><use href="#i-down"/></svg></button>
+      <button id="new" type="button" disabled>+ New synth</button>
+      <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open JSON</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <button id="export" class="solid" type="button" disabled><svg><use href="#i-save"/></svg>Save preset</button>
+    </div>
+    <div id="file-error" role="alert"></div>
+    <div id="builder" hidden>
+      <div class="identity">
+        <label>Preset name<input id="instrument-name" maxlength="64" placeholder="Untitled"></label>
+        <label>Description<input id="description" placeholder="Describe this sound"></label>
+      </div>
+      <div class="rack">
+        <div id="nodes" role="group" aria-label="Modules"></div>
+        <div class="inspector">
+          <h2 id="module-title"></h2>
+          <p id="module-help" class="hint"></p>
+          <div id="parameters" role="group" aria-labelledby="module-title"></div>
+          <p id="complex" class="hint" hidden>Edit lists and connections under “Edit as JSON”.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div id="refusal" role="alert"></div>
+  <ul id="notices" aria-label="Notices"></ul>
+
   <div class="columns">
     <section class="part" aria-labelledby="macros-title">
       <div class="head"><h2 id="macros-title">Character</h2></div>
@@ -82,8 +112,6 @@
       <div id="shape" class="sliders"></div>
     </section>
   </div>
-  <div id="refusal" role="alert"></div>
-  <ul id="notices" aria-label="Notices"></ul>
 
   <details id="json">
     <summary>Edit as JSON</summary>

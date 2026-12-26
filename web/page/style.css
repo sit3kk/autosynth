@@ -163,6 +163,74 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .slider input::-moz-range-thumb { width: 0.375rem; height: 1.25rem; border: 0; border-radius: 2px; background: #f2f3f5; }
 .slider input:disabled { opacity: 0.4; cursor: default; }
 
+#studio { margin-top: 1.25rem; padding: 0.875rem 0; border-top: 1px solid var(--line); }
+#studio .row { gap: 0.5rem; }
+#build { margin: 0 auto 0 -0.75rem; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.02em; }
+#build[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+#file-error { color: var(--bad); overflow-wrap: anywhere; }
+#file-error:not(:empty) { margin-top: 1rem; }
+#file-error ul { padding-left: 1rem; }
+#about, .setting { overflow-wrap: anywhere; }
+#builder { padding: 1rem 0; }
+#builder[inert] { opacity: 0.5; }
+.identity, .rack { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); gap: 2rem; }
+.identity { margin-bottom: 1.5rem; }
+.identity label, #nodes h3, .setting p, .numeric span, #nodes small { font-size: 0.8125rem; color: var(--soft); }
+#builder input:not([type=range]), #builder select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  font: 1rem/1.3 system-ui, sans-serif;
+}
+.identity input { margin-top: 0.375rem; }
+#nodes { max-height: 32rem; overflow: auto; padding: 0 1rem 0 0; border-right: 1px solid var(--line); }
+#nodes h3 { margin: 0 0 0.5rem; font-weight: 500; }
+#nodes button + h3 { margin-top: 1.25rem; }
+#nodes button { width: 100%; justify-content: space-between; gap: 0.5rem; }
+#nodes small { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; }
+#nodes button[aria-pressed=true], .waves button[aria-pressed=true] { background: var(--hover); box-shadow: inset 3px 0 #7fe0a4; }
+#module-help { margin-top: 0.25rem; }
+#parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 2rem; margin-top: 1.25rem; }
+.setting strong { display: block; margin-bottom: 0.375rem; font-weight: 500; }
+.setting p { margin-top: 0.25rem; }
+.waveform { grid-column: 1 / -1; }
+.waves { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+.waves button { justify-content: center; padding: 0.625rem; background: var(--field); }
+.waves svg { width: 2.5rem; height: 1.5rem; stroke: #62d9e6; }
+.numeric { display: flex; gap: 0.625rem; align-items: center; min-height: 2.5rem; }
+.numeric input[type=range] { flex: 1; min-width: 0; height: 1.75rem; margin: 0; accent-color: var(--text); cursor: pointer; }
+#builder .numeric input[type=number] { width: 6.25rem; padding-right: 0.125rem; font-variant-numeric: tabular-nums; }
+.numeric span:empty { display: none; }
+.setting details { margin-top: 0.25rem; font-size: 0.8125rem; }
+.setting summary { padding: 0.25rem 0; }
+.setting details label { display: inline-block; width: 48%; margin-right: 2%; }
+#complex { margin-top: 1rem; }
+#studio ~ .columns { margin-top: 0; }
+#notices:not(:empty), #refusal:not(:empty) { margin-bottom: 1rem; }
+body:has(#build[aria-expanded=true]) .wave { height: 6rem; }
+@media (max-width: 52rem) {
+  body:has(#build[aria-expanded=true]) #about { min-height: 0 !important; }
+  .identity, .rack { grid-template-columns: minmax(0, 1fr); gap: 0.875rem; }
+  #nodes { display: flex; gap: 0.5rem; padding: 0 0 0.5rem; border: 0; }
+  #nodes h3 { align-self: center; margin: 0; }
+  #nodes button + h3 { margin-top: 0; }
+  #nodes button { flex: none; width: auto; flex-direction: column; gap: 0; padding-block: 0.375rem; }
+  #nodes small { max-width: 9rem; }
+  .waves button { flex-direction: column; font-size: 0.8125rem; }
+  .waves svg { width: 2rem; }
+}
+@media (max-width: 40rem) {
+  #parameters { grid-template-columns: minmax(0, 1fr); }
+  #build { width: 100%; }
+  #studio .row { gap: 0.25rem; }
+  #studio .row button:not(#build) { padding: 0 0.5rem; font-size: 0.875rem; }
+}
+
 #json { margin-top: 1.5rem; border-top: 1px solid var(--line); }
 #json > :not(summary) { margin-bottom: 0.75rem; }
 summary { padding: 0.75rem 0; color: var(--soft); font-weight: 500; cursor: pointer; }
