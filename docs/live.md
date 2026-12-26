@@ -1,8 +1,8 @@
 # Live input (prototype)
 
 A host calls `Live::prepare` off the audio thread, then owns the instrument
-and calls it from one audio thread. No sound device, keyboard driver or
-plugin is included.
+and calls it from one audio thread. The [VST3 and CLAP instrument](../plugin/README.md)
+is a separate crate. Its host supplies MIDI and the sound device.
 
 ## Try a preset
 

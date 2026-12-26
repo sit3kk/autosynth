@@ -99,6 +99,7 @@ A patch with a `sampler` takes `--samples DIR`, the folder of its WAV files.
 
 The Rust library can play a patch from note and macro events into stereo buffers.
 [Try a preset or your own JSON file](docs/live.md).
+[Build the VST3 and CLAP instrument](plugin/README.md) to play the factory presets in a DAW.
 
 ## In a browser
 

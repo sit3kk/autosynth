@@ -22,6 +22,7 @@ Modular synthesizer, one Rust crate with a library and a command line. Read [CON
 | `pyproject.toml` | The command as a Python wheel; releasing is in `docs/releasing.md` |
 | `.github/workflows/` | CI; a new job goes into the `needs` of `test` |
 | `deny.toml` | Licences allowed for dependencies |
+| `plugin/` | VST3 and CLAP instrument, a separate crate over `Live` (prototype) |
 | `web/` | A page that renders in the browser; a crate of its own, with its limits in `web/src/lib.rs` |
 
 ## Tests
@@ -36,6 +37,7 @@ Named after what they cover: a file for each module or part in `tests/`. Those w
 - The list and the index of the presets: `tests/presets.rs`
 - What the presets do, repeatability, variants, measures: `tests/patches.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
+- The instrument in a test host and the factory bank: `cargo test --release --locked --manifest-path plugin/Cargo.toml`
 - The page and its limits: `web/tests/`, run with `--manifest-path web/Cargo.toml`
 
 ## Commands
