@@ -15,6 +15,7 @@
 - Faults in 14 presets are repaired: equal notes of `sinking_chord` and `dub_stab` are now nearly equally loud, `skin_percussion` and `dub_stab` are louder, soft notes of `kalimba`, `steel_guitar` and `string_pluck` less quiet; the scales of `Box` in `kalimba`, `Knock` in `rotor_organ` and `Thick` in `lead` changed, so a saved position of these three macros sounds different now
 - A route from `note.key`, `note.velocity`, `note.accent`, `note.random` or `note.gate` is counted, and rendered, as one that holds still between the changes of the note: such a patch renders faster, and `audit` leaves out fewer of its probes as too heavy
 - Library: new are `Track::varies`, for a module that reads a number once a block while it holds still, and `Reach::moves`, for its cost
+- 4 presets more, 100 in all: a bowed cello, a clean electric guitar and two short chords
 
 ## 0.1.0
 

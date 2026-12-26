@@ -37,6 +37,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [diving_saws](lead/diving_saws.json) | distorted saws on two octaves with a slow notch sweeping through: each note starts on its key, dives under it while it is held and falls further when it is let go | Dive, Light, Grit, Swirl |
 | [slow_flute](lead/slow_flute.json) | a soft flute in a far hall that answers a moment late; a hard note speaks at once and brighter, a soft one takes its time | Breath, Light, Vibrato, Space |
 | [yowling_lead](lead/yowling_lead.json) | a mono lead that howls: every note starts high and nasal and yowls down for a second to a hollow tone, then vibrato grows and echoes answer a beat later | Dive, Throat, Light, Echo |
+| [bowed_cello](lead/bowed_cello.json) | a cello under a bow, close in a small room: notes swell in and lean on each other, brighter as they get louder, with a light vibrato that comes in late | Bow, Attack, Hair, Vibrato, Room |
 
 ## Keys
 
@@ -74,6 +75,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [sunny_bowls](plucked/sunny_bowls.json) | a struck tuned pan of metal; round, wavering, with a short clang | Mallet, Shine, Ring, Shimmer |
 | [swarming_pluck](plucked/swarming_pluck.json) | a pluck of five saws that rub against each other as they close over a second, softer and duller under a light touch; it comes back faintly on the next beat | Open, Linger, Swarm, Answer |
 | [tossed_pluck](plucked/tossed_pluck.json) | a wide, bright pluck that snaps shut to a soft hum; each note lands at another place between the sides, with echoes on the half beats | Light, Shut, Toss, Bounce |
+| [clean_guitar](plucked/clean_guitar.json) | a deep, clean electric guitar through a small amplifier: soft pick, ringing strings and a slow chorus | Pick, Tone, Ring, Shimmer |
 
 ## Chords
 
@@ -86,6 +88,8 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [settling_metal](chords/settling_metal.json) | struck metal for chords: each note clangs in whole harmonics, clears to a plain tone, and its octave comes up after | Settle, Sheen, Strike, Room |
 | [dusk_chords](chords/dusk_chords.json) | wide chords of six saws, each at a pitch and a place of its own: bright at the strike, closed to a dark hum after a second, sooner on high notes | Light, Dusk, Swarm, Space |
 | [rave_stab](chords/rave_stab.json) | one key plays a whole minor chord, short and bright, for lines of single notes; the top tone of the chord sheds its overtones one after another in the first half second | Light, Peel, Tail, Space |
+| [grainy_chord](chords/grainy_chord.json) | one key plays a whole minor chord that snaps shut at once, with a grainy top and uneven echoes; for short syncopated lines | Bite, Length, Grit, Space |
+| [flint_stab](chords/flint_stab.json) | a short, rough saw chord an octave under its key, with a dark tail and a fixed stereo hollow, for stabs and lines | Open, Length, Grit, Swarm |
 
 ## Pads
 

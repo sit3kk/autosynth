@@ -59,6 +59,7 @@ presets! {
         "diving_saws",
         "slow_flute",
         "yowling_lead",
+        "bowed_cello",
     ],
     "keys": [
         "electric_piano",
@@ -90,6 +91,7 @@ presets! {
         "sunny_bowls",
         "swarming_pluck",
         "tossed_pluck",
+        "clean_guitar",
     ],
     "chords": [
         "blooming_saws",
@@ -99,6 +101,8 @@ presets! {
         "settling_metal",
         "dusk_chords",
         "rave_stab",
+        "grainy_chord",
+        "flint_stab",
     ],
     "pads": [
         "breathing_pad",
