@@ -504,7 +504,7 @@ test("refusing a hash change restores the address once and keeps unfinished JSON
   }
 });
 
-test("beforeunload follows edits, undo and both downloads, including a pending name", async (t) => {
+test("beforeunload follows edits, undo and the download, including a pending name", async (t) => {
   const { get, input, warned, store, prompts } = await page();
   assert.equal(warned(), false);
   input("instrument-name", "mine");
@@ -521,9 +521,7 @@ test("beforeunload follows edits, undo and both downloads, including a pending n
   input("patch", "{");
   assert.ok(warned());
   input("patch", "{changed");
-  get("save").onclick();
   t.mock.timers.tick(1000);
-  assert.equal(await resolveObjectURL(document.download.href).text(), "{changed");
   assert.ok(warned());
   assert.equal(store.values.size, 1);
   input("patch", JSON.stringify(starter().patch));
@@ -584,8 +582,6 @@ test("a malformed draft or unavailable storage cannot prevent editing and saving
     input("description", "new");
     t.mock.timers.tick(1000);
     assert.ok(warned());
-    get("save").onclick();
-    assert.ok(warned());
     get("export").onclick();
     assert.equal(warned(), false);
   }
@@ -629,7 +625,6 @@ test("saving in one tab leaves a newer draft from another tab alone", async (t) 
   second.changed();
   t.mock.timers.tick(1000);
   assert.ok(first.warned());
-  first.get("save").onclick();
   first.get("export").onclick();
   const restored = await page({ store: first.store, accept: true });
   assert.equal(restored.get("description").value, "second");
@@ -1144,11 +1139,11 @@ function examplePatch(id) {
   return structuredClone({ instrument, performance: example });
 }
 
-test("patch download protects an unsaved description on Next and reload", async () => {
+test("a sound download protects an unsaved description on Next and reload", async () => {
   const { get, input, store, warned, prompts } = await page();
   await get("create-open").onclick();
   input("description", "mine");
-  get("save").click();
+  get("wav").click(); // It holds no description.
   get("next").click();
   assert.equal(prompts.length, 1);
   assert.ok(warned());
@@ -1347,7 +1342,7 @@ test("all downloads use the name at click time", async () => {
   const { get, input } = await page();
   await get("create-open").onclick();
   input("instrument-name", "Mine");
-  for (const [id, file] of [["export", "mine.json"], ["wav", "mine.wav"], ["save", "mine.patch.json"]]) {
+  for (const [id, file] of [["export", "mine.json"], ["wav", "mine.wav"]]) {
     assert.equal(get(id).disabled, false);
     get(id).click();
     assert.equal(document.download.download, file);
@@ -1462,8 +1457,8 @@ test("New synth offers a shortcut to edit connections and notes until another pr
 test("Synth names distinguish actions, extra effects and folded audio details", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   for (const [id, label] of Object.entries({
-    save: "Download this text", wav: "Download WAV", render: "Apply now", import: "Open file",
-    edited: "Not saved", reset: "Reset to original", undo: "Undo", keep: "Save", export: "Download preset",
+    wav: "Download WAV", render: "Apply now", import: "Open file",
+    edited: "Not saved", reset: "Reset to original", undo: "Undo", keep: "Save", export: "Download JSON",
   })) assert.match(html, new RegExp('id="' + id + '".*>' + label + '<'));
   assert.match(html, /Tempo, transpose and extra effects[\s\S]*after the instrument/);
   assert.match(html, /id="length"[\s\S]*<details>\s*<summary>Audio details<\/summary>[\s\S]*id="loudness"[\s\S]*id="peak"/);
@@ -1705,7 +1700,7 @@ test("a full or broken store keeps the sound unsaved and says what to do", async
   input("description", "mine");
   store.setItem = () => { throw new Error("full"); };
   get("keep").click();
-  assert.match(get("link-error").textContent, /Download preset/);
+  assert.match(get("link-error").textContent, /Download JSON/);
   assert.ok(warned());
   assert.equal(get("edited").hidden, false);
 });

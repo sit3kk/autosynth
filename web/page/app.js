@@ -497,7 +497,7 @@ function choose(wrong, rendered, draft) {
   browse();
   draw();
   showPlaying();
-  for (const id of ["previous", "next", "render", "save", "new", "import"]) $(id).disabled = false;
+  for (const id of ["previous", "next", "render", "new", "import"]) $(id).disabled = false;
   return update(wrong, rendered);
 }
 
@@ -810,7 +810,7 @@ $("keep").onclick = () => {
   try {
     keep(sound);
   } catch {
-    $("link-error").textContent = "This browser has no room to save the sound. Use Download preset instead.";
+    $("link-error").textContent = "This browser has no room to save the sound. Use Download JSON instead.";
     return;
   }
   const entry = mine(sound);
@@ -939,9 +939,6 @@ $("play").onclick = () => {
 $("loop").onchange = () => (player.loop = $("loop").checked);
 $("wav").onclick = () => save(`${filename()}.wav`, sound.wav, "audio/wav");
 $("link").onclick = copyLink;
-$("save").onclick = () => {
-  save(`${filename()}.patch.json`, $("patch").value, "application/json");
-};
 new ResizeObserver(() => {
   draw();
   reserve();

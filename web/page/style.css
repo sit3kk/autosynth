@@ -319,7 +319,6 @@ dialog::backdrop { background: #000a; }
 #changed { position: absolute; inset-inline: 0; top: calc(0.75rem + 1px + var(--row, 0) * 1.5em - var(--scroll, 0) * 1px); height: 1.5em; background: #62d9e633; box-shadow: inset 3px 0 #62d9e6; }
 summary { padding: 0.75rem 0; color: var(--soft); font-weight: 500; cursor: pointer; }
 summary:hover, [open] > summary { color: var(--text); }
-#save { margin-left: auto; margin-right: -0.75rem; }
 
 textarea { display: block; width: 100%; height: 24rem; padding: 0.75rem 0.875rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: 1rem/1.5 var(--mono); resize: vertical; tab-size: 2; }
 ::placeholder { color: var(--soft); opacity: 1; }
