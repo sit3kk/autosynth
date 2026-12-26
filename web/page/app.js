@@ -76,6 +76,7 @@ let gesture; // The slider that is held, so that a drag is one step of Undo.
 const MOST_STEPS = 50;
 
 function identify() {
+  $("downloaded").textContent = "";
   const fields = current();
   $("name").textContent = fields.name || "Untitled";
   $("edited").hidden = !(chosen === CUSTOM && loose()) && !unsaved();
@@ -767,15 +768,15 @@ $("export").onclick = () => {
   const file = presetFile(read(), $("description").value);
   const text = pretty(file) + "\n";
   if (new TextEncoder().encode(text).length > MOST_TEXT) {
-    $("file-error").textContent = "The preset exceeds 1 MiB. Shorten the description or the patch.";
+    showIssues($("json-error"), "The file would exceed 1 MiB. Shorten the description or the JSON.");
     return;
   }
-  $("file-error").textContent = "";
+  $("json-error").replaceChildren();
   save(`${filename()}.json`, text, "application/json");
   if (chosen === CUSTOM) all.find((p) => p.id === CUSTOM).loose = false;
   checkpoint();
   identify();
-  $("copied").textContent = `Downloaded ${filename()}.json.`;
+  $("downloaded").textContent = `Downloaded ${filename()}.json`;
 };
 
 const MINE = "mine-";

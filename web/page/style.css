@@ -279,6 +279,8 @@ dialog::backdrop { background: #000a; }
 #builder .numeric input[type=number] { width: 6.25rem; padding-right: 0.125rem; font-variant-numeric: tabular-nums; }
 .numeric span:empty { display: none; }
 .setting details { margin-top: 0.25rem; font-size: 0.8125rem; }
+#downloaded { margin-left: auto; overflow-wrap: anywhere; }
+#export { margin-right: -0.75rem; }
 .setting summary { padding: 0.25rem 0; }
 .setting details label { display: inline-block; width: 48%; margin-right: 2%; }
 #complex { margin-top: 0.5rem; }

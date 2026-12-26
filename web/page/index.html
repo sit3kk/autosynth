@@ -127,7 +127,6 @@
       <div class="row" id="downloads">
         <button id="link" type="button" disabled><svg><use href="#i-link"/></svg>Copy link</button>
         <button id="wav" type="button" disabled><svg><use href="#i-save"/></svg>Download WAV</button>
-        <button id="export" type="button" disabled><svg><use href="#i-save"/></svg>Download JSON</button>
         <button id="delete" type="button" hidden>Delete from My sounds</button>
         <p id="copied" role="status"></p>
       </div>
@@ -206,6 +205,8 @@
     <div class="row">
       <button id="render" type="button" disabled>Apply now</button>
       <span class="hint">Ctrl or ⌘ + Enter</span>
+      <span id="downloaded" class="hint" role="status"></span>
+      <button id="export" type="button" disabled><svg><use href="#i-save"/></svg>Download JSON</button>
     </div>
   </section>
 </main>

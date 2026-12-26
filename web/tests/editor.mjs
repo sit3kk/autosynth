@@ -1347,6 +1347,11 @@ test("all downloads use the name at click time", async () => {
     get(id).click();
     assert.equal(document.download.download, file);
   }
+  const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
+  assert.match(html, /<section id="json"[\s\S]*id="export"[\s\S]*<\/section>/); // Beside what it holds.
+  assert.equal(get("downloaded").textContent, "Downloaded mine.json");
+  input("description", "other");
+  assert.equal(get("downloaded").textContent, "");
   get("play").click();
 });
 
