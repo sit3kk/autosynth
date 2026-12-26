@@ -46,8 +46,28 @@ const current = () => ({
   name: $("instrument-name").value,
   about: $("description").value,
 });
-const { recover, checkpoint, changed, leave, beforeUnload, unsaved } = edits(current, () => original);
+
+/** A sound from New synth, a file or a chat that is nowhere else yet. */
+const loose = () => all.find((p) => p.id === CUSTOM && p.loose);
+/** What Reset goes back to. */
+const opened = ({ original, patch, about }) => original ?? { name: instrumentName(patch), about, text: pretty(patch) };
+
+const { recover, checkpoint, changed, leave, beforeUnload, unsaved } = edits(
+  current,
+  () => ({ ...original, loose: chosen === CUSTOM && Boolean(loose()) }),
+  () => {
+    const source = loose();
+    return source && { ...opened(source), original: { ...opened(source), loose: true } };
+  },
+);
 addEventListener("beforeunload", beforeUnload);
+
+/** Whether another sound may take the place of what is not saved. */
+function replace() {
+  const lost = loose();
+  if (lost?.id !== chosen && !leave()) return false;
+  return !lost || confirm(`“${lost.id === chosen ? $("name").textContent : titled(CUSTOM)}” is not saved. Replace it?`);
+}
 
 let original = current(); // Saving a variation does not change what Reset restores.
 let past = []; // What Undo goes back to, the newest last.
@@ -58,8 +78,7 @@ const MOST_STEPS = 50;
 function identify() {
   const fields = current();
   $("name").textContent = fields.name || "Untitled";
-  // A sound from a file or a chat is nowhere on the page until it is saved.
-  $("edited").hidden = chosen !== CUSTOM && !unsaved();
+  $("edited").hidden = !(chosen === CUSTOM && loose()) && !unsaved();
   $("reset").disabled = matches(fields, original);
   $("undo").disabled = !past.length && (!last || matches(fields, last));
 }
@@ -77,6 +96,7 @@ function record() {
 
 /** Puts a former state in the editor. */
 function put({ text, name, about, shape }) {
+  typed = false;
   $("patch").value = text;
   $("instrument-name").value = name;
   $("description").value = about;
@@ -117,6 +137,7 @@ function read() {
 
 /** Changes the text by way of the patch. */
 function edit(change, rename = false) {
+  typed = false;
   const patch = read();
   if (!patch) return;
   try {
@@ -305,6 +326,9 @@ function busy(on) {
   }, 100);
 }
 
+let typed = false; // The last change was made in the JSON.
+let working; // The render of the editor, until it ends. One that a file took over stays here.
+
 /** Renders the text. `wrong` is what to say of the link that led here. */
 async function update(wrong, rendered) {
   clearTimeout(soon);
@@ -312,13 +336,16 @@ async function update(wrong, rendered) {
   record();
   validated(false);
   busy(true);
-  $("refusal").replaceChildren();
+  for (const id of ["refusal", "json-error"]) $(id).replaceChildren();
   $("link-error").textContent = wrong ?? "";
   const text = $("patch").value;
+  const mine = (working = {});
+  const ended = () => working === mine && (working = undefined);
   try {
     const x = rendered ?? (await render(text));
+    ended();
     if ($("patch").value !== text) return busy(false);
-    if (x.issues) return refused("Check these settings", x.issues);
+    if (x.issues) return refused(patch === undefined ? "This is not valid JSON" : "Check these settings", x.issues);
     showBuilder(patch);
     lock(false);
     sound = { buffer: Player.buffer(x), wav: x.wav, seconds: x.seconds };
@@ -338,8 +365,9 @@ async function update(wrong, rendered) {
     draw();
   } catch (e) {
     if (e instanceof Replaced) return;
+    ended();
     if ($("patch").value !== text) return busy(false);
-    refused(e.message);
+    refused(patch === undefined ? "This is not valid JSON" : e.message, patch === undefined ? [{ path: "JSON", problem: e.message }] : []);
   }
 }
 
@@ -349,7 +377,8 @@ function refused(title, issues) {
   busy(false);
   $("status").textContent = "Error";
   $("notices").replaceChildren();
-  showIssues($("refusal"), title, issues);
+  // The reason stands where the mistake was made.
+  showIssues($(typed ? "json-error" : "refusal"), title, issues);
   showPlaying();
 }
 
@@ -430,10 +459,11 @@ function reserve() {
 }
 
 function choose(wrong, rendered, draft) {
+  typed = false;
   $("copied").textContent = "";
   const source = all.find((p) => p.id === chosen);
   const { patch } = source;
-  original = source.original ?? { name: instrumentName(patch), about: source.about, text: pretty(patch) };
+  original = opened(source);
   $("intro").hidden = true;
   $("delete").hidden = !source.saved;
   const fields = draft ?? source.saved ?? original;
@@ -482,26 +512,27 @@ function address(hash) {
   if (!$("synth").hidden) history.replaceState({ synth: true }, "", hash || location.pathname + location.search);
 }
 
-/** Puts a link to the patch in the address and on the clipboard. */
+/** Puts a link to the patch on the clipboard. The address stays that of the open sound. */
 async function copyLink() {
   $("copied").textContent = "";
   const before = location.hash;
   const text = $("patch").value;
   const id = chosen;
   const patch = read();
+  let hash;
   if (patch === undefined) return ($("copied").textContent = "There is no link: the text is not JSON.");
   try {
     const preset = builtin.has(id) && same(patch, all.find((p) => p.id === id).patch);
-    const hash = preset ? `#preset=${id}` : `#patch=${await pack(patch)}`;
+    hash = preset ? `#preset=${id}` : `#patch=${await pack(patch)}`;
     if ($("patch").value !== text || location.hash !== before) return; // Another patch came meanwhile.
-    address(hash);
   } catch (e) {
     return ($("copied").textContent = `There is no link: ${e.message}.`);
   }
   try {
-    await navigator.clipboard.writeText(location.href);
+    await navigator.clipboard.writeText(new URL(hash, location).href);
     $("copied").textContent = "Link copied.";
   } catch {
+    address(hash);
     $("copied").textContent = "The link is in the address bar.";
   }
 }
@@ -642,7 +673,8 @@ function filename() {
 }
 
 function local(source, rendered, draft) {
-  all = [{ ...source, id: CUSTOM, kind: "not saved", hash: "" }, ...all.filter((p) => p.id !== CUSTOM)];
+  // A draft can also hold changes to a preset, which is not lost without them.
+  all = [{ ...source, id: CUSTOM, kind: "not saved", hash: "", loose: !draft || Boolean(draft.original.loose) }, ...all.filter((p) => p.id !== CUSTOM)];
   chosen = CUSTOM;
   address("");
   return choose(undefined, rendered, draft);
@@ -658,14 +690,23 @@ function formattedPatch(source) {
 async function start(file, made) {
   const before = current();
   const unchanged = () => matches(current(), before);
-  if (!leave()) return;
+  if (!made && !replace()) return; // New synth has asked.
+  const status = $("status").textContent;
+  let rendering = false;
+  const fail = (issues) => {
+    showIssues($("file-error"), made ? "Could not create this sound" : "Could not open this file", issues);
+    if (!rendering) return;
+    busy(false);
+    $("status").textContent = status;
+    if (working) update(); // This one took its place.
+  };
   $("file-error").textContent = "";
   try {
     if (file?.size > MOST_TEXT) throw new Error("Choose a JSON file up to 1 MiB.");
     const source = made ?? unpack(await file.text());
     const formatted = formattedPatch(source);
     if (!unchanged()) return;
-    busy(true);
+    busy(rendering = true);
     const result = await render(formatted);
     busy(false);
     if (!unchanged()) {
@@ -673,11 +714,8 @@ async function start(file, made) {
       $("status").textContent = $("export").disabled ? "Unapplied" : "Ready";
       return;
     }
-    if (result.issues) {
-      $("status").textContent = "Error";
-      showIssues($("file-error"), "Could not open this file", result.issues);
-      return;
-    }
+    if (result.issues) return fail(result.issues);
+    working = undefined;
     if (made) wanted = true; // It is heard at once, like a preset.
     await local(source, result);
     $("intro").hidden = !made;
@@ -685,17 +723,14 @@ async function start(file, made) {
     $("save-bar").scrollIntoView({ block: "nearest" });
     $("play").focus({ preventScroll: true });
   } catch (e) {
-    if (e instanceof Replaced) return;
-    busy(false);
-    $("status").textContent = "Error";
-    $("file-error").textContent = e.message;
+    if (!(e instanceof Replaced)) fail([{ path: file?.name ?? "JSON", problem: e.message }]);
   }
 }
 
 creator((made) => {
   player.wake();
   return start(undefined, made);
-});
+}, replace);
 $("edit-notes").onclick = () => {
   $("patch").focus();
 };
@@ -737,6 +772,7 @@ $("export").onclick = () => {
   }
   $("file-error").textContent = "";
   save(`${filename()}.json`, text, "application/json");
+  if (chosen === CUSTOM) all.find((p) => p.id === CUSTOM).loose = false;
   checkpoint();
   identify();
   $("copied").textContent = `Downloaded ${filename()}.json.`;
@@ -855,6 +891,8 @@ $("reset").onclick = () => {
   $("undo").focus({ preventScroll: true });
 };
 $("patch").oninput = () => {
+  typed = true;
+  $("json-error").replaceChildren();
   changed();
   $("copied").textContent = "";
   lock(true);
@@ -918,6 +956,8 @@ function view() {
   document.title = `${example ? "Example" : "Synth"} · autosynth`;
   if (example) pause();
   else exampleList?.pause();
+  // An open dialog would keep the other view out of reach.
+  for (const id of ["create", "agent"]) if ($(id).open) $(id).close();
   $("synth").hidden = example;
   $("track").hidden = !example;
   if (example) exampleList?.show();

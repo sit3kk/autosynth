@@ -30,8 +30,9 @@ function option(type, name, value, text, help, change) {
   return { label, input };
 }
 
-/** The dialog behind New synth. `open` puts the finished sound in the editor. */
-export function creator(open) {
+/** The dialog behind New synth. `open` puts the finished sound in the editor,
+    if `ask` allows it to replace what is there. */
+export function creator(open, ask) {
   const panel = $("create");
   const answers = {};
   const sounds = listener("create");
@@ -63,10 +64,14 @@ export function creator(open) {
   $("close-create").onclick = () => panel.close();
   panel.onclose = () => sounds.hush();
   $("create-open").onclick = () => {
+    if (!ask()) return;
     const sound = made();
     $("create-name").value = "";
     panel.close();
     return open(sound);
+  };
+  $("create-name").onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing) return $("create-open").onclick();
   };
   $("new").onclick = () => panel.showModal();
 }

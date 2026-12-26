@@ -60,7 +60,7 @@
     <p class="hint">Choose the basics and listen. You can change everything later.</p>
     <div id="questions"></div>
     <label>Name
-      <input id="create-name" type="text" maxlength="80" autocomplete="off" placeholder="New synth">
+      <input id="create-name" type="text" maxlength="64" autocomplete="off" placeholder="New synth">
     </label>
     <div class="row">
       <button id="create-listen" type="button" aria-label="Listen to this synth">Listen</button>
@@ -200,12 +200,13 @@
       <div id="changed" aria-hidden="true" hidden></div>
       <textarea id="patch" aria-labelledby="json-title" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     </div>
+    <div id="json-error" role="alert"></div>
     <p id="checking" role="status"></p>
     <ol id="results" aria-label="Sounds in what you pasted"></ol>
     <div class="row">
       <button id="render" type="button" disabled>Apply now</button>
       <span class="hint">Ctrl or ⌘ + Enter</span>
-      <button id="save" type="button" disabled><svg><use href="#i-save"/></svg>Download patch JSON</button>
+      <button id="save" type="button" disabled><svg><use href="#i-save"/></svg>Download this text</button>
     </div>
   </section>
 </main>

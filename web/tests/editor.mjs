@@ -563,7 +563,7 @@ test("failed open keeps the draft, confirmed navigation drops it and cancels pen
   get("file").files = [{ text: () => "{" }];
   get("file").onchange();
   await Promise.resolve();
-  assert.ok(get("file-error").textContent);
+  assert.equal(get("file-error").children[0].textContent, "Could not open this file");
   assert.equal(store.values.size, 1);
   input("description", "keep too");
   location.hash = "#preset=lead";
@@ -1008,8 +1008,8 @@ test("three files with prose are checked independently, named safely and opened 
     assert.deepEqual(prompts, []);
     assert.ok(warned());
     await rows[1].children[2].onclick();
-    assert.deepEqual(prompts, ["Discard changes to this instrument?"]);
-    assert.equal(warned(), !accept);
+    assert.deepEqual(prompts, ["Discard changes to this sound?"]);
+    assert.ok(warned()); // Neither the edit nor the sound from the chat is saved.
     assert.equal(get("description").value, accept ? "from chat" : "unsaved");
     if (accept) {
       assert.equal(get("name").textContent, "Two");
@@ -1434,7 +1434,7 @@ test("New synth asks first, plays the choices without touching the editor, and C
   const { instrument } = JSON.parse(get("patch").value);
   assert.deepEqual(instrument.shared_nodes.map((n) => n.id), ["space", "limit"]);
   assert.equal(instrument.voice, undefined); // Chords need more than one voice.
-  assert.ok(instrument.macros.some((m) => m.name === "Space"));
+  assert.ok(instrument.macros.some((m) => m.name === "Reverb"));
   assert.deepEqual(prompts, []);
   get("play").click();
 });
@@ -1462,7 +1462,7 @@ test("New synth offers a shortcut to edit connections and notes until another pr
 test("Synth names distinguish actions, extra effects and folded audio details", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   for (const [id, label] of Object.entries({
-    save: "Download patch JSON", wav: "Download WAV", render: "Apply now", import: "Open file",
+    save: "Download this text", wav: "Download WAV", render: "Apply now", import: "Open file",
     edited: "Not saved", reset: "Reset to original", undo: "Undo", keep: "Save", export: "Download preset",
   })) assert.match(html, new RegExp('id="' + id + '".*>' + label + '<'));
   assert.match(html, /Tempo, transpose and extra effects[\s\S]*after the instrument/);
@@ -1726,4 +1726,105 @@ test("the JSON is the sound: typing plays, a slider lights its line, and only a 
   assert.equal(get("changed").hidden, false);
   assert.match(get("patch").value.split("\n")[get("changed").style["--row"]], /"Brightness": 0.75/);
   assert.equal(paste('"cutoff_hz": 900'), false);
+});
+
+test("a new sound is kept as a draft, asked for before another replaces it, and free once downloaded", async () => {
+  const { get, prompts, warned, store } = await page();
+  const create = (name) => {
+    get("new").click();
+    get("create-name").value = name;
+    return get("create-name").onkeydown({ key: "Enter" });
+  };
+  await create("Fog");
+  assert.equal(get("name").textContent, "Fog");
+  assert.ok(warned());
+  await create("Rain");
+  assert.deepEqual(prompts, ["“Fog” is not saved. Replace it?"]);
+  assert.equal(get("name").textContent, "Fog");
+  assert.ok(get("create").open); // The answers wait.
+  assert.equal(get("create-name").value, "Rain");
+  get("create").close();
+
+  // Another preset takes nothing away: the new sound stays in the list.
+  get("next").click();
+  assert.equal(prompts.length, 1);
+  assert.ok(get("groups").children.some((b) => b.textContent === "Not saved"));
+  assert.ok(get("edited").hidden);
+  assert.ok(warned());
+
+  const again = await page({ store, accept: true });
+  assert.equal(again.get("name").textContent, "Fog");
+  assert.equal(again.get("edited").hidden, false);
+  again.get("export").click();
+  assert.ok(again.get("edited").hidden);
+  assert.equal(again.warned(), false);
+  assert.equal(store.values.size, 0);
+  again.get("new").click();
+  await again.get("create-open").onclick();
+  assert.equal(again.prompts.length, 1); // Only the one for the draft.
+});
+
+test("a restored draft of a preset is forgotten once its changes are discarded", async () => {
+  const { input, warned, store } = await page();
+  input("description", "changed");
+  assert.ok(warned());
+  const again = await page({ store, accept: true });
+  again.get("next").click();
+  assert.equal(again.warned(), false);
+  assert.equal(store.values.size, 0);
+});
+
+test("leaving Synth closes its dialogs", async () => {
+  const { get, go } = await page();
+  for (const [button, dialog] of [["new", "create"], ["ask", "agent"]]) {
+    await get(button).onclick();
+    assert.ok(get(dialog).open);
+    await go("#track");
+    assert.equal(get(dialog).open, false);
+    await go("#synth");
+  }
+});
+
+test("the reason for refused JSON stands below it, and goes with the next change", async () => {
+  const { get, input } = await page();
+  input("patch", "{x");
+  await get("render").onclick();
+  assert.equal(get("json-error").children[0].textContent, "This is not valid JSON");
+  assert.equal(get("refusal").children.length, 0);
+  input("patch", "{");
+  assert.equal(get("json-error").children.length, 0);
+});
+
+test("Copy link leaves the address of a saved sound alone", async (t) => {
+  const clip = clipboard(t);
+  const { get } = await page();
+  get("keep").click();
+  const { hash } = location;
+  await get("link").onclick();
+  assert.match(clip.text, /#patch=/);
+  assert.equal(location.hash, hash);
+});
+
+test("a refused file leaves the status alone and brings back the render that it stopped", async (t) => {
+  const { get } = await page();
+  const refuse = async () => {
+    get("file").files = [{ name: "bad.json", text: () => '{"instrument":{},"performance":0}' }];
+    get("file").onchange();
+    await settled();
+    assert.equal(get("file-error").children[0].textContent, "Could not open this file");
+    assert.equal(get("status").textContent, "Ready");
+    assert.equal(get("play").disabled, false);
+  };
+  await refuse();
+  const { postMessage } = Worker.prototype;
+  let held = true; // The next render never ends by itself.
+  Worker.prototype.postMessage = function (data) {
+    if (held) held = false;
+    else postMessage.call(this, data);
+  };
+  t.after(() => (Worker.prototype.postMessage = postMessage));
+  get("next").click();
+  await settled();
+  assert.equal(get("status").textContent, "Rendering");
+  await refuse();
 });

@@ -4,8 +4,9 @@ export function matches(a, b) {
   return a.text === b.text && a.name === b.name && a.about === b.about;
 }
 
-/** Read the fields directly, even before an edit loses focus or renders. */
-export function edits(current, original = () => undefined) {
+/** Read the fields directly, even before an edit loses focus or renders.
+    `spare` gives a sound without edits that is held nowhere else, if there is one. */
+export function edits(current, original = () => undefined, spare = () => undefined) {
   let saved = current();
   let timer;
   let stored;
@@ -39,7 +40,7 @@ export function edits(current, original = () => undefined) {
       const { name, about, text } = draft;
       draft.original = { name, about, text };
     }
-    if (!confirm("Restore your unsaved preset? Cancel discards the draft and opens the page as requested.")) {
+    if (!confirm("Restore your unsaved sound? Cancel discards the draft and opens the page as requested.")) {
       return drop();
     }
     saved = undefined;
@@ -48,14 +49,15 @@ export function edits(current, original = () => undefined) {
 
   function checkpoint() {
     saved = current();
-    drop();
+    flush();
   }
 
   function flush(draft = current()) {
     clearTimeout(timer);
-    if (!dirty(draft)) return drop();
+    const kept = dirty(draft) ? { ...draft, original: original() } : spare();
+    if (!kept) return drop();
     try {
-      const text = JSON.stringify({ ...draft, original: original() });
+      const text = JSON.stringify(kept);
       if (text === stored) return;
       localStorage.setItem(key, text);
       stored = text;
@@ -70,13 +72,13 @@ export function edits(current, original = () => undefined) {
   }
 
   function leave() {
-    return !dirty(current()) || confirm("Discard changes to this instrument?");
+    return !dirty(current()) || confirm("Discard changes to this sound?");
   }
 
   function beforeUnload(event) {
     const draft = current();
     flush(draft);
-    if (!dirty(draft)) return;
+    if (!dirty(draft) && !spare()) return;
     event.preventDefault();
     event.returnValue = true;
   }

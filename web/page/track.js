@@ -140,6 +140,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
 
   /** Shows the layers; nothing renders yet. */
   function reveal() {
+    drawWhole();
     load().then(() => (error.textContent = ""), (e) => (error.textContent = `Could not load ${name}. ${e.message}`));
   }
 

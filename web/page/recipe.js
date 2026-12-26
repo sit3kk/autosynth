@@ -93,7 +93,7 @@ export function recipe(answers) {
   if (on.grit) {
     add("grit", "drive", { shape: "tanh" });
     add("level", "filter", { mode: "highpass", cutoff_hz: 25 }); // Drive can push a wave to one side.
-    macros.push(knob("Grit", "clean to distorted", 0.4, ["grit.drive_db", 0, 30]));
+    macros.push(knob("Distortion", "clean to distorted", 0.4, ["grit.drive_db", 0, 30]));
   }
   if (on.chorus) {
     add("chorus", "chorus", { character: "pair" });
@@ -105,7 +105,7 @@ export function recipe(answers) {
   }
   if (on.space) {
     add("space", "reverb", { decay_s: 2 });
-    macros.push(knob("Space", "dry to a hall", 0.4, ["space.mix", 0, 0.6]));
+    macros.push(knob("Reverb", "dry to a hall", 0.4, ["space.mix", 0, 0.6]));
   }
   add("limit", "limiter", { ceiling_db: -4 });
   return {
