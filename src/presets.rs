@@ -97,6 +97,7 @@ presets! {
         "swarming_pluck",
         "tossed_pluck",
         "clean_guitar",
+        "bouzouki",
         "winding_blip",
         "tunnel_pulse",
     ],
