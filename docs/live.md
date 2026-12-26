@@ -132,7 +132,7 @@ use smaller FFTs live, which changes rounding in their tails.
 
 Use the same compiler, platform and profile. Save the binary from a
 clean build of the base revision before changing the source. For the
-measurements here the base was `41f4fd4`.
+measurements here the base was `be9d7f8`.
 
 ```sh
 cargo build --release --locked
@@ -153,49 +153,61 @@ done
 
 Intel Xeon Platinum 8573C, Linux x86-64 guest, Rust 1.101.0, release
 profile. Five runs on CPU 4 with no other test jobs running. Each row
-covers 111 presets and 208125 callbacks. Times are in microseconds.
+covers 115 presets and 215625 callbacks. Times are in microseconds.
 
 | Keys | Median of CPU means | Highest CPU mean | Worst CPU | Worst elapsed | Presets late | Late blocks | Of these, over on CPU |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 263.36 | 537.99 | 72182.66 | 72183.52 | 76 | 285 | 238 |
-| 8 | 922.08 | 3995.87 | 109731.58 | 109799.10 | 104 | 8240 | 8096 |
+| 1 | 249.31 | 586.79 | 88836.11 | 88850.75 | 67 | 296 | 281 |
+| 8 | 892.44 | 4578.02 | 121873.96 | 196528.51 | 109 | 12021 | 11831 |
 
 With one key, no index was over budget in all five runs.
-At eight voices, 144 late blocks fit on the thread clock.
+At eight voices, 190 late blocks fit on the thread clock.
 18 presets went over on the median at some block index.
 The following exceeded the mean budget or ran over at the same index
-in all five runs. Those 428 indices account for 2140 callbacks.
+in all five runs. Those 525 indices account for 2625 callbacks.
 Try fewer voices on these instruments.
 
 | Preset | Mean CPU (µs) | Worst median CPU (µs) | Indices over in all five |
 |---|---:|---:|---:|
-| `prowling_bass` | 3995.87 | 5315.98 | 375 |
-| `lead` | 2987.39 | 5921.45 | 14 |
-| `unfolding_chord` | 1941.58 | 3596.71 | 37 |
-| `settling_metal` | 1542.21 | 3134.16 | 2 |
+| `prowling_bass` | 4578.02 | 7828.20 | 375 |
+| `gnashing_bass` | 3543.54 | 5727.67 | 24 |
+| `lead` | 3175.17 | 4755.30 | 60 |
+| `babbling_bass` | 3170.81 | 4515.10 | 24 |
+| `smouldering_bass` | 2949.05 | 4148.85 | 6 |
+| `heaving_bass` | 2916.98 | 5535.65 | 4 |
+| `unfolding_chord` | 1970.65 | 3525.14 | 32 |
 
-Another 14 exceeded the budget at the same index in at least three
-runs. These were `clashing_stab`, `swarming_pluck`, `screech`,
-`opening_choir`, `gulping_lead`, `crash_cymbal`, `breathing_pad`,
-`grinding_bass`, `grain_texture`, `heaving_bass`, `downlifter`,
-`smouldering_bass`, `yowling_lead` and `faded_lead`.
+Another 11 exceeded the budget at the same index in at least three runs.
+These were `grinding_bass`, `screech`, `rave_stab`, `bouzouki`,
+`pulse_horns`, `breathing_pad`, `settling_metal`, `gulping_lead`,
+`yowling_lead`, `clashing_stab`, `warm_brass_pad`.
 
-On `booming_bass` the longest elapsed block at eight voices took
-58255.21 µs, including 2981.95 µs of thread CPU time.
+On `deep_kick` the longest elapsed block at eight voices took
+196528.51 µs, including 1909.59 µs of thread CPU time.
 Across the whole command, including setup and comparison renders,
-Linux recorded 63.22 s of steal time in 338.08 s (18.7%).
+Linux recorded 64.93 s of steal time in 349.99 s (18.6%).
 To measure this, subtract the eighth counter of `grep '^cpu4 ' /proc/stat`
 before the run from the same counter afterwards and divide by
 `getconf CLK_TCK`. This total cannot be assigned to individual blocks.
 
-The earlier single run at `e2b548f` found 68 presets late at eight voices.
+The earlier single run at `e2b548f` found 68 of 111 late at eight voices.
 Of these, 67 also had a CPU maximum over budget. That run did not pair
 the maxima or record repeatability. Only `tambourine` was late with all
-CPU times under budget. Five runs give five times as many
-chances to miss. The [older loaded run](live-loaded.csv) used the
+CPU times under budget. Five runs give five times as many chances to
+miss. Of the original 111, 105 missed at least once here.
+
+In a [second five-run sample of the original bank](https://github.com/sit3kk/autosynth/blob/b20aac1/docs/live.csv)
+with the same DSP, 104 of 111 missed. Only `prowling_bass` and `lead`
+exceeded the mean budget in both samples. `unfolding_chord` had
+repeatable peaks in both. `smouldering_bass` and `heaving_bass` crossed
+the mean budget in the latest sample alone.
+The [older loaded run](live-loaded.csv) used the
 single-run format with tests on other cores.
 
 ### A periodic peak in long rooms
+
+This separate probe used the 111-preset bank at `b20aac1`. The four
+additional presets in `be9d7f8` made no changes to the room code.
 
 ```sh
 for id in opening_choir grand_piano upright_bass clang clean_guitar; do
@@ -223,6 +235,6 @@ whole probe stayed at 501 µs. Offline rendering keeps its partition sizes.
 
 ### Render comparison
 
-Median RMS error was 3.91e-09. The highest RMS was 3.35e-05 on `kalimba`.
+Median RMS error was 4.08e-09. The highest RMS was 3.35e-05 on `kalimba`.
 The largest sample difference was 0.001106346 on `rave_stab`.
-All 111 offline preset WAVs matched the base revision by SHA-256.
+All 115 offline preset WAVs matched the base revision by SHA-256.

@@ -2,7 +2,7 @@
 
 A stereo instrument over the library's [live input](../docs/live.md). The
 DAW supplies the keyboard, audio device and generic parameter view. The
-plugin contains the 111 factory instruments. It has no patch editor, file
+plugin contains the 115 factory instruments. It has no patch editor, file
 picker or standalone player.
 
 ## Build
