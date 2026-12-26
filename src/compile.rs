@@ -172,6 +172,13 @@ impl NodePlan<'_> {
         reach.rate = rate;
         [self.def.once, self.def.memory].map(|f| f(&reach))
     }
+
+    /// Nanoseconds every note takes beside that, a tied one too.
+    pub fn strike(&self, beat: f64, rate: f64) -> f64 {
+        let mut reach = self.reach(beat);
+        reach.rate = rate;
+        (self.def.strike)(&reach)
+    }
 }
 
 /// An automation lane with its values as they are added up: log2 on a

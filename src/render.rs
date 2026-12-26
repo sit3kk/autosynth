@@ -235,6 +235,10 @@ impl Plan<'_> {
     /// Nanoseconds to make the modules and the bytes they hold.
     fn fixed(&self, f: &Frames, s: &Schedule) -> [f64; 2] {
         let mut fixed = [0.0; 2];
+        let events = s.voices.iter().flat_map(|v| &v.events);
+        let notes = events.filter(|(_, w)| matches!(w, What::On(_))).count();
+        let strikes = self.voice.iter().map(|n| n.strike(self.beat(), f.rate));
+        fixed[0] += strikes.sum::<f64>() * notes as f64;
         for (nodes, times) in [(&self.voice, s.voices.len()), (&self.shared, 1)] {
             for n in nodes {
                 for (all, x) in fixed.iter_mut().zip(n.fixed(self.beat(), f.rate)) {

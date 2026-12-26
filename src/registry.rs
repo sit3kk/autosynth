@@ -742,6 +742,9 @@ pub struct ModuleDef {
     pub cost: fn(&Reach) -> f64,
     /// Nanoseconds it takes to make one, when that is worth counting.
     pub once: fn(&Reach) -> f64,
+    /// Nanoseconds every note takes beside that, a tied one too, when that is
+    /// worth counting.
+    pub strike: fn(&Reach) -> f64,
     /// Bytes one holds, when that is worth counting; a render is refused when
     /// they add up to more than [`crate::MOST_HELD`].
     pub memory: fn(&Reach) -> f64,
@@ -781,6 +784,7 @@ impl ModuleDef {
             turns: |_| None,
             cost: |_| 10.0,
             once: |_| 0.0,
+            strike: |_| 0.0,
             memory: |_| 0.0,
             notice: |_, _| None,
             make: |_| Box::new(Silent),
