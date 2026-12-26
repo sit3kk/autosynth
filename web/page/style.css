@@ -85,6 +85,7 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 }
 .open, .player { display: flex; align-items: center; gap: 0.75rem; }
 .player { margin-top: 0.5rem; }
+.transport { display: flex; flex: none; align-items: center; gap: 0.25rem; }
 .player .wave { flex: 1; min-width: 0; height: 4rem; margin: 0; }
 #name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: clamp(1.25rem, 3vw, 1.75rem); letter-spacing: -0.035em; }
 #keep, #edited { flex: none; }
@@ -92,7 +93,6 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 #play { flex: none; width: 3.25rem; height: 3.25rem; }
 .progress { margin-left: auto; color: var(--soft); font-size: 0.875rem; text-align: right; }
 #last { display: block; }
-#back { display: inline-block; margin-top: 0.75rem; }
 #clock { font-variant-numeric: tabular-nums; }
 
 #browser { padding-top: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
@@ -314,38 +314,32 @@ code { font-family: var(--mono); }
 .rendering:not([hidden]) ~ .layers .waiting canvas { opacity: 0.3; }
 .words { min-width: 0; overflow-wrap: anywhere; }
 .example > .wave { height: 4.5rem; margin: 0 0 0.25rem; }
-.example .layer .play { width: 2.25rem; height: 2.25rem; min-height: 0; background: var(--hover); color: var(--text); }
-.example .layer .play:hover { background: #f2f3f5; color: #0b0c0e; }
-.example .layer .play svg { width: 1rem; height: 1rem; }
-.example [aria-expanded="true"] svg { transform: rotate(90deg); }
 .example > p:not(:empty) { padding-bottom: 0.75rem; }
 .time { margin-left: auto; color: var(--soft); font: 500 0.875rem/1.25rem var(--mono); }
 .layer {
   display: grid;
-  grid-template-columns: auto 6.5rem minmax(8rem, 14rem) 4rem 4rem minmax(0, 1fr);
+  grid-template-columns: 7rem minmax(8rem, 16rem) minmax(0, 1fr);
   align-items: center;
-  column-gap: 0.375rem;
+  column-gap: 0.75rem;
   padding-block: 0.25rem;
 }
-.layer button { justify-content: center; padding-inline: 0.5rem; }
-.layer .layer-name { justify-content: space-between; white-space: normal; overflow-wrap: anywhere; text-align: left; }
-.layer-name svg { flex: none; color: var(--soft); }
-.layer [aria-pressed] { color: var(--soft); font-size: 0.875rem; }
-.layer [aria-pressed="true"] { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px; }
+.lamp { justify-self: start; padding: 0; text-align: left; }
+.lamp:hover:enabled { background: none; }
+/* The lamp of a switch. */
+.lamp::before { content: ""; flex: none; width: 0.5rem; height: 0.5rem; border: 1px solid var(--text); border-radius: 50%; background: var(--text); }
+.lamp[aria-checked="false"] { color: var(--soft); }
+.lamp[aria-checked="false"]::before { background: none; border-color: var(--edge); }
 .quiet canvas { opacity: 0.15; }
 .layer .wave { margin: 0; height: 2.5rem; min-width: 0; }
 .example .playhead { display: none; left: var(--at); }
 .example.positioned .playhead { display: block; }
-.layer-info { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 0 0.75rem; }
-.layer-info p { flex: 1 1 24rem; max-width: none; overflow-wrap: anywhere; }
 @media (max-width: 40rem) {
-  .layer { grid-template-columns: auto minmax(0, 1fr) 4rem 4rem; }
-  .layer > .hint { grid-column: 2 / -1; grid-row: 2; }
+  .layer { grid-template-columns: 7rem minmax(0, 1fr); }
   .layer .wave { grid-column: 1 / -1; }
   .example .play { width: 2.75rem; height: 2.75rem; }
 }
 
-/* There the backgrounds that draw a slider are not shown. */
+/* There the backgrounds that draw a slider and a lamp are not shown. */
 @media (forced-colors: active) {
   .slider input, .slider input::-webkit-slider-thumb { appearance: auto; }
   .slider input::-moz-range-thumb { border: 1px solid; }
@@ -353,7 +347,7 @@ code { font-family: var(--mono); }
   .playhead { forced-color-adjust: none; background: CanvasText; }
   #nodes [aria-pressed="true"], .waves [aria-pressed="true"], #browser [aria-pressed="true"], #browser [aria-current="true"] { text-decoration: underline; }
   #presets button.on::after { forced-color-adjust: none; background: Highlight; }
-  .layer [aria-pressed="true"] { text-decoration: underline; }
+  .lamp[aria-checked="true"]::before { forced-color-adjust: none; background: Highlight; }
 }
 @media (min-width: 62rem) {
   .title { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }

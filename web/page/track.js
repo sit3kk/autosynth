@@ -1,6 +1,5 @@
 // Each example has its own mix and playhead. Nothing renders until a
 // listener presses Play; the drawings are stored.
-import { moduleNames } from "./builder.js";
 import { RATE, module } from "./engine.js";
 import { newContext } from "./player.js";
 import { seek } from "./seek.js";
@@ -30,20 +29,6 @@ function icon(b, name) {
   svg.append(use);
   b.append(svg);
   return use;
-}
-
-function disclosure(name, panel, opened) {
-  const b = button(name, name);
-  b.className = "layer-name";
-  icon(b, "#i-next");
-  panel.hidden = true;
-  b.setAttribute("aria-expanded", false);
-  b.onclick = () => {
-    panel.hidden = !panel.hidden;
-    b.setAttribute("aria-expanded", !panel.hidden);
-    if (!panel.hidden) opened();
-  };
-  return b;
 }
 
 /** What of a render sounds, as a buffer, and where in the track it begins. */
@@ -92,12 +77,12 @@ export function drawn(shape, wide) {
   });
 }
 
-export function examples(list, tracks, modules, openLayer) {
-  const players = tracks.map((track) => example(list, track, modules, openLayer));
+export function examples(list, tracks) {
+  const players = tracks.map((track) => example(list, track));
   return { show: () => players.forEach((p) => p.show()), pause: () => players.forEach((p) => p.pause()) };
 }
 
-function example(list, { name, about, seconds: duration, shape, file }, modules, openLayer) {
+function example(list, { name, about, seconds: duration, shape, file }) {
   const row = element("li", "example");
   const bar = element("div", "bar");
   const toggle = button(`Play ${name}`);
@@ -125,7 +110,6 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
   list.append(row);
 
   let layers;
-  let piece; // The one layer that is listened to by itself.
   let context;
   let playing; // {out, press, start, sources, end}
   let wanted = false;
@@ -146,12 +130,11 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
     const { bpm } = all[0].patch.performance;
     layers = all.map((l, i) => ({
       ...l,
+      on: true,
       color: `rgb(${FROM.map((c, k) => Math.round(c + ((TO[k] - c) * i) / Math.max(1, all.length - 1))).join(" ")})`,
       enters: (Math.min(...l.patch.performance.notes.map((n) => 4 * n.bar + n.beat)) * 60) / bpm,
-      leaves: (Math.max(...l.patch.performance.notes.map((n) => 4 * n.bar + n.beat + n.length_beats)) * 60) / bpm,
     }));
     lanes.replaceChildren(...layers.map(lane));
-    mix();
     layers.forEach(draw);
   }
 
@@ -186,7 +169,7 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
     const done = (layer, sound) => {
       if (failed) return;
       layer.sound = sound;
-      layer.controls.row.classList.remove("waiting");
+      layer.row.classList.remove("waiting");
       counted();
       if (playing) join(layer);
       else if (wanted && ready()) play();
@@ -217,13 +200,9 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
 
   function show() {
     const on = playing || wanted;
-    const mark = (b, use, what, mine) => {
-      b.setAttribute("aria-label", `${mine ? "Pause" : "Play"} ${what}`);
-      use.setAttribute("href", mine ? "#i-pause" : "#i-play");
-      b.classList.toggle("busy", mine && wanted);
-    };
-    mark(toggle, symbol, name, on && !piece);
-    for (const l of layers ?? []) mark(l.controls.play, l.controls.symbol, l.name, on && piece === l);
+    toggle.setAttribute("aria-label", `${on ? "Pause" : "Play"} ${name}`);
+    symbol.setAttribute("href", on ? "#i-pause" : "#i-play");
+    toggle.classList.toggle("busy", wanted);
     showHead();
   }
 
@@ -254,7 +233,7 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
       stop();
       from = 0;
       show();
-    }, Math.max(0, (piece?.sound ? piece.sound.at + piece.sound.buffer.duration : duration) - from) * 1000 + 100);
+    }, Math.max(0, duration - from) * 1000 + 100);
     playing = { out, press, start: context.currentTime + 0.05 - from, sources: [], end };
     for (const layer of layers) if (layer.sound) join(layer);
     show();
@@ -312,21 +291,6 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
     make();
   }
 
-  /** Goes on with one layer by itself, or with the mix. */
-  function choose(layer) {
-    pause();
-    piece = layer;
-    if (layers) mix();
-  }
-
-  /** A mute or a solo is about the mix, so it ends the listening to one layer. */
-  function remix() {
-    const on = playing || wanted;
-    if (piece) choose();
-    else mix();
-    if (on && !playing) begin();
-  }
-
   let frame;
   let tick;
 
@@ -337,57 +301,28 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
     else frame = requestAnimationFrame(move);
   }
 
-  // The waveform and gain all follow the same decision. Keep the
-  // mute choices untouched until the last solo is cleared.
-  function mix() {
-    const soloing = layers.some((l) => l.solo);
-    for (const layer of layers) {
-      const on = piece ? layer === piece : soloing ? layer.solo : !layer.muted;
-      const { mute, solo, row } = layer.controls;
-      mute.disabled = soloing;
-      mute.setAttribute("aria-pressed", !soloing && layer.muted);
-      solo.setAttribute("aria-pressed", layer.solo);
-      row.classList.toggle("quiet", !on);
-      if (playing && layer.level && on !== layer.on) {
-        const { gain } = layer.level;
-        gain.cancelScheduledValues(context.currentTime);
-        gain.setTargetAtTime(on ? factor(layer.gain_db) : 0, context.currentTime, FADE);
-      }
-      layer.on = on;
-    }
-  }
-
+  /** The name of a layer is its switch. */
   function lane(layer) {
-    const { name, about, patch } = layer;
+    const { name, about } = layer;
     const row = element("li", "layer");
     row.classList.add("waiting");
-    const play = button(`Play ${name}`);
-    play.className = "play";
-    const symbol = icon(play, "#i-play");
-    play.onclick = () => {
-      if (piece === layer && (playing || wanted)) return pause();
-      choose(layer);
-      if (from < layer.enters || from >= layer.leaves) from = layer.enters;
-      begin();
+    const lamp = button(name, name);
+    lamp.className = "lamp";
+    lamp.setAttribute("role", "switch");
+    lamp.setAttribute("aria-checked", true);
+    lamp.onclick = () => {
+      layer.on = !layer.on;
+      lamp.setAttribute("aria-checked", layer.on);
+      row.classList.toggle("quiet", !layer.on);
+      if (playing && layer.level) {
+        const { gain } = layer.level;
+        gain.cancelScheduledValues(context.currentTime);
+        gain.setTargetAtTime(layer.on ? factor(layer.gain_db) : 0, context.currentTime, FADE);
+      }
+      if (wanted && ready()) play();
     };
-    const mute = button(`Mute ${name}`, "Mute");
-    const solo = button(`Solo ${name}`, "Solo");
-    layer.controls = { play, symbol, mute, solo, row };
-    layer.muted = layer.solo = false;
-    mute.onclick = () => {
-      layer.muted = !layer.muted;
-      remix();
-    };
-    solo.onclick = () => {
-      layer.solo = !layer.solo;
-      remix();
-    };
-
-    const info = element("div", "layer-info");
-    const expand = disclosure(name, info, () => {
-      if (!info.children.length) describe(info, name, about, patch);
-    });
-    row.append(play, expand, element("p", "hint", about), mute, solo, waveform(layer), info);
+    layer.row = row;
+    row.append(lamp, element("p", "hint", about), waveform(layer));
     return row;
   }
 
@@ -410,7 +345,6 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
       at: () => here(),
       go: (at) => {
         stop();
-        if (layer === whole && piece) choose();
         from = at;
         begin();
       },
@@ -423,29 +357,10 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
     return wave;
   }
 
-  function describe(info, name, about, patch) {
-    const count = patch.performance.notes.length;
-    const open = button("Open in Synth", "Open in Synth");
-    open.className = "solid";
-    open.onclick = async () => {
-      try {
-        await openLayer(patch, name, about);
-      } catch (e) {
-        error.textContent = `Could not open ${name}. ${e.message}`;
-      }
-    };
-    info.append(
-      element("p", "hint", moduleNames(patch.instrument, modules).join(" · ")),
-      element("span", "", `${count} ${count === 1 ? "note" : "notes"}`),
-      open,
-    );
-  }
-
   addEventListener("sounds", (e) => e.detail !== row && pause());
   toggle.onclick = () => {
-    if (!piece && (playing || wanted)) return pause();
-    if (piece) choose();
-    begin();
+    if (playing || wanted) pause();
+    else begin();
   };
   let resized;
   new ResizeObserver(() => {

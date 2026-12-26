@@ -123,12 +123,6 @@ function chain(instrument, modules) {
   return { groups, step };
 }
 
-/** The same order and names as the builder, in a line for a layer. */
-export function moduleNames(instrument, modules) {
-  const { groups } = chain(instrument, modules);
-  return groups.flatMap(([, group]) => group.map((node) => title(node.type)));
-}
-
 function connected(patch, node) {
   return Object.keys(node.inputs ?? {}).length > 0 ||
     nodes(patch).some((n) => sources(n).includes(node.id)) ||

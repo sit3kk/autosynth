@@ -20,6 +20,7 @@
 <svg hidden>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l11-6.8a.6.6 0 0 0 0-1l-11-6.8a.6.6 0 0 0-.9.5z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5.5h3.500v13H7zM14 5.500h3.500v13H14z" fill="currentColor"/></symbol>
+  <symbol id="i-previous" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></symbol>
@@ -46,8 +47,6 @@
     </div>
     <div class="row">
       <div id="groups" role="toolbar" aria-label="Kinds"></div>
-      <button id="previous" type="button" disabled>Previous preset</button>
-      <button id="next" type="button" disabled>Next preset</button>
     </div>
     <div id="presets" role="toolbar" aria-label="Presets of this kind"></div>
   </section>
@@ -94,7 +93,11 @@
       <button id="keep" class="solid" type="button" disabled>Save</button>
     </div>
     <div class="player">
-      <button id="play" class="play" type="button" aria-label="Play" disabled><svg><use href="#i-play"/></svg></button>
+      <div class="transport">
+        <button id="previous" class="icon" type="button" aria-label="Previous preset" disabled><svg><use href="#i-previous"/></svg></button>
+        <button id="play" class="play" type="button" aria-label="Play" disabled><svg><use href="#i-play"/></svg></button>
+        <button id="next" class="icon" type="button" aria-label="Next preset" disabled><svg><use href="#i-next"/></svg></button>
+      </div>
       <div class="wave"><canvas id="wave" aria-hidden="true"></canvas><div class="track"><div id="head" class="playhead" hidden></div></div><div id="seek" class="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"></div></div>
       <label class="loop"><input id="loop" type="checkbox"><span>Loop</span></label>
     </div>
@@ -102,7 +105,6 @@
 
   <section id="top" aria-label="About this sound">
     <p id="link-error" role="alert"></p>
-    <a id="back" href="#track" hidden>Back to Examples</a>
     <div class="title">
       <p id="about" class="about"></p>
       <div class="row" id="downloads">

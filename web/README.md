@@ -13,7 +13,7 @@ python3 -m http.server -d web/dist
 ## Synth
 
 1. Choose a kind and a preset, start with **New synth**, or use **Open file** for a local file.
-2. Press **Play**, beside the waveform, and check **Loop** to hear changes as they render. Loop leaves the patch alone. **Previous preset** and **Next preset** load the whole preset.
+2. Press **Play**, beside the waveform, and check **Loop** to hear changes as they render. Loop leaves the patch alone. The arrows on both sides of **Play** open the previous and the next preset.
 3. Under **Change the sound**, try the instrument's main knobs (macros). Shared knobs list the settings they change. Moving an **Automated** knob removes its automation. Automation on a setting itself takes priority over the knob. If there are no macros, the page points to **Modules**. Under **Tempo, transpose and extra effects**, **Transpose notes** is relative to the loaded notes or the last pitch edit in JSON. It leaves fixed oscillators alone.
 4. Open **Modules** for every setting. **Voice** runs for each note, then **Shared** works on the combined sound. The numbers follow the audio inputs, starting over for the shared part. Parallel sources share a number. Envelopes, LFOs and other sources outside the sound path appear separately. The first module on the path is selected when you load an instrument.
 5. **The same sound as JSON**, at the bottom, is the patch that plays. A control above changes it and lights the line. Edit it for connections, notes, automation, modulation and lists such as partials: once it is whole, it renders when you stop typing, or at once with **Apply now**. Until then, Play previews the last successful render, if any. **Download WAV** and **Copy link** wait for the current version.
@@ -40,11 +40,9 @@ The presets come in the order of `src/presets.rs` of the engine, by kind. The ef
 
 ## Examples
 
-Below **Breathtaking space** are the sounds it is made of, each with its waveform. Play the whole or one sound: that starts rendering them, and a bar counts them. Choose a place on any waveform to move all of them together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
+Below **Breathtaking space** are the sounds it is made of, each with a description and its waveform. Press Play: that starts rendering them, and a bar counts them. Choose a place on any waveform to move all of them together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
 
-The play button of a sound plays it by itself, from where it enters unless the playhead is already within its notes. The large button goes back to the whole. **Mute** turns a sound off and **Solo** keeps just those you solo; bright waveforms are in the mix. Clear the last solo to bring back your mute choices.
-
-Expand a sound by its name to see its modules in Synth order and its note count. **Open in Synth** opens the patch with its name and description. The page asks before replacing unsaved edits. **Back to Examples** returns to the same mix. Switching views stops playback.
+The name of a sound is its switch: click it to turn the sound off, and again to turn it on. The waveform of a sound that is off is dim. Switching views stops playback and keeps the switches.
 
 Each entry in `tracks` in `page/app.js` gives a name, a description, the length, the drawing of the whole and a JSON file. In `page/track.json`, each layer has a name, a description, a drawing, a level and a patch. The page shows the drawings before anything renders; a test compares them with the rendered sounds and prints the ones to put there. The patches have the same length and are listed in order of entry. Workers render the layers in parallel. Playback can start while later layers are still rendering. Web Audio mixes them through a compressor.
 

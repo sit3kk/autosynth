@@ -433,7 +433,7 @@ function choose(wrong, rendered, draft) {
   const source = all.find((p) => p.id === chosen);
   const { patch } = source;
   original = source.original ?? { name: instrumentName(patch), about: source.about, text: pretty(patch) };
-  $("intro").hidden = $("back").hidden = true;
+  $("intro").hidden = true;
   $("delete").hidden = !source.saved;
   const fields = draft ?? source.saved ?? original;
   $("description").value = fields.about;
@@ -533,24 +533,11 @@ async function follow() {
   await choose(wrong);
 }
 
-function shared(patch, hash, about) {
-  const from = about ? { kind: "from Examples", about } : { kind: "link", about: "From a shared link." };
-  all = [{ id: SHARED, ...from, patch, hash }, ...all.filter((p) => p.id !== SHARED)];
+function shared(patch, hash) {
+  all = [{ id: SHARED, kind: "link", about: "From a shared link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
   chosen = SHARED;
   address(hash);
-  const opened = choose();
-  $("back").hidden = !about;
-  return opened;
-}
-
-async function openLayer(layer, name, about) {
-  const patch = { ...layer, instrument: { name, ...layer.instrument } };
-  const hash = `#patch=${await pack(patch)}`;
-  if (location.hash !== "#track" || !leave()) return;
-  // Keep Examples on the Back stack. Even the same link must reload the
-  // original layer if the user just agreed to discard edits to it.
-  history.pushState(null, "", hash);
-  return navigate({ patch, about });
+  return choose();
 }
 
 /** Starts what is chosen from its beginning, with the address that belongs to it. */
@@ -935,10 +922,9 @@ function view() {
   (example ? $("track") : $("synth")).focus({ preventScroll: true });
 }
 
-function navigate(layer) {
+function navigate() {
   if ($("synth").hidden !== (location.hash === "#track")) view();
   if ($("synth").hidden || !showBuilder) return;
-  if (layer) $("top").scrollIntoView();
   if (!chosen) {
     const draft = recover();
     if (draft) {
@@ -950,7 +936,6 @@ function navigate(layer) {
       return local({ original: draft.original }, undefined, draft);
     }
   }
-  if (layer) return shared(layer.patch, location.hash, layer.about);
   // Back and Forward revisit the workspace, even if a later visit changed
   // its instrument. Only a fresh preset or patch link replaces the editor.
   if (chosen && (history.state?.synth || location.hash === loaded || !/^#(preset|patch|mine)=/.test(location.hash))) {
@@ -969,7 +954,7 @@ try {
   const catalog = new Map((await modules()).map((m) => [m.type, m]));
   showBuilder = builder(catalog, change, macro);
   pasted = agent(list, catalog, current, formattedPatch, start);
-  exampleList = examples($("examples"), tracks, catalog, openLayer);
+  exampleList = examples($("examples"), tracks);
   if (location.hash === "#track") exampleList.show();
   reserve();
   await navigate();
