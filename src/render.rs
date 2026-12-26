@@ -256,9 +256,13 @@ impl Plan<'_> {
                 }
             }
         }
-        // Every voice reads the same recordings and lists of partials.
+        // Every voice reads the same recordings, lists of partials and frames.
         let nodes = self.voice.iter().chain(&self.shared);
-        fixed[1] += crate::sample::bytes(nodes.flat_map(|n| &n.settings)) as f64;
+        let settings = nodes.flat_map(|n| &n.settings);
+        fixed[1] += crate::sample::bytes(settings.clone()) as f64;
+        let [ns, bytes] = crate::bank::weight(settings);
+        fixed[0] += ns;
+        fixed[1] += bytes;
         fixed
     }
 
