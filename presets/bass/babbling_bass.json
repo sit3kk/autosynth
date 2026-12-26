@@ -1,0 +1,144 @@
+{
+  "about": "a mono bass that says two syllables on each note: a wave bent by a sine goes through two resonances that open and close twice in about a beat, over a plain low sine; harder notes speak brighter",
+  "instrument": {
+    "format": 1,
+    "name": "Babbling bass",
+    "voice": {"mode": "mono", "glide_ms": 50, "legato": false},
+    "voice_nodes": [
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 5, "decay_ms": 900, "sustain": 0.85, "release_ms": 80}
+      },
+      {
+        "id": "say",
+        "type": "points",
+        "params": {
+          "points": [
+            {"at": 0, "value": 0},
+            {"at": 0.16, "value": 1},
+            {"at": 0.36, "value": 0.25},
+            {"at": 0.6, "value": 0.9},
+            {"at": 1.1, "value": 0.1}
+          ]
+        }
+      },
+      {"id": "lips", "type": "osc", "params": {"wave": "sine", "ratio": 5}},
+      {
+        "id": "tongue",
+        "type": "osc",
+        "inputs": {"pm": "lips"},
+        "params": {"wave": "sine", "ratio": 1, "clean": true, "pm_depth": 1}
+      },
+      {"id": "fm", "type": "amp", "inputs": {"in": "tongue"}},
+      {
+        "id": "w",
+        "type": "wavetable",
+        "inputs": {"pm": "fm"},
+        "params": {
+          "frames": [{"partial": [1], "level_db": [0]}, {"partial": [1, 2, 3], "level_db": [0, -3, -6]}],
+          "position": 0,
+          "pm_depth": 5
+        }
+      },
+      {
+        "id": "one",
+        "type": "filter",
+        "inputs": {"in": "w"},
+        "params": {"mode": "bandpass", "resonance": 0.6}
+      },
+      {
+        "id": "two",
+        "type": "filter",
+        "inputs": {"in": "w"},
+        "params": {"mode": "bandpass", "resonance": 0.7}
+      },
+      {"id": "up", "type": "amp", "inputs": {"in": "two"}, "params": {"level_db": 14}},
+      {"id": "d", "type": "drive", "inputs": {"in": ["one", "up"]}},
+      {
+        "id": "cut",
+        "type": "filter",
+        "inputs": {"in": "d"},
+        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 75}
+      },
+      {"id": "top", "type": "amp", "inputs": {"in": "cut", "gain": "env"}},
+      {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "low", "type": "amp", "inputs": {"in": "sub", "gain": "env"}}
+    ],
+    "voice_out": "low",
+    "voice_buses": {"top": "top"},
+    "shared_nodes": [
+      {
+        "id": "sum",
+        "type": "amp",
+        "inputs": {"in": ["voices", "voices.top"]},
+        "params": {"level_db": -14.7}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "sum"},
+        "params": {"ceiling_db": -3, "release_ms": 200}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "say", "to": "w.pm_depth", "amount": 6},
+      {"from": "say", "to": "one.cutoff_hz", "amount": 1.15},
+      {"from": "say", "to": "two.cutoff_hz", "amount": 1.25},
+      {"from": "note.key", "to": "low.level_db", "amount": -3}
+    ],
+    "macros": [
+      {
+        "name": "FM",
+        "help": "a hum to a shout: how far a sine bends the wave",
+        "default": 0.6,
+        "maps": [
+          {"to": "fm.level_db", "min": -18, "max": 2, "curve": 0.7},
+          {"to": "d.drive_db", "min": 2, "max": 14},
+          {"to": "top.level_db", "min": 20.5, "max": 4.1, "curve": 0.5}
+        ]
+      },
+      {
+        "name": "Mouth",
+        "help": "large to small: both resonances from low to high",
+        "default": 0.5,
+        "maps": [
+          {"to": "one.cutoff_hz", "min": 264, "max": 412.5},
+          {"to": "two.cutoff_hz", "min": 680, "max": 1062.5}
+        ]
+      },
+      {
+        "name": "Weight",
+        "help": "how much of a plain low tone is under it",
+        "default": 0.5,
+        "maps": [{"to": "low.level_db", "min": -25, "max": -5}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 8,
+    "bpm": 120,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.8, "note": "A1", "velocity": 0.95},
+      {"bar": 0, "beat": 2, "length_beats": 1.8, "note": "C2", "velocity": 0.85},
+      {"bar": 1, "beat": 0, "length_beats": 0.9, "note": "A1", "velocity": 0.8},
+      {"bar": 1, "beat": 1, "length_beats": 0.9, "note": "G1", "velocity": 0.8},
+      {"bar": 1, "beat": 2, "length_beats": 1.8, "note": "E1", "velocity": 0.95},
+      {"bar": 2, "beat": 0, "length_beats": 1.8, "note": "F1", "velocity": 0.95},
+      {"bar": 2, "beat": 2, "length_beats": 0.9, "note": "A1", "velocity": 0.85},
+      {"bar": 2, "beat": 3, "length_beats": 0.9, "note": "C2", "velocity": 0.8},
+      {"bar": 3, "beat": 0, "length_beats": 3.4, "note": "E1", "velocity": 0.95},
+      {"bar": 4, "beat": 0, "length_beats": 1.8, "note": "A1", "velocity": 0.95},
+      {"bar": 4, "beat": 2, "length_beats": 1.8, "note": "E2", "velocity": 0.85},
+      {"bar": 5, "beat": 0, "length_beats": 0.9, "note": "D2", "velocity": 0.8},
+      {"bar": 5, "beat": 1, "length_beats": 0.9, "note": "C2", "velocity": 0.8},
+      {"bar": 5, "beat": 2, "length_beats": 1.8, "note": "G1", "velocity": 0.95},
+      {"bar": 6, "beat": 0, "length_beats": 1.8, "note": "F1", "velocity": 0.95},
+      {"bar": 6, "beat": 2, "length_beats": 1.8, "note": "G1", "velocity": 0.9},
+      {"bar": 7, "beat": 0, "length_beats": 0.9, "note": "G#1", "velocity": 0.85},
+      {"bar": 7, "beat": 1, "length_beats": 0.9, "note": "B1", "velocity": 0.85},
+      {"bar": 7, "beat": 2, "length_beats": 1.8, "note": "A1", "velocity": 1}
+    ]
+  }
+}

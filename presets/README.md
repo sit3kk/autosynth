@@ -25,6 +25,8 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [prowling_bass](bass/prowling_bass.json) | a heavy, held bass an octave under its key: a wide stack of slightly detuned tones over a deeper one, whose ringing peak climbs at the start of each note | Light, Grit, Climb, Width |
 | [heaving_bass](bass/heaving_bass.json) | a deep mono bass that swells into every note instead of striking it, for the sixteenths between the kicks: a plain sine under a folded tone whose rough edge crawls up and down over three bars; it dips on each beat | Edge, Heave, Crawl, Weight, Dip |
 | [smouldering_bass](bass/smouldering_bass.json) | a thick mono bass: two oscillators that never quite agree and a rough one an octave under them, pushed into a ladder filter over a plain low sine; a held note begins to growl after half a second, overlapping notes glide | Light, Growl, Push, Weight |
+| [gnashing_bass](bass/gnashing_bass.json) | a mono bass that opens and shuts its jaw twice a beat, starting with each note: sines bend its wave, further the wider it is open, and a plain low sine lies under it; harder notes snarl more | FM, Jaw, Light, Weight |
+| [babbling_bass](bass/babbling_bass.json) | a mono bass that says two syllables on each note: a wave bent by a sine goes through two resonances that open and close twice in about a beat, over a plain low sine; harder notes speak brighter | FM, Mouth, Weight |
 
 ## Lead
 
@@ -42,6 +44,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [bowed_cello](lead/bowed_cello.json) | a cello under a bow, close in a small room: notes swell in and lean on each other, brighter as they get louder, with a light vibrato that comes in late | Bow, Attack, Hair, Vibrato, Room |
 | [gulping_lead](lead/gulping_lead.json) | a squelching mono line on a saw pair and the octave below, the filter gulping down on each new note under a slow hollow sweep; overlapped notes slide on without a new gulp | Open, Bite, Gulp, Grit |
 | [faded_lead](lead/faded_lead.json) | a lonely mono lead from a worn tape: a hollow tone over its own octave below, never quite steady in pitch; overlapping notes glide, vibrato comes in late and a dark echo answers | Light, Wear, Vibrato, Echo |
+| [hollow_lead](lead/hollow_lead.json) | a mono lead on odd partials only: a round tone opens within a quarter of a second to a reedier one and closes half way while the note is held; vibrato comes in late, an echo and a room lie round it | Open, Light, Vibrato, Space |
 
 ## Keys
 
@@ -115,6 +118,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [warehouse](pads/warehouse.json) | a dark held note for the back of a room: machine hum behind a slow filter that opens and shuts once in four bars, air in a duct over it and a plain low sine under it; it breathes on the beat | Light, Hum, Distance, Pump |
 | [trembling_voices](pads/trembling_voices.json) | a machine that sings: banks of sines stand in for vowels that change along the keys, with a quick vibrato from the first moment and a drifting double on each side | Vowel, Tremble, Crowd, Swell |
 | [rising_skyline](pads/rising_skyline.json) | a large poly synth for slow chords: every voice sits a little off the pitch in its own way, speaks dark like low brass and keeps opening for about a second | Light, Rise, Unease, Far |
+| [aurora](pads/aurora.json) | a wide pad that sways slowly through five waves, from a soft one to a bright, jagged one and back every four bars | Drift, Light, Swell, Space |
 
 ## Drums
 
