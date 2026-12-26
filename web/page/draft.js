@@ -1,0 +1,80 @@
+const key = "autosynth.preset-draft";
+
+export function matches(a, b) {
+  return a.text === b.text && a.name === b.name && a.about === b.about;
+}
+
+/** Read the fields directly, even before an edit loses focus or renders. */
+export function edits(current) {
+  let saved = current();
+  let timer;
+  let stored;
+
+  const dirty = (draft) => !saved || !matches(draft, saved);
+
+  function drop() {
+    clearTimeout(timer);
+    if (!stored) return;
+    try {
+      // A different tab may have written a newer draft.
+      if (localStorage.getItem(key) === stored) localStorage.removeItem(key);
+      stored = undefined;
+    } catch {
+      // Storage may be disabled.
+    }
+  }
+
+  /** Check the stored fields. The patch itself can be unfinished text. */
+  function recover() {
+    let draft;
+    try {
+      stored = localStorage.getItem(key);
+      draft = JSON.parse(stored);
+    } catch {
+      return;
+    }
+    if (![draft?.text, draft?.name, draft?.about].every((x) => typeof x === "string")) return;
+    if (!confirm("Restore your unsaved preset? Cancel discards the draft and opens the page as requested.")) {
+      return drop();
+    }
+    saved = undefined;
+    return draft;
+  }
+
+  function checkpoint() {
+    saved = current();
+    drop();
+  }
+
+  function flush(draft = current()) {
+    clearTimeout(timer);
+    if (!dirty(draft)) return drop();
+    try {
+      const text = JSON.stringify(draft);
+      if (text === stored) return;
+      localStorage.setItem(key, text);
+      stored = text;
+    } catch {
+      // A full or private store must not interfere with editing.
+    }
+  }
+
+  function changed() {
+    clearTimeout(timer);
+    timer = setTimeout(flush, 300);
+  }
+
+  function leave() {
+    return !dirty(current()) || confirm("Discard changes to this instrument?");
+  }
+
+  function beforeUnload(event) {
+    const draft = current();
+    flush(draft);
+    if (!dirty(draft)) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }
+
+  return { recover, checkpoint, changed, leave, beforeUnload };
+}

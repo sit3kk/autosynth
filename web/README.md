@@ -14,7 +14,9 @@ python3 -m http.server -d web/dist
 
 Choose a preset and open **Preset builder**, or start with **New synth**. Play the phrase on loop to hear each change after it renders. Pick a voice or shared module to change its settings. A setting mapped to a macro shows the knob and its range. A knob can move several settings at once. Moving it by hand takes over any automation of the knob. Use **Edit as JSON** for the wiring, notes, automation and lists such as partials. Press **Render** after a text edit.
 
-**Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. **JSON** under the text editor still gives a patch for the command line. **Open JSON** reads either file locally and renders it before replacing the current instrument. The page keeps no files across visits. A shared link carries the patch alone.
+**Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. **JSON** under the text editor gives a patch for the command line. Either download marks the current edits as saved. **Open JSON** reads either file locally and renders it before replacing the current instrument. A shared link carries the patch alone.
+
+The page asks before replacing unsaved edits, even with the builder closed. Your browser may also warn you when you leave. If local storage is available, the page keeps a draft of the name, description and patch text, including unfinished JSON. When the page opens, choose **OK** to restore the draft or **Cancel** to discard it and follow the link. Saving or discarding edits clears the draft.
 
 ## How it works
 
@@ -56,5 +58,5 @@ The work is estimated in seconds of the machine the costs were measured on; a br
 ```bash
 cargo test --locked --manifest-path web/Cargo.toml
 web/build.sh
-node --test web/tests/builder.mjs
+node --test web/tests/*.mjs
 ```

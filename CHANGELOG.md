@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Web: build a preset from a simple synth or another patch, edit module settings and macro ranges, open and save JSON files
+- The preset builder warns before losing unsaved changes and offers to restore a local draft when the page opens
 - `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
 - Library, breaking: `Holds` and `Setting` have a variant `Frames`; new are `Bank` and `patch::Frame`
 

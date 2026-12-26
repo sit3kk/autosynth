@@ -1,4 +1,5 @@
 import { builder } from "./builder.js";
+import { edits, matches } from "./draft.js";
 import { presetFile, starter, unpack } from "./preset.js";
 import { Replaced, modules, presets, render, save, showIssues } from "./engine.js";
 import { open, pack } from "./link.js";
@@ -22,6 +23,14 @@ let held = 0; // Where it was paused, in seconds.
 let drag; // Where the pointer holds the playhead.
 const SHARED = "shared"; // The id of the patch that a link brought.
 const MOST_MACROS = 16; // Over that the engine refuses the patch.
+
+const current = () => ({
+  text: $("patch").value,
+  name: $("instrument-name").value,
+  about: $("description").value,
+});
+const { recover, checkpoint, changed, leave, beforeUnload } = edits(current);
+addEventListener("beforeunload", beforeUnload);
 
 /** JSON with what is short on one line. */
 function pretty(v, indent = "") {
@@ -57,6 +66,7 @@ function edit(change) {
   typed = false;
   const { scrollTop, scrollLeft } = $("patch");
   $("patch").value = pretty(patch);
+  changed();
   $("file-error").textContent = "";
   $("export").disabled = true;
   Object.assign($("patch"), { scrollTop, scrollLeft });
@@ -289,18 +299,22 @@ function reserve() {
   about.style.minHeight = `${Math.max(0, ...heights)}px`;
 }
 
-function choose(wrong, rendered) {
+function choose(wrong, rendered, draft) {
   $("copied").textContent = "";
-  $("name").textContent = titled(chosen);
-  $("preset").setAttribute("aria-label", `Preset: ${titled(chosen)}`);
-  const { about, patch } = all.find((p) => p.id === chosen);
+  const title = draft ? draft.name || "Untitled" : titled(chosen);
+  $("name").textContent = title;
+  $("preset").setAttribute("aria-label", `Preset: ${title}`);
+  const source = all.find((p) => p.id === chosen);
+  const { patch } = source;
+  const about = draft?.about ?? source.about;
   $("description").value = about;
-  $("instrument-name").value = typeof patch?.instrument?.name === "string" ? patch.instrument.name : "";
+  $("instrument-name").value = draft?.name ?? instrumentName(patch);
   $("about").textContent = about.replaceAll("`", "").replace(/^./, (c) => c.toUpperCase());
   $("file-error").textContent = "";
   $("builder").inert = true;
   $("export").disabled = true;
-  $("patch").value = pretty(patch);
+  $("patch").value = draft?.text ?? pretty(patch);
+  if (!draft) checkpoint();
   typed = true;
   newPreset = true;
   // What is there belongs to the preset before.
@@ -319,8 +333,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let loaded; // The address of what is in the editor.
 
 function address(hash) {
-  history.replaceState(null, "", hash);
-  loaded = hash;
+  history.replaceState(null, "", hash || location.pathname + location.search);
+  loaded = location.hash;
 }
 
 /** Puts a link to the patch in the address and on the clipboard. */
@@ -353,21 +367,22 @@ async function follow() {
   const [, kind, value] = hash.match(/^#(preset|patch)=(.*)$/) ?? [];
   let id = "acid";
   let wrong;
+  let patch;
   if (kind === "preset") {
     if (all.some((p) => p.id === value && p.id !== SHARED && p.id !== CUSTOM)) id = value;
     else wrong = "The link names a preset that is not here.";
   } else if (kind === "patch") {
-    let patch;
     try {
       patch = await open(value);
     } catch {
       wrong = "The link holds no patch that can be opened.";
     }
     if (location.hash !== hash) return; // Another choice came meanwhile.
-    if (patch) {
-      all = [{ id: SHARED, kind: "link", about: "The patch of the link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
-      id = SHARED;
-    }
+  }
+  if (!leave()) return address(loaded);
+  if (patch) {
+    all = [{ id: SHARED, kind: "link", about: "The patch of the link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
+    id = SHARED;
   }
   chosen = id;
   loaded = hash;
@@ -381,14 +396,8 @@ function anew() {
   choose();
 }
 
-function leave() {
-  const before = all.find((p) => p.id === chosen);
-  return (same(read(), before.patch) && before.about === $("description").value)
-    || confirm("Discard changes to this instrument?");
-}
-
 function step(by) {
-  if (!$("builder").hidden && !leave()) return;
+  if (!leave()) return;
   const at = all.findIndex((p) => p.id === chosen);
   chosen = all[(at + by + all.length) % all.length].id;
   anew();
@@ -446,7 +455,7 @@ function mark() {
 /** Plays a preset of the list, or pauses it. */
 function hear(id) {
   if (id === chosen) return $("play").click();
-  if (!$("builder").hidden && !leave()) return;
+  if (!leave()) return;
   chosen = id;
   player.wake();
   wanted = true;
@@ -470,16 +479,26 @@ function change(set) {
   soon = setTimeout(update, 160);
 }
 
+function instrumentName(patch) {
+  return typeof patch?.instrument?.name === "string" ? patch.instrument.name : "";
+}
+
 function filename() {
-  const name = read()?.instrument?.name;
-  if (typeof name !== "string") return "untitled";
+  const name = instrumentName(read());
   return name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_") || "untitled";
 }
 
+function local(source, rendered, draft) {
+  all = [{ ...source, id: CUSTOM, kind: "local", hash: "#" }, ...all.filter((p) => p.id !== CUSTOM)];
+  chosen = CUSTOM;
+  address("#");
+  expand(true);
+  return choose(undefined, rendered, draft);
+}
+
 async function start(file) {
-  const text = $("patch").value;
-  const about = $("description").value;
-  const unchanged = () => $("patch").value === text && $("description").value === about;
+  const before = current();
+  const unchanged = () => matches(current(), before);
   if (!leave()) return;
   $("file-error").textContent = "";
   try {
@@ -500,11 +519,7 @@ async function start(file) {
       showIssues($("file-error"), "Could not open this file", result.issues);
       return;
     }
-    all = [{ ...source, id: CUSTOM, kind: "local", hash: "#" }, ...all.filter((p) => p.id !== CUSTOM)];
-    chosen = CUSTOM;
-    address("#");
-    expand(true);
-    await choose(undefined, result);
+    await local(source, result);
     $("instrument-name").focus();
     $("instrument-name").select();
   } catch (e) {
@@ -523,17 +538,26 @@ $("file").onchange = () => {
   $("file").value = "";
   if (file) start(file);
 };
-$("instrument-name").onchange = () => {
-  const name = $("instrument-name").value.trim();
-  $("instrument-name").value = name;
+$("instrument-name").oninput = () => {
+  const name = $("instrument-name").value;
   const disabled = $("export").disabled;
   edit((p) => (p.instrument.name = name));
   $("export").disabled = disabled;
-  if (disabled) update();
   $("name").textContent = name || "Untitled";
   $("preset").setAttribute("aria-label", `Preset: ${$("name").textContent}`);
 };
-$("description").oninput = () => ($("about").textContent = $("description").value);
+$("instrument-name").onchange = () => {
+  const input = $("instrument-name");
+  if (input.value !== input.value.trim()) {
+    input.value = input.value.trim();
+    input.oninput();
+  }
+  if ($("export").disabled) update();
+};
+$("description").oninput = () => {
+  $("about").textContent = $("description").value;
+  changed();
+};
 $("export").onclick = () => {
   const file = presetFile(read(), $("description").value);
   const text = pretty(file) + "\n";
@@ -543,6 +567,7 @@ $("export").onclick = () => {
   }
   $("file-error").textContent = "";
   save(`${filename()}.json`, text, "application/json");
+  checkpoint();
 };
 
 player.onend = showPlaying;
@@ -572,16 +597,20 @@ $("browser").onkeydown = (e) => {
   row[(row.indexOf(e.target) + by + row.length) % row.length].focus();
 };
 $("reset").onclick = () => {
-  if ($("builder").hidden || leave()) anew();
+  if (leave()) anew();
 };
 $("patch").oninput = () => {
+  changed();
   $("copied").textContent = "";
   typed = true;
   $("builder").inert = true;
   $("export").disabled = true;
   clearTimeout(soon);
   const patch = read();
-  if (patch !== undefined) follows(patch);
+  if (patch !== undefined) {
+    $("instrument-name").value = instrumentName(patch);
+    follows(patch);
+  }
 };
 $("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
@@ -604,7 +633,10 @@ $("play").onclick = () => {
 $("loop").onchange = () => (player.loop = $("loop").checked);
 $("wav").onclick = () => save(`${sound.name}.wav`, sound.wav, "audio/wav");
 $("link").onclick = copyLink;
-$("save").onclick = () => save(`${chosen}.json`, $("patch").value, "application/json");
+$("save").onclick = () => {
+  save(`${chosen}.json`, $("patch").value, "application/json");
+  checkpoint();
+};
 new ResizeObserver(() => {
   draw();
   reserve();
@@ -618,7 +650,13 @@ try {
   reserve();
   // Another place on the page, or the way back from it, changes no sound.
   window.onhashchange = () => /^#(preset|patch)=/.test(location.hash) && location.hash !== loaded && follow();
-  await follow();
+  const draft = recover();
+  if (draft) {
+    $("json").open = true;
+    await local(starter(), undefined, draft);
+  } else {
+    await follow();
+  }
 } catch (e) {
   $("status").textContent = "The engine did not load.";
   showIssues($("refusal"), e.message);
