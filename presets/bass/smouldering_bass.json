@@ -135,7 +135,7 @@
       },
       {
         "name": "Push",
-        "help": "clean to driven hard into the filter",
+        "help": "clean to driven hard into the filter: thicker and darker",
         "default": 0.6,
         "maps": [
           {"to": "ladder.drive_db", "min": 0, "max": 24},

@@ -82,7 +82,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [tossed_pluck](plucked/tossed_pluck.json) | a wide, bright pluck that snaps shut to a soft hum; each note lands at another place between the sides, with echoes on the half beats | Light, Shut, Toss, Bounce |
 | [clean_guitar](plucked/clean_guitar.json) | a deep, clean electric guitar through a small amplifier: soft pick, ringing strings and a slow chorus | Pick, Tone, Ring, Shimmer |
 | [bouzouki](plucked/bouzouki.json) | a bouzouki: pairs of steel strings under a hard plectrum, the low ones in octaves, on a small wooden bowl; short strokes on one string make its tremolo | Plectrum, Pick, Steel, Ring, Room |
-| [winding_blip](plucked/winding_blip.json) | a short knock for a pattern that repeats for minutes: a sine bent by a sine whose tuning winds from wood to metal and back over eight bars, while a filter turns over five, so the loop is never twice the same | Metal, Wind, Length, Dark |
+| [winding_blip](plucked/winding_blip.json) | a short knock for a pattern that repeats for minutes: a sine bent by a sine whose tuning winds from wood to metal and back over eight bars, while a filter turns over five, so the two only meet again after forty | Metal, Wind, Length, Dark |
 | [tunnel_pulse](plucked/tunnel_pulse.json) | a short, dark pulse for running eighths and sixteenths: a hard snap, a filter that shuts at once, and echoes that cross from side to side and lose their light as they go | Light, Snap, Length, Echo |
 
 ## Chords
@@ -114,7 +114,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [frozen_pad](pads/frozen_pad.json) | a cold pad of glassy waves over a plain sine: each note comes in shivering, its copies apart and its colour moving, and freezes to one still tone while it is held | Frost, Freeze, Attack, Space |
 | [warehouse](pads/warehouse.json) | a dark held note for the back of a room: machine hum behind a slow filter that opens and shuts once in four bars, air in a duct over it and a plain low sine under it; it breathes on the beat | Light, Hum, Distance, Pump |
 | [trembling_voices](pads/trembling_voices.json) | a machine that sings: banks of sines stand in for vowels that change along the keys, with a quick vibrato from the first moment and a drifting double on each side | Vowel, Tremble, Crowd, Swell |
-| [rising_skyline](pads/rising_skyline.json) | a large poly synth for slow chords: every voice sits a little off the pitch in its own way, speaks dark like low brass and keeps opening for about two seconds | Light, Rise, Unease, Far |
+| [rising_skyline](pads/rising_skyline.json) | a large poly synth for slow chords: every voice sits a little off the pitch in its own way, speaks dark like low brass and keeps opening for about a second | Light, Rise, Unease, Far |
 
 ## Drums
 
@@ -153,4 +153,4 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [reverse_swell](textures/reverse_swell.json) | a chord played backwards: it grows out of nothing, its high partials arriving last, and stops dead at its loudest; it cuts itself off at the end of the swell, or when the note ends | Length, Light, Tail |
 | [siren](textures/siren.json) | a slow alarm: one held note that slides between two pitches every two beats, and opens as it goes up; hold a note for as long as the alarm should last | Interval, Horn, Alarm, Space |
 | [night_wind](textures/night_wind.json) | wind at night, tuned: air that whistles at the notes, swells in gusts and rises a little in pitch with each one, as wind does round a wire; no oscillator in it | Whistle, Gusts, Dark, Space |
-| [looming_drone](textures/looming_drone.json) | one held note that turns into an alarm: a heavy, beating low tone stays where it is while a howl climbs an octave and a half out of it over eight bars, and its breath quickens from one a bar to one a beat | Climb, Breath, Grit, Far |
+| [looming_drone](textures/looming_drone.json) | one held note that turns into an alarm: a heavy, beating low tone stays where it is while a howl climbs about an octave out of it over eight bars, its breath quickening as it goes | Climb, Breath, Grit, Far |
