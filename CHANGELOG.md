@@ -17,6 +17,7 @@
 - Library: new are `Track::varies`, for a module that reads a number once a block while it holds still, and `Reach::moves`, for its cost
 - 4 presets more, 100 in all: a bowed cello, a clean electric guitar and two short chords
 - 2 presets more, 102 in all: `grand_piano`, a concert grand with its own overtones for every key and touch, and `gulping_lead`
+- 8 presets more, 110 in all, for techno and slow, dark electronic music: `heaving_bass`, `smouldering_bass`, `faded_lead`, `winding_blip`, `tunnel_pulse`, `clashing_stab`, `rising_skyline` and `looming_drone`
 
 ## 0.1.0
 

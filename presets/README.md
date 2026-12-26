@@ -23,6 +23,8 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [picked_bass](bass/picked_bass.json) | an electric bass with a pick: a click of the nail, a wiry string over a firm fundamental, a pushed amplifier; an accent of 1 is a palm on the bridge | Tone, Pick, Length, Amp |
 | [grinding_bass](bass/grinding_bass.json) | a sine bent by a sine an octave under the note, then clipped: a thick, grinding bass that starts bright and settles in a second; harder notes snarl more | Growl, Push, Fall, Tone |
 | [prowling_bass](bass/prowling_bass.json) | a heavy, held bass an octave under its key: a wide stack of slightly detuned tones over a deeper one, whose ringing peak climbs at the start of each note | Light, Grit, Climb, Width |
+| [heaving_bass](bass/heaving_bass.json) | a deep mono bass that swells into every note instead of striking it, for the sixteenths between the kicks: a plain sine under a folded tone whose rough edge crawls up and down over three bars; it dips on each beat | Edge, Heave, Crawl, Weight, Dip |
+| [smouldering_bass](bass/smouldering_bass.json) | a thick mono bass: two oscillators that never quite agree and a rough one an octave under them, pushed into a ladder filter over a plain low sine; a held note begins to growl after half a second, overlapping notes glide | Light, Growl, Push, Weight |
 
 ## Lead
 
@@ -39,6 +41,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [yowling_lead](lead/yowling_lead.json) | a mono lead that howls: every note starts high and nasal and yowls down for a second to a hollow tone, then vibrato grows and echoes answer a beat later | Dive, Throat, Light, Echo |
 | [bowed_cello](lead/bowed_cello.json) | a cello under a bow, close in a small room: notes swell in and lean on each other, brighter as they get louder, with a light vibrato that comes in late | Bow, Attack, Hair, Vibrato, Room |
 | [gulping_lead](lead/gulping_lead.json) | a squelching mono line on a saw pair and the octave below, the filter gulping down on each new note under a slow hollow sweep; overlapped notes slide on without a new gulp | Open, Bite, Gulp, Grit |
+| [faded_lead](lead/faded_lead.json) | a lonely mono lead from a worn tape: a hollow tone over its own octave below, never quite steady in pitch; overlapping notes glide, vibrato comes in late and a dark echo answers | Light, Wear, Vibrato, Echo |
 
 ## Keys
 
@@ -78,6 +81,8 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [swarming_pluck](plucked/swarming_pluck.json) | a pluck of five saws that rub against each other as they close over a second, softer and duller under a light touch; it comes back faintly on the next beat | Open, Linger, Swarm, Answer |
 | [tossed_pluck](plucked/tossed_pluck.json) | a wide, bright pluck that snaps shut to a soft hum; each note lands at another place between the sides, with echoes on the half beats | Light, Shut, Toss, Bounce |
 | [clean_guitar](plucked/clean_guitar.json) | a deep, clean electric guitar through a small amplifier: soft pick, ringing strings and a slow chorus | Pick, Tone, Ring, Shimmer |
+| [winding_blip](plucked/winding_blip.json) | a short knock for a pattern that repeats for minutes: a sine bent by a sine whose tuning winds from wood to metal and back over eight bars, while a filter turns over five, so the loop is never twice the same | Metal, Wind, Length, Dark |
+| [tunnel_pulse](plucked/tunnel_pulse.json) | a short, dark pulse for running eighths and sixteenths: a hard snap, a filter that shuts at once, and echoes that cross from side to side and lose their light as they go | Light, Snap, Length, Echo |
 
 ## Chords
 
@@ -92,6 +97,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [rave_stab](chords/rave_stab.json) | one key plays a whole minor chord, short and bright, for lines of single notes; the top tone of the chord sheds its overtones one after another in the first half second | Light, Peel, Tail, Space |
 | [grainy_chord](chords/grainy_chord.json) | one key plays a whole minor chord that snaps shut at once, with a grainy top and uneven echoes; for short syncopated lines | Bite, Length, Grit, Space |
 | [flint_stab](chords/flint_stab.json) | a short, rough saw chord an octave under its key, with a dark tail and a fixed stereo hollow, for stabs and lines | Open, Length, Grit, Swarm |
+| [clashing_stab](chords/clashing_stab.json) | one key plays a root and the flat ninth over it, both torn by hard sync and folded together: a hard front, a snarl that falls shut, and a short black room behind it | Clash, Tear, Length, Hole |
 
 ## Pads
 
@@ -107,6 +113,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [frozen_pad](pads/frozen_pad.json) | a cold pad of glassy waves over a plain sine: each note comes in shivering, its copies apart and its colour moving, and freezes to one still tone while it is held | Frost, Freeze, Attack, Space |
 | [warehouse](pads/warehouse.json) | a dark held note for the back of a room: machine hum behind a slow filter that opens and shuts once in four bars, air in a duct over it and a plain low sine under it; it breathes on the beat | Light, Hum, Distance, Pump |
 | [trembling_voices](pads/trembling_voices.json) | a machine that sings: banks of sines stand in for vowels that change along the keys, with a quick vibrato from the first moment and a drifting double on each side | Vowel, Tremble, Crowd, Swell |
+| [rising_skyline](pads/rising_skyline.json) | a large poly synth for slow chords: every voice sits a little off the pitch in its own way, speaks dark like low brass and keeps opening for about two seconds | Light, Rise, Unease, Far |
 
 ## Drums
 
@@ -145,3 +152,4 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [reverse_swell](textures/reverse_swell.json) | a chord played backwards: it grows out of nothing, its high partials arriving last, and stops dead at its loudest; it cuts itself off at the end of the swell, or when the note ends | Length, Light, Tail |
 | [siren](textures/siren.json) | a slow alarm: one held note that slides between two pitches every two beats, and opens as it goes up; hold a note for as long as the alarm should last | Interval, Horn, Alarm, Space |
 | [night_wind](textures/night_wind.json) | wind at night, tuned: air that whistles at the notes, swells in gusts and rises a little in pitch with each one, as wind does round a wire; no oscillator in it | Whistle, Gusts, Dark, Space |
+| [looming_drone](textures/looming_drone.json) | one held note that turns into an alarm: a heavy, beating low tone stays where it is while a howl climbs an octave and a half out of it over eight bars, and its breath quickens from one a bar to one a beat | Climb, Breath, Grit, Far |
