@@ -70,9 +70,14 @@ fn main() -> Result<(), autosynth::Rejected> {
   a knob move starts on the next control tick and takes about 5 ms.
   Per-note settings latch on note start. In a voice, a macro on oscillator
   spread or LFO fade also latches there. Other fixed targets are refused.
-- Only built-in modules are available. Sample files, active wavetable
-  warp and trigger lists need offline rendering. Beat ducking repeats at
-  the patch tempo. Choose a voice count that meets the host's deadline.
+- A wavetable can use its own frames, a moving position, even morphing,
+  PM and FM together and any of the four warps. Preparation reserves
+  two cycles and space to redraw them, including the lower octaves for
+  PM and FM. Moving a warp can cost a transform every internal block.
+  The [wavetable limits](known-issues.md) also apply live.
+- Sample files and trigger lists need offline rendering. Beat ducking
+  repeats at the patch tempo. Choose a voice count that meets the
+  host's deadline.
 - Live `room` limits the size of each transform and spreads the work on
   older input across blocks. This keeps the same latency. The different
   grouping of sums can change the last digits of the samples.
@@ -84,13 +89,14 @@ fn main() -> Result<(), autosynth::Rejected> {
 
 ```sh
 cargo build --release --locked --example live
-taskset -c 0 target/release/examples/live --measure > live.csv
+taskset -c 4 target/release/examples/live --measure 5 > live.csv
 ```
 
-`--measure` now plays 1125 consecutive blocks of 128 frames at 48 kHz
-per run, long enough to cross the boundaries of large convolution stages.
-The [recorded results](live.csv) and table below are from the earlier
-375-block runs on one logical CPU. A block has 2666.67 µs.
+`--measure` plays 1125 consecutive blocks of 128 frames at 48 kHz per
+run, long enough to cross the boundaries of large convolution stages. The
+argument is an odd number of runs, by default one. Each run starts fresh.
+The [recorded results for every preset](live.csv) and the table below are
+from earlier runs of 375 blocks on one logical CPU. A block has 2666.67 µs.
 Preparation is outside the measurement. The first block includes all
 note starts. The one-key run holds MIDI 48, the eight-key run holds
 48, 52, 55, 59, 62, 65, 69 and 72. All velocities are 0.8. Both runs
@@ -98,11 +104,24 @@ force poly mode with the requested limit and no glide, including for
 instruments normally played in mono. A struck sound can decay during
 the run. No knob changes or stealing in the timing run.
 
-`cpu` and `cpu_max` give mean and worst thread CPU time per block in
-microseconds on Linux x86-64. Elsewhere they are NA. `wall` and
-`wall_max` include scheduling delays. `late` counts elapsed times over
-the deadline. The suffix 1 or 8 gives the number of keys. A single run
-on a shared cloud machine cannot certify a real-time deadline.
+Each row pools the five runs (1875 blocks per voice count). Times are
+in microseconds. The suffix 1 or 8 gives the number of keys.
+
+| Column | Meaning |
+|---|---|
+| `cpu`, `cpu_max` | Mean and longest thread CPU time on Linux x86-64, NA elsewhere |
+| `wall`, `wall_max` | Mean and longest elapsed time, including waits |
+| `late`, `cpu_late` | Blocks past the deadline and how many of those also exceeded it on the thread clock |
+| `cpu_at_wall_max` | CPU time of the longest elapsed block |
+| `median_max`, `median_block` | Highest median CPU time across the runs at the same block index, and that index from zero |
+| `always` | Number of block indices where CPU time exceeded the deadline in every run |
+
+Subtract `cpu_late` from `late` to count misses where CPU time alone fit.
+The two maxima can occur at different indices. Compare `wall_max` with
+`cpu_at_wall_max` to see the gap on the same callback. The gap includes
+descheduling and measurement overhead. A virtual CPU can also be taken
+away by the host. The thread clock cannot separate all such stalls from
+DSP work. Repeated misses at one index help locate expensive steps.
 
 The last three columns compare a separate one-shot in the instrument's
 own voice mode. Play C3 at velocity 0.8 from frame zero for 12000 frames
@@ -118,13 +137,14 @@ different paths through some modules. Live releases use the longest
 duration reachable by a knob, calculated before the actual hold time
 is known. The offline scheduler can fade earlier. Notes between ticks
 can split a voice block and change parameter interpolation. A live
-instrument starts without the preceding round of a loop.
+instrument starts without the preceding round of a loop. Long rooms
+use smaller FFTs live, which changes rounding in their tails.
 
 ## Check offline output against main
 
 Use the same compiler, platform and profile. Save the binary from a
 clean build of the base revision before changing the source. For the
-measurements here the base was `3300e5c`.
+measurements here the base was `41f4fd4`.
 
 ```sh
 cargo build --release --locked
@@ -143,21 +163,78 @@ done
 
 ## Results on this machine
 
-Intel Xeon Platinum 8573C, Linux x86-64, Rust 1.101.0, release profile.
-The CSV is the run with no other test jobs running. For each column
-the budget is 2666.67 µs. A miss in the last column includes time
-when the audio thread did not run.
+Intel Xeon Platinum 8573C, Linux x86-64 guest, Rust 1.101.0, release
+profile. Five runs on CPU 4 with no other test jobs running. Each row
+covers 111 presets and 208125 callbacks. Times are in microseconds.
 
-| Keys | Median of means (CPU µs) | Highest mean (CPU µs) | Worst block (CPU µs) | Presets over budget on average | Presets with a late block |
-|---|---:|---:|---:|---:|---:|
-| 1 | 241.49 | 524.80 | 66996.15 | 0 | 13 |
-| 8 | 850.04 | 3835.07 | 22742.79 | 2 | 68 |
+| Keys | Median of CPU means | Highest CPU mean | Worst CPU | Worst elapsed | Presets late | Late blocks | Of these, over on CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 263.36 | 537.99 | 72182.66 | 72183.52 | 76 | 285 | 238 |
+| 8 | 922.08 | 3995.87 | 109731.58 | 109799.10 | 104 | 8240 | 8096 |
 
-At eight voices, `prowling_bass` and `lead` exceeded the mean budget. Reduce polyphony for these two.
+With one key, no index was over budget in all five runs.
+At eight voices, 144 late blocks fit on the thread clock.
+18 presets went over on the median at some block index.
+The following exceeded the mean budget or ran over at the same index
+in all five runs. Those 428 indices account for 2140 callbacks.
+Try fewer voices on these instruments.
 
-The [first run](live-loaded.csv) used the same command with the release tests on other cores.
-In that run 11 averaged over budget at eight voices. The additional nine were `grinding_bass`, `heaving_bass`, `smouldering_bass`, `screech`, `yowling_lead`, `gulping_lead`, `unfolding_chord`, `clashing_stab`, `trembling_voices`.
+| Preset | Mean CPU (µs) | Worst median CPU (µs) | Indices over in all five |
+|---|---:|---:|---:|
+| `prowling_bass` | 3995.87 | 5315.98 | 375 |
+| `lead` | 2987.39 | 5921.45 | 14 |
+| `unfolding_chord` | 1941.58 | 3596.71 | 37 |
+| `settling_metal` | 1542.21 | 3134.16 | 2 |
 
-Median RMS error was 3.91e-9. The highest RMS was 3.35e-5 on `kalimba`.
-The largest sample difference was 0.00110635 on `rave_stab`.
+Another 14 exceeded the budget at the same index in at least three
+runs. These were `clashing_stab`, `swarming_pluck`, `screech`,
+`opening_choir`, `gulping_lead`, `crash_cymbal`, `breathing_pad`,
+`grinding_bass`, `grain_texture`, `heaving_bass`, `downlifter`,
+`smouldering_bass`, `yowling_lead` and `faded_lead`.
+
+On `booming_bass` the longest elapsed block at eight voices took
+58255.21 µs, including 2981.95 µs of thread CPU time.
+Across the whole command, including setup and comparison renders,
+Linux recorded 63.22 s of steal time in 338.08 s (18.7%).
+To measure this, subtract the eighth counter of `grep '^cpu4 ' /proc/stat`
+before the run from the same counter afterwards and divide by
+`getconf CLK_TCK`. This total cannot be assigned to individual blocks.
+
+The earlier single run at `e2b548f` found 68 presets late at eight voices.
+Of these, 67 also had a CPU maximum over budget. That run did not pair
+the maxima or record repeatability. Only `tambourine` was late with all
+CPU times under budget. Five runs give five times as many
+chances to miss. The [older loaded run](live-loaded.csv) used the
+single-run format with tests on other cores.
+
+### A periodic peak in long rooms
+
+```sh
+for id in opening_choir grand_piano upright_bass clang clean_guitar; do
+    taskset -c 4 target/release/examples/live --room "$id" > "$id.csv"
+done
+```
+
+Retrigger C3 every 16384 internal samples. Take the median CPU time
+of the 24 calls marked `boundary=true`. For long responses these used to
+include a 32768-point FFT. With the live partition limit of 2048 samples
+the largest FFT has 4096 points. For the old partition sizes pass `false`
+in place of `s.live` to `Convolver::partition` in `room.rs` and rebuild.
+
+| Preset | Former boundary (µs) | Same calls now (µs) |
+|---|---:|---:|
+| `opening_choir` | 2772 | 809 |
+| `grand_piano` | 2556 | 940 |
+| `upright_bass` | 1544 | 289 |
+| `clang` | 2089 | 597 |
+| `clean_guitar` | 653 | 733 |
+
+Smaller transforms run more often. For `opening_choir`, the other
+2048-sample boundaries went from 529 to 827 µs. The mean over the
+whole probe stayed at 501 µs. Offline rendering keeps its partition sizes.
+
+### Render comparison
+
+Median RMS error was 3.91e-09. The highest RMS was 3.35e-05 on `kalimba`.
+The largest sample difference was 0.001106346 on `rave_stab`.
 All 111 offline preset WAVs matched the base revision by SHA-256.

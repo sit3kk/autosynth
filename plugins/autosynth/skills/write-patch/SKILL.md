@@ -28,6 +28,8 @@ For a growl, a vowel or a hollow lead that no `bank` has, give a `wavetable` its
 
 `tilt_db` is every partial at a slope, -6 a saw; `level_db` raises or lowers single ones, and alone it is all that sounds; `points` draw a cycle. Loudness is made equal, so the levels set the colour only.
 
+For more bite, bend it: an `osc` with a `sine` and a whole `ratio` in the `pm` of the `wavetable`, `pm_depth` 1 to 4, and an `lfo` or `adsr` on that depth. The same `lfo` on `position` and `pm_depth` makes one growl of both.
+
 ## Read the measurements
 
 | Figure | What to do with it |

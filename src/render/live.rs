@@ -223,22 +223,13 @@ impl Live {
             round: false,
         };
         let memory = |nodes: &[NodePlan]| nodes.iter().map(|n| n.fixed(beat, rate)[1]).sum::<f64>();
-        if memory(&plan.voice) * (2 * count) as f64 + memory(&plan.shared) > MOST_HELD {
+        let nodes = plan.voice.iter().chain(&plan.shared);
+        let frames = crate::bank::weight(nodes.flat_map(|n| &n.settings))[1];
+        if memory(&plan.voice) * (2 * count) as f64 + memory(&plan.shared) + frames > MOST_HELD {
             return Err(Rejected::one(
                 "instrument",
                 "live voices and effects need over 512 MB",
             ));
-        }
-        for n in &plan.voice {
-            if n.def.id == "wavetable"
-                && n.reach(beat).choice("warp") > 0
-                && n.reach(beat).bounds("warp_amount").1 > 0.0
-            {
-                return Err(Rejected::one(
-                    &n.id,
-                    "wavetable warp redraws cycles and allocates during playback",
-                ));
-            }
         }
         for n in &plan.shared {
             if n.def.id == "duck" && n.reach(beat).choice("on") == 1 {

@@ -1,7 +1,7 @@
 use autosynth::presets::{self, Preset};
 
 // Sessions store the choice index. Append new ids, never reorder these.
-pub const COUNT: usize = 111;
+pub const COUNT: usize = 115;
 pub const IDS: [&str; COUNT] = [
     "acid",
     "filterless_acid",
@@ -114,6 +114,10 @@ pub const IDS: [&str; COUNT] = [
     "siren",
     "night_wind",
     "looming_drone",
+    "gnashing_bass",
+    "babbling_bass",
+    "hollow_lead",
+    "aurora",
 ];
 
 pub fn preset(index: usize) -> &'static Preset {

@@ -39,8 +39,8 @@ pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
 /// The input without which a parameter does nothing.
 fn needs_input(kind: &str, param: &str) -> Option<&'static str> {
     match (kind, param) {
-        ("osc", "pm_depth" | "clean") => Some("pm"),
-        ("osc", "fm_depth") => Some("fm"),
+        ("osc", "pm_depth" | "clean") | ("wavetable", "pm_depth") => Some("pm"),
+        ("osc" | "wavetable", "fm_depth") => Some("fm"),
         _ => None,
     }
 }

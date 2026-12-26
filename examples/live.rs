@@ -39,46 +39,71 @@ fn cpu() -> Duration {
     Duration::ZERO
 }
 
-fn time(p: &Patch, voices: usize) -> String {
+fn time(p: &Patch, voices: usize, runs: usize) -> String {
     let mut p = p.clone();
     p.instrument.voice.mode = VoiceMode::Poly;
     p.instrument.voice.polyphony = voices as u32;
     p.instrument.voice.legato = false;
     p.instrument.voice.glide_ms = 0.0;
     p.instrument.voice.glide = autosynth::patch::Glide::Overlap;
-    let mut live = Live::prepare(&p, RATE, BLOCK).unwrap();
     let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
     let (mut total, mut worst, mut late) = (Duration::ZERO, Duration::ZERO, 0);
     let (mut work, mut high) = (Duration::ZERO, Duration::ZERO);
+    let (mut cpu_late, mut at_worst) = (0, Duration::ZERO);
     let blocks = 3 * RATE as usize / BLOCK;
-    for i in 0..blocks {
-        let start = Instant::now();
-        let before = cpu();
-        if i == 0 {
-            for &key in &[48, 52, 55, 59, 62, 65, 69, 72][..voices] {
-                assert!(live.note_on(key, 0.8));
+    let mut samples = vec![vec![Duration::ZERO; runs]; blocks];
+    let over = |d: Duration| d.as_secs_f64() * f64::from(RATE) > BLOCK as f64;
+    for run in 0..runs {
+        let mut live = Live::prepare(&p, RATE, BLOCK).unwrap();
+        for (i, times) in samples.iter_mut().enumerate() {
+            let start = Instant::now();
+            let before = cpu();
+            if i == 0 {
+                for &key in &[48, 52, 55, 59, 62, 65, 69, 72][..voices] {
+                    assert!(live.note_on(key, 0.8));
+                }
             }
+            live.process(&mut l, &mut r);
+            let used = cpu() - before;
+            let elapsed = start.elapsed();
+            times[run] = used;
+            work += used;
+            high = high.max(used);
+            total += elapsed;
+            if elapsed > worst {
+                worst = elapsed;
+                at_worst = used;
+            }
+            if over(elapsed) {
+                late += 1;
+                cpu_late += usize::from(over(used));
+            }
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()));
         }
-        live.process(&mut l, &mut r);
-        let used = cpu() - before;
-        let elapsed = start.elapsed();
-        work += used;
-        high = high.max(used);
-        total += elapsed;
-        worst = worst.max(elapsed);
-        late += usize::from(elapsed.as_secs_f64() * f64::from(RATE) > BLOCK as f64);
-        assert!(l.iter().chain(&r).all(|x| x.is_finite()));
     }
+    // A repeatable spike stays at the same point in the sound.
+    let (index, median) = samples
+        .iter_mut()
+        .enumerate()
+        .map(|(i, times)| {
+            times.sort_unstable();
+            (i, times[runs / 2])
+        })
+        .max_by_key(|&(_, t)| t)
+        .unwrap();
+    let always = samples.iter().filter(|t| over(t[0])).count();
+    let count = (blocks * runs) as f64;
     let us = |d: Duration| d.as_secs_f64() * 1e6;
-    let thread = if work.is_zero() {
-        String::from("NA,NA")
-    } else {
-        format!("{:.2},{:.2}", us(work) / blocks as f64, us(high))
-    };
+    let wall = format!("{:.2},{:.2},{late}", us(total) / count, us(worst));
+    if work.is_zero() {
+        return format!("NA,NA,{wall},NA,NA,NA,NA,NA");
+    }
     format!(
-        "{thread},{:.2},{:.2},{late}",
-        us(total) / blocks as f64,
-        us(worst)
+        "{:.2},{:.2},{wall},{cpu_late},{:.2},{:.2},{index},{always}",
+        us(work) / count,
+        us(high),
+        us(at_worst),
+        us(median)
     )
 }
 
@@ -135,17 +160,57 @@ fn difference(p: &Patch) -> (usize, f64, f64) {
     (delay, (sum / (2 * n) as f64).sqrt(), peak)
 }
 
+// Sample the callbacks where a 16384-sample room partition would finish.
+fn room(p: &Patch) {
+    let stride = 16384 / (BLOCK * p.instrument.oversample as usize);
+    let mut live = Live::prepare(p, RATE, BLOCK).unwrap();
+    let (mut l, mut r) = ([0.; BLOCK], [0.; BLOCK]);
+    let mut times = Vec::with_capacity(stride * 24);
+    for i in 0..stride * 24 {
+        if i % stride == 0 {
+            live.note_off(48);
+            live.note_on(48, 0.8);
+        }
+        let start = Instant::now();
+        let before = cpu();
+        live.process(&mut l, &mut r);
+        times.push((cpu() - before, start.elapsed()));
+    }
+    println!("block,boundary,cpu_us,wall_us");
+    for (i, (work, wall)) in times.into_iter().enumerate() {
+        let us = |d: Duration| d.as_secs_f64() * 1e6;
+        println!(
+            "{i},{},{:.2},{:.2}",
+            (i + 1) % stride == 0,
+            us(work),
+            us(wall)
+        );
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let id = args
         .next()
         .expect("give a preset and a WAV path, or --measure");
+    if id == "--room" {
+        let preset = args.next().ok_or("give a preset with a room")?;
+        room(&get(&preset).ok_or("unknown preset")?.patch()?);
+        return Ok(());
+    }
     if id == "--measure" {
-        println!("preset,cpu_1_us,cpu_max_1_us,wall_1_us,wall_max_1_us,late_1,cpu_8_us,cpu_max_8_us,wall_8_us,wall_max_8_us,late_8,latency,rms,peak");
+        let runs = args.next().map(|s| s.parse()).transpose()?.unwrap_or(1);
+        if !(1..=99).contains(&runs) || runs % 2 == 0 {
+            return Err("give an odd number of runs from 1 to 99".into());
+        }
+        let header = |n| {
+            format!("cpu_{n}_us,cpu_max_{n}_us,wall_{n}_us,wall_max_{n}_us,late_{n},cpu_late_{n},cpu_at_wall_max_{n}_us,median_max_{n}_us,median_block_{n},always_{n}")
+        };
+        println!("preset,{},{},latency,rms,peak", header(1), header(8));
         for preset in PRESETS {
             let p = preset.patch().unwrap();
-            let one = time(&p, 1);
-            let eight = time(&p, 8);
+            let one = time(&p, 1, runs);
+            let eight = time(&p, 8, runs);
             let (delay, rms, peak) = difference(&p);
             println!("{},{one},{eight},{delay},{rms:.6e},{peak:.6e}", preset.id);
         }
