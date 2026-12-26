@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
+- `wavetable`: inputs `pm` and `fm` with `pm_depth` and `fm_depth`, as on `osc`, for a bank or own frames, with `warp` and `unison`, and without aliases
 - Library, breaking: `Holds` and `Setting` have a variant `Frames`; new are `Bank` and `patch::Frame`
 
 ## 0.2.0
