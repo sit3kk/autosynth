@@ -61,6 +61,9 @@ fn main() -> Result<(), autosynth::Rejected> {
   key returns to the most recently pressed key still held, with its last
   velocity and accent. The same legato and glide rules apply as on an
   overlapping press. Slides, strings and bends have no live events yet.
+- `reset()` clears voices, effects and buffered audio in place. It rewinds
+  the clock and keeps the last requested knob positions. The next note
+  can start immediately. Use `all_notes_off()` for a normal release.
 - Before the first valid note, `process` returns silence and the instrument
   clock waits. A knob set then acts like a starting value in
   `performance.macros`, including for LFO speeds. After that first note,

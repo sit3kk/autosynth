@@ -52,6 +52,15 @@ pub struct Output {
 }
 
 impl Output {
+    pub fn reset(&mut self) {
+        self.delay.fill([0.0; 2]);
+        self.cursor = 0;
+        if let Some(c) = &mut self.converter {
+            c.phase = 1.0;
+            c.history.fill([0.0; 2]);
+        }
+    }
+
     pub fn render(&mut self, live: &mut Live, left: &mut [f32], right: &mut [f32]) {
         if let Some(converter) = &mut self.converter {
             for (l, r) in left.iter_mut().zip(right.iter_mut()) {

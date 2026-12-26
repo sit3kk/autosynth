@@ -162,6 +162,7 @@ pub struct Live {
     knobs: Vec<Knob>,
     globals: Graph,
     shared: Graph,
+    restart_keys: Vec<u64>,
     out: Src,
     filter: Vec<f64>,
     history: Vec<[f32; 2]>,
@@ -254,6 +255,12 @@ impl Live {
         let mut shared = plan.graph(&plan.shared, &f, rate, key, false, &[]);
         shared.align(&late);
         let globals = plan.graph(&plan.globals, &f, rate / TICK as f64, key, false, &[]);
+        let restart_keys = plan
+            .globals
+            .iter()
+            .chain(&plan.shared)
+            .map(|n| key(&n.id))
+            .collect();
         let clocks = plan
             .voice
             .iter()
@@ -364,6 +371,7 @@ impl Live {
             knobs,
             globals,
             shared,
+            restart_keys,
             out: plan.out,
             filter,
             history,
@@ -376,6 +384,55 @@ impl Live {
             twins: [0; 128],
             counts: [0; 128],
         })
+    }
+
+    /// Clear notes, effects and buffered output, and rewind the clock.
+    /// Knobs start at their last requested positions. Uses prepared storage.
+    pub fn reset(&mut self) {
+        if !self.started {
+            return;
+        }
+        self.started = false;
+        self.held.clear();
+        self.frame = 0;
+        self.filled = 0;
+        self.rendered = 0;
+        self.twins.fill(0);
+        self.counts.fill(0);
+        self.output.fill([0.0; 2]);
+        self.history.fill([0.0; 2]);
+        for (b, _) in &mut self.bus {
+            *b = Buf::ZERO;
+        }
+        for slot in &mut self.slots {
+            // Voice modules restart on the next press.
+            slot.voice.left = 0;
+            slot.voice.age = 0;
+            slot.tail.left = 0;
+            slot.released = 0;
+            slot.left = 0;
+        }
+        for c in &mut self.clocks {
+            c.phase = 0.0;
+            c.step = 0.0;
+        }
+        for (k, lane) in self.knobs.iter_mut().zip(&mut self.env.lanes) {
+            k.now = k.target;
+            k.left = 0;
+            lane.fill(k.now as f32);
+        }
+        for lane in &mut self.env.globals {
+            lane.fill(0.0);
+        }
+        let nodes = self.globals.nodes.iter_mut().chain(&mut self.shared.nodes);
+        for (node, &key) in nodes.zip(&self.restart_keys) {
+            let restarted = node.module.restart(key, 0.0);
+            debug_assert!(restarted);
+            for wait in node.waits.iter_mut().flatten().flatten() {
+                wait.line.fill([0.0; 2]);
+                wait.at = 0;
+            }
+        }
     }
 
     /// The delay of the output in host frames, including lookahead.

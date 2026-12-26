@@ -47,6 +47,43 @@ jobs:
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
       - run: cargo build --release --locked --manifest-path plugin/Cargo.toml
 
+  plugin-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rust
+      - run: cargo install --locked cargo-plugframe --version '=0.3.9'
+      - name: Bundle VST3 and CLAP
+        working-directory: plugin
+        run: cargo plugframe bundle --release --locked
+      - name: Check out the Steinberg SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: steinbergmedia/vst3sdk
+          ref: v3.8.0_build_66
+          submodules: recursive
+          path: vst3sdk
+          persist-credentials: false
+      - name: Install validators
+        run: |
+          build="$RUNNER_TEMP/vst3-build"
+          cmake -S vst3sdk -B "$build" -DCMAKE_BUILD_TYPE=Release \
+            -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF
+          cmake --build "$build" --target validator --parallel 4
+          validator=$(find "$build" -type f -name validator -executable -print -quit)
+          test -n "$validator"
+          dirname "$validator" >> "$GITHUB_PATH"
+          cargo install --locked --git https://github.com/free-audio/clap-validator --tag 0.3.2 clap-validator
+      - name: Validate both bundles
+        working-directory: plugin
+        run: |
+          command -v validator
+          command -v clap-validator
+          cargo plugframe validate
+
   # The oldest Rust that Cargo.toml promises.
   msrv:
     runs-on: ubuntu-latest
@@ -109,7 +146,7 @@ jobs:
   # The one check the branch rules ask for.
   test:
     if: always()
-    needs: [lint, tests, msrv, web, dependencies, package, presets]
+    needs: [lint, tests, plugin-validation, msrv, web, dependencies, package, presets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -146,13 +146,14 @@ impl Processor for Synth {
         }
         let knobs = std::array::from_fn(|i| block.plain(i + 1));
         self.level.set_target(block.plain(MACROS + 1) as f32);
-        let mut instrument = match self.loader.get(index, knobs, &self.held) {
-            Ok(loaded) => loaded,
-            Err(()) => {
-                block.fail();
-                return;
-            }
-        };
+        if self
+            .loader
+            .get(index, knobs, &self.held, block.mode())
+            .is_err()
+        {
+            block.fail();
+            return;
+        }
         let events = block.events();
         let [left, right] = block.channels() else {
             block.fail();
@@ -161,24 +162,15 @@ impl Processor for Synth {
         let mut at = 0;
         for event in events {
             let end = event.offset.clamp(at, left.len());
-            if let Some(s) = &mut instrument {
-                s.render(&mut left[at..end], &mut right[at..end]);
-            }
+            self.loader.render(&mut left[at..end], &mut right[at..end]);
             at = end;
-            self.held
-                .event(event.message, instrument.as_mut().map(|s| &mut s.live));
+            self.loader.event(&mut self.held, event.message);
         }
-        if let Some(s) = instrument {
-            s.render(&mut left[at..], &mut right[at..]);
-            self.loader.mix(left, right);
-            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-                let level = self.level.advance();
-                *l *= level;
-                *r *= level;
-            }
-        } else {
-            left.fill(0.0);
-            right.fill(0.0);
+        self.loader.render(&mut left[at..], &mut right[at..]);
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let level = self.level.advance();
+            *l *= level;
+            *r *= level;
         }
     }
 

@@ -49,6 +49,12 @@ impl Chorus {
 }
 
 impl Module for Chorus {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.lines.iter_mut().for_each(Delay::clear);
+        self.phase = 0.0;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [hz, depth, delay, mix] = self.p;
         if let Some(s) = self.step {
@@ -188,6 +194,12 @@ struct Echo {
 }
 
 impl Module for Echo {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.lines.iter_mut().for_each(Delay::clear);
+        self.filters = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [feedback, low, high, mix, cross] = self.p;
         let lo = OnePole::coef(io.params[low].at(0), self.rate);
@@ -612,6 +624,24 @@ impl Reverb {
 }
 
 impl Module for Reverb {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.before.iter_mut().for_each(Delay::clear);
+        let early = self
+            .spread
+            .iter_mut()
+            .flat_map(|d| d.lines.iter_mut().map(|(line, _)| line));
+        for line in self.lines.iter_mut().chain(early) {
+            line.buf.fill(0.0);
+            line.at = 0;
+        }
+        self.high.s = Default::default();
+        if let Some(low) = &mut self.low {
+            low.s = Default::default();
+        }
+        self.cut = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [damping, lowcut, mix] = self.p;
         let n = io.n;

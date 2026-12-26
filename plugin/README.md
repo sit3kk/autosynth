@@ -30,17 +30,20 @@ if set. Keep `NOTICES.txt` with the binaries. On Linux, copy the entire
 3. Automate the numbered knobs. The six slots follow the patch's macro
    order. Zero is the preset setting, −1 and +1 reach the two ends of the
    knob. A slot labelled **Unused** does nothing. Some hosts cache names.
-   Output and macro moves take about 5 ms. Some macro targets latch at
-   note start.
+   Macros take their starting values before the first note, including
+   after a reset or a program change that replays held notes. Later moves
+   and Output changes take about 5 ms. Some targets latch at note start.
 4. Save and reopen the project. Check the program, macros and output.
    The project stores these settings. It does not store a recording,
    playing notes or effect tails.
 
 All MIDI channels share one keyboard. Keys 12 through 119, velocity,
-sustain (CC64) and release of all keys (CC120 and CC123) are supported.
-Releasing a key releases all its instances. Effects may ring out. There
-is no pitch bend, channel expression or tempo sync. Beat effects follow
-the preset tempo.
+and sustain (CC64) are supported. Releasing a key releases all its
+instances. Mono programs return to the last key still held. CC123
+releases all keys and lets effects ring out. CC120 clears voices and
+effects at the event and fades the last output frame to silence. A new
+note can start at the same event offset. There is no pitch bend, channel
+expression or tempo sync. Beat effects follow the preset tempo.
 
 ## Timing and limits
 
@@ -49,12 +52,15 @@ the preset tempo.
   (11.33 ms), plus the host's own buffering. At integer rates from 22,050
   to 192,000 Hz it runs the engine directly. Other rates from 1,000 to
   1,536,000 Hz use a windowed sinc converter, at extra CPU cost.
-- Activation prepares the selected instrument and one spare. A worker
-  builds replacements and drops retired instruments. While loading, the
-  previous instrument plays. The new one retriggers held keys and fades
-  in over 5 ms after its latency. Short notes can finish on the previous
-  instrument. Choose the program before recording or bouncing. Rapid
-  transport resets can give silence until the worker replenishes the spare.
+- Activation prepares the selected instrument. Transport resets clear
+  that instrument in place, ready for the next note even after repeated
+  resets. Until the first valid note, the instrument clock waits.
+- A worker builds replacements and drops retired instruments. During
+  realtime playback the previous instrument keeps playing while the next
+  loads. Short notes can finish on the previous instrument. When the host
+  marks a block offline, the plugin waits for the selected program before
+  processing that block. The incoming program retriggers held keys and
+  fades in over 5 ms after its latency.
 - The [engine measurements](../docs/live.csv) exclude host overhead
   and overlapping instruments during changes. Try a larger buffer for
   intermittent dropouts. For sustained overload, play fewer voices or
@@ -66,11 +72,10 @@ the preset tempo.
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --release --locked
-validator target/bundles/AutoSynth.vst3
-clap-validator validate target/bundles/AutoSynth.clap
+cargo plugframe validate
 ```
 
-The last two commands need the Steinberg SDK validator and clap-validator
+The last command needs the Steinberg SDK validator and clap-validator
 on the path. On a new host, also try sustain through a program change,
 mute with Output, start and stop transport, then save and reopen the
 session and compare a bounce. Keep the order in `src/bank.rs` stable when

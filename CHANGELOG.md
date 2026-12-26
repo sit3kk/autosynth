@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Plugin: play the factory presets and automate their macros in VST3 and CLAP hosts (prototype)
+- The plugin resets in place with `Live::reset`, waits for preset changes during offline renders, applies knobs before replaying held keys and fades out voices and effects on CC120
 - Library: `Live` plays an instrument from note and macro events into stereo buffers (prototype)
 - Live playback supports custom wave frames without allocating, applies knob settings before the first note, returns to held mono keys and spreads the work of long room responses across blocks
 - `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are

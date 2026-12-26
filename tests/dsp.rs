@@ -1456,3 +1456,38 @@ fn even_morph_uses_the_last_pair_of_a_full_bank() {
     assert!(at_hz(&full[4800..24000], 48000, 880.0) > -30.0);
     assert!(pair.iter().zip(full).all(|(a, b)| (a - b).abs() < 1e-6));
 }
+
+#[test]
+fn live_reset_clears_the_shared_effects() {
+    for effect in [
+        "chorus",
+        "delay",
+        "reverb",
+        "room",
+        "compressor",
+        "multiband",
+        "limiter",
+        "duck",
+    ] {
+        let p = autosynth::variant::Patch::from_json(&json!({
+            "instrument":{
+                "voice_nodes":[{"id":"osc","type":"osc"}],"voice_out":"osc",
+                "shared_nodes":[{"id":"fx","type":effect,"inputs":{"in":"voices"}}],
+                "out":"fx"
+            },
+            "performance":{"beats":1,"bpm":120}
+        }))
+        .unwrap();
+        let mut live = autosynth::Live::prepare(&p, 48000, 128).unwrap();
+        let play = |s: &mut autosynth::Live| {
+            let (mut l, mut r) = (vec![0.0; 24017], vec![0.0; 24017]);
+            assert!(s.note_on(48, 1.0));
+            s.process(&mut l, &mut r);
+            [l, r]
+        };
+        let fresh = play(&mut live);
+        assert!(fresh[0].iter().any(|&x| x != 0.0), "{effect}");
+        live.reset();
+        assert!(fresh == play(&mut live), "{effect}");
+    }
+}
