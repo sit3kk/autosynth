@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 pub mod audit;
+mod bank;
 mod compile;
 // Open to the tests of this crate only; not part of its interface.
 #[doc(hidden)]
@@ -39,6 +40,7 @@ mod schedule;
 pub mod variant;
 pub mod wav;
 
+pub use bank::Bank;
 pub use compile::Plan;
 pub use issue::{Issue, Rejected};
 pub use patch::{Instrument, Performance};

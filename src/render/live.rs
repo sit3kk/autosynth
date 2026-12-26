@@ -149,6 +149,9 @@ pub struct Live {
     beat: f64,
     seed: u64,
     mode: Voice,
+    started: bool,
+    // Mono keys in press order, at most one entry per MIDI key.
+    held: Vec<(u8, f64, f64)>,
     slots: Vec<Slot>,
     clocks: Vec<Clock>,
     release: [(i64, i64); 128],
@@ -342,12 +345,14 @@ impl Live {
         let bus = (0..plan.taps.len())
             .map(|k| (Buf::ZERO, plan.stereo(k)))
             .collect();
-        let mut live = Self {
+        Ok(Self {
             rate,
             over,
             latency: (BLOCK + delay + filter.len() / 2) / over,
             beat,
             seed: mix64(u64::from(perf.seed) ^ 0xA570_551D),
+            started: false,
+            held: Vec::with_capacity(if mode.mode == VoiceMode::Mono { 128 } else { 0 }),
             mode,
             slots,
             clocks,
@@ -370,10 +375,7 @@ impl Live {
             output: [[0.0; 2]; BLOCK],
             twins: [0; 128],
             counts: [0; 128],
-        };
-        live.tick(0);
-        live.tick(TICK);
-        Ok(live)
+        })
     }
 
     /// The delay of the output in host frames, including lookahead.
@@ -382,15 +384,22 @@ impl Live {
     }
 
     /// Set a knob from 0 to 1. False for an unknown name or invalid value.
-    /// A move takes 5 ms. Per-note settings latch at the next note.
+    /// Before the first note this sets the starting value. Later moves take
+    /// 5 ms. Per-note settings latch at the next note.
     pub fn set_macro(&mut self, name: &str, value: f64) -> bool {
         if !(0.0..=1.0).contains(&value) {
             return false;
         }
-        let Some(k) = self.knobs.iter_mut().find(|k| k.name == name) else {
+        let Some(i) = self.knobs.iter().position(|k| k.name == name) else {
             return false;
         };
-        if value != k.target {
+        let k = &mut self.knobs[i];
+        if !self.started {
+            k.now = value;
+            k.target = value;
+            // Include the history read by shared nodes with lookahead.
+            self.env.lanes[i].fill(value as f32);
+        } else if value != k.target {
             k.target = value;
             k.left = (0.005 * self.rate / TICK as f64).round() as usize;
         }
@@ -459,6 +468,21 @@ impl Live {
         {
             return false;
         }
+        if !self.started {
+            // Prime interpolation and the free-running clocks only once the
+            // starting knob positions are known.
+            self.tick(0);
+            self.tick(TICK);
+            self.started = true;
+        }
+        if self.mode.mode == VoiceMode::Mono {
+            self.held.retain(|&(k, _, _)| k != key);
+            self.held.push((key, velocity, accent));
+        }
+        self.start(key, velocity, accent)
+    }
+
+    fn start(&mut self, key: u8, velocity: f64, accent: f64) -> bool {
         self.voices();
         let k = key as usize;
         let now = self.frame + self.filled as i64;
@@ -522,11 +546,25 @@ impl Live {
 
     /// Release every held instance of this key.
     pub fn note_off(&mut self, key: u8) {
+        if self.mode.mode == VoiceMode::Mono {
+            if self.held.last().is_none_or(|&(k, _, _)| k != key) {
+                self.held.retain(|&(k, _, _)| k != key);
+                return;
+            }
+            self.held.pop();
+            if let Some(&(k, velocity, accent)) = self.held.last() {
+                // Keep the gate up so this follows the same glide and
+                // envelope rules as any other overlap.
+                self.start(k, velocity, accent);
+                return;
+            }
+        }
         self.release(Some(key));
     }
 
     /// Release all keys. Envelopes and effects ring out.
     pub fn all_notes_off(&mut self) {
+        self.held.clear();
         self.release(None);
     }
 
@@ -631,6 +669,11 @@ impl Live {
             left.fill(0.0);
             right.fill(0.0);
             return false;
+        }
+        if !self.started {
+            left.fill(0.0);
+            right.fill(0.0);
+            return true;
         }
         if !left.is_empty() {
             self.twins.fill(0);

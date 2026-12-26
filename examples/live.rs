@@ -50,7 +50,7 @@ fn time(p: &Patch, voices: usize) -> String {
     let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
     let (mut total, mut worst, mut late) = (Duration::ZERO, Duration::ZERO, 0);
     let (mut work, mut high) = (Duration::ZERO, Duration::ZERO);
-    let blocks = RATE as usize / BLOCK;
+    let blocks = 3 * RATE as usize / BLOCK;
     for i in 0..blocks {
         let start = Instant::now();
         let before = cpu();

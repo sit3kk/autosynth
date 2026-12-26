@@ -57,15 +57,22 @@ fn main() -> Result<(), autosynth::Rejected> {
 - MIDI keys 12 through 119, velocity above zero through 1.
   `note_on_accent` adds a separate accent from 0 to 1. Invalid inputs
   return false. `note_off` releases all instances of a key.
-  `all_notes_off` releases every key. In mono the last key wins, with
-  legato and glide on overlap where set. No return to a key held under it.
-  Slides, strings and bends have no live events yet.
-- A knob move starts on the next control tick and takes about 5 ms.
+  `all_notes_off` clears every held key. In mono, releasing the sounding
+  key returns to the most recently pressed key still held, with its last
+  velocity and accent. The same legato and glide rules apply as on an
+  overlapping press. Slides, strings and bends have no live events yet.
+- Before the first valid note, `process` returns silence and the instrument
+  clock waits. A knob set then acts like a starting value in
+  `performance.macros`, including for LFO speeds. After that first note,
+  a knob move starts on the next control tick and takes about 5 ms.
   Per-note settings latch on note start. In a voice, a macro on oscillator
   spread or LFO fade also latches there. Other fixed targets are refused.
 - Only built-in modules are available. Sample files, active wavetable
   warp and trigger lists need offline rendering. Beat ducking repeats at
   the patch tempo. Choose a voice count that meets the host's deadline.
+- Live `room` limits the size of each transform and spreads the work on
+  older input across blocks. This keeps the same latency. The different
+  grouping of sums can change the last digits of the samples.
 - Prepare and drop instruments away from the callback. A note event
   may finish part of a voice block. The rendering and event methods
   use only prepared storage. The library does no thread handoff.
@@ -77,14 +84,16 @@ cargo build --release --locked --example live
 taskset -c 0 target/release/examples/live --measure > live.csv
 ```
 
-[Results for every preset](live.csv) on one logical CPU. Each run plays
-375 consecutive blocks of 128 frames at 48 kHz. A block has 2666.67 µs.
+`--measure` now plays 1125 consecutive blocks of 128 frames at 48 kHz
+per run, long enough to cross the boundaries of large convolution stages.
+The [recorded results](live.csv) and table below are from the earlier
+375-block runs on one logical CPU. A block has 2666.67 µs.
 Preparation is outside the measurement. The first block includes all
 note starts. The one-key run holds MIDI 48, the eight-key run holds
 48, 52, 55, 59, 62, 65, 69 and 72. All velocities are 0.8. Both runs
 force poly mode with the requested limit and no glide, including for
 instruments normally played in mono. A struck sound can decay during
-this second. No knob changes or stealing in the timing run.
+the run. No knob changes or stealing in the timing run.
 
 `cpu` and `cpu_max` give mean and worst thread CPU time per block in
 microseconds on Linux x86-64. Elsewhere they are NA. `wall` and

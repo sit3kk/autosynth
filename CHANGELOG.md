@@ -4,6 +4,9 @@
 
 - Plugin: play the factory presets and automate their macros in VST3 and CLAP hosts (prototype)
 - Library: `Live` plays an instrument from note and macro events into stereo buffers (prototype)
+- Live playback supports custom wave frames without allocating, applies knob settings before the first note, returns to held mono keys and spreads the work of long room responses across blocks
+- `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
+- Library, breaking: `Holds` and `Setting` have a variant `Frames`; new are `Bank` and `patch::Frame`
 
 ## 0.2.0
 

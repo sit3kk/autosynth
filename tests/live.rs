@@ -157,3 +157,199 @@ fn stealing_and_a_knob_move_do_not_step() {
         .to_string()
         .contains("fixed"));
 }
+
+#[test]
+fn own_frames_match_offline_without_heap_calls() {
+    use serde_json::json;
+    for count in [2, 32] {
+        let frames: Vec<_> = (0..count).map(|i| json!({"level_db":[0, -i]})).collect();
+        for (kind, morph) in [
+            ("wavetable", "blend"),
+            ("wavetable", "even"),
+            ("grains", ""),
+        ] {
+            let mut params = json!({"frames":frames, "position":0.99});
+            if kind == "wavetable" {
+                params["morph"] = json!(morph);
+            }
+            let p = autosynth::variant::Patch::from_json(&json!({
+                "instrument":{"voice":{"polyphony":1},"voice_nodes":[{"id":"src","type":kind,"params":params}],"voice_out":"src"},
+                "performance":{"beats":2,"bpm":120,"notes":[
+                    {"bar":0,"beat":0,"length_beats":0.25,"note":"C4"},
+                    {"bar":0,"beat":0.5,"length_beats":0.25,"note":"A5"}]}
+            })).unwrap();
+            let offline = p
+                .plan(&Registry::standard())
+                .unwrap()
+                .render(&Options::default())
+                .unwrap();
+            let mut live = Live::prepare(&p, 48000, 128).unwrap();
+            let delay = live.latency();
+            let (mut l, mut r) = (vec![0.0; 24000 + delay], vec![0.0; 24000 + delay]);
+            CALLS.with(|c| c.set(0));
+            for (i, key) in [60, 81].into_iter().enumerate() {
+                let start = i * 12000;
+                assert!(live.note_on(key, 1.0));
+                live.process(&mut l[start..start + 6000], &mut r[start..start + 6000]);
+                live.note_off(key);
+                live.process(
+                    &mut l[start + 6000..start + 12000],
+                    &mut r[start + 6000..start + 12000],
+                );
+            }
+            live.process(&mut l[24000..], &mut r[24000..]);
+            assert_eq!(CALLS.with(Cell::get), 0, "{kind} {morph} {count}");
+
+            for (actual, expected) in [(&l, &offline.left), (&r, &offline.right)] {
+                assert!(actual[12000 + delay..].iter().any(|v| v.abs() > 0.01));
+                let peak = actual[delay..]
+                    .iter()
+                    .zip(expected)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0, f32::max);
+                assert_eq!(peak, 0.0, "{kind} {morph} {count}");
+            }
+        }
+    }
+}
+
+#[test]
+fn knobs_before_first_note_match_prepared_values() {
+    use serde_json::json;
+    let mut p = autosynth::variant::Patch::from_json(&json!({
+        "instrument":{"voice_nodes":[
+            {"id":"vib","type":"lfo"},
+            {"id":"osc","type":"osc","params":{"wave":"sine"}}],"voice_out":"osc",
+            "shared_nodes":[{"id":"pulse","type":"lfo","params":{"phase":0.15}},
+                {"id":"trim","type":"amp","inputs":{"in":"voices"}}],"out":"trim",
+            "modulation":[{"from":"pulse","to":"trim.level_db","amount":6},
+                {"from":"vib","to":"osc.tune_st","amount":2}],
+            "macros":[{"name":"Pitch","default":0,"maps":[{"to":"osc.ratio","min":1,"max":2}]},
+                {"name":"Move","default":0,"maps":[{"to":"pulse.rate_hz","min":1,"max":14},
+                    {"to":"vib.rate_hz","min":1,"max":20},{"to":"trim.level_db","min":-24,"max":-12}]}]},
+        "performance":{"beats":1,"bpm":120}
+    })).unwrap();
+    for silence in [0, 157] {
+        p.performance.macros.clear();
+        let mut live = Live::prepare(&p, 48000, 128).unwrap();
+        p.performance.macros.insert("Pitch".into(), 0.75);
+        p.performance.macros.insert("Move".into(), 1.0);
+        let mut prepared = Live::prepare(&p, 48000, 128).unwrap();
+        let play = |s: &mut Live, set: bool| {
+            let (mut l, mut r) = ([0.0; 4096], [0.0; 4096]);
+            CALLS.with(|c| c.set(0));
+            s.process(&mut l[..silence], &mut r[..silence]);
+            if set {
+                assert!(!s.note_on(0, 1.0));
+                assert!(s.set_macro("Pitch", 0.5));
+                assert!(s.set_macro("Move", 1.0));
+                assert!(s.set_macro("Pitch", 0.75));
+            }
+            assert!(s.note_on(60, 0.8));
+            s.process(&mut l[..13], &mut r[..13]);
+            assert!(s.note_on(67, 0.7));
+            s.process(&mut l[13..], &mut r[13..]);
+            assert_eq!(CALLS.with(Cell::get), 0);
+            l
+        };
+        let a = play(&mut live, true);
+        let b = play(&mut prepared, false);
+        assert!(b.iter().any(|x| x.abs() > 0.01));
+        assert!(a == b, "silence {silence}");
+    }
+}
+
+#[test]
+fn mono_returns_like_an_overlapping_note() {
+    use serde_json::json;
+    for legato in [false, true] {
+        let p = autosynth::variant::Patch::from_json(&json!({
+            "instrument":{"voice":{"mode":"mono","legato":legato,"glide_ms":12},
+                "voice_nodes":[{"id":"osc","type":"osc"},{"id":"env","type":"adsr","params":{"attack_ms":5,"release_ms":5}},
+                    {"id":"amp","type":"amp","inputs":{"in":"osc","gain":"env"},"params":{"velocity":1}}],
+                "modulation":[{"from":"note.accent","to":"amp.level_db","amount":-6}],
+                "voice_out":"amp"},"performance":{"beats":1,"bpm":120}
+        })).unwrap();
+        let play = |explicit: bool| {
+            let mut live = Live::prepare(&p, 48000, 128).unwrap();
+            let (mut l, mut r) = (vec![0.0; 12000], vec![0.0; 12000]);
+            CALLS.with(|c| c.set(0));
+            for (i, (l, r)) in l.chunks_mut(1000).zip(r.chunks_mut(1000)).enumerate() {
+                match i {
+                    0 => assert!(live.note_on(60, 0.8)),
+                    1 => assert!(live.note_on(64, 0.9)),
+                    2 => assert!(live.note_on(67, 0.6)),
+                    3 => assert!(live.note_on_accent(64, 0.4, 0.7)),
+                    4 => assert!(live.note_on(72, 1.0)),
+                    5 if !explicit => live.note_off(67),
+                    6 if explicit => assert!(live.note_on_accent(64, 0.4, 0.7)),
+                    6 => live.note_off(72),
+                    7 if explicit => assert!(live.note_on(60, 0.8)),
+                    7 => live.note_off(64),
+                    8 => assert!(live.note_on(69, 0.9)),
+                    9 => live.all_notes_off(),
+                    10 => assert!(live.note_on(55, 0.8)),
+                    11 => live.note_off(55),
+                    _ => {}
+                }
+                live.process(l, r);
+            }
+            assert_eq!(CALLS.with(Cell::get), 0);
+            l
+        };
+        let actual = play(false);
+        let expected = play(true);
+        assert!(expected[7500..8000].iter().any(|v| v.abs() > 0.01));
+        assert!(actual == expected, "legato {legato}");
+        assert!(actual[11900..].iter().all(|v| v.abs() < 0.00001));
+    }
+}
+
+#[test]
+fn long_room_matches_offline_across_large_stage_boundaries() {
+    let mut p = presets::get("drifting_tones").unwrap().patch().unwrap();
+    p.instrument.voice.polyphony = 1;
+    p.performance.bpm = 120.0;
+    p.performance.beats = Some(7);
+    p.performance.looped = Some(false);
+    p.performance.notes.truncate(1);
+    p.performance.notes[0].length_beats = 6.5;
+    p.performance.notes[0].note = Some("C3".into());
+    for (rate, block, latency) in [
+        (48000, 128, 288),
+        (48000, 256, 288),
+        (96000, 128, 528),
+        (96000, 256, 528),
+    ] {
+        let offline = p
+            .plan(&Registry::standard())
+            .unwrap()
+            .render(&Options {
+                rate,
+                ..Options::default()
+            })
+            .unwrap();
+        let mut live = Live::prepare(&p, rate, block).unwrap();
+        let delay = live.latency();
+        assert_eq!(delay, latency);
+        let n = 3 * rate as usize + delay;
+        let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+        CALLS.with(|c| c.set(0));
+        assert!(live.note_on(48, 0.8));
+        for (l, r) in l.chunks_mut(block).zip(r.chunks_mut(block)) {
+            assert!(live.process(l, r));
+        }
+        assert_eq!(CALLS.with(Cell::get), 0);
+        for (actual, expected) in [(&l, &offline.left), (&r, &offline.right)] {
+            let mut error = 0.0;
+            let mut power = 0.0;
+            for (&a, &b) in actual[delay..].iter().zip(expected) {
+                error += f64::from(a - b).powi(2);
+                power += f64::from(b).powi(2);
+            }
+            let db = 10.0 * f64::log10(error / power);
+            eprintln!("{rate} Hz, block {block}, latency {delay}, error {db} dB");
+            assert!(db < -100.0, "{rate}: {db} dB");
+        }
+    }
+}
