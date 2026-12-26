@@ -120,7 +120,7 @@ function checkPrompt(text) {
 
 test("every role gives a playable preset, its real catalog and the engine's format within 40 kB", async () => {
   assert.equal(format, await readFile(new URL("../../docs/format.md", import.meta.url), "utf8"));
-  const wish = Object.fromEntries(Object.keys(fields).map((id) => [id, "音".repeat(160)]));
+  const wish = Object.fromEntries(Object.keys(fields).map((id) => [id, "音".repeat(id === "sound" ? 600 : 160)]));
   for (const role of new Set(presets.map((p) => p.kind))) {
     const text = prompt({ ...wish, role }, null, presets, catalog, format);
     const file = checkPrompt(text);
@@ -134,7 +134,7 @@ test("current sounds keep even unusual modules and never get silently truncated"
   for (const { id, about, patch } of presets) {
     const file = presetFile(patch, about);
     const make = () => prompt({
-      role: "bass", character: "gentle but clear", similar: "a plucked string",
+      role: "bass", sound: "gentle but clear, like a plucked string",
       change: "open the filter over two bars", context: "132 BPM, F minor, F1–F2",
       avoid: "reverb", knobs: "Brightness, Grit, Decay, Movement",
     }, file, presets, catalog, format);
@@ -144,9 +144,10 @@ test("current sounds keep even unusual modules and never get silently truncated"
 });
 
 test("the prompt gives the file shape, level controls in signal order and omits blank wishes", () => {
-  const text = prompt({ role: "bass", character: "  ", avoid: "\t" }, null, presets, catalog, format);
+  const text = prompt({ role: "bass", sound: "  ", avoid: "\t" }, null, presets, catalog, format);
   assert.match(text, /Role: bass/);
-  assert.doesNotMatch(text, /^(Character|Avoid|Knob names):/m);
+  assert.match(text, /Keep each file light.*oversample at 1/);
+  assert.doesNotMatch(text, /^(Sound|Avoid|Knobs):/m);
   assert.match(text, /3 clearly different.*complete file.*```json/);
   assert.match(text, /"about".*"instrument".*"example"/);
   assert.match(text, /amp.params.level_db[\s\S]*limiter last[\s\S]*ceiling_db at -4[\s\S]*params.gain_db[\s\S]*example.gain_db at 0/);

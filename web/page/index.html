@@ -38,7 +38,7 @@
 <main id="synth" aria-label="Synth" tabindex="-1">
   <div id="save-bar">
     <h2 id="name"></h2>
-    <span id="edited" hidden>Modified</span>
+    <span id="edited" hidden>Modified <button id="reset" type="button" aria-label="Reset to the original" disabled>Reset</button></span>
     <div class="listen">
       <button id="play" class="play" type="button" aria-label="Play" disabled><svg><use href="#i-play"/></svg></button>
       <label class="loop"><input id="loop" type="checkbox"><span>Loop playback</span></label>
@@ -68,27 +68,39 @@
       <h2 id="agent-title">Ask an agent</h2>
       <button id="close-agent" type="button">Close</button>
     </div>
-    <p class="hint">Fill in as much as you like. Copy the prompt into any AI chat. This page sends nothing.</p>
-    <div id="wish">
-      <label>Starting point
-        <select id="starting-point" autofocus>
-          <option value="scratch">From scratch</option>
-          <option value="current">Change this sound</option>
-        </select>
-      </label>
-    </div>
-    <div class="row">
-      <button id="copy-prompt" class="solid" type="button" disabled>Copy prompt</button>
-      <span id="prompt-status" role="status"></span>
-    </div>
-    <details id="preview">
-      <summary>Full prompt</summary>
-      <textarea id="prompt" aria-label="Full prompt" readonly spellcheck="false"></textarea>
-    </details>
-    <label for="answer">Paste the answer</label>
-    <textarea id="answer" spellcheck="false" autocomplete="off" placeholder="The whole reply or a single JSON file"></textarea>
-    <p id="checking" role="status"></p>
-    <ol id="results" aria-label="Sounds in the answer"></ol>
+    <p class="hint">Any AI chat can write a sound for this synth. This page sends nothing.</p>
+    <section aria-labelledby="describe-title">
+      <h3 id="describe-title">1. Describe it</h3>
+      <div id="wish">
+        <label for="description-wish">What should it sound like?</label>
+        <textarea id="description-wish" maxlength="600" placeholder="A dark pad that opens slowly, like fog over water" autofocus></textarea>
+        <fieldset id="role" class="chips"><legend>Role</legend></fieldset>
+        <fieldset class="chips">
+          <legend>Start from</legend>
+          <label><input type="radio" name="start" checked>A new sound</label>
+          <label><input id="start-current" type="radio" name="start">The sound I have open</label>
+        </fieldset>
+        <details>
+          <summary>Tempo, key and more</summary>
+          <div id="more"></div>
+        </details>
+      </div>
+      <div class="row">
+        <button id="copy-prompt" class="solid" type="button" disabled>Copy prompt</button>
+        <button id="have-answer" type="button">I have an answer</button>
+      </div>
+      <p id="prompt-status" role="status"></p>
+      <details id="preview">
+        <summary>See the prompt</summary>
+        <textarea id="prompt" aria-label="Prompt" readonly spellcheck="false"></textarea>
+      </details>
+    </section>
+    <section id="paste" aria-labelledby="paste-title" hidden>
+      <h3 id="paste-title">2. Paste the answer</h3>
+      <textarea id="answer" aria-labelledby="paste-title" spellcheck="false" autocomplete="off" placeholder="The whole reply, with everything in it"></textarea>
+      <p id="checking" role="status"></p>
+      <ol id="results" aria-label="Sounds in the answer"></ol>
+    </section>
   </dialog>
 
   <section id="top" aria-label="Listen">
@@ -128,7 +140,6 @@
   <section id="sound" aria-labelledby="macros-title">
     <div class="head">
       <h2 id="macros-title">Change the sound</h2>
-      <button id="reset" type="button" disabled>Revert to original</button>
     </div>
     <div id="macros" class="sliders"></div>
     <p id="no-macros" class="hint" hidden>No main knobs (macros). Try <button id="show-modules" type="button">Modules</button>.</p>

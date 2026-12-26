@@ -108,7 +108,7 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
   const status = element("p", "hint");
   status.setAttribute("role", "status");
   // The status is announced once; the count beside it is for the eye.
-  const progress = element("div", "progress");
+  const progress = element("div", "rendering");
   const count = element("span", "time");
   const meter = element("progress", "");
   meter.setAttribute("aria-label", `Sounds of ${name} rendered`);

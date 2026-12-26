@@ -1025,18 +1025,25 @@ test("Ask an agent copies plain text, the optional wishes and the live sound, th
   await get("ask").onclick();
   assert.ok(get("agent").open);
   assert.ok(!get("preview").open);
-  assert.deepEqual(get("role").children.map((o) => o.value), ["", "synth", "bass"]);
-  assert.doesNotMatch(get("prompt").value, /^Role:|^Character:|Edited synth/m);
-  const fields = { role: "bass", character: markup, similar: "bells", change: "gets darker",
+  const role = get("role").children.map((chip) => chip.children[0]);
+  assert.deepEqual(role.map((o) => o.value), ["", "synth", "bass"]);
+  assert.doesNotMatch(get("prompt").value, /^Role:|^Sound:|Edited synth/m);
+  role[0].checked = false;
+  role[2].checked = true;
+  const fields = { "description-wish": markup, change: "gets darker",
     context: "110 BPM, F minor, F1–F2", avoid: "echoes", knobs: "Glow, Rust" };
   for (const [k, v] of Object.entries(fields)) input(k, v);
   get("wish").oninput();
   await get("copy-prompt").onclick();
   assert.equal(clip.text, get("prompt").value);
+  assert.match(get("prompt-status").textContent, /^Copied\. Paste it into/);
+  assert.equal(get("paste").hidden, false);
+  assert.equal(document.activeElement, get("answer"));
+  assert.match(clip.text, /^Role: bass$/m);
   assert.ok(clip.text.includes(JSON.stringify(bass.file)));
   for (const value of Object.values(fields)) assert.ok(clip.text.includes(": " + value + "\n"));
   assert.equal(get("prompt").children.length, 0);
-  get("starting-point").value = "current";
+  get("start-current").checked = true;
   get("wish").oninput();
   await get("copy-prompt").onclick();
   const { about, instrument, example } = JSON.parse(clip.text.match(/^```json\n(.*)/m)[1]);
@@ -1074,10 +1081,12 @@ test("three files with prose are checked independently, named safely and opened 
     await settled();
     const rows = get("results").children;
     assert.deepEqual(rows.map((r) => r.children[0].textContent), names);
-    assert.deepEqual(rows.map((r) => r.children[1].textContent), names.map(() => "Open"));
+    assert.deepEqual(rows.map((r) => r.children.slice(1, 3).map((b) => b.textContent)), names.map(() => ["Listen", "Open"]));
+    assert.equal(get("checking").textContent, "3 of 3 sounds work.");
+    assert.ok(get("checking").scrolled);
     assert.deepEqual(prompts, []);
     assert.ok(warned());
-    await rows[1].children[1].onclick();
+    await rows[1].children[2].onclick();
     assert.deepEqual(prompts, ["Discard changes to this instrument?"]);
     assert.equal(warned(), !accept);
     assert.equal(get("agent").open, !accept);
@@ -1087,6 +1096,46 @@ test("three files with prose are checked independently, named safely and opened 
       assert.equal(document.activeElement, get("ask"));
     }
   }
+});
+
+test("Listen plays one pasted sound at a time and leaves the editor alone", async (t) => {
+  const { get, input } = await page();
+  const before = get("patch").value;
+  get("play").click();
+  await get("ask").onclick();
+  get("have-answer").click();
+  assert.equal(get("paste").hidden, false);
+  assert.equal(document.activeElement, get("answer"));
+  const text = JSON.stringify(starter().patch);
+  input("answer", fence(text) + "\n" + fence(text));
+  await settled();
+  const [a, b] = get("results").children.map((r) => r.children[1]);
+  const texts = () => [a, b].map((x) => x.textContent);
+  assert.equal(playing.size, 1);
+  await a.onclick();
+  assert.deepEqual(texts(), ["Stop", "Listen"]);
+  assert.equal(a.getAttribute("aria-label"), "Stop New synth");
+  assert.equal(playing.size, 1);
+  assert.equal(get("play").getAttribute("aria-label"), "Play");
+  await b.onclick();
+  assert.deepEqual(texts(), ["Listen", "Stop"]);
+  assert.equal(playing.size, 1);
+  await b.onclick();
+  assert.deepEqual(texts(), ["Listen", "Listen"]);
+  assert.equal(playing.size, 0);
+  await a.onclick();
+  [...playing][0].onended();
+  assert.deepEqual(texts(), ["Listen", "Listen"]);
+  playing.clear();
+  // A press before the sound is there takes the wish back.
+  const pending = a.onclick();
+  await a.onclick();
+  await pending;
+  assert.equal(playing.size, 0);
+  await a.onclick();
+  get("close-agent").click();
+  assert.equal(playing.size, 0);
+  assert.equal(get("patch").value, before);
 });
 
 test("syntax and engine errors stay beside their file and copy back with the path and reason", async (t) => {
@@ -1107,12 +1156,13 @@ test("syntax and engine errors stay beside their file and copy back with the pat
   assert.match(message, /saw/);
   await engineError.children[2].onclick();
   assert.ok(clip.text.includes(message));
-  assert.equal(good.children[1].textContent, "Open");
+  assert.equal(good.children[2].textContent, "Open");
+  assert.equal(get("checking").textContent, "1 of 3 sounds work.");
   input("answer", JSON.stringify(wrong));
   input("answer", valid);
   await settled();
   assert.equal(get("results").children.length, 1);
-  assert.equal(get("results").children[0].children[1].textContent, "Open");
+  assert.equal(get("results").children[0].children[2].textContent, "Open");
 });
 
 test("pasted JSON observes Open file limits on raw UTF-8 bytes, depth and formatted size", async () => {
@@ -1134,13 +1184,16 @@ test("the keyboard dialog starts folded and fits the narrow layout at 375 px", a
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
   assert.match(html, /id="import".*Open file<\/button>\s*<button id="ask".*aria-haspopup="dialog".*>Ask an agent<\/button>/);
   assert.match(html, /<dialog id="agent" aria-labelledby="agent-title">/);
-  assert.match(html, /<select id="starting-point" autofocus>/);
-  assert.match(html, /<details id="preview">\s*<summary>Full prompt<\/summary>/);
+  assert.match(html, /<textarea id="description-wish"[^>]* autofocus>/);
+  assert.match(html, /<details id="preview">\s*<summary>See the prompt<\/summary>/);
+  assert.match(html, /<section id="paste"[^>]* hidden>/);
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+  assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /<textarea id="prompt"[^>]+readonly/);
-  assert.match(html, /<label for="answer">Paste the answer<\/label>/);
+  assert.match(html, /<textarea id="answer" aria-labelledby="paste-title"/);
   assert.match(css, /#agent \{[^}]*width: min\(42rem, 95vw\)[^}]*overflow-wrap: anywhere/);
   const narrow = css.split("@media (max-width: 40rem)")[1];
-  assert.match(narrow, /#wish \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(narrow, /#more \{ grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(narrow, /#browser h2 \{ width: 100%/);
   assert.match(css, /\.row \{ display: flex; flex-wrap: wrap/);
 });
@@ -1399,7 +1452,7 @@ test("automated and shared knobs explain takeover and affected settings in both 
 test("sticky playback, loop checkbox and render status stay with the name", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   const bar = html.split('id="save-bar"')[1].split('<section id="browser"')[0];
-  for (const id of ["play", "loop", "status", "name", "export"]) assert.ok(bar.includes('id="' + id + '"'));
+  for (const id of ["play", "loop", "status", "name", "export", "edited", "reset"]) assert.ok(bar.includes('id="' + id + '"'));
   assert.match(bar, /type="checkbox".*Loop playback/);
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /\.loop input \{[^}]*opacity: 0/);
@@ -1442,7 +1495,7 @@ test("Synth names distinguish actions, extra effects and folded audio details", 
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   for (const [id, label] of Object.entries({
     save: "Download patch JSON", wav: "Download WAV", render: "Apply JSON", import: "Open file",
-    reset: "Revert to original", edited: "Modified",
+    edited: "Modified ", reset: "Reset",
   })) assert.match(html, new RegExp('id="' + id + '".*>' + label + '<'));
   assert.match(html, /Tempo, transpose and extra effects[\s\S]*after the instrument/);
   assert.match(html, /id="length"[\s\S]*<details>\s*<summary>Audio details<\/summary>[\s\S]*id="loudness"[\s\S]*id="peak"/);

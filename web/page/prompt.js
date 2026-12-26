@@ -11,13 +11,12 @@ const extras = new Map([
 ]);
 
 export const fields = {
+  sound: "Sound",
   role: "Role",
-  character: "Character",
-  similar: "Similar to (in words)",
   change: "Change over time",
   context: "Tempo, key and note range",
   avoid: "Avoid",
-  knobs: "Knob names",
+  knobs: "Knobs",
 };
 
 const nodes = ({ voice_nodes, shared_nodes = [] }) => [...voice_nodes, ...shared_nodes];
@@ -53,7 +52,7 @@ const limit = 40000;
 export function prompt(wish, current, presets, catalog, format) {
   const file = current ?? example(presets, wish.role);
   const lines = Object.entries(fields).filter(([id]) => wish[id]?.trim())
-    .map(([id, label]) => label + ": " + wish[id].trim());
+    .map(([id, label]) => label + ": " + wish[id].trim().replace(/\s+/g, " "));
   const start = `Design a sound for autosynth using only this message. No internet, files or tools are needed.
 
 # My wish
@@ -65,11 +64,12 @@ ${lines.join("\n")}
 - Give me 3 clearly different sound designs, each a complete file in its own \`\`\`json block. Use strict JSON without comments or omissions. After each block explain the difference in one sentence.
 - Follow the preset shape below: "about" (a short description), "instrument" with a distinct name, and "example" with a short playable phrase. The format guide calls this last object performance. Use "example" as its key here. Start bar and beat at 0.
 - Use only the modules, inputs, parameters and ranges in the catalog below, even if the guide mentions others. No recordings. Include useful knobs as instrument.macros. Omit mapped parameters from params.
+- Keep each file light, as the page refuses heavy ones: at most 10 s of example at its bpm, instrument.oversample at 1 unless distortion needs 2, unison up to 4, polyphony up to 8 and releases under 4 s.
 - Say the files are unverified. Do not claim you checked, heard or measured them or that they sound good.
 
 # Level
 Connect the adsr to the amp's gain input, e.g. "inputs":{"in":"filt","gain":"env"}. Before pan, a voice amp multiplies by 10^(level_db/20) × gain input × (1 - velocity + velocity × note.velocity), where velocity is the amp parameter. Voices sum. Start amp.params.level_db near -9 for a mono line or -18 for chords. Avoid stacking cuts on sources, envelopes and output.
-Put a limiter last in shared_nodes and set out to its id. Leave headroom with ceiling_db at -4. The ceiling only limits peaks. To lift a quiet signal raise the limiter's params.gain_db (before limiting), or the amp's level_db. Leave example.gain_db at 0 (default). It comes after the limiter and can only turn the result down.
+Put a limiter last in shared_nodes and set out to its id. Leave headroom with ceiling_db at -4. The limiter is to catch single peaks, not to hold every note down: when it would, use less gain. To lift a quiet signal raise the limiter's params.gain_db (before limiting), or the amp's level_db. Leave example.gain_db at 0 (default). It comes after the limiter and can only turn the result down.
 For example, to boost a quiet sum by 6 dB before limiting, use this final node with "out":"lim". Replace "voices" with the last effect's id when there are effects.
 {"id":"lim","type":"limiter","inputs":{"in":"voices"},"params":{"gain_db":6,"ceiling_db":-4}}
 

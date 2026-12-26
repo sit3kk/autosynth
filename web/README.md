@@ -24,7 +24,7 @@ Extra effects follow the instrument. Editing one in **Modules** marks its slider
 
 **Play**, **Loop playback**, render status and **Save preset** stay beside the name as you scroll. Open **Audio details** for loudness and peak.
 
-Change the name and description under **Preset name and description**. **Modified** means the instrument differs from the one you opened, even after a download. **Revert to original** brings the original back.
+Change the name and description under **Preset name and description**. **Modified** means the instrument differs from the one you opened, even after a download. **Reset** beside it brings the original back.
 
 **Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. Only **Save preset** marks edits as saved. **Download patch JSON** exports the editor text for the command line, even if unfinished. It omits the description. **Open file** reads either file locally and renders it before replacing the current instrument. A shared link carries the patch alone.
 

@@ -689,7 +689,9 @@ function moveFocus(e) {
 }
 $("groups").onkeydown = $("presets").onkeydown = moveFocus;
 $("reset").onclick = () => {
-  if (leave()) anew();
+  if (!leave()) return;
+  $("play").focus({ preventScroll: true }); // The button goes away.
+  anew();
 };
 $("patch").oninput = () => {
   changed();

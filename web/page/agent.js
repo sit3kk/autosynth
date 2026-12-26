@@ -1,9 +1,16 @@
 import { MOST_TEXT, requests, Replaced } from "./engine.js";
+import { Player } from "./player.js";
 import { presetFile, unpack } from "./preset.js";
 import { fields, prompt } from "./prompt.js";
 
 const $ = (id) => document.getElementById(id);
 const encoder = new TextEncoder();
+const examples = {
+  change: "The filter opens over two bars",
+  context: "110 BPM, F minor, low notes",
+  avoid: "Long echoes",
+  knobs: "Brightness, Grit",
+};
 
 // A broken file must not swallow the next one. Accept unlabelled fences too.
 function blocks(text) {
@@ -24,36 +31,41 @@ function blocks(text) {
   return files.length ? files : [text];
 }
 
-async function copy(text, status, fallback) {
+async function copy(text, status, copied, fallback) {
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = "Copied.";
+    status.textContent = copied;
   } catch {
     status.textContent = "Select the text and copy it manually.";
     fallback?.();
   }
 }
 
-function result(name, error, open) {
+function button(text, label, press) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = text;
+  if (label) b.setAttribute("aria-label", label);
+  b.onclick = press;
+  return b;
+}
+
+function result(name, error, listen, open) {
   const row = document.createElement("li");
+  row.className = error ? "bad" : "good";
   const title = document.createElement("strong");
   title.textContent = name;
-  const action = document.createElement("button");
-  action.type = "button";
+  const status = document.createElement("span");
+  status.setAttribute("role", "status");
   row.append(title);
   if (error) {
     const message = document.createElement("p");
     message.textContent = error;
-    const status = document.createElement("span");
-    status.setAttribute("role", "status");
-    action.textContent = "Copy the error for the agent";
-    action.onclick = () => copy(`Please correct ${name} and return the complete JSON file. autosynth reported:\n${error}`, status);
-    row.append(message, action, status);
+    const text = `Please correct ${name} and return the complete JSON file. autosynth reported:\n${error}`;
+    row.append(message, button("Copy the error for the agent", "", () => copy(text, status, "Copied. Paste it into the same chat.")), status);
   } else {
-    action.textContent = "Open";
-    action.setAttribute("aria-label", "Open " + name);
-    action.onclick = open;
-    row.append(action);
+    const hear = button("Listen", "Listen to " + name, () => listen(hear, name, status));
+    row.append(hear, button("Open", "Open " + name, open), status);
   }
   $("results").append(row);
 }
@@ -61,62 +73,118 @@ function result(name, error, open) {
 export function agent(presets, catalog, current, formattedPatch, start) {
   const panel = $("agent");
   const status = $("prompt-status");
-  const button = $("copy-prompt");
+  const copying = $("copy-prompt");
   const preview = $("prompt");
   let format;
 
-  for (const [id, label] of Object.entries(fields)) {
+  const roles = ["", ...new Set(presets.map((p) => p.kind))].map((kind) => {
+    const chip = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "role";
+    radio.value = kind;
+    radio.checked = !kind;
+    chip.append(radio, kind ? kind[0].toUpperCase() + kind.slice(1) : "Any");
+    $("role").append(chip);
+    return radio;
+  });
+  for (const [id, example] of Object.entries(examples)) {
     const field = document.createElement("label");
-    const control = document.createElement(id === "role" ? "select" : "input");
+    const control = document.createElement("input");
     control.id = id;
-    if (id === "role") {
-      control.add(new Option("Let the agent choose", ""));
-      for (const kind of new Set(presets.map((p) => p.kind))) {
-        control.add(new Option(kind[0].toUpperCase() + kind.slice(1), kind));
-      }
-    } else {
-      control.maxLength = 160;
-      control.autocomplete = "off";
-      control.spellcheck = false;
-    }
-    field.append(label, control);
-    $("wish").append(field);
+    control.maxLength = 160;
+    control.autocomplete = "off";
+    control.placeholder = example;
+    field.append(fields[id], control);
+    $("more").append(field);
   }
 
   function refresh() {
-    button.disabled = true;
+    copying.disabled = true;
     preview.value = "";
     if (!format) return;
     try {
-      const wish = Object.fromEntries(Object.keys(fields).map((id) => [id, $(id).value]));
+      const wish = Object.fromEntries(Object.keys(examples).map((id) => [id, $(id).value]));
+      wish.sound = $("description-wish").value;
+      wish.role = roles.find((r) => r.checked).value;
       let file;
-      if ($("starting-point").value === "current") {
+      if ($("start-current").checked) {
         const { text, about } = current();
         file = presetFile(unpack(text).patch, about);
       }
       preview.value = prompt(wish, file, presets, catalog, format);
       status.textContent = "";
-      button.disabled = false;
+      copying.disabled = false;
     } catch (e) {
       status.textContent = e.message;
     }
   }
 
   $("wish").oninput = refresh;
-  button.onclick = () => copy(preview.value, status, () => {
-    $("preview").open = true;
-    preview.focus();
-    preview.select();
-  });
+  const answer = $("answer");
+  const toAnswer = () => {
+    $("paste").hidden = false;
+    answer.focus();
+  };
+  $("have-answer").onclick = toAnswer;
+  copying.onclick = async () => {
+    let selected = false;
+    await copy(preview.value, status, "Copied. Paste it into ChatGPT, Claude or any other chat, then paste the whole answer below.", () => {
+      selected = true;
+      $("paste").hidden = false;
+      $("preview").open = true;
+      preview.focus();
+      preview.select();
+    });
+    if (!selected) toAnswer();
+  };
+
+  // Hears a result without replacing the sound in the editor.
+  const sounds = requests();
+  const player = new Player();
+  let heard; // {button, name}
+  function hush() {
+    if (!heard) return;
+    const { button, name } = heard;
+    heard = undefined;
+    sounds.stop();
+    player.stop();
+    button.textContent = "Listen";
+    button.setAttribute("aria-label", "Listen to " + name);
+  }
+  player.onend = player.onbreak = hush;
+  addEventListener("sounds", (e) => e.detail !== "agent" && hush());
+
+  async function listen(button, name, text, status) {
+    const again = heard?.button === button;
+    hush();
+    status.textContent = "";
+    if (again) return;
+    const mine = (heard = { button, name });
+    dispatchEvent(new CustomEvent("sounds", { detail: "agent" }));
+    player.wake();
+    button.textContent = "Rendering…";
+    button.setAttribute("aria-label", "Stop " + name);
+    try {
+      const sound = await sounds.ask("render", encoder.encode(text));
+      if (heard !== mine) return;
+      player.play(Player.buffer(sound));
+      button.textContent = "Stop";
+    } catch (e) {
+      if (heard !== mine) return;
+      hush();
+      status.textContent = e.message;
+    }
+  }
 
   // Check in order, without keeping the audio buffers for every version.
   const checks = requests();
   const checking = $("checking");
-  const answer = $("answer");
   let revision = 0;
   answer.oninput = async () => {
     const version = ++revision;
     checks.stop();
+    hush();
     $("results").replaceChildren();
     checking.textContent = "";
     const text = answer.value;
@@ -126,15 +194,18 @@ export function agent(presets, catalog, current, formattedPatch, start) {
       return;
     }
     const files = blocks(text);
+    let right = 0;
     for (const [i, json] of files.entries()) {
       checking.textContent = `Checking file ${i + 1} of ${files.length}…`;
       let name = `File ${i + 1}`;
       let error;
+      let patch;
       try {
         const source = unpack(json);
         const title = source.patch.instrument?.name;
         if (typeof title === "string" && title.trim()) name = title;
-        const { issues } = await checks.ask("render", encoder.encode(formattedPatch(source)), true);
+        patch = formattedPatch(source);
+        const { issues } = await checks.ask("render", encoder.encode(patch), true);
         if (issues) error = issues.map(({ path, problem, allowed }) =>
           `${path}: ${problem}` + (allowed ? ` (allowed: ${allowed})` : "")).join("\n") || "The patch was refused.";
       } catch (e) {
@@ -142,14 +213,19 @@ export function agent(presets, catalog, current, formattedPatch, start) {
         error = e.message;
       }
       if (version !== revision) return;
-      result(name, error, () => start(new Blob([json]), panel));
+      if (!error) right++;
+      result(name, error, (button, name, status) => listen(button, name, patch, status), () => start(new Blob([json]), panel));
     }
     checks.stop();
-    checking.textContent = "Finished checking the answer.";
+    checking.textContent = `${right} of ${files.length} ${files.length === 1 ? "sound works" : "sounds work"}.`;
+    checking.scrollIntoView({ block: "start" });
   };
 
   $("close-agent").onclick = () => panel.close();
-  panel.onclose = () => $("ask").focus();
+  panel.onclose = () => {
+    hush();
+    $("ask").focus();
+  };
   $("ask").disabled = false;
   $("ask").onclick = async () => {
     panel.showModal();
