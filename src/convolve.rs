@@ -143,6 +143,48 @@ impl Stage {
         }
     }
 
+    fn clear_sum(&mut self) {
+        for x in &mut self.sum {
+            x.fill(0.0);
+        }
+    }
+
+    fn add(&mut self, head: usize, parts: std::ops::Range<usize>) {
+        let n = 2 * self.size;
+        let [re, im] = &mut self.sum;
+        for part in parts {
+            let old = (head + self.parts - part) % self.parts;
+            if !self.loud[old] {
+                continue;
+            }
+            let [xr, xi] = [0, 1].map(|c| &self.past[c][old * n..][..n]);
+            let [hr, hi] = [0, 1].map(|c| &self.response[c][part * n..][..n]);
+            for (((re, im), (xr, xi)), (hr, hi)) in re
+                .iter_mut()
+                .zip(im.iter_mut())
+                .zip(xr.iter().zip(xi))
+                .zip(hr.iter().zip(hi))
+            {
+                *re += xr * hr - xi * hi;
+                *im += xr * hi + xi * hr;
+            }
+        }
+    }
+
+    // Only the capped live stage can have this many parts. All but part
+    // zero use input already in the ring. Divide them across the blocks
+    // leading up to the next turn, before it overwrites the oldest slot.
+    fn ahead(&mut self, n: usize) {
+        if self.at == 0 {
+            self.clear_sum();
+        }
+        let part = |at| 1 + at * (self.parts - 1) / self.size;
+        self.add(
+            (self.head + 1) % self.parts,
+            part(self.at)..part(self.at + n),
+        );
+    }
+
     /// Takes a full `input` in and moves `out` on by one part.
     fn turn(&mut self) {
         let (size, n) = (self.size, 2 * self.size);
@@ -169,25 +211,12 @@ impl Stage {
         if !self.loud.contains(&true) {
             return;
         }
-        let [re, im] = &mut self.sum;
-        re.fill(0.0);
-        im.fill(0.0);
-        for part in 0..self.parts {
-            let old = (head + self.parts - part) % self.parts;
-            if !self.loud[old] {
-                continue;
-            }
-            let [xr, xi] = [0, 1].map(|c| &self.past[c][old * n..][..n]);
-            let [hr, hi] = [0, 1].map(|c| &self.response[c][part * n..][..n]);
-            for (((re, im), (xr, xi)), (hr, hi)) in re
-                .iter_mut()
-                .zip(im.iter_mut())
-                .zip(xr.iter().zip(xi))
-                .zip(hr.iter().zip(hi))
-            {
-                *re += xr * hr - xi * hi;
-                *im += xr * hi + xi * hr;
-            }
+        if self.parts > 2 * GROWTH {
+            // The older spectra have already been added while input filled.
+            self.add(head, 0..1);
+        } else {
+            self.clear_sum();
+            self.add(head, 0..self.parts);
         }
         for (work, sum) in self.work.iter_mut().zip(&self.sum) {
             for (x, y) in work.iter_mut().zip(sum) {
@@ -215,12 +244,12 @@ pub struct Convolver {
 }
 
 /// Length of the parts and where they end in the response, for each stage.
-fn stages(length: usize) -> Vec<(usize, usize)> {
+fn stages(length: usize, limit: usize) -> Vec<(usize, usize)> {
     let mut all = Vec::new();
     let mut size = BLOCK;
     loop {
         // Longer parts pay when there are at least two of them.
-        if length <= 2 * GROWTH * size {
+        if size >= limit || length <= 2 * GROWTH * size {
             all.push((size, length));
             return all;
         }
@@ -232,6 +261,15 @@ fn stages(length: usize) -> Vec<(usize, usize)> {
 impl Convolver {
     /// From the left and the right response, equally long and not empty.
     pub fn new(response: [&[f64]; 2]) -> Self {
+        Self::with_limit(response, usize::MAX)
+    }
+
+    // Bound the forward and inverse transforms due in any one live block.
+    pub(crate) fn live(response: [&[f64]; 2]) -> Self {
+        Self::with_limit(response, 2048)
+    }
+
+    fn with_limit(response: [&[f64]; 2], limit: usize) -> Self {
         let length = response[0].len();
         assert!(length > 0 && response[1].len() == length);
         let mut from = 0;
@@ -241,7 +279,7 @@ impl Convolver {
             s
         };
         Convolver {
-            stages: stages(length).into_iter().map(stage).collect(),
+            stages: stages(length, limit).into_iter().map(stage).collect(),
             length,
             left: 0,
         }
@@ -266,6 +304,9 @@ impl Convolver {
                 }
             }
             if k > 0 {
+                if s.parts > 2 * GROWTH {
+                    s.ahead(n);
+                }
                 s.at += n;
                 if s.at == s.size {
                     s.turn();
@@ -293,7 +334,7 @@ impl Convolver {
     /// with a response of so many samples.
     pub(crate) fn work(length: usize) -> (f64, f64) {
         let mut from = 0;
-        stages(length)
+        stages(length, usize::MAX)
             .into_iter()
             .fold((0.0, 0.0), |(passes, parts), (size, end)| {
                 let more = (end - from).div_ceil(size);
@@ -303,5 +344,33 @@ impl Convolver {
                     parts + 2.0 * more as f64,
                 )
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_live_responses_limit_transforms_and_spread_products() {
+        let response = vec![1.0; 262_144];
+        let mut live = Convolver::live([&response; 2]);
+        assert!(live.stages.iter().all(|s| s.size <= 2048));
+        // At DC each part of ones contributes exactly half its input
+        // spectrum. Seed the history with unit spectra to count products.
+        let tail = live.stages.last_mut().unwrap();
+        tail.loud.fill(true);
+        tail.past[0].fill(1.0);
+        let blocks = tail.size / BLOCK;
+        let parts = tail.parts;
+        let mut previous = 0.0;
+        for _ in 0..blocks {
+            live.run(&[0.0; BLOCK], [&mut [0.0; BLOCK], &mut [0.0; BLOCK]]);
+            let done = 2.0 * live.stages.last().unwrap().sum[0][0];
+            assert!((done - previous) <= parts.div_ceil(blocks) as f32);
+            previous = done;
+        }
+        // The newest input is silent, so only the older parts count.
+        assert_eq!(previous, (parts - 1) as f32);
     }
 }
