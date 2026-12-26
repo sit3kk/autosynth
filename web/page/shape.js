@@ -157,6 +157,15 @@ export function adopt(patch, reset = false) {
   if (reset || current) pitches = current;
 }
 
+/** Where the sliders stand beside the patch, for Undo. */
+export const remember = () => ({ bpm, moved, pitches, customized: [...customized] });
+
+export function recall(state) {
+  ({ bpm, moved, pitches } = state);
+  customized.clear();
+  for (const node of state.customized) customized.add(node);
+}
+
 /** What every patch can be given. `get` and `set` take it. */
 export const shapes = [
   {

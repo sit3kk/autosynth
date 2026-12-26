@@ -385,7 +385,7 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
 
     const info = element("div", "layer-info");
     const expand = disclosure(name, info, () => {
-      if (!info.children.length) describe(info, name, patch);
+      if (!info.children.length) describe(info, name, about, patch);
     });
     row.append(play, expand, element("p", "hint", about), mute, solo, waveform(layer), info);
     return row;
@@ -423,13 +423,13 @@ function example(list, { name, about, seconds: duration, shape, file }, modules,
     return wave;
   }
 
-  function describe(info, name, patch) {
+  function describe(info, name, about, patch) {
     const count = patch.performance.notes.length;
     const open = button("Open in Synth", "Open in Synth");
     open.className = "solid";
     open.onclick = async () => {
       try {
-        await openLayer(patch);
+        await openLayer(patch, name, about);
       } catch (e) {
         error.textContent = `Could not open ${name}. ${e.message}`;
       }

@@ -9,6 +9,13 @@ function title(id) {
   return names.get(id) ?? name.replace(/^./, (c) => c.toUpperCase());
 }
 const nodes = (p) => [...p.instrument.voice_nodes, ...(p.instrument.shared_nodes ?? [])];
+/** What a macro moves, in the words of Modules: "Filter cutoff" for `lid.cutoff_hz`. */
+export function targetName({ instrument }, to) {
+  const [id, param] = to.split(".");
+  const node = [instrument.voice_nodes, instrument.shared_nodes].flat().find((n) => n?.id === id);
+  if (!node || !param) return to;
+  return `${title(node.type)} ${title(param).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`;
+}
 const waves = {
   sine: "M1 12C9 -1 15 -1 23 12S37 25 45 12",
   triangle: "M1 12L12 3 34 21 45 12",

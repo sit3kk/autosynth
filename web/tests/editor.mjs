@@ -136,6 +136,7 @@ function storage() {
 
 let visit = 0;
 async function page({ hash = "#preset=acid", store = storage(), accept = false } = {}) {
+  playing.clear(); // What an earlier page left on.
   const fields = new Map();
   const get = (id) => {
     if (!fields.has(id)) {
@@ -194,7 +195,13 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
     events.dispatchEvent(event);
     return Boolean(event.defaultPrevented && event.returnValue);
   };
-  return { get, input, prompts, warned, store, go };
+  /** Pastes into the JSON. Says whether the page took the text as a sound. */
+  const paste = (text) => {
+    let taken = false;
+    get("patch").onpaste({ clipboardData: { getData: () => text }, preventDefault() { taken = true; } });
+    return taken;
+  };
+  return { get, input, paste, prompts, warned, store, go };
 }
 
 test.beforeEach((t) => t.mock.timers.enable({ apis: ["setTimeout"] }));
@@ -271,9 +278,11 @@ test("choosing a preset fills the builder immediately and exports just the wavef
   expected.instrument.voice_nodes[0].params.wave = "triangle";
   assert.deepEqual(JSON.parse(await resolveObjectURL(document.download.href).text()), expected);
   assert.equal(warned(), false);
-  assert.equal(get("edited").hidden, false);
+  assert.ok(get("edited").hidden); // The download holds it.
   get("reset").click();
+  await settled();
   assert.ok(get("edited").hidden);
+  assert.ok(get("reset").disabled);
   assert.deepEqual(pressed(waves()).map((b) => b.textContent), ["Pulse"]);
   get("previous").click();
   assert.equal(get("description").value, "lead");
@@ -458,7 +467,7 @@ test("every replacement asks even after leaving the builder for Examples", async
   assert.equal(prompts.length, 0);
   get("file").files = [{ text: () => JSON.stringify(starter().patch) }];
   for (const action of [get("previous").onclick, get("next").onclick, get("presets").children[1].onclick,
-    get("reset").onclick, get("new").onclick, get("file").onchange]) {
+    get("new").onclick, get("file").onchange]) {
     prompts.length = 0;
     await action();
     assert.equal(prompts.length, 1);
@@ -744,7 +753,12 @@ test("every real sound has a description, a drawing and its details, in the buil
   assert.equal(playing.size, all.length);
   await first.info.children[2].onclick();
   assert.equal(playing.size, 0);
-  assert.deepEqual(JSON.parse(get("patch").value), all[0].patch);
+  const named = { ...all[0].patch, instrument: { name: all[0].name, ...all[0].patch.instrument } };
+  assert.deepEqual(JSON.parse(get("patch").value), named);
+  assert.equal(get("name").textContent, all[0].name);
+  assert.equal(get("description").value, all[0].about);
+  assert.equal(get("back").hidden, false);
+  assert.ok(get("extra").open || get("macros").children.length);
   assert.deepEqual(first.info.children[0].textContent.split(" · "), get("nodes").querySelectorAll("button").map((b) => b.textContent));
 });
 
@@ -894,7 +908,7 @@ test("Open in Synth uses a playable shared patch and Back keeps the open details
   assert.deepEqual(await open(location.hash.slice(7)), track[0].patch);
   assert.deepEqual(JSON.parse(get("patch").value), track[0].patch);
   assert.equal(get("builder").inert, false);
-  assert.ok(get("synth").scrolled);
+  assert.ok(get("top").scrolled);
   assert.equal(get("play").disabled, false);
   assert.equal(warned(), false);
   get("play").click();
@@ -1012,7 +1026,7 @@ function clipboard(t) {
   return clipboard;
 }
 
-test("Make a prompt copies plain text and the live sound, then closes and points to the box for the answer", async (t) => {
+test("Make a prompt copies plain text and the live sound, then closes and points to the JSON for the answer", async (t) => {
   const { get, input } = await page();
   const clip = clipboard(t);
   const markup = '</textarea><img src=x onerror="bad()">';
@@ -1038,7 +1052,7 @@ test("Make a prompt copies plain text and the live sound, then closes and points
   assert.equal(clip.text, get("prompt").value);
   assert.equal(get("agent").open, false);
   assert.match(get("checking").textContent, /^Prompt copied\./);
-  assert.equal(document.activeElement, get("answer"));
+  assert.equal(document.activeElement, get("patch"));
   assert.match(clip.text, /^Role: bass$/m);
   assert.ok(clip.text.includes(JSON.stringify(bass.file)));
   for (const value of Object.values(fields)) assert.ok(clip.text.includes(": " + value + "\n"));
@@ -1072,7 +1086,7 @@ const fence = (text) => "```json\n" + text + "\n```";
 
 test("three files with prose are checked independently, named safely and opened only after consent", async () => {
   for (const accept of [false, true]) {
-    const { get, input, prompts, warned } = await page({ accept });
+    const { get, input, paste, prompts, warned } = await page({ accept });
     input("description", "unsaved");
     const names = ["<img src=x>", "Two", "Three"];
     const files = names.map((name) => {
@@ -1080,7 +1094,7 @@ test("three files with prose are checked independently, named safely and opened 
       instrument.name = name;
       return fence(JSON.stringify({ about: "from chat", instrument, example: performance }));
     });
-    input("answer", "Here you go\n" + files.join("\nDifferent envelopes.\n") + "\nUnverified.");
+    paste("Here you go\n" + files.join("\nDifferent envelopes.\n") + "\nUnverified.");
     await settled();
     const rows = get("results").children;
     assert.deepEqual(rows.map((r) => r.children[0].textContent), names);
@@ -1096,17 +1110,17 @@ test("three files with prose are checked independently, named safely and opened 
     if (accept) {
       assert.equal(get("name").textContent, "Two");
       assert.equal(document.activeElement, get("play"));
-      assert.equal(get("results").children.length, 3);
+      assert.equal(get("results").children.length, 0); // They belonged to the sound before.
     }
   }
 });
 
 test("Listen plays one pasted sound at a time and leaves the editor alone", async (t) => {
-  const { get, input } = await page();
+  const { get, paste } = await page();
   const before = get("patch").value;
   get("play").click();
   const text = JSON.stringify(starter().patch);
-  input("answer", fence(text) + "\n" + fence(text));
+  paste(fence(text) + "\n" + fence(text));
   await settled();
   const [a, b] = get("results").children.map((r) => r.children[1]);
   const texts = () => [a, b].map((x) => x.textContent);
@@ -1142,11 +1156,11 @@ test("Listen plays one pasted sound at a time and leaves the editor alone", asyn
 
 test("syntax and engine errors stay beside their file and copy back with the path and reason", async (t) => {
   const clip = clipboard(t);
-  const { get, input } = await page();
+  const { get, paste } = await page();
   const wrong = starter().patch;
   wrong.instrument.voice_nodes[0].params.wave = "<script>bad()</script>";
   const valid = JSON.stringify(starter().patch);
-  input("answer", [fence("{"), fence(JSON.stringify(wrong)), fence(valid)].join("\nNotes\n").replaceAll("\n", "\r\n"));
+  paste([fence("{"), fence(JSON.stringify(wrong)), fence(valid)].join("\nNotes\n").replaceAll("\n", "\r\n"));
   await settled();
   const [syntax, engineError, good] = get("results").children;
   assert.equal(syntax.children[0].textContent, "File 1");
@@ -1159,23 +1173,23 @@ test("syntax and engine errors stay beside their file and copy back with the pat
   assert.ok(clip.text.includes(message));
   assert.equal(good.children[2].textContent, "Open");
   assert.equal(get("checking").textContent, "1 of 3 sounds work.");
-  input("answer", JSON.stringify(wrong));
-  input("answer", valid);
+  paste(JSON.stringify(wrong));
+  paste(valid);
   await settled();
-  assert.equal(get("results").children.length, 1);
-  assert.equal(get("results").children[0].children[2].textContent, "Open");
+  assert.equal(get("results").children.length, 0);
+  assert.equal(get("name").textContent, "New synth");
 });
 
 test("pasted JSON observes Open file limits on raw UTF-8 bytes, depth and formatted size", async () => {
-  const { get, input } = await page();
-  input("answer", "音".repeat(350000));
+  const { get, paste } = await page();
+  paste('"instrument"' + "音".repeat(350000));
   assert.match(get("checking").textContent, /1 MiB/);
   assert.equal(get("results").children.length, 0);
-  input("answer", JSON.stringify({ instrument: JSON.parse("[".repeat(18) + "]".repeat(18)), performance: {} }));
+  paste(JSON.stringify({ instrument: JSON.parse("[".repeat(18) + "]".repeat(18)), performance: {} }));
   assert.match(get("results").children[0].children[1].textContent, /nested too deep/);
   const large = JSON.stringify({ instrument: {}, performance: { notes: Array(130000).fill({}) } });
   assert.ok(Buffer.byteLength(large) < 1 << 20);
-  input("answer", large);
+  paste(large);
   assert.match(get("results").children[0].children[1].textContent, /formatted patch exceeds 1 MiB/);
 });
 
@@ -1183,14 +1197,13 @@ test("the keyboard dialog starts folded and fits the narrow layout at 375 px", a
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
   assert.match(html, /id="import".*Open file<\/button>/);
-  assert.match(html, /<section id="paste"[\s\S]*id="ask".*aria-haspopup="dialog".*>Make a prompt<\/button>[\s\S]*id="answer"[\s\S]*<dialog id="agent"/);
+  assert.match(html, /<section id="sound"[\s\S]*id="macros"[\s\S]*<details id="studio">[\s\S]*<section id="json"[\s\S]*>Make a prompt<\/button>[\s\S]*<textarea id="patch"/);
   assert.match(html, /<dialog id="agent" aria-labelledby="agent-title">/);
   assert.match(html, /<textarea id="description-wish"[^>]* autofocus>/);
   assert.match(html, /<details id="preview">\s*<summary>See the prompt<\/summary>/);
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /<textarea id="prompt"[^>]+readonly/);
-  assert.match(html, /<textarea id="answer" aria-labelledby="paste-title"/);
   assert.match(css, /#agent \{[^}]*width: min\(42rem, 95vw\)[^}]*overflow-wrap: anywhere/);
   const narrow = css.split("@media (max-width: 40rem)")[1];
   assert.match(narrow, /#more \{ grid-template-columns: minmax\(0, 1fr\)/);
@@ -1199,9 +1212,9 @@ test("the keyboard dialog starts folded and fits the narrow layout at 375 px", a
 });
 
 test("only JSON files become results even with other fenced prose and an unfinished block", async () => {
-  const { get, input } = await page();
+  const { get, paste } = await page();
   const valid = JSON.stringify(starter().patch);
-  input("answer", "```text\nDesign notes\n```\n```JSON\n{\n" + fence(valid) + "\n```\n" + valid + "\n```");
+  paste("```text\nDesign notes\n```\n```JSON\n{\n" + fence(valid) + "\n```\n" + valid + "\n```");
   await settled();
   assert.deepEqual(get("results").children.map((row) => row.children[0].textContent), ["File 1", "New synth", "New synth"]);
 });
@@ -1377,7 +1390,7 @@ test("direct automation blocks a fully overridden knob and lists remaining desti
   patch.instrument.macros[0].maps.push({ to: "amp.level_db", min: -20, max: -10 });
   await apply(editor, patch);
   assert.equal(range(brightness()).disabled, false);
-  assert.match(brightness().children[3].textContent, /only amp.level_db/i);
+  assert.match(brightness().children[3].textContent, /only amplifier level/i);
 });
 
 test("depth controls require their matching catalog input", async () => {
@@ -1435,31 +1448,30 @@ test("all downloads use the name at click time", async () => {
     get(id).click();
     assert.equal(document.download.download, file);
   }
+  get("play").click();
 });
 
 test("automated and shared knobs explain takeover and affected settings in both places", async () => {
   const { get } = await page({ hash: "#preset=pulse_bass" });
   const brightness = slider(get, "Brightness");
   assert.match(brightness.children.map((x) => x.textContent).join(" "), /Automated.*overrid/i);
-  const destinations = /filt\.drive_db.*vca\.level_db/;
+  const destinations = /Ladder drive.*Amplifier level/;
   assert.match(slider(get, "Grit").children[3].textContent, destinations);
   get("nodes").children.find((b) => b.value === "filt").click();
   assert.match(setting(get, "Drive · Grit").children[2].textContent, destinations);
   assert.match(setting(get, "Cutoff · Brightness").children[2].textContent, /Automated.*overrid/i);
 });
 
-test("sticky playback, loop checkbox and render status stay with the name", async () => {
+test("Play sits beside the waveform and both stay in reach with the name, status and Save", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
-  const bar = html.split('id="save-bar"')[1].split('<section id="browser"')[0];
-  for (const id of ["play", "loop", "status", "name", "export", "edited", "reset"]) assert.ok(bar.includes('id="' + id + '"'));
-  assert.match(bar, /type="checkbox".*Loop playback/);
+  const bar = html.split('id="save-bar"')[1].split('<section id="top"')[0];
+  for (const id of ["play", "wave", "seek", "loop", "status", "name", "keep", "edited"]) assert.ok(bar.includes('id="' + id + '"'));
+  assert.match(bar, /class="player">\s*<button id="play".*\s*<div class="wave">/);
+  assert.match(bar, /type="checkbox".*Loop/);
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /\.loop input \{[^}]*opacity: 0/);
   assert.match(css, /#save-bar \{[^}]*position: sticky/);
-  const narrow = css.split("@media (max-width: 40rem)")[1];
-  assert.match(narrow, /#save-bar \{[^}]*flex-wrap: wrap/);
-  assert.match(narrow, /\.listen \{[^}]*width: 100%/);
-  assert.match(narrow, /#name \{ flex: 1/);
+  assert.match(css, /\.player \.wave \{ flex: 1; min-width: 0/);
   const { get, input } = await page();
   const pending = get("render").onclick();
   assert.equal(get("status").textContent, "Rendering");
@@ -1481,9 +1493,11 @@ test("New synth offers a shortcut to edit connections and notes until another pr
   const { get } = await page();
   assert.ok(get("intro").hidden);
   await get("new").onclick();
+  assert.equal(playing.size, 1); // Heard at once, like a preset.
+  get("play").click();
+  assert.equal(document.activeElement, get("play"));
   assert.equal(get("intro").hidden, false);
   get("edit-notes").click();
-  assert.ok(get("json").open);
   assert.equal(document.activeElement, get("patch"));
   get("next").click();
   assert.ok(get("intro").hidden);
@@ -1493,8 +1507,8 @@ test("New synth offers a shortcut to edit connections and notes until another pr
 test("Synth names distinguish actions, extra effects and folded audio details", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   for (const [id, label] of Object.entries({
-    save: "Download patch JSON", wav: "Download WAV", render: "Apply JSON", import: "Open file",
-    edited: "Modified ", reset: "Reset",
+    save: "Download patch JSON", wav: "Download WAV", render: "Apply now", import: "Open file",
+    edited: "Not saved", reset: "Reset to original", undo: "Undo", keep: "Save", export: "Download preset",
   })) assert.match(html, new RegExp('id="' + id + '".*>' + label + '<'));
   assert.match(html, /Tempo, transpose and extra effects[\s\S]*after the instrument/);
   assert.match(html, /id="length"[\s\S]*<details>\s*<summary>Audio details<\/summary>[\s\S]*id="loudness"[\s\S]*id="peak"/);
@@ -1571,8 +1585,16 @@ test("a Filter edited to another simple cutoff still requires explicit reset", a
   commit(setting(get, "Cutoff").querySelectorAll("input")[1], 1800);
   assert.equal(filter.children[1].textContent, "Custom");
   assert.ok(range(filter).disabled);
+  t.mock.timers.tick(200);
+  await settled();
   get("reset").click();
-  assert.ok(range(filter).disabled); // Cancelled discard
+  await settled();
+  assert.equal(range(filter).disabled, false);
+  assert.equal(filter.children[1].textContent, "Off");
+  get("undo").click();
+  await settled();
+  assert.equal(filter.children[1].textContent, "Custom");
+  assert.ok(range(filter).disabled);
 });
 
 test("moving a main slider keeps focus throughout the edit", async () => {
@@ -1585,4 +1607,168 @@ test("moving a main slider keeps focus throughout the edit", async () => {
   });
   commit(control, 0.4);
   assert.equal(document.activeElement, control);
+});
+
+test("Undo takes back one drag, one name and one Reset at a time", async (t) => {
+  const { get, input, prompts } = await page();
+  const first = get("patch").value;
+  assert.ok(get("undo").disabled && get("reset").disabled);
+  const control = range(slider(get, "Brightness"));
+  for (const x of [0.2, 0.3, 0.4]) {
+    control.value = String(x);
+    control.oninput();
+    t.mock.timers.tick(500); // It renders while it is held.
+    await settled();
+  }
+  control.onchange();
+  t.mock.timers.tick(200);
+  await settled();
+  const moved = get("patch").value;
+  input("instrument-name", "Mine");
+  get("instrument-name").onchange();
+  get("undo").click();
+  await settled();
+  assert.equal(get("patch").value, moved);
+  assert.notEqual(get("name").textContent, "Mine");
+  get("undo").click();
+  await settled();
+  assert.equal(get("patch").value, first);
+  assert.ok(get("undo").disabled);
+  assert.equal(document.activeElement, get("play"));
+  commit(control, 0.7);
+  t.mock.timers.tick(200);
+  await settled();
+  const changed = get("patch").value;
+  get("reset").click();
+  await settled();
+  assert.equal(get("patch").value, first);
+  get("undo").click();
+  await settled();
+  assert.equal(get("patch").value, changed);
+  assert.deepEqual(prompts, []);
+});
+
+test("Undo puts Transpose notes back beside its notes", async (t) => {
+  const { get } = await page();
+  const row = slider(get, "Transpose notes");
+  for (const x of [5, 7]) {
+    commit(range(row), x);
+    t.mock.timers.tick(200);
+    await settled();
+  }
+  get("undo").click();
+  await settled();
+  assert.equal(row.children[1].textContent, "+5");
+  assert.equal(JSON.parse(get("patch").value).performance.notes[0].note, "F3");
+});
+
+test("a drag that ends where it began is applied, though it brings no change event", async (t) => {
+  const { get } = await page();
+  const control = range(slider(get, "Brightness"));
+  for (const x of [0.9, 0.6]) {
+    control.value = String(x);
+    control.oninput();
+  }
+  assert.ok(get("export").disabled);
+  assert.equal(get("status").textContent, "Updating…");
+  control.onpointerup();
+  t.mock.timers.tick(200);
+  await settled();
+  assert.equal(get("status").textContent, "Ready");
+  assert.equal(get("keep").disabled, false);
+});
+
+test("Save keeps a sound in the browser, updates it in place, and Reset still finds the original", async (t) => {
+  const store = storage();
+  const first = await page({ store });
+  const original = first.get("patch").value;
+  const kinds = (get) => get("groups").children.map((b) => b.textContent);
+  assert.ok(!kinds(first.get).includes("My sounds"));
+  const change = async ({ get }, x) => {
+    commit(range(slider(get, "Brightness")), x);
+    t.mock.timers.tick(200);
+    await settled();
+  };
+  await change(first, 0.9);
+  first.input("instrument-name", "Mine");
+  assert.equal(first.get("edited").hidden, false);
+  first.get("keep").click();
+  assert.equal(first.get("status").textContent, "Saved in My sounds");
+  assert.ok(first.get("edited").hidden);
+  assert.equal(first.warned(), false);
+  assert.equal(kinds(first.get)[0], "My sounds");
+  assert.deepEqual(first.get("presets").children.map((b) => b.textContent), ["Mine"]);
+  const { hash } = location;
+  assert.match(hash, /^#mine=/);
+
+  const again = await page({ store, hash });
+  assert.equal(again.get("name").textContent, "Mine");
+  assert.equal(slider(again.get, "Brightness").children[1].textContent, "0.9");
+  assert.ok(again.get("edited").hidden);
+  await change(again, 0.2);
+  again.get("keep").click();
+  assert.equal(JSON.parse(store.getItem("autosynth.sounds")).length, 1);
+  again.get("reset").click();
+  await settled();
+  assert.equal(again.get("patch").value, original);
+  assert.equal(again.get("edited").hidden, false); // What is saved differs.
+
+  // A draft of a saved sound goes back to that sound.
+  again.input("description", "draft");
+  assert.ok(again.warned());
+  const draft = await page({ store, accept: true });
+  assert.equal(location.hash, hash);
+  draft.get("keep").click();
+  assert.equal(JSON.parse(store.getItem("autosynth.sounds")).length, 1);
+  assert.equal(JSON.parse(store.getItem("autosynth.sounds"))[0].about, "draft");
+  draft.get("delete").click();
+  assert.deepEqual(JSON.parse(store.getItem("autosynth.sounds")), []);
+  assert.ok(!kinds(draft.get).includes("My sounds"));
+  assert.ok(draft.get("delete").hidden);
+  await settled();
+});
+
+test("saving two sounds of one name numbers the second, and a pasted sound says that it is not saved", async () => {
+  const { get, paste, store } = await page();
+  for (const name of ["New synth", "New synth 2"]) {
+    assert.ok(paste(JSON.stringify(starter().patch)));
+    await settled();
+    assert.equal(get("edited").hidden, false);
+    get("keep").click();
+    assert.equal(get("name").textContent, name);
+    assert.ok(get("edited").hidden);
+    assert.ok(!get("groups").children.some((b) => b.textContent === "Not saved"));
+  }
+  assert.equal(JSON.parse(store.getItem("autosynth.sounds")).length, 2);
+});
+
+test("a full or broken store keeps the sound unsaved and says what to do", async () => {
+  const store = storage();
+  store.setItem("autosynth.sounds", '[{"id":1},{"id":"a","text":"{","name":"","about":"","original":{}}]');
+  const { get, input, warned } = await page({ store });
+  assert.ok(!get("groups").children.some((b) => b.textContent === "My sounds"));
+  input("description", "mine");
+  store.setItem = () => { throw new Error("full"); };
+  get("keep").click();
+  assert.match(get("link-error").textContent, /Download preset/);
+  assert.ok(warned());
+  assert.equal(get("edited").hidden, false);
+});
+
+test("the JSON is the sound: typing plays, a slider lights its line, and only a whole sound replaces the text", async (t) => {
+  const { get, input, paste } = await page();
+  const patch = JSON.parse(get("patch").value);
+  patch.performance.macros = { Brightness: 0.25 };
+  input("patch", JSON.stringify(patch));
+  assert.ok(get("wav").disabled);
+  t.mock.timers.tick(700);
+  await settled();
+  assert.equal(get("wav").disabled, false);
+  assert.equal(slider(get, "Brightness").children[1].textContent, "0.25");
+  assert.ok(get("changed").hidden);
+  commit(range(slider(get, "Brightness")), 0.5); // Formats the text.
+  commit(range(slider(get, "Brightness")), 0.75);
+  assert.equal(get("changed").hidden, false);
+  assert.match(get("patch").value.split("\n")[get("changed").style["--row"]], /"Brightness": 0.75/);
+  assert.equal(paste('"cutoff_hz": 900'), false);
 });

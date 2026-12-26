@@ -13,7 +13,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { background: #1a1a1a; scrollbar-gutter: stable; scroll-padding-top: 5rem; }
+html { background: #1a1a1a; scrollbar-gutter: stable; scroll-padding-top: 9.5rem; }
 body {
   margin: 0 auto;
   max-width: 76rem;
@@ -72,25 +72,27 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .loop input:checked ~ * { color: var(--text); }
 .loop input:focus-visible ~ span { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* Keep playback and feedback in reach while editing. */
+#lead { margin-bottom: 0.5rem; color: var(--soft); }
+
+/* Play stays beside what it plays, and both stay in reach while editing. */
 #save-bar {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.625rem 0;
+  padding: 0.75rem 0;
   background: #1a1a1a;
   border-bottom: 1px solid var(--line);
 }
-#name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: clamp(1.25rem, 3vw, 2rem); letter-spacing: -0.035em; }
-#export, #edited { flex: none; }
-#reset { background: var(--hover); margin-left: 0.25rem; color: var(--text); }
-.listen { display: flex; align-items: center; margin-left: auto; gap: 0.5rem; }
-#play { width: 2.75rem; height: 2.75rem; }
-.progress { min-width: 9rem; color: var(--soft); font-size: 0.875rem; }
+.open, .player { display: flex; align-items: center; gap: 0.75rem; }
+.player { margin-top: 0.5rem; }
+.player .wave { flex: 1; min-width: 0; height: 4rem; margin: 0; }
+#name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: clamp(1.25rem, 3vw, 1.75rem); letter-spacing: -0.035em; }
+#keep, #edited { flex: none; }
+#edited { padding: 0.125rem 0.5rem; border: 1px solid var(--edge); border-radius: 1rem; font-size: 0.8125rem; }
+#play { flex: none; width: 3.25rem; height: 3.25rem; }
+.progress { margin-left: auto; color: var(--soft); font-size: 0.875rem; text-align: right; }
 #last { display: block; }
+#back { display: inline-block; margin-top: 0.75rem; }
 #clock { font-variant-numeric: tabular-nums; }
 
 #browser { padding-top: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
@@ -114,7 +116,7 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 #presets button.on::after { background: #7fe0a4; }
 
 /* What changes with the sound keeps its place: see also `reserve` in app.js. */
-.title { display: grid; gap: 0.5rem 3rem; align-items: center; margin-top: 1.25rem; }
+.title { display: grid; gap: 0.5rem 3rem; align-items: start; margin-top: 1rem; }
 .about, #edited, #copied { color: var(--soft); }
 .wave { position: relative; height: 6rem; margin: 1rem 0; }
 .wave canvas { display: block; width: 100%; height: 100%; }
@@ -131,18 +133,20 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .playhead::after { content: ""; position: absolute; inset-block: 0; left: 2px; width: 100vw; background: #1a1a1a99; }
 
 .bar { display: flex; align-items: center; gap: 0.5rem; }
-#downloads { justify-content: flex-end; }
-.transport { display: flex; align-items: center; gap: 0.25rem; margin-left: -0.625rem; }
+#downloads { gap: 0; margin: -0.5rem -0.75rem 0; }
+#groups { flex: 1 1 24rem; }
+.meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 2rem; align-items: start; }
+#facts { min-height: 2.875rem; }
 #facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }
 .facts { display: flex; gap: clamp(0.5rem, 2.5vw, 2.25rem); }
 .facts div { min-width: 5.75rem; }
 .facts dt { color: var(--soft); font-size: 0.75rem; line-height: 1rem; }
 .facts dd { font: 500 0.875rem/1.25rem var(--mono); white-space: nowrap; }
 #facts.old dd { opacity: 0.45; }
-#sound { margin-top: 1.25rem; padding-top: 0.875rem; border-top: 1px solid var(--line); }
+#sound { padding-top: 0.5rem; border-top: 1px solid var(--line); }
 #macros:not(:empty), #no-macros { margin: 0.75rem 0 1.5rem; }
 #show-modules, #edit-notes { padding: 0; text-decoration: underline; text-underline-offset: 0.2em; }
-#sound > details, #builder > details, #json { border-top: 1px solid var(--line); }
+#sound > details, #builder > details { border-top: 1px solid var(--line); }
 #shape, .identity, .rack { padding: 0.5rem 0 1.5rem; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.5rem; }
 .head button { margin-right: -0.75rem; }
@@ -178,7 +182,7 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 #builder[inert] { opacity: 0.5; }
 .identity, .rack { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 3fr); gap: 2rem; }
 .identity label, #nodes h3, .setting p, .numeric span, #nodes small { font-size: 0.8125rem; color: var(--soft); }
-#builder input:not([type=range]), #builder select, #more input {
+#builder input:not([type=range]), #builder select, #more input, #identity input {
   display: block;
   width: 100%;
   min-width: 0;
@@ -217,9 +221,8 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .chips label:has(:focus-visible) { outline: 2px solid #62d9e6; outline-offset: 2px; }
 #agent details { margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
 #agent #prompt { height: 14rem; margin-bottom: 1rem; }
-#paste { padding: 1rem 0; border-bottom: 1px solid var(--line); }
-#paste h2 { margin-right: auto; }
-#answer { height: 5.5rem; margin-top: 0.5rem; }
+#json { padding: 1.25rem 0; border-top: 1px solid var(--line); }
+#json h2 { margin-right: auto; }
 #checking:empty { display: none; }
 #checking, #prompt-status, #results span { font-size: 0.875rem; color: var(--soft); }
 #results { padding: 0; list-style: none; margin: 0; }
@@ -269,28 +272,35 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
   .waves svg { width: 2rem; }
 }
 @media (max-width: 40rem) {
+  #sound .head { display: block; }
+  #sound .head .row { gap: 0.5rem 1.5rem; }
   #more { grid-template-columns: minmax(0, 1fr); }
   #browser h2 { width: 100%; }
   #parameters, .settings { grid-template-columns: minmax(0, 1fr); }
-  html:has(#synth:not([hidden])) { scroll-padding-top: 8rem; }
-  #save-bar { flex-wrap: wrap; gap: 0.25rem 0.5rem; }
-  #name { flex: 1; }
-  .listen { order: 1; width: 100%; }
+  .open, .player { gap: 0.5rem; }
+  .player .wave { height: 3rem; }
+  #play { width: 2.75rem; height: 2.75rem; }
+  #presets { height: 11.5rem; } /* A row that is cut shows that there are more. */
   .loop { padding: 0 0.25rem; font-size: 0.875rem; }
   .rendering { margin-left: auto; min-width: 0; text-align: right; }
-  #export, #edited { font-size: 0.875rem; }
   header { gap: 0.25rem 1rem; }
   nav { gap: 1rem; }
   #browser .row, #downloads { gap: 0.25rem; }
   #browser .row button, #downloads button, #groups button, .waves button { padding: 0 0.5rem; font-size: 0.875rem; }
 }
 
-#json > :not(summary) { margin-bottom: 0.75rem; }
+#json > * { margin-bottom: 0.75rem; }
+#render { margin-left: -0.75rem; }
+/* The line that a slider has just changed is lit behind the text. */
+.code { position: relative; overflow: hidden; border-radius: 8px; background: var(--field); font: 1rem/1.5 var(--mono); }
+.code textarea { position: relative; background: none; }
+#changed { position: absolute; inset-inline: 0; top: calc(0.75rem + 1px + var(--row, 0) * 1.5em - var(--scroll, 0) * 1px); height: 1.5em; background: #62d9e633; box-shadow: inset 3px 0 #62d9e6; }
 summary { padding: 0.75rem 0; color: var(--soft); font-weight: 500; cursor: pointer; }
 summary:hover, [open] > summary { color: var(--text); }
 #save { margin-left: auto; margin-right: -0.75rem; }
 
 textarea { display: block; width: 100%; height: 24rem; padding: 0.75rem 0.875rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: 1rem/1.5 var(--mono); resize: vertical; tab-size: 2; }
+::placeholder { color: var(--soft); opacity: 1; }
 code { font-family: var(--mono); }
 
 #track-title { margin: 0.5rem 0 0.75rem; font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.1; letter-spacing: -0.04em; }
@@ -357,11 +367,11 @@ code { font-family: var(--mono); }
   .title { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   #shape { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* Under 16 px a phone zooms in on what is edited. */
-  textarea { height: 17rem; font-size: 0.8125rem; }
+  textarea { height: 17rem; }
+  textarea, .code { font-size: 0.8125rem; }
 }
 @media (max-width: 61.99rem) {
   .title { grid-template-columns: minmax(0, 1fr); }
-  #downloads { justify-content: flex-start; }
   #about { min-height: 0 !important; }
   #top .bar { flex-wrap: wrap; }
   #facts { flex: 0 1 auto; }
@@ -382,3 +392,7 @@ code { font-family: var(--mono); }
   .wave canvas.old, #facts.old dd { transition: opacity 0.2s 0.15s; }
 }
 @keyframes turn { to { transform: rotate(1turn); } }
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  button, .loop, #groups button, #presets button { min-height: 2.75rem; }
+}

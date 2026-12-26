@@ -28,7 +28,12 @@ function blocks(text) {
     start = fence.index + fence[0].length + 1;
   }
   if (start !== undefined && json) files.push(text.slice(start));
-  return files.length ? files : [text];
+  if (files.length) return files;
+  // A chat may answer without fences, with words around the file.
+  const from = text.indexOf("{");
+  if (from < 0) return [];
+  const to = text.lastIndexOf("}") + 1;
+  return [to > from ? text.slice(from, to) : text.slice(from)];
 }
 
 async function copyError(text, status) {
@@ -120,7 +125,6 @@ export function agent(presets, catalog, current, formattedPatch, start) {
   }
 
   $("wish").oninput = refresh;
-  const answer = $("answer");
   let copied = false;
   copying.onclick = async () => {
     try {
@@ -179,14 +183,18 @@ export function agent(presets, catalog, current, formattedPatch, start) {
   const checks = requests();
   const checking = $("checking");
   let revision = 0;
-  answer.oninput = async () => {
-    const version = ++revision;
+  function clear() {
+    revision++;
     checks.stop();
     hush();
     $("results").replaceChildren();
     checking.textContent = "";
-    const text = answer.value;
-    if (!text.trim()) return;
+  }
+
+  /** Opens the sound in a pasted text, or lists them when there are more. */
+  async function take(text) {
+    clear();
+    const version = revision;
     if (encoder.encode(text).length > MOST_TEXT) {
       checking.textContent = "Paste up to 1 MiB at a time.";
       return;
@@ -211,25 +219,30 @@ export function agent(presets, catalog, current, formattedPatch, start) {
         error = e.message;
       }
       if (version !== revision) return;
+      if (!error && files.length === 1) {
+        checking.textContent = "";
+        return start(new Blob([json]));
+      }
       if (!error) right++;
-      result(name, error, (button, name, status) => listen(button, name, patch, status), () => start(new Blob([json]), true));
+      result(name, error, (button, name, status) => listen(button, name, patch, status), () => start(new Blob([json])));
     }
     checks.stop();
-    checking.textContent = `${right} of ${files.length} ${files.length === 1 ? "sound works" : "sounds work"}.`;
+    checking.textContent = files.length === 1
+      ? "This sound does not work yet, so the one above is unchanged."
+      : `${right} of ${files.length} sounds work.`;
     $("results").scrollIntoView({ block: "nearest" });
-  };
+  }
 
   $("close-agent").onclick = () => panel.close();
   panel.onclose = () => {
-    if (!copied) return $("ask").focus();
+    if (!copied) return opener.focus();
     copied = false;
-    if (!answer.value) checking.textContent = "Prompt copied. Send it to your chat, then paste the whole answer here.";
-    else checking.textContent = "Prompt copied. The new answer can replace the old one here.";
-    answer.focus();
-    answer.select();
+    checking.textContent = "Prompt copied. Send it to your chat, then paste the answer into the JSON.";
+    $("patch").focus();
   };
-  $("ask").disabled = false;
-  $("ask").onclick = async () => {
+  let opener;
+  const ask = async (button) => {
+    opener = button;
     panel.showModal();
     if (!format) {
       status.textContent = "Loading the patch format…";
@@ -244,4 +257,9 @@ export function agent(presets, catalog, current, formattedPatch, start) {
     }
     refresh();
   };
+  for (const id of ["ask", "ask-top"]) {
+    $(id).disabled = false;
+    $(id).onclick = () => ask($(id));
+  }
+  return { take, clear };
 }

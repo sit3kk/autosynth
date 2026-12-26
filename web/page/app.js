@@ -1,5 +1,5 @@
 import { agent } from "./agent.js";
-import { builder } from "./builder.js";
+import { builder, targetName } from "./builder.js";
 import { edits, matches } from "./draft.js";
 import { presetFile, starter, unpack } from "./preset.js";
 import { MOST_TEXT, Replaced, modules, presets, render, save, showIssues } from "./engine.js";
@@ -7,7 +7,8 @@ import { open, pack } from "./link.js";
 import { Player } from "./player.js";
 import { bars, peaks } from "./wave.js";
 import { seek } from "./seek.js";
-import { adopt, customize, shapes } from "./shape.js";
+import { adopt, customize, recall, remember, shapes } from "./shape.js";
+import { forget, keep, saved } from "./sounds.js";
 import { examples } from "./track.js";
 
 const tracks = [
@@ -25,10 +26,12 @@ const $ = (id) => document.getElementById(id);
 const player = new Player();
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let all = [];
+let builtin = new Set(); // The ids of the presets that come with the page.
 let chosen;
 const CUSTOM = "custom";
 let showBuilder;
 let exampleList;
+let pasted; // What checks the sounds in a pasted text.
 let sound; // {buffer, wav, seconds}
 let newPreset = false;
 let wanted = false; // It is to play once there is a sound.
@@ -42,15 +45,53 @@ const current = () => ({
   name: $("instrument-name").value,
   about: $("description").value,
 });
-const { recover, checkpoint, changed, leave, beforeUnload } = edits(current, () => original);
+const { recover, checkpoint, changed, leave, beforeUnload, unsaved } = edits(current, () => original);
 addEventListener("beforeunload", beforeUnload);
 
-let original = current(); // Saving a variation does not change what Revert restores.
+let original = current(); // Saving a variation does not change what Reset restores.
+let past = []; // What Undo goes back to, the newest last.
+let last; // The state after the last finished change.
+let gesture; // The slider that is held, so that a drag is one step of Undo.
+const MOST_STEPS = 50;
+
 function identify() {
   const fields = current();
   $("name").textContent = fields.name || "Untitled";
-  $("edited").hidden = matches(fields, original);
+  // A sound from a file or a chat is nowhere on the page until it is saved.
+  $("edited").hidden = chosen !== CUSTOM && !unsaved();
+  $("reset").disabled = matches(fields, original);
+  $("undo").disabled = !past.length && (!last || matches(fields, last));
 }
+
+const snapshot = () => ({ ...current(), shape: remember() });
+
+/** Ends a change: from here on, Undo goes back to before it. */
+function record() {
+  if (gesture) return;
+  const now = snapshot();
+  if (last && !matches(now, last)) past = [...past, last].slice(-MOST_STEPS);
+  last = now;
+  identify();
+}
+
+/** Puts a former state in the editor. */
+function put({ text, name, about, shape }) {
+  $("patch").value = text;
+  $("instrument-name").value = name;
+  $("description").value = about;
+  describe(about);
+  const patch = read();
+  if (shape) recall(shape);
+  else adopt(patch, true);
+  showSliders(patch);
+  $("changed").hidden = true;
+  lock(true); // Until it renders.
+  changed();
+  $("copied").textContent = "";
+}
+
+const describe = (about) => ($("about").textContent = about.replaceAll("`", "").replace(/^./, (c) => c.toUpperCase()));
+const lock = (on) => ($("builder").inert = $("identity").inert = on);
 
 /** JSON with what is short on one line. */
 function pretty(v, indent = "") {
@@ -83,17 +124,39 @@ function edit(change, rename = false) {
     return ($("status").textContent = "The patch has nothing there that a slider can change.");
   }
   const { scrollTop, scrollLeft } = $("patch");
+  const before = $("patch").value;
   $("patch").value = pretty(patch);
   identify();
   changed();
   $("file-error").textContent = "";
   if (!rename) {
-    unvalidated();
+    unvalidated("Updating…");
     showSliders(patch);
   }
   Object.assign($("patch"), { scrollTop, scrollLeft });
+  point(before);
   $("copied").textContent = "";
 }
+
+/** Lights the line of the text that a control has just changed. */
+function point(before) {
+  const area = $("patch");
+  const lines = area.value.split("\n");
+  const old = before.split("\n");
+  // From the end: a new line counts as the change, not all that it moved.
+  let row = lines.length - 1;
+  for (let i = old.length - 1; row >= 0 && lines[row] === old[i]; i--) row--;
+  if (row < 0) return;
+  const high = area.scrollHeight / lines.length;
+  const at = row * high;
+  if (at < area.scrollTop || at > area.scrollTop + area.clientHeight - 2 * high) {
+    area.scrollTop = Math.max(0, at - area.clientHeight / 2);
+  }
+  $("changed").style.setProperty("--row", row);
+  $("changed").hidden = false;
+  follows();
+}
+const follows = () => $("changed").style.setProperty("--scroll", $("patch").scrollTop);
 
 const list = (x) => (Array.isArray(x) ? x : []);
 const number = (x) => (typeof x === "number" ? x : 0);
@@ -116,7 +179,8 @@ const macro = ({ name, help, maps }) => ({
     if (!active.length) return { disabled: true, note: "Overridden by automation." };
     const takeover = lanes.some(lane(name)) ? "Automated · moving overrides this." : "";
     const which = active.length < targets.length ? "Only " : targets.length > 1 ? "Changes " : "";
-    return { note: [takeover, which && which + active.join(", ")].filter(Boolean).join(" ") };
+    const words = [...new Set(active.map((to) => targetName(p, to)))].join(", ");
+    return { note: [takeover, which && which + words].filter(Boolean).join(" ") };
   },
   get: (p) => number(p.performance?.macros?.[name] ?? list(p.instrument.macros).find((m) => m.name === name).default),
   set: ({ performance }, x) => {
@@ -133,6 +197,7 @@ function showSliders(patch) {
     shown = key;
     $("macros").replaceChildren(...named.map((m) => slider(macro(m))));
     $("no-macros").hidden = named.length !== 0;
+    if (patch?.instrument) $("extra").open = !named.length; // There is always something to move.
   }
   for (const row of document.querySelectorAll(".slider")) row.show(patch);
 }
@@ -190,18 +255,24 @@ function slider(of) {
   };
   input.oninput = () => {
     if (input.disabled) return;
+    gesture = input;
     // Keep imported fractions exact and round only deliberate movements.
     const x = Number(Number(input.value).toFixed(of.digits ?? 2));
     edit((patch) => {
       patch.performance ??= {};
       set(patch, x);
     });
+    clearTimeout(soon);
+    soon = setTimeout(update, 400);
   };
-  // The keys let go of a slider at every step.
+  // The keys let go of a slider at every step. A drag that ends where it
+  // began brings no change event, so the pointer counts as well.
   input.onchange = () => {
+    gesture = undefined;
     clearTimeout(soon);
     soon = setTimeout(update, 200);
   };
+  input.onpointerup = input.onpointercancel = input.onblur = () => gesture === input && input.onchange();
   row.append(label, value, input, about);
   if (simple) row.append(simple);
   return row;
@@ -211,13 +282,13 @@ let clock;
 let soon; // A render that waits for the sliders to rest.
 
 function validated(ready) {
-  $("export").disabled = $("wav").disabled = $("link").disabled = !ready;
+  for (const id of ["keep", "export", "wav", "link"]) $(id).disabled = !ready;
   showPlaying();
 }
 
-function unvalidated() {
+function unvalidated(words = "Unapplied") {
   validated(false);
-  $("status").textContent = "Unapplied";
+  $("status").textContent = words;
 }
 
 function busy(on) {
@@ -237,6 +308,7 @@ function busy(on) {
 async function update(wrong, rendered) {
   clearTimeout(soon);
   const patch = read();
+  record();
   validated(false);
   busy(true);
   $("refusal").replaceChildren();
@@ -247,7 +319,7 @@ async function update(wrong, rendered) {
     if ($("patch").value !== text) return busy(false);
     if (x.issues) return refused("Check these settings", x.issues);
     showBuilder(patch);
-    $("builder").inert = false;
+    lock(false);
     sound = { buffer: Player.buffer(x), wav: x.wav, seconds: x.seconds };
     validated(true);
     busy(false);
@@ -348,7 +420,7 @@ function reserve() {
   const probe = Object.assign(document.createElement("p"), { className: "about" });
   Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: `${about.clientWidth}px` });
   about.after(probe);
-  const heights = all.filter((p) => p.id !== CUSTOM).map((p) => {
+  const heights = all.filter(({ id }) => builtin.has(id)).map((p) => {
     probe.textContent = p.about;
     return probe.offsetHeight;
   });
@@ -361,23 +433,30 @@ function choose(wrong, rendered, draft) {
   const source = all.find((p) => p.id === chosen);
   const { patch } = source;
   original = source.original ?? { name: instrumentName(patch), about: source.about, text: pretty(patch) };
-  $("intro").hidden = true;
-  const fields = draft ?? original;
+  $("intro").hidden = $("back").hidden = true;
+  $("delete").hidden = !source.saved;
+  const fields = draft ?? source.saved ?? original;
   $("description").value = fields.about;
   $("instrument-name").value = fields.name;
   $("patch").value = fields.text;
-  $("about").textContent = fields.about.replaceAll("`", "").replace(/^./, (c) => c.toUpperCase());
-  identify();
+  $("patch").scrollTop = 0;
+  $("changed").hidden = true;
+  pasted?.clear();
+  describe(fields.about);
   $("file-error").textContent = "";
   // Built-in presets and checked files are ready before the sound renders.
   const check = Boolean(source.original) || chosen === SHARED;
   showBuilder(check ? null : patch, true);
-  $("builder").inert = check;
-  $("export").disabled = true;
+  lock(check);
+  $("keep").disabled = $("export").disabled = true;
   if (!draft) checkpoint();
   const loadedPatch = read();
   adopt(loadedPatch, true);
   showSliders(loadedPatch);
+  gesture = undefined;
+  past = [];
+  last = snapshot();
+  identify();
   newPreset = true;
   // What is there belongs to the preset before.
   wanted ||= player.playing;
@@ -387,7 +466,7 @@ function choose(wrong, rendered, draft) {
   browse();
   draw();
   showPlaying();
-  for (const id of ["previous", "next", "render", "save", "reset", "new", "import"]) $(id).disabled = false;
+  for (const id of ["previous", "next", "render", "save", "new", "import"]) $(id).disabled = false;
   return update(wrong, rendered);
 }
 
@@ -411,7 +490,7 @@ async function copyLink() {
   const patch = read();
   if (patch === undefined) return ($("copied").textContent = "There is no link: the text is not JSON.");
   try {
-    const preset = id !== SHARED && id !== CUSTOM && same(patch, all.find((p) => p.id === id).patch);
+    const preset = builtin.has(id) && same(patch, all.find((p) => p.id === id).patch);
     const hash = preset ? `#preset=${id}` : `#patch=${await pack(patch)}`;
     if ($("patch").value !== text || location.hash !== before) return; // Another patch came meanwhile.
     address(hash);
@@ -429,13 +508,16 @@ async function copyLink() {
 /** Chooses what the address names, or `acid`. */
 async function follow() {
   const { hash } = location;
-  const [, kind, value] = hash.match(/^#(preset|patch)=(.*)$/) ?? [];
+  const [, kind, value] = hash.match(/^#(preset|patch|mine)=(.*)$/) ?? [];
   let id = "acid";
   let wrong;
   let patch;
   if (kind === "preset") {
-    if (all.some((p) => p.id === value && p.id !== SHARED && p.id !== CUSTOM)) id = value;
+    if (builtin.has(value)) id = value;
     else wrong = "The link names a preset that is not here.";
+  } else if (kind === "mine") {
+    if (all.some((p) => p.hash === hash && p.saved)) id = MINE + value;
+    else wrong = "That sound is not saved in this browser.";
   } else if (kind === "patch") {
     try {
       patch = await open(value);
@@ -451,20 +533,24 @@ async function follow() {
   await choose(wrong);
 }
 
-function shared(patch, hash) {
-  all = [{ id: SHARED, kind: "link", about: "From a shared link.", patch, hash }, ...all.filter((p) => p.id !== SHARED)];
+function shared(patch, hash, about) {
+  const from = about ? { kind: "from Examples", about } : { kind: "link", about: "From a shared link." };
+  all = [{ id: SHARED, ...from, patch, hash }, ...all.filter((p) => p.id !== SHARED)];
   chosen = SHARED;
   address(hash);
-  return choose();
+  const opened = choose();
+  $("back").hidden = !about;
+  return opened;
 }
 
-async function openLayer(patch) {
+async function openLayer(layer, name, about) {
+  const patch = { ...layer, instrument: { name, ...layer.instrument } };
   const hash = `#patch=${await pack(patch)}`;
   if (location.hash !== "#track" || !leave()) return;
   // Keep Examples on the Back stack. Even the same link must reload the
   // original layer if the user just agreed to discard edits to it.
   history.pushState(null, "", hash);
-  return navigate(patch);
+  return navigate({ patch, about });
 }
 
 /** Starts what is chosen from its beginning, with the address that belongs to it. */
@@ -486,7 +572,8 @@ function titled(id) {
     const source = all.find((p) => p.id === id);
     return (source.original?.name ?? instrumentName(source.patch)) || "Untitled";
   }
-  return id === SHARED ? "From the link" : capital(id.replaceAll("_", " "));
+  if (builtin.has(id)) return capital(id.replaceAll("_", " "));
+  return instrumentName(all.find((p) => p.id === id).patch) || (id === SHARED ? "From the link" : "Untitled");
 }
 
 /** The kinds with the ids of each, in the order of the presets. */
@@ -510,6 +597,7 @@ function browse(kind) {
         $("groups").querySelector("[aria-pressed=true]").focus();
       });
       b.setAttribute("aria-pressed", k === name);
+      b.tabIndex = k === name ? 0 : -1; // The arrow keys reach the others.
       return b;
     }),
   );
@@ -528,9 +616,12 @@ function browse(kind) {
 
 /** Shows in the list what is chosen, and whether it plays. */
 function mark() {
+  const listed = [...$("presets").children];
+  const entry = listed.find((b) => b.dataset.id === chosen) ?? listed[0];
   for (const b of $("presets").children) {
     const on = b.dataset.id === chosen;
     b.setAttribute("aria-current", on);
+    b.tabIndex = b === entry ? 0 : -1;
     const plays = on && (player.playing || wanted);
     b.classList.toggle("on", plays);
     b.setAttribute("aria-label", b.textContent + (plays ? ", playing" : ""));
@@ -563,7 +654,7 @@ function filename() {
 }
 
 function local(source, rendered, draft) {
-  all = [{ ...source, id: CUSTOM, kind: "local", hash: "" }, ...all.filter((p) => p.id !== CUSTOM)];
+  all = [{ ...source, id: CUSTOM, kind: "not saved", hash: "" }, ...all.filter((p) => p.id !== CUSTOM)];
   chosen = CUSTOM;
   address("");
   return choose(undefined, rendered, draft);
@@ -575,7 +666,7 @@ function formattedPatch(source) {
   return formatted;
 }
 
-async function start(file, pasted) {
+async function start(file) {
   const before = current();
   const unchanged = () => matches(current(), before);
   if (!leave()) return;
@@ -598,13 +689,12 @@ async function start(file, pasted) {
       showIssues($("file-error"), "Could not open this file", result.issues);
       return;
     }
+    if (!file) wanted = true; // It is heard at once, like a preset.
     await local(source, result);
     $("intro").hidden = Boolean(file);
     if ($("synth").hidden) return;
-    if (pasted) return $("play").focus({ preventScroll: true });
-    $("identity").open = true;
-    $("instrument-name").focus();
-    $("instrument-name").select();
+    $("save-bar").scrollIntoView({ block: "nearest" });
+    $("play").focus({ preventScroll: true });
   } catch (e) {
     if (e instanceof Replaced) return;
     busy(false);
@@ -613,9 +703,11 @@ async function start(file, pasted) {
   }
 }
 
-$("new").onclick = () => start();
+$("new").onclick = () => {
+  player.wake();
+  return start();
+};
 $("edit-notes").onclick = () => {
-  $("json").open = true;
   $("patch").focus();
 };
 $("show-modules").onclick = () => {
@@ -638,10 +730,12 @@ $("instrument-name").onchange = () => {
     input.value = input.value.trim();
     input.oninput();
   }
+  record();
   if ($("export").disabled) update();
 };
+$("description").onchange = record;
 $("description").oninput = () => {
-  $("about").textContent = $("description").value;
+  describe($("description").value);
   identify();
   changed();
 };
@@ -655,6 +749,71 @@ $("export").onclick = () => {
   $("file-error").textContent = "";
   save(`${filename()}.json`, text, "application/json");
   checkpoint();
+  identify();
+  $("copied").textContent = `Downloaded ${filename()}.json.`;
+};
+
+const MINE = "mine-";
+
+/** A saved sound as an entry of the list. */
+const mine = ({ id, original, ...fields }) => ({
+  id: MINE + id,
+  kind: "my sounds",
+  hash: `#mine=${id}`,
+  about: fields.about,
+  patch: JSON.parse(fields.text),
+  saved: fields,
+  original: { ...original, mine: MINE + id }, // A draft finds its sound by this.
+});
+
+$("keep").onclick = () => {
+  record();
+  const source = all.find((p) => p.id === chosen);
+  const id = source.saved ? chosen.slice(MINE.length) : Date.now().toString(36);
+  const taken = all.filter((p) => p.saved && p.id !== MINE + id).map((p) => titled(p.id));
+  const field = $("instrument-name");
+  const wish = field.value.trim() || "Untitled";
+  let name = wish;
+  for (let n = 2; taken.includes(name); n++) name = `${wish.slice(0, 58)} ${n}`;
+  if (name !== field.value) {
+    field.value = name;
+    edit((p) => (p.instrument.name = name), true);
+    record();
+  }
+  const { text, about } = original;
+  const sound = { id, ...current(), original: { name: original.name, about, text } };
+  try {
+    keep(sound);
+  } catch {
+    $("link-error").textContent = "This browser has no room to save the sound. Use Download preset instead.";
+    return;
+  }
+  const entry = mine(sound);
+  // A sound from a file, a chat or a link moves to My sounds; a preset stays.
+  if (source.saved) all = all.map((p) => (p === source ? entry : p));
+  else all = [entry, ...all.filter((p) => p !== source || builtin.has(p.id))];
+  chosen = entry.id;
+  original = entry.original;
+  checkpoint();
+  address(entry.hash);
+  identify();
+  browse();
+  $("delete").hidden = false;
+  $("link-error").textContent = "";
+  $("status").textContent = "Saved in My sounds";
+};
+$("delete").onclick = () => {
+  if (!confirm(`Delete “${titled(chosen)}” from My sounds? This cannot be undone.`)) return;
+  try {
+    forget(chosen.slice(MINE.length));
+  } catch {
+    $("link-error").textContent = "This browser did not let the page delete the sound.";
+    return;
+  }
+  all = all.filter((p) => p.id !== chosen);
+  chosen = all.find((p) => builtin.has(p.id)).id;
+  $("play").focus({ preventScroll: true }); // The button goes away.
+  anew();
 };
 
 player.onend = showPlaying;
@@ -688,15 +847,28 @@ function moveFocus(e) {
   }
 }
 $("groups").onkeydown = $("presets").onkeydown = moveFocus;
+$("undo").onclick = () => {
+  gesture = undefined;
+  const to = matches(current(), last) ? past.pop() : last;
+  if (!to) return;
+  put(to);
+  last = to;
+  update();
+  if ($("undo").disabled) $("play").focus({ preventScroll: true });
+};
 $("reset").onclick = () => {
-  if (!leave()) return;
-  $("play").focus({ preventScroll: true }); // The button goes away.
-  anew();
+  gesture = undefined;
+  record();
+  put(original);
+  // Nothing is lost by leaving what can be opened again as it was.
+  if (!all.find((p) => p.id === chosen).saved) checkpoint();
+  update(); // Undo takes it back, so it does not ask.
+  $("undo").focus({ preventScroll: true });
 };
 $("patch").oninput = () => {
   changed();
   $("copied").textContent = "";
-  $("builder").inert = true;
+  lock(true);
   unvalidated();
   clearTimeout(soon);
   const patch = read();
@@ -704,9 +876,20 @@ $("patch").oninput = () => {
     $("instrument-name").value = instrumentName(patch);
     adopt(patch);
   }
+  $("changed").hidden = true;
+  // A text that is whole is heard once the typing rests.
+  if (patch?.instrument) soon = setTimeout(update, 700);
   if (patch) showSliders(patch);
   else for (const row of document.querySelectorAll(".slider")) row.show();
   identify();
+};
+$("patch").onscroll = follows;
+// A whole sound takes the place of the text. Anything less is an edit of it.
+$("patch").onpaste = (e) => {
+  const text = e.clipboardData.getData("text/plain");
+  if (!text.includes('"instrument"')) return;
+  e.preventDefault();
+  pasted?.take(text);
 };
 $("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
@@ -755,18 +938,22 @@ function view() {
 function navigate(layer) {
   if ($("synth").hidden !== (location.hash === "#track")) view();
   if ($("synth").hidden || !showBuilder) return;
-  if (layer) $("synth").scrollIntoView();
+  if (layer) $("top").scrollIntoView();
   if (!chosen) {
     const draft = recover();
     if (draft) {
-      $("json").open = true;
+      if (all.some((p) => p.saved && p.id === draft.original.mine)) {
+        chosen = draft.original.mine;
+        address(all.find((p) => p.id === chosen).hash);
+        return choose(undefined, undefined, draft);
+      }
       return local({ original: draft.original }, undefined, draft);
     }
   }
-  if (layer) return shared(layer, location.hash);
+  if (layer) return shared(layer.patch, location.hash, layer.about);
   // Back and Forward revisit the workspace, even if a later visit changed
   // its instrument. Only a fresh preset or patch link replaces the editor.
-  if (chosen && (history.state?.synth || location.hash === loaded || !/^#(preset|patch)=/.test(location.hash))) {
+  if (chosen && (history.state?.synth || location.hash === loaded || !/^#(preset|patch|mine)=/.test(location.hash))) {
     return address(loaded);
   }
   return follow();
@@ -776,10 +963,12 @@ view();
 window.onhashchange = () => navigate();
 $("shape").append(...shapes.map(slider));
 try {
-  all = await presets();
+  const list = await presets();
+  builtin = new Set(list.map((p) => p.id));
+  all = [...saved().map(mine), ...list];
   const catalog = new Map((await modules()).map((m) => [m.type, m]));
   showBuilder = builder(catalog, change, macro);
-  agent(all, catalog, current, formattedPatch, start);
+  pasted = agent(list, catalog, current, formattedPatch, start);
   exampleList = examples($("examples"), tracks, catalog, openLayer);
   if (location.hash === "#track") exampleList.show();
   reserve();

@@ -81,5 +81,5 @@ export function edits(current, original = () => undefined) {
     event.returnValue = true;
   }
 
-  return { recover, checkpoint, changed, leave, beforeUnload };
+  return { recover, checkpoint, changed, leave, beforeUnload, unsaved: () => dirty(current()) };
 }
