@@ -483,6 +483,65 @@ fn frames_lie_where_they_say_and_are_as_loud_as_each_other() {
 }
 
 #[test]
+fn an_even_morph_does_not_raise_what_has_no_room_left() {
+    let high = json!([{"tilt_db": -6}, {"partial": [12, 14, 16], "level_db": [0, -3, -6]}]);
+    let peak = |frames: &Value, to: &str, warp: &str, morph: &str| {
+        let p = json!({"frames": frames, "position": 0.5, "warp": warp, "warp_amount": 0.5, "morph": morph});
+        let mut v = table(p, "C7");
+        let nodes = v["instrument"]["voice_nodes"].as_array_mut().unwrap();
+        nodes.push(json!({"id": "l", "type": "lfo", "params": {"rate_hz": 1}}));
+        v["instrument"]["modulation"] = json!([{"from": "l", "to": "osc.position", "amount": 0.5}]);
+        v["instrument"]["voice"] = json!({"mode": "mono", "legato": true});
+        v["performance"]["notes"] = json!([
+            {"bar": 0, "beat": 0, "length_beats": 2, "note": "C7"},
+            {"bar": 0, "beat": 2, "length_beats": 1, "note": to}
+        ]);
+        render(&v).left.iter().fold(0.0, |a: f32, x| a.max(x.abs()))
+    };
+    // From a note with no partial left to one that has them all.
+    let none = json!([{"partial": [40, 41, 42], "level_db": [0, 0, 0]}]);
+    // To one between half the output rate and half the engine's.
+    let over = json!([{"partial": [113], "level_db": [0]}]);
+    for (frames, to, warps) in [
+        (&high, "C3", &WARPS[..]),
+        (&none, "C3", &["none"]),
+        (&over, "B3", &["none"]),
+    ] {
+        for warp in warps {
+            let (even, blend) = (
+                peak(frames, to, warp, "even"),
+                peak(frames, to, warp, "blend"),
+            );
+            assert!(
+                even < 2.5 * blend,
+                "{warp} {to}: {even:.2}, blend {blend:.2}"
+            );
+        }
+    }
+}
+
+#[test]
+fn grains_play_frames_where_they_lie() {
+    let play = |frames: Value| {
+        let mut v = table(
+            json!({"frames": frames, "position": 0.1, "scatter": 0}),
+            "A3",
+        );
+        v["instrument"]["voice_nodes"][0]["type"] = json!("grains");
+        render(&v).left
+    };
+    let x = play(json!([
+        {"position": 0, "level_db": [0, -6]},
+        {"position": 0.1, "tilt_db": -3},
+        {"position": 1, "partial": [6, 7], "level_db": [0, 0]}
+    ]));
+    let alone = play(json!([{"tilt_db": -3}]));
+    let off = x.iter().zip(&alone).map(|(x, y)| (x - y).abs());
+    assert!(off.fold(0.0, f32::max) < 1e-5);
+    assert!(alone.iter().any(|x| x.abs() > 0.1));
+}
+
+#[test]
 fn frames_are_held_once_for_all_voices() {
     let cost = |frames: Value, polyphony: u32| {
         let mut p = table(json!({"frames": frames}), "A3");

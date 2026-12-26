@@ -468,23 +468,23 @@ impl Wave {
     }
 }
 
-impl<const N: usize> Wave<N> {
+impl Wave<FINE> {
     /// Bytes that one of [`Wave::from_partials`] holds.
-    pub(crate) const BYTES: usize = (LEVELS - 1) * (N + 3) * size_of::<f32>();
+    pub(crate) const BYTES: usize = (LEVELS - 1) * (FINE + 3) * size_of::<f32>();
 
     /// The tables of partials given as (sine, cosine), as large as they are.
     /// The first table is left out, as none is read under the second.
     pub(crate) fn from_partials(partials: &[(f64, f64)]) -> Self {
         static T: OnceLock<Fft<f64>> = OnceLock::new();
-        let fft = T.get_or_init(|| Fft::new(N, |x| x));
-        let place = |k: usize| k.reverse_bits() >> (usize::BITS - N.ilog2());
+        let fft = T.get_or_init(|| Fft::new(FINE, |x| x));
+        let place = |k: usize| k.reverse_bits() >> (usize::BITS - FINE.ilog2());
         let mut levels = vec![Vec::new()];
         for l in (1..LEVELS).step_by(2) {
             // Two tables at once, one in each part of a complex signal.
-            let (mut re, mut im) = (vec![0.0; N], vec![0.0; N]);
+            let (mut re, mut im) = (vec![0.0; FINE], vec![0.0; FINE]);
             for (k, (s, c)) in (1..=Wave::top(l)).zip(partials) {
                 let (s, c) = (0.5 * s, 0.5 * c);
-                let (a, b) = (place(k), place(N - k));
+                let (a, b) = (place(k), place(FINE - k));
                 (re[a], im[a], re[b], im[b]) = (c, -s, c, s);
                 if k <= Wave::top(l + 1) {
                     (re[a], im[a]) = (c + s, c - s);
@@ -493,14 +493,16 @@ impl<const N: usize> Wave<N> {
             }
             fft.inverse(&mut re, &mut im);
             for x in [re, im] {
-                let round = [x[N - 1], x[0], x[1]];
+                let round = [x[FINE - 1], x[0], x[1]];
                 let all = round[..1].iter().chain(&x).chain(&round[1..]);
                 levels.push(all.map(|x| *x as f32).collect());
             }
         }
         Wave { levels }
     }
+}
 
+impl<const N: usize> Wave<N> {
     /// The four points round `phase` in `[0, 1)`, blended between the two
     /// tables of `level`, and how far past the second the phase lies. Both
     /// tables hold no harmonic above half the rate; the blend keeps a sweep

@@ -831,6 +831,11 @@ struct Steady {
     rate: f64,
     /// Half the output rate.
     top: f64,
+    /// The most it lifts a wave.
+    most: f64,
+    /// Whether the frames are a patch's own: one may have next to nothing where
+    /// a note has room.
+    own: bool,
     /// Which semitone the pitch lies over, and the powers at its two ends.
     near: Option<(f64, [Vec<f64>; 2])>,
     /// The power of each frame, then of what each shares with the next.
@@ -841,18 +846,37 @@ struct Steady {
 impl Steady {
     /// Under this pitch the ear's loss of lows is not made up for.
     const LOWEST: f64 = 30.0;
-    /// The most it lifts a wave that has next to nothing where a note has room.
-    const MOST: f64 = 16.0;
+    /// The most it lifts a wave, and an own one that a warp bends: the warp
+    /// brings back partials that the note has no room for, which are not
+    /// reckoned with. It is what the lowest notes need.
+    const MOST: [f64; 2] = [16.0, 3.0];
+
+    fn new(s: &Setup, own: bool, bends: bool) -> Self {
+        Steady {
+            rate: s.rate,
+            top: 0.5 * s.rate / s.oversample,
+            most: Self::MOST[usize::from(own && bends)],
+            own,
+            near: None,
+            now: Vec::new(),
+            gain: [0.0; BLOCK],
+        }
+    }
 
     fn powers(&self, partials: &[Vec<f64>], hz: f64) -> Vec<f64> {
         let share = Wave::shares(Wave::level(hz / self.rate));
         let count = partials.len();
         let mut all = vec![0.0; 2 * count - 1];
-        for n in 1..=((self.top / hz) as usize).clamp(1, partials[0].len()) {
+        let last = if self.own { 0.5 * self.rate } else { self.top };
+        for n in 1..=((last / hz) as usize).clamp(1, partials[0].len()) {
             // The weights of ITU-R BS.1770: highs lifted, lows cut.
             let f = (n as f64 * hz).max(Self::LOWEST);
             let (high, low) = ((f / 1682.0).powi(4), (f / 38.1).powi(2));
-            let ear = (1.0 + 2.51 * high) / (1.0 + high) * (low / (1.0 + low)).powi(2);
+            let mut ear = (1.0 + 2.51 * high) / (1.0 + high) * (low / (1.0 + low)).powi(2);
+            if f > self.top {
+                // Not heard, but loud before the way down to the output rate.
+                ear = Self::MOST[1].powi(-2);
+            }
             let w = 0.5 * share(n).powi(2) * ear;
             for (k, a) in partials.iter().enumerate() {
                 all[k] += w * a[n - 1] * a[n - 1];
@@ -881,6 +905,12 @@ impl Steady {
         }
         // A new pitch takes about 5 ms to change it.
         let c = 1.0 - (-(n as f64) / (0.005 * self.rate)).exp();
+        if self.own {
+            // Partials that come with it are loud at once.
+            for (now, aim) in self.now.iter_mut().zip(aim.clone()) {
+                *now = now.max(aim);
+            }
+        }
         let was = self.now.clone();
         for (now, aim) in self.now.iter_mut().zip(aim) {
             *now += (aim - *now) * c;
@@ -894,7 +924,7 @@ impl Steady {
             let f = x - k as f64;
             let (a, b, both) = (power(k), power(k + 1), power(count + k));
             let sum = (1.0 - f).powi(2) * a + f * f * b + 2.0 * f * (1.0 - f) * both;
-            *gain = (0.25 / sum).sqrt().min(Self::MOST);
+            *gain = (0.25 / sum).sqrt().min(self.most);
         }
     }
 }
@@ -983,17 +1013,12 @@ fn warps(r: &Reach) -> bool {
 fn table<const N: usize>(s: &Setup, waves: Waves<N>) -> Box<dyn Module> {
     let bends = s.choice("warp") > 0 && s.highest("warp_amount") > 0.0;
     let even = s.choice("morph") == 1;
+    let own = matches!(waves, Waves::Own(_));
     Box::new(Table {
         pitch: Pitch::new(s),
         copies: Copies::new(s),
         waves,
-        steady: even.then(|| Steady {
-            rate: s.rate,
-            top: 0.5 * s.rate / s.oversample,
-            near: None,
-            now: Vec::new(),
-            gain: [0.0; BLOCK],
-        }),
+        steady: even.then(|| Steady::new(s, own, bends)),
         position: s.param("position"),
         amount: s.param("warp_amount"),
         warp: bends.then(|| Warp::new(s.choice("warp"), s.rate)),
