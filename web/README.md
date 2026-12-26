@@ -40,7 +40,7 @@ Beside the engine's own:
 | Estimated work of a render | 10 s | 60 s |
 | Working buffers, estimated | 384 MB | the modules, 512 MB |
 | Text of a patch | 1 MiB | |
-| Text of a patch in a link | 64 KiB, nested 16 deep | |
+| Text of a patch in a link | 256 KiB, nested 16 deep | |
 | Time of a render | 60 s | |
 
 The work is estimated in seconds of the machine the costs were measured on; a browser takes longer.
