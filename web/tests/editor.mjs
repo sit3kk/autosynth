@@ -91,6 +91,7 @@ function element(tag) {
     tag, children: [], style: { setProperty(k, v) { this[k] = v; } }, dataset: {},
     classList: {
       add(key) { classes.add(key); },
+      remove(key) { classes.delete(key); },
       contains(key) { return classes.has(key); },
       toggle(key, on) { if (on) classes.add(key); else classes.delete(key); },
     }, value: "",
@@ -640,10 +641,11 @@ function example(get) {
 }
 
 function controls(row) {
-  const [bar, wave, status, error, expand, layers] = row.children;
+  const [bar, wave, progress, error, expand, layers] = row.children;
+  const [status, count, meter] = progress.children;
   const [play, words, time] = bar.children;
   const [title, about] = words.children;
-  return { row, play, title, about, time, expand, status, error, layers, canvas: wave.children[0], seek: wave.children[2] };
+  return { row, play, title, about, time, expand, progress, count, meter, status, error, layers, canvas: wave.children[0], seek: wave.children[2] };
 }
 
 function layer(row) {
@@ -677,7 +679,7 @@ test("Examples lists the length without loading or rendering until Play, even af
   assert.deepEqual(requests, []);
   play.click();
   assert.equal(play.getAttribute("aria-label"), "Pause Breathtaking space");
-  assert.equal(status.textContent, "Rendering");
+  assert.equal(status.textContent, "Rendering the sounds in your browser");
   await settled();
   assert.equal(status.textContent, "");
   assert.equal(error.textContent, "");
@@ -702,7 +704,7 @@ test("expanding renders once without playback, with the builder order and note c
   const { play, expand, layers, status } = example(get);
   const before = renders;
   expand.click();
-  assert.equal(status.textContent, "Rendering");
+  assert.equal(status.textContent, "Rendering the sounds in your browser");
   expand.click();
   expand.click();
   await settled();
@@ -783,6 +785,40 @@ test("solo overrides mutes, combines layers and restores both the waveforms and 
   mix(true, true);
   play.click();
   assert.equal(playing.size, 0);
+});
+
+test("while an example renders, a bar counts its sounds and the pressed button shows that it waits", async (t) => {
+  const { get } = await page({ hash: "#track" });
+  const answers = [];
+  t.mock.method(Worker.prototype, "postMessage", function () {
+    answers.push(() => this.onmessage({ data: { answer: { left: new Float32Array(1), right: new Float32Array(1) } } }));
+  });
+  const { play, progress, count, meter, status, layers } = example(get);
+  assert.ok(progress.hidden);
+  play.click();
+  assert.equal(progress.hidden, false);
+  assert.equal(status.textContent, "Rendering the sounds in your browser");
+  assert.ok(play.classList.contains("busy"));
+  await settled();
+  assert.deepEqual([meter.value, meter.max, count.textContent], [0, 13, "0 of 13"]);
+  const waiting = () => layers.children.map((l) => l.classList.contains("waiting"));
+  assert.deepEqual(waiting(), [true, true]);
+  while (!meter.value) {
+    answers.shift()();
+    await settled();
+  }
+  assert.equal(count.textContent, "1 of 13");
+  assert.ok(waiting().includes(false) && waiting().includes(true));
+  assert.ok(play.classList.contains("busy"));
+  while (answers.length) {
+    answers.shift()();
+    await settled();
+  }
+  assert.ok(progress.hidden);
+  assert.deepEqual(waiting(), [false, false]);
+  assert.equal(play.classList.contains("busy"), false);
+  assert.equal(playing.size, 2);
+  play.click();
 });
 
 test("each sound plays by itself, and the example, a mute or a solo goes back to the mix", async () => {

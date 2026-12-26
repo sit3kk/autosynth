@@ -107,6 +107,14 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
   lanes.setAttribute("aria-label", `Layers of ${name}`);
   const status = element("p", "hint");
   status.setAttribute("role", "status");
+  // The status is announced once; the count beside it is for the eye.
+  const progress = element("div", "progress");
+  const count = element("span", "time");
+  const meter = element("progress", "");
+  meter.setAttribute("aria-label", `Sounds of ${name} rendered`);
+  meter.max = sounds;
+  progress.hidden = true;
+  progress.append(status, count, meter);
   const error = element("p", "error");
   error.setAttribute("role", "alert");
   const words = element("div", "words");
@@ -115,7 +123,7 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
   const expand = disclosure(`The ${sounds} sounds of ${name}`, lanes, `${sounds} sounds`, make);
   const length = `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, "0")}`;
   bar.append(toggle, words, element("span", "time", length));
-  row.append(bar, waveform(whole), status, error, expand, lanes);
+  row.append(bar, waveform(whole), progress, error, expand, lanes);
   list.append(row);
 
   let layers;
@@ -147,19 +155,28 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
       run = undefined;
       pause();
       status.textContent = "";
+      progress.hidden = true;
       error.textContent = `Could not render ${name}. ${e.message}`;
     });
   }
 
   async function renderLayers() {
     error.textContent = "";
-    status.textContent = "Rendering";
+    status.textContent = "Rendering the sounds in your browser";
+    progress.hidden = false;
+    const counted = () => {
+      meter.value = layers?.filter((l) => l.sound).length ?? 0;
+      count.textContent = `${meter.value} of ${sounds}`;
+    };
+    counted();
     if (!layers) await load();
     const rest = layers.filter((l) => !l.sound);
     let failed = false;
     const done = (layer, sound) => {
       if (failed) return;
       layer.sound = sound;
+      layer.controls.row.classList.remove("waiting");
+      counted();
       draw(layer);
       if (playing) join(layer);
       else if (wanted && ready()) play();
@@ -169,6 +186,7 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
     try {
       await Promise.all(Array.from({ length: Math.min(rest.length, workers) }, () => work(rest, done)));
       status.textContent = "";
+      progress.hidden = true;
     } catch (e) {
       failed = true;
       throw e;
@@ -200,6 +218,7 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
     const mark = (b, use, what, mine) => {
       b.setAttribute("aria-label", `${mine ? "Pause" : "Play"} ${what}`);
       use.setAttribute("href", mine ? "#i-pause" : "#i-play");
+      b.classList.toggle("busy", mine && wanted);
     };
     mark(toggle, symbol, name, on && !piece);
     for (const l of layers ?? []) mark(l.controls.play, l.controls.symbol, l.name, on && piece === l);
@@ -339,6 +358,7 @@ function example(list, { name, about, seconds: duration, sounds, shape, file }, 
   function lane(layer) {
     const { name, about, patch } = layer;
     const row = element("li", "layer");
+    row.classList.add("waiting");
     const play = button(`Play ${name}`);
     play.className = "play";
     const symbol = icon(play, "#i-play");

@@ -40,7 +40,7 @@ The presets come in the order of `src/presets.rs` of the engine, by kind. The ef
 
 ## Examples
 
-Play **Breathtaking space**, or open **13 sounds** to see what it is made of. The waveform of the whole shows at once; either action starts rendering the sounds. Choose a place on any waveform to move all of them together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
+Play **Breathtaking space**, or open **13 sounds** to see what it is made of. The waveform of the whole shows at once; either action starts rendering the sounds, and a bar counts them. Choose a place on any waveform to move all of them together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
 
 The play button of a sound plays it by itself, from where it enters unless the playhead is already within its notes. The large button goes back to the whole. **Mute** turns a sound off and **Solo** keeps just those you solo; bright waveforms are in the mix. Clear the last solo to bring back your mute choices.
 
