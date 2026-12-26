@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: steinbergmedia/vst3sdk
-          ref: v3.8.0_build_66
+          ref: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96 # 3.8.1
           submodules: recursive
           path: vst3sdk
           persist-credentials: false
@@ -71,18 +71,18 @@ jobs:
         run: |
           build="$RUNNER_TEMP/vst3-build"
           cmake -S vst3sdk -B "$build" -DCMAKE_BUILD_TYPE=Release \
-            -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF
+            -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF \
+            -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF
           cmake --build "$build" --target validator --parallel 4
           validator=$(find "$build" -type f -name validator -executable -print -quit)
           test -n "$validator"
           dirname "$validator" >> "$GITHUB_PATH"
-          cargo install --locked --git https://github.com/free-audio/clap-validator --tag 0.3.2 clap-validator
+          cargo install --locked --git https://github.com/free-audio/clap-validator --rev 1ca4c22f3214089d8c422a8df096d977adfe7ce7 clap-validator
       - name: Validate both bundles
         working-directory: plugin
         run: |
-          command -v validator
-          command -v clap-validator
-          cargo plugframe validate
+          validator "$PWD/target/bundles/AutoSynth.vst3"
+          clap-validator validate --jobs 2 "$PWD/target/bundles/AutoSynth.clap"
 
   # The oldest Rust that Cargo.toml promises.
   msrv:

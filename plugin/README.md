@@ -72,10 +72,12 @@ expression or tempo sync. Beat effects follow the preset tempo.
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --release --locked
-cargo plugframe validate
+cargo plugframe bundle --release --locked
+validator "$PWD/target/bundles/AutoSynth.vst3"
+clap-validator validate --jobs 2 "$PWD/target/bundles/AutoSynth.clap"
 ```
 
-The last command needs the Steinberg SDK validator and clap-validator
+The last two commands need the Steinberg SDK validator and clap-validator
 on the path. On a new host, also try sustain through a program change,
 mute with Output, start and stop transport, then save and reopen the
 session and compare a bounce. Keep the order in `src/bank.rs` stable when
