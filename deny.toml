@@ -5,6 +5,7 @@ yanked = "deny"
 
 [licenses]
 allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+exceptions = [{ name = "libloading", allow = ["ISC"] }]
 
 [sources]
 unknown-registry = "deny"

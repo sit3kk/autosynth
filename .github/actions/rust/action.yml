@@ -26,4 +26,5 @@ runs:
           ~/.cargo/registry/cache
           target
           web/target
-        key: ${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'web/Cargo.lock') }}
+          plugin/target
+        key: ${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'web/Cargo.lock', 'plugin/Cargo.lock') }}

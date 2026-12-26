@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Plugin: play the factory presets and automate their macros in VST3 and CLAP hosts (prototype)
 - Library: `Live` plays an instrument from note and macro events into stereo buffers (prototype)
 
 ## 0.2.0

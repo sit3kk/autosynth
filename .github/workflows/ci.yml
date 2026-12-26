@@ -23,6 +23,8 @@ jobs:
           options: --component rustfmt,clippy
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo fmt --manifest-path plugin/Cargo.toml --check
+      - run: cargo clippy --manifest-path plugin/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo doc --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
@@ -40,6 +42,10 @@ jobs:
       - run: cargo test --release --locked
         env:
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
+      - run: cargo test --release --locked --manifest-path plugin/Cargo.toml
+        env:
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
+      - run: cargo build --release --locked --manifest-path plugin/Cargo.toml
 
   # The oldest Rust that Cargo.toml promises.
   msrv:
