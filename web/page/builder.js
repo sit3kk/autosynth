@@ -97,6 +97,7 @@ export function builder(catalog, change, macro) {
     $("complex").hidden = true;
     for (const spec of module.params) {
       const { id, help } = spec;
+      if (id === "bank" && node.params?.frames?.length) continue;
       const path = `${node.id}.${id}`;
       const knob = patch.instrument.macros?.find((m) => m.maps.some((map) => map.to === path));
       const automated = patch.performance.automation?.some((l) => l.target === path);

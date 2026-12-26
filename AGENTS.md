@@ -10,6 +10,7 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/modules/` | The modules, listed in `mod.rs` |
 | `src/patch.rs`, `src/compile.rs` | Patch data, and the checks that turn it into a plan |
 | `src/overridden.rs` | Notices for settings that something else replaces or that lack their input |
+| `src/bank.rs` | The waves of `wavetable` and `grains` that a patch lists |
 | `src/convolve.rs` | Convolution with a long response, without delay |
 | `src/sample.rs` | Recordings: names, limits, the WAV reader |
 | `src/schedule.rs`, `src/render.rs` | Notes to voices, voices to samples |

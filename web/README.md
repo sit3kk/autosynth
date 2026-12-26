@@ -12,7 +12,7 @@ python3 -m http.server -d web/dist
 
 ## Preset builder
 
-Choose a preset and open **Preset builder**, or start with **New synth**. Play the phrase on loop to hear each change after it renders. Pick a voice or shared module to change its settings. A setting mapped to a macro shows the knob and its range. A knob can move several settings at once. Moving it by hand takes over any automation of the knob. Use **Edit as JSON** for the wiring, notes, automation and lists such as partials. Press **Render** after a text edit.
+Choose a preset and open **Preset builder**, or start with **New synth**. Play the phrase on loop to hear each change after it renders. Pick a voice or shared module to change its settings. A setting mapped to a macro shows the knob and its range. A knob can move several settings at once. Moving it by hand takes over any automation of the knob. Use **Edit as JSON** for the wiring (including `pm` and `fm`), notes, automation and lists such as partials and wave frames. When a module has its own frames, they replace the bank selector. Press **Render** after a text edit.
 
 **Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. **JSON** under the text editor still gives a patch for the command line. **Open JSON** reads either file locally and renders it before replacing the current instrument. The page keeps no files across visits. A shared link carries the patch alone.
 

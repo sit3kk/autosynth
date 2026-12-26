@@ -35,6 +35,10 @@ pub mod limits {
     pub const PARTIALS: usize = 128;
     /// Lists of partials of one source.
     pub const TABLES: usize = 128;
+    /// Frames of one wavetable.
+    pub const FRAMES: usize = 32;
+    /// Levels, or points, of one frame.
+    pub const FRAME_LIST: usize = 256;
     /// Zones of one sampler.
     pub const ZONES: usize = 512;
     /// Notes.
@@ -470,6 +474,43 @@ impl PartialTable {
         let numbers: usize = self.columns().iter().map(|(_, x, _)| x.len()).sum();
         size_of::<Self>() + 8 * numbers
     }
+}
+
+/// One frame of a module's `frames` parameter: a single cycle, by the levels of
+/// its partials, by points, or both. An empty list is left out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Frame {
+    /// Where it lies in the bank; equally far from its neighbours when left
+    /// out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    /// The levels of its partials. With `tilt_db` or `points` they are added
+    /// to the partials of those; else what is not listed is silent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub level_db: Vec<f64>,
+    /// Which partials the levels are of; 1, 2, 3 and on when left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partial: Vec<u32>,
+    /// All partials, falling by this an octave.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tilt_db: Option<f64>,
+    /// The cycle in straight lines: place and value of each end.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<[f64; 2]>,
+}
+
+impl Frame {
+    /// Range of `position`.
+    pub const POSITION: (f64, f64) = (0.0, 1.0);
+    /// Range of `level_db`; at the bottom it is silent.
+    pub const LEVEL_DB: (f64, f64) = (-96.0, 48.0);
+    /// Range of `partial`; no higher one is heard whole.
+    pub const PARTIAL: (u32, u32) = (1, 512);
+    /// Range of `tilt_db`.
+    pub const TILT_DB: (f64, f64) = (-24.0, 0.0);
+    /// Range of the value of a point.
+    pub const VALUE: (f64, f64) = (-1.0, 1.0);
 }
 
 /// A key by its name: `C4`, `F#2`, `Bb3`.
