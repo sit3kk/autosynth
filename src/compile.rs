@@ -11,9 +11,10 @@
 //!    its own unit on a linear one, each scaled by its `via`;
 //! 5. the sum is held inside the parameter's range.
 
+use crate::bank::Bank;
 use crate::issue::{closest, Issues, Rejected};
 use crate::patch::{
-    limits, midi_hz, pitch, EnvPoint, Instrument, Node, NoteName, Partial, PartialTable,
+    limits, midi_hz, pitch, EnvPoint, Frame, Instrument, Node, NoteName, Partial, PartialTable,
     Performance, Zone,
 };
 use crate::registry::{
@@ -801,7 +802,7 @@ fn default_of(h: &Holds) -> Value {
             .iter()
             .map(|(a, v)| json!({"at": a, "value": v}))
             .collect(),
-        Holds::Partials | Holds::Tables | Holds::Zones => json!([]),
+        Holds::Partials | Holds::Tables | Holds::Frames | Holds::Zones => json!([]),
     }
 }
 
@@ -1277,6 +1278,19 @@ fn read_param(
             x.sort_by(|a, b| (a.key.cmp(&b.key)).then(a.velocity.total_cmp(&b.velocity)));
             (Setting::Tables(x.into()), None)
         }
+        Holds::Frames => {
+            let mut x = Vec::new();
+            if let Some(v) = given {
+                match crate::patch::from_value::<Vec<Frame>>(&at, v) {
+                    Ok(f) => {
+                        check_frames(is, &at, &f);
+                        x = f;
+                    }
+                    Err(e) => is.0.extend(e.issues),
+                }
+            }
+            (Setting::Frames(Bank::new(x).into()), None)
+        }
         Holds::Zones => {
             let mut x = Vec::new();
             match crate::patch::from_value::<Vec<Zone>>(&at, given.unwrap_or(&json!([]))) {
@@ -1470,6 +1484,109 @@ fn check_tables(is: &mut Issues, at: &str, tables: &[PartialTable]) {
             format!("`{given}` is given without it"),
             "both, or neither",
         );
+    }
+}
+
+fn check_frames(is: &mut Issues, at: &str, frames: &[Frame]) {
+    if frames.len() > limits::FRAMES {
+        is.allowed(
+            at,
+            format!("{} frames", frames.len()),
+            format!("up to {}", limits::FRAMES),
+        );
+        return;
+    }
+    let mut last = None;
+    for (i, f) in frames.iter().enumerate() {
+        let at = |field: &str| format!("{at}[{i}].{field}");
+        if f.position.is_some() != frames[0].position.is_some() {
+            is.allowed(
+                at("position"),
+                "some frames have it and some have not",
+                "in every frame, or in none",
+            );
+        } else if let Some(x) = f.position {
+            let (min, max) = Frame::POSITION;
+            if is.range(at("position"), x, min, max) && last.is_some_and(|last| x <= last) {
+                is.allowed(
+                    at("position"),
+                    format!("{x} is not above that of the frame before"),
+                    "frames in the order of their positions",
+                );
+            }
+            last = Some(x);
+        }
+        let most = limits::FRAME_LIST;
+        let (levels, points) = (f.level_db.len(), f.points.len());
+        for (field, count) in [("level_db", levels), ("points", points)] {
+            if count > most {
+                is.allowed(
+                    at(field),
+                    format!("{count} of them"),
+                    format!("up to {most}"),
+                );
+            }
+        }
+        if levels > most || points > most {
+            continue;
+        }
+        let (min, max) = Frame::LEVEL_DB;
+        for (k, x) in f.level_db.iter().enumerate() {
+            is.range(at(&format!("level_db[{k}]")), *x, min, max);
+        }
+        if !f.partial.is_empty() && f.partial.len() != levels {
+            is.allowed(
+                at("partial"),
+                format!("{} numbers for {levels} levels", f.partial.len()),
+                "as many as in `level_db`",
+            );
+        }
+        let mut taken = BTreeSet::new();
+        for (k, n) in f.partial.iter().enumerate().take(most) {
+            let at = at(&format!("partial[{k}]"));
+            let (min, max) = Frame::PARTIAL;
+            if is.range(&at, f64::from(*n), min.into(), max.into()) && !taken.insert(n) {
+                is.allowed(at, format!("{n} is listed twice"), "each partial once");
+            }
+        }
+        if let Some(x) = f.tilt_db {
+            let (min, max) = Frame::TILT_DB;
+            is.range(at("tilt_db"), x, min, max);
+        }
+        check_cycle(is, &at("points"), &f.points);
+        let whole = f.tilt_db.is_some() || points > 0;
+        if !whole && f.level_db.iter().all(|x| *x <= Frame::LEVEL_DB.0) {
+            is.allowed(
+                at("").trim_end_matches('.'),
+                "the frame has no partial that sounds",
+                "a level in `level_db` over -96, `tilt_db`, or `points`",
+            );
+        }
+    }
+}
+
+/// Checks the points of one cycle.
+fn check_cycle(is: &mut Issues, at: &str, points: &[[f64; 2]]) {
+    let mut last = 0.0;
+    for (k, [x, y]) in points.iter().enumerate() {
+        let (min, max) = Frame::VALUE;
+        if !is.range(format!("{at}[{k}][0]"), *x, 0.0, 1.0)
+            || !is.range(format!("{at}[{k}][1]"), *y, min, max)
+        {
+            return;
+        }
+        if *x < last {
+            is.allowed(
+                format!("{at}[{k}][0]"),
+                format!("{x} comes after {last}"),
+                "points in the order of their places",
+            );
+            return;
+        }
+        last = *x;
+    }
+    if !points.is_empty() && crate::bank::flat(points) {
+        is.allowed(at, "a flat line is silent", "a line that goes up and down");
     }
 }
 

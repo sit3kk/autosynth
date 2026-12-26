@@ -478,6 +478,14 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         let full = json!({"instrument": instrument, "performance": performance});
         assert!(render(&full).left == render(&p).left, "{param}");
     }
+    for kind in ["wavetable", "grains"] {
+        let mut p = tone(json!({}), a4());
+        let params = json!({"bank": "vowel", "frames": [{"tilt_db": -6}]});
+        p["instrument"]["voice_nodes"][0] = json!({"id": "osc", "type": kind, "params": params});
+        let path = "instrument.voice_nodes[0].params.bank: \"vowel\"";
+        let own = "/instrument/voice_nodes/0/params/bank";
+        says(unheard(&p, &[own]), &[(path, "`frames` gives the waves")]);
+    }
     // Heard once each has what it needs.
     let mut p = tone(json!({}), a4());
     p["instrument"]["voice_nodes"][0]["type"] = json!("additive");
