@@ -38,6 +38,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [slow_flute](lead/slow_flute.json) | a soft flute in a far hall that answers a moment late; a hard note speaks at once and brighter, a soft one takes its time | Breath, Light, Vibrato, Space |
 | [yowling_lead](lead/yowling_lead.json) | a mono lead that howls: every note starts high and nasal and yowls down for a second to a hollow tone, then vibrato grows and echoes answer a beat later | Dive, Throat, Light, Echo |
 | [bowed_cello](lead/bowed_cello.json) | a cello under a bow, close in a small room: notes swell in and lean on each other, brighter as they get louder, with a light vibrato that comes in late | Bow, Attack, Hair, Vibrato, Room |
+| [gulping_lead](lead/gulping_lead.json) | a squelching mono line on a saw pair and the octave below, the filter gulping down on each new note under a slow hollow sweep; overlapped notes slide on without a new gulp | Open, Bite, Gulp, Grit |
 
 ## Keys
 
@@ -56,6 +57,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [pulse_horns](keys/pulse_horns.json) | bright horns from one pulse wave: a note starts pinched and fills out within a second, and a vibrato comes in late; harder notes are sharper as well as louder | Bright, Body, Swell, Space |
 | [silver_pins](keys/silver_pins.json) | a small struck metal comb with a glassy edge: a waver that comes in slowly as each note rings, and faint echoes | Sparkle, Waver, Ring, Space |
 | [swaying_keys](keys/swaying_keys.json) | short nasal keys through two resonances that travel from side to side and keep travelling across the notes, for riffs of single notes | Bite, Mouth, Sway, Pace |
+| [grand_piano](keys/grand_piano.json) | a concert grand, dark and deep: the overtones change with key and touch, fall fast and then ring on; Weight takes it from clear to crushing | Weight, Light, Hammer, Hold, Space |
 
 ## Plucked
 

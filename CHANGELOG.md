@@ -14,6 +14,7 @@
 - 41 presets more, 96 in all: basses, leads, keys, bells, guitar, harp, chords, pads, drums and effects
 - Faults in 14 presets are repaired: equal notes of `sinking_chord` and `dub_stab` are now nearly equally loud, `skin_percussion` and `dub_stab` are louder, soft notes of `kalimba`, `steel_guitar` and `string_pluck` less quiet; the scales of `Box` in `kalimba`, `Knock` in `rotor_organ` and `Thick` in `lead` changed, so a saved position of these three macros sounds different now
 - 4 presets more, 100 in all: a bowed cello, a clean electric guitar and two short chords
+- 2 presets more, 102 in all: `grand_piano`, a concert grand with its own overtones for every key and touch, and `gulping_lead`
 
 ## 0.1.0
 
