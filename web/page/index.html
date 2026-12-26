@@ -40,7 +40,7 @@
   <section id="browser" aria-label="Presets">
     <div class="row">
       <h2>Presets</h2>
-      <button id="ask-top" type="button" aria-haspopup="dialog" disabled>Prompt template</button>
+      <button id="ask" type="button" aria-haspopup="dialog" disabled>Prompt template</button>
       <button id="new" type="button" aria-haspopup="dialog" disabled>+ New synth</button>
       <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open file</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
@@ -185,10 +185,7 @@
   </div>
 
   <section id="json" aria-labelledby="json-title">
-    <div class="row">
-      <h2 id="json-title">The same sound as JSON</h2>
-      <button id="ask" class="solid" type="button" aria-haspopup="dialog" disabled>Prompt template</button>
-    </div>
+    <h2 id="json-title">The same sound as JSON</h2>
     <p id="patch-help" class="hint">This text is what plays. The controls above change it, and what you change here changes the sound. Got JSON from an AI chat? Paste it here. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
     <div class="code">
       <div id="changed" aria-hidden="true" hidden></div>

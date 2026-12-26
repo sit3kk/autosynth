@@ -1096,7 +1096,8 @@ test("the keyboard dialog starts folded and fits the narrow layout at 375 px", a
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
   assert.match(html, /id="import".*Open file<\/button>/);
-  assert.match(html, /<section id="sound"[\s\S]*id="macros"[\s\S]*<details id="studio">[\s\S]*<section id="json"[\s\S]*>Prompt template<\/button>[\s\S]*<textarea id="patch"/);
+  assert.match(html, /<section id="sound"[\s\S]*id="macros"[\s\S]*<details id="studio">[\s\S]*<section id="json"[\s\S]*<textarea id="patch"/);
+  assert.equal(html.match(/>Prompt template<\/button>/g).length, 1); // Beside New synth.
   assert.match(html, /<dialog id="agent" aria-labelledby="agent-title">/);
   assert.match(html, /<textarea id="description-wish"[^>]* autofocus>/);
   assert.match(html, /<details id="preview">\s*<summary>Full prompt<\/summary>/);

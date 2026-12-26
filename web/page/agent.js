@@ -198,14 +198,13 @@ export function agent(presets, catalog, current, formattedPatch, start) {
 
   $("close-agent").onclick = () => panel.close();
   panel.onclose = () => {
-    if (!copied) return opener.focus();
+    if (!copied) return $("ask").focus();
     copied = false;
     checking.textContent = "Prompt copied. Send it to your chat, then paste the answer into the JSON.";
     $("patch").focus();
   };
-  let opener;
-  const ask = async (button) => {
-    opener = button;
+  $("ask").disabled = false;
+  $("ask").onclick = async () => {
     panel.showModal();
     if (!format) {
       status.textContent = "Loading the patch format…";
@@ -220,9 +219,5 @@ export function agent(presets, catalog, current, formattedPatch, start) {
     }
     refresh();
   };
-  for (const id of ["ask", "ask-top"]) {
-    $(id).disabled = false;
-    $(id).onclick = () => ask($(id));
-  }
   return { take, clear };
 }
