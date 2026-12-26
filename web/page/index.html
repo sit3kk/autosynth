@@ -39,7 +39,7 @@
   <section id="browser" aria-label="Presets">
     <div class="row">
       <h2>Presets</h2>
-      <button id="ask-top" type="button" aria-haspopup="dialog" disabled>Make with AI</button>
+      <button id="ask-top" type="button" aria-haspopup="dialog" disabled>Prompt template</button>
       <button id="new" type="button" disabled>+ New synth</button>
       <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open file</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
@@ -55,30 +55,30 @@
 
   <dialog id="agent" aria-labelledby="agent-title">
     <div class="head">
-      <h2 id="agent-title">Make a prompt</h2>
+      <h2 id="agent-title">Prompt template</h2>
       <button id="close-agent" type="button">Close</button>
     </div>
-    <p class="hint">Describe a sound and copy the prompt into any AI chat. This page sends nothing.</p>
+    <p class="hint">Fill in as much as you like and copy the prompt into any AI chat. It answers with JSON to paste into the page. This page sends nothing.</p>
     <div id="wish">
-      <label for="description-wish">What should it sound like?</label>
-      <textarea id="description-wish" maxlength="600" placeholder="A dark pad that opens slowly, like fog over water" autofocus></textarea>
-      <fieldset id="role" class="chips"><legend>Role</legend></fieldset>
-      <fieldset class="chips">
-        <legend>Start from</legend>
-        <label><input type="radio" name="start" checked>A new sound</label>
-        <label><input id="start-current" type="radio" name="start">The sound I have open</label>
-      </fieldset>
-      <details>
-        <summary>Tempo, key and more</summary>
-        <div id="more"></div>
-      </details>
+      <label>Starting point
+        <select id="starting-point">
+          <option value="scratch">From scratch</option>
+          <option value="current">Change this sound</option>
+        </select>
+      </label>
+      <label>Role
+        <select id="role"></select>
+      </label>
+      <label class="wide">What should it sound like?
+        <textarea id="description-wish" maxlength="600" placeholder="A dark pad that opens slowly, like fog over water" autofocus></textarea>
+      </label>
     </div>
     <div class="row">
       <button id="copy-prompt" class="solid" type="button" disabled>Copy prompt</button>
     </div>
     <p id="prompt-status" role="status"></p>
     <details id="preview">
-      <summary>See the prompt</summary>
+      <summary>Full prompt</summary>
       <textarea id="prompt" aria-label="Prompt" readonly spellcheck="false"></textarea>
     </details>
   </dialog>
@@ -174,7 +174,7 @@
   <section id="json" aria-labelledby="json-title">
     <div class="row">
       <h2 id="json-title">The same sound as JSON</h2>
-      <button id="ask" class="solid" type="button" aria-haspopup="dialog" disabled>Make a prompt</button>
+      <button id="ask" class="solid" type="button" aria-haspopup="dialog" disabled>Prompt template</button>
     </div>
     <p id="patch-help" class="hint">This text is what plays. The controls above change it, and what you change here changes the sound. Got JSON from an AI chat? Paste it here. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
     <div class="code">

@@ -81,17 +81,10 @@ export function agent(presets, catalog, current, formattedPatch, start) {
   const preview = $("prompt");
   let format;
 
-  const roles = ["", ...new Set(presets.map((p) => p.kind))].map((kind) => {
-    const chip = document.createElement("label");
-    const radio = document.createElement("input");
-    radio.type = "radio";
-    radio.name = "role";
-    radio.value = kind;
-    radio.checked = !kind;
-    chip.append(radio, kind ? kind[0].toUpperCase() + kind.slice(1) : "Any");
-    $("role").append(chip);
-    return radio;
-  });
+  $("role").add(new Option("Any", ""));
+  for (const kind of new Set(presets.map((p) => p.kind))) {
+    $("role").add(new Option(kind[0].toUpperCase() + kind.slice(1), kind));
+  }
   for (const [id, example] of Object.entries(examples)) {
     const field = document.createElement("label");
     const control = document.createElement("input");
@@ -100,7 +93,7 @@ export function agent(presets, catalog, current, formattedPatch, start) {
     control.autocomplete = "off";
     control.placeholder = example;
     field.append(fields[id], control);
-    $("more").append(field);
+    $("wish").append(field);
   }
 
   function refresh() {
@@ -110,9 +103,9 @@ export function agent(presets, catalog, current, formattedPatch, start) {
     try {
       const wish = Object.fromEntries(Object.keys(examples).map((id) => [id, $(id).value]));
       wish.sound = $("description-wish").value;
-      wish.role = roles.find((r) => r.checked).value;
+      wish.role = $("role").value;
       let file;
-      if ($("start-current").checked) {
+      if ($("starting-point").value === "current") {
         const { text, about } = current();
         file = presetFile(unpack(text).patch, about);
       }

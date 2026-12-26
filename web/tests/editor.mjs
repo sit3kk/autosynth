@@ -1026,7 +1026,7 @@ function clipboard(t) {
   return clipboard;
 }
 
-test("Make a prompt copies plain text and the live sound, then closes and points to the JSON for the answer", async (t) => {
+test("Prompt template copies plain text and the live sound, then closes and points to the JSON for the answer", async (t) => {
   const { get, input } = await page();
   const clip = clipboard(t);
   const markup = '</textarea><img src=x onerror="bad()">';
@@ -1039,11 +1039,9 @@ test("Make a prompt copies plain text and the live sound, then closes and points
   await get("ask").onclick();
   assert.ok(get("agent").open);
   assert.ok(!get("preview").open);
-  const role = get("role").children.map((chip) => chip.children[0]);
-  assert.deepEqual(role.map((o) => o.value), ["", "synth", "bass"]);
+  assert.deepEqual(get("role").children.map((o) => o.value), ["", "synth", "bass"]);
   assert.doesNotMatch(get("prompt").value, /^Role:|^Sound:|Edited synth/m);
-  role[0].checked = false;
-  role[2].checked = true;
+  get("role").value = "bass";
   const fields = { "description-wish": markup, change: "gets darker",
     context: "110 BPM, F minor, F1–F2", avoid: "echoes", knobs: "Glow, Rust" };
   for (const [k, v] of Object.entries(fields)) input(k, v);
@@ -1059,7 +1057,7 @@ test("Make a prompt copies plain text and the live sound, then closes and points
   assert.equal(get("prompt").children.length, 0);
   await get("ask").onclick();
   assert.equal(get("description-wish").value, markup);
-  get("start-current").checked = true;
+  get("starting-point").value = "current";
   get("wish").oninput();
   await get("copy-prompt").onclick();
   const { about, instrument, example } = JSON.parse(clip.text.match(/^```json\n(.*)/m)[1]);
@@ -1197,16 +1195,16 @@ test("the keyboard dialog starts folded and fits the narrow layout at 375 px", a
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
   assert.match(html, /id="import".*Open file<\/button>/);
-  assert.match(html, /<section id="sound"[\s\S]*id="macros"[\s\S]*<details id="studio">[\s\S]*<section id="json"[\s\S]*>Make a prompt<\/button>[\s\S]*<textarea id="patch"/);
+  assert.match(html, /<section id="sound"[\s\S]*id="macros"[\s\S]*<details id="studio">[\s\S]*<section id="json"[\s\S]*>Prompt template<\/button>[\s\S]*<textarea id="patch"/);
   assert.match(html, /<dialog id="agent" aria-labelledby="agent-title">/);
   assert.match(html, /<textarea id="description-wish"[^>]* autofocus>/);
-  assert.match(html, /<details id="preview">\s*<summary>See the prompt<\/summary>/);
+  assert.match(html, /<details id="preview">\s*<summary>Full prompt<\/summary>/);
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /<textarea id="prompt"[^>]+readonly/);
   assert.match(css, /#agent \{[^}]*width: min\(42rem, 95vw\)[^}]*overflow-wrap: anywhere/);
   const narrow = css.split("@media (max-width: 40rem)")[1];
-  assert.match(narrow, /#more \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(narrow, /#wish \{ grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(narrow, /#browser h2 \{ width: 100%/);
   assert.match(css, /\.row \{ display: flex; flex-wrap: wrap/);
 });

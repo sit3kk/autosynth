@@ -22,7 +22,7 @@ Select a module to see its main choice (such as the waveform), settings written 
 
 Extra effects follow the instrument. Editing one in **Modules** marks its slider **Custom**. Use its reset button to replace those settings with the simple effect.
 
-Paste a preset or a patch into the JSON to open it in place of the current sound. The text around it, as in the answer of an AI chat, does not matter. If there are several sounds, the page checks each and lists them to hear and open; one that does not work shows why and leaves the current sound alone. **Make a prompt** writes the request for the chat and copies it.
+Paste a preset or a patch into the JSON to open it in place of the current sound. The text around it, as in the answer of an AI chat, does not matter. If there are several sounds, the page checks each and lists them to hear and open; one that does not work shows why and leaves the current sound alone. **Prompt template** opens a form that writes the request for the chat and copies it.
 
 **Undo** takes back one change at a time, a whole drag as one. **Reset to original** goes back to the sound as you opened it, and Undo takes that back too. Change the name and description under **Rename or describe**. Open **Audio details** for loudness and peak.
 
