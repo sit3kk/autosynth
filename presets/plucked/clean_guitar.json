@@ -1,0 +1,245 @@
+{
+  "about": "a deep, clean electric guitar through a small amplifier: soft pick, ringing strings and a slow chorus",
+  "instrument": {
+    "format": 1,
+    "name": "Clean guitar",
+    "voice": {"mode": "poly", "polyphony": 6},
+    "voice_nodes": [
+      {"id": "down", "type": "pluck", "params": {"release_s": 10}},
+      {"id": "across", "type": "pluck", "params": {"release_s": 10, "fine_cents": -6}},
+      {
+        "id": "open",
+        "type": "adsr",
+        "params": {"decay_ms": 560, "sustain": 1, "release_ms": 500}
+      },
+      {
+        "id": "dull",
+        "type": "filter",
+        "inputs": {"in": ["down", {"from": "across", "gain_db": 0}]},
+        "params": {"mode": "lowpass", "resonance": 0.02, "key_track": 0.65}
+      },
+      {"id": "hiss", "type": "noise", "params": {"color": "white"}},
+      {
+        "id": "click_env",
+        "type": "adsr",
+        "params": {
+          "attack_ms": 0.3,
+          "decay_ms": 22,
+          "sustain": 0,
+          "release_ms": 20,
+          "curve": 0.8
+        }
+      },
+      {
+        "id": "click_lp",
+        "type": "filter",
+        "inputs": {"in": "hiss"},
+        "params": {"mode": "lowpass", "cutoff_hz": 6000, "resonance": 0}
+      },
+      {
+        "id": "click_hp",
+        "type": "filter",
+        "inputs": {"in": "click_lp"},
+        "params": {"mode": "highpass", "cutoff_hz": 900, "resonance": 0}
+      },
+      {
+        "id": "click",
+        "type": "amp",
+        "inputs": {"in": "click_hp", "gain": "click_env"},
+        "params": {"velocity": 0}
+      },
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 3, "sustain": 1}},
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["dull", "click"], "gain": "env"},
+        "params": {"velocity": 0}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "amp_tone",
+        "type": "eq",
+        "inputs": {"in": "voices"},
+        "params": {
+          "low_db": 4,
+          "low_hz": 250,
+          "bell_db": 3,
+          "bell_hz": 1760,
+          "bell_q": 3
+        }
+      },
+      {
+        "id": "amp_drive",
+        "type": "drive",
+        "inputs": {"in": "amp_tone"},
+        "params": {"shape": "tube", "drive_db": 3, "mix": 0.3}
+      },
+      {
+        "id": "speaker",
+        "type": "filter",
+        "inputs": {"in": "amp_drive"},
+        "params": {"mode": "lowpass", "slope": "24", "resonance": 0}
+      },
+      {
+        "id": "chorus",
+        "type": "chorus",
+        "inputs": {"in": "speaker"},
+        "params": {"rate_hz": 0.77, "delay_ms": 10.8}
+      },
+      {
+        "id": "room",
+        "type": "room",
+        "inputs": {"in": "chorus"},
+        "params": {
+          "width_m": 4,
+          "depth_m": 5,
+          "height_m": 2.7,
+          "absorb_low": 0.4,
+          "absorb_mid": 0.4,
+          "absorb_high": 0.6,
+          "spacing_m": 0.35,
+          "mix": 0.14
+        }
+      },
+      {
+        "id": "balance",
+        "type": "eq",
+        "inputs": {"in": "room"},
+        "params": {
+          "low_db": 4.4,
+          "low_hz": 300,
+          "bell_db": -6,
+          "bell_hz": 900,
+          "bell_q": 0.8,
+          "high_db": 1,
+          "high_hz": 3500,
+          "lowcut_hz": 65
+        }
+      },
+      {
+        "id": "warmth",
+        "type": "eq",
+        "inputs": {"in": "balance"},
+        "params": {"bell_db": 9, "bell_hz": 145, "bell_q": 1.6}
+      },
+      {
+        "id": "hollow",
+        "type": "eq",
+        "inputs": {"in": "warmth"},
+        "params": {"bell_hz": 1180, "bell_db": -5, "bell_q": 2.2}
+      },
+      {"id": "ring_level", "type": "amp", "inputs": {"in": "hollow"}, "params": {}},
+      {
+        "id": "trim",
+        "type": "amp",
+        "inputs": {"in": "ring_level"},
+        "params": {"pan": -0.03}
+      },
+      {
+        "id": "limit",
+        "type": "limiter",
+        "inputs": {"in": "trim"},
+        "params": {"ceiling_db": -3.5}
+      }
+    ],
+    "out": "limit",
+    "modulation": [
+      {"from": "note.key", "to": "down.decay_s", "amount": -0.3},
+      {"from": "note.velocity", "to": "down.hardness", "amount": 0.12},
+      {"from": "note.key", "to": "down.brightness", "amount": 0.1},
+      {"from": "note.key", "to": "across.decay_s", "amount": -0.3},
+      {"from": "note.velocity", "to": "across.hardness", "amount": 0.12},
+      {"from": "note.key", "to": "across.brightness", "amount": 0.1},
+      {"from": "note.velocity", "to": "dull.cutoff_hz", "amount": 1.3},
+      {"from": "open", "to": "dull.cutoff_hz", "amount": 1.5},
+      {"from": "note.velocity", "to": "click.level_db", "amount": 10},
+      {"from": "note.random", "to": "click.level_db", "amount": 3},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": -2},
+      {"from": "note.key", "to": "vca.level_db", "amount": 0.26}
+    ],
+    "macros": [
+      {
+        "name": "Pick",
+        "help": "a soft fingertip to a hard plectrum with its click",
+        "default": 0.4,
+        "maps": [
+          {"to": "down.hardness", "min": 0, "max": 1, "curve": 2.5},
+          {"to": "across.hardness", "min": 0, "max": 1, "curve": 2.5},
+          {"to": "click.level_db", "min": -70, "max": -26, "curve": 0.98},
+          {"to": "open.attack_ms", "min": 120, "max": 1, "curve": 1.13},
+          {"to": "down.pick", "min": 0.4, "max": 0.05, "curve": 0.24},
+          {"to": "across.pick", "min": 0.48, "max": 0.07, "curve": 0.42},
+          {"to": "vca.level_db", "min": -19.7, "max": -9.7, "curve": 1.31},
+          {"to": "trim.level_db", "min": 6.6, "max": 8.2, "curve": 5}
+        ]
+      },
+      {
+        "name": "Tone",
+        "help": "the tone knob, from muffled to glassy",
+        "default": 0.45,
+        "maps": [
+          {"to": "dull.cutoff_hz", "min": 150, "max": 5000, "curve": 1.03},
+          {"to": "speaker.cutoff_hz", "min": 1200, "max": 8000, "curve": 0.89}
+        ]
+      },
+      {
+        "name": "Ring",
+        "help": "how long the strings sing on, from a short plunk to a long ring that hangs after the note",
+        "default": 0.7,
+        "maps": [
+          {"to": "down.decay_s", "min": 0.6, "max": 20, "curve": 0.44},
+          {"to": "across.decay_s", "min": 0.6, "max": 20, "curve": 0.46},
+          {"to": "down.brightness", "min": 0.45, "max": 1, "curve": 0.38},
+          {"to": "across.brightness", "min": 0.45, "max": 1, "curve": 0.38},
+          {"to": "env.release_ms", "min": 40, "max": 3000, "curve": 2.4},
+          {"to": "ring_level.level_db", "min": 7, "max": -0.65, "curve": 0.25}
+        ]
+      },
+      {
+        "name": "Shimmer",
+        "help": "the chorus, from one plain guitar to a wide wavering one",
+        "default": 0.5,
+        "maps": [
+          {"to": "chorus.mix", "min": 0, "max": 0.75, "curve": 1.06},
+          {"to": "chorus.depth_ms", "min": 0.3, "max": 4, "curve": 1.62}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "beats": 16,
+    "bpm": 84,
+    "loop": false,
+    "notes": [
+      {"bar": 0, "beat": 0.008, "length_beats": 3.9, "note": "E2", "velocity": 0.82, "string": 6},
+      {"bar": 0, "beat": 0.49, "length_beats": 3.3, "note": "B2", "velocity": 0.6, "string": 5},
+      {"bar": 0, "beat": 1.013, "length_beats": 2.9, "note": "G3", "velocity": 0.66, "string": 3},
+      {"bar": 0, "beat": 1.494, "length_beats": 2.4, "note": "D4", "velocity": 0.58, "string": 2},
+      {"bar": 0, "beat": 2.017, "length_beats": 1.9, "note": "F#4", "velocity": 0.78, "string": 1},
+      {"bar": 0, "beat": 2.757, "length_beats": 1.1, "note": "D4", "velocity": 0.52, "string": 2},
+      {"bar": 0, "beat": 3.27, "length_beats": 0.7, "note": "G3", "velocity": 0.46, "string": 3},
+      {"bar": 0, "beat": 3.996, "length_beats": 3.8, "note": "C3", "velocity": 0.8, "string": 5},
+      {"bar": 1, "beat": 0.515, "length_beats": 1.4, "note": "G3", "velocity": 0.55, "string": 3},
+      {"bar": 1, "beat": 1.003, "length_beats": 1.4, "note": "B3", "velocity": 0.68, "string": 2},
+      {"bar": 1, "beat": 1.028, "length_beats": 1.4, "note": "E4", "velocity": 0.74, "string": 1},
+      {"bar": 1, "beat": 2.242, "length_beats": 0.6, "note": "A3", "velocity": 0.6, "string": 3},
+      {"bar": 1, "beat": 2.267, "length_beats": 0.6, "note": "D4", "velocity": 0.66, "string": 2},
+      {"bar": 1, "beat": 3.014, "length_beats": 0.9, "note": "G3", "velocity": 0.62, "string": 3},
+      {"bar": 1, "beat": 3.038, "length_beats": 0.9, "note": "B3", "velocity": 0.68, "string": 2},
+      {"bar": 2, "beat": 0.006, "length_beats": 3.8, "note": "A2", "velocity": 0.84, "string": 5},
+      {"bar": 2, "beat": 0.489, "length_beats": 3.2, "note": "E3", "velocity": 0.57, "string": 4},
+      {"bar": 2, "beat": 1.01, "length_beats": 2.8, "note": "G3", "velocity": 0.64, "string": 3},
+      {"bar": 2, "beat": 1.518, "length_beats": 2.3, "note": "B3", "velocity": 0.56, "string": 2},
+      {"bar": 2, "beat": 1.993, "length_beats": 1.8, "note": "E4", "velocity": 0.76, "string": 1},
+      {"bar": 2, "beat": 3.011, "length_beats": 0.4, "note": "D4", "velocity": 0.5, "string": 2},
+      {"bar": 2, "beat": 3.496, "length_beats": 0.45, "note": "B3", "velocity": 0.56, "string": 2},
+      {"bar": 3, "beat": 0, "length_beats": 3.7, "note": "G2", "velocity": 0.86, "string": 6},
+      {"bar": 3, "beat": 0.043, "length_beats": 3.7, "note": "D3", "velocity": 0.74, "string": 4},
+      {"bar": 3, "beat": 0.077, "length_beats": 3.7, "note": "G3", "velocity": 0.66, "string": 3},
+      {"bar": 3, "beat": 0.104, "length_beats": 3.7, "note": "B3", "velocity": 0.72, "string": 2},
+      {"bar": 3, "beat": 0.126, "length_beats": 3.7, "note": "E4", "velocity": 0.8, "string": 1}
+    ]
+  }
+}
