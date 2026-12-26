@@ -22,7 +22,6 @@
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5.5h3.500v13H7zM14 5.500h3.500v13H14z" fill="currentColor"/></symbol>
   <symbol id="i-previous" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
-  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.5l3 3-3 3M20 6.5H8a4 4 0 0 0-4 4v1M7 20.500l-3-3 3-3M4 17.500h12a4 4 0 0 0 4-4v-1"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/></symbol>
@@ -39,7 +38,15 @@
 <main id="synth" aria-label="Synth" tabindex="-1">
   <div id="save-bar">
     <h2 id="name"></h2>
-    <span id="edited" hidden>Edited</span>
+    <span id="edited" hidden>Modified</span>
+    <div class="listen">
+      <button id="play" class="play" type="button" aria-label="Play" disabled><svg><use href="#i-play"/></svg></button>
+      <label class="loop"><input id="loop" type="checkbox"><span>Loop playback</span></label>
+      <div class="progress">
+        <span id="status" role="status">Loading</span> <span id="clock" aria-hidden="true"></span>
+        <span id="last" hidden>Play last render</span>
+      </div>
+    </div>
     <button id="export" class="solid" type="button" disabled><svg><use href="#i-save"/></svg>Save preset</button>
   </div>
 
@@ -47,7 +54,7 @@
     <div class="row">
       <h2>Presets</h2>
       <button id="new" type="button" disabled>+ New synth</button>
-      <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open JSON</button>
+      <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open file</button>
       <button id="ask" type="button" aria-haspopup="dialog" disabled>Ask an agent</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
@@ -89,7 +96,7 @@
       <p id="about" class="about"></p>
       <div class="row" id="downloads">
         <button id="link" type="button" disabled><svg><use href="#i-link"/></svg>Copy link</button>
-        <button id="wav" type="button" disabled><svg><use href="#i-save"/></svg>WAV</button>
+        <button id="wav" type="button" disabled><svg><use href="#i-save"/></svg>Download WAV</button>
         <p id="copied" role="status"></p>
       </div>
     </div>
@@ -99,19 +106,20 @@
     <div class="bar">
       <div class="transport">
         <button id="previous" class="icon" type="button" aria-label="Previous preset" disabled><svg><use href="#i-previous"/></svg></button>
-        <button id="play" class="play" type="button" aria-label="Play" disabled><svg><use href="#i-play"/></svg></button>
         <button id="next" class="icon" type="button" aria-label="Next preset" disabled><svg><use href="#i-next"/></svg></button>
       </div>
-      <label class="loop"><input id="loop" type="checkbox"><svg><use href="#i-loop"/></svg><span>Loop</span></label>
-      <dl id="facts" class="facts">
-        <div><dt>Length</dt><dd id="length">–</dd></div>
-        <div><dt>Loudness</dt><dd id="loudness">–</dd></div>
-        <div><dt>Peak</dt><dd id="peak">–</dd></div>
-      </dl>
+      <div id="facts">
+        <dl class="facts"><div><dt>Length</dt><dd id="length">–</dd></div></dl>
+        <details>
+          <summary>Audio details</summary>
+          <dl class="facts">
+            <div><dt>Loudness</dt><dd id="loudness">–</dd></div>
+            <div><dt>Peak</dt><dd id="peak">–</dd></div>
+          </dl>
+        </details>
+      </div>
     </div>
-    <div class="says">
-      <p><span id="status" role="status">Loading the engine</span> <span id="clock" aria-hidden="true"></span></p>
-    </div>
+    <p id="link-error" role="alert"></p>
   </section>
 
   <div id="refusal" role="alert"></div>
@@ -120,12 +128,13 @@
   <section id="sound" aria-labelledby="macros-title">
     <div class="head">
       <h2 id="macros-title">Change the sound</h2>
-      <button id="reset" type="button" disabled>Start over</button>
+      <button id="reset" type="button" disabled>Revert to original</button>
     </div>
     <div id="macros" class="sliders"></div>
     <p id="no-macros" class="hint" hidden>No main knobs (macros). Try <button id="show-modules" type="button">Modules</button>.</p>
     <details>
-      <summary>Tempo, pitch and effects</summary>
+      <summary>Tempo, transpose and extra effects</summary>
+      <p class="hint">Extra effects come after the instrument.</p>
       <div id="shape" class="sliders"></div>
     </details>
   </section>
@@ -133,6 +142,7 @@
   <div id="builder" inert>
     <details id="identity">
       <summary>Preset name and description</summary>
+      <p class="hint" id="intro" hidden>Try a waveform or Brightness. To add or connect modules or change notes, use <button type="button" id="edit-notes">Edit as JSON</button>.</p>
       <div class="identity">
         <label>Preset name<input id="instrument-name" maxlength="64" placeholder="Untitled"></label>
         <label>Description<input id="description" placeholder="Describe this sound"></label>
@@ -155,12 +165,12 @@
 
   <details id="json">
     <summary>Edit as JSON</summary>
-    <p id="patch-help">The sliders update this text. After typing here, press Render to check your changes and hear them. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
+    <p id="patch-help">The sliders update this text. After typing, press Apply JSON, then Play. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
     <textarea id="patch" aria-label="Patch" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     <div class="row">
-      <button id="render" class="solid" type="button" disabled>Render</button>
+      <button id="render" class="solid" type="button" disabled>Apply JSON</button>
       <span class="hint">Ctrl or ⌘ + Enter</span>
-      <button id="save" type="button" disabled><svg><use href="#i-save"/></svg>JSON</button>
+      <button id="save" type="button" disabled><svg><use href="#i-save"/></svg>Download patch JSON</button>
     </div>
   </details>
 </main>

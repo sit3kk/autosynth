@@ -7,7 +7,7 @@ import { open, pack } from "./link.js";
 import { Player } from "./player.js";
 import { bars, peaks } from "./wave.js";
 import { seek } from "./seek.js";
-import { adopt, shapes } from "./shape.js";
+import { adopt, customize, shapes } from "./shape.js";
 import { examples } from "./track.js";
 
 const tracks = [
@@ -22,7 +22,7 @@ let chosen;
 const CUSTOM = "custom";
 let showBuilder;
 let pauseExamples;
-let sound; // {buffer, wav, seconds, name}
+let sound; // {buffer, wav, seconds}
 let newPreset = false;
 let wanted = false; // It is to play once there is a sound.
 let held = 0; // Where it was paused, in seconds.
@@ -35,10 +35,10 @@ const current = () => ({
   name: $("instrument-name").value,
   about: $("description").value,
 });
-const { recover, checkpoint, changed, leave, beforeUnload } = edits(current);
+const { recover, checkpoint, changed, leave, beforeUnload } = edits(current, () => original);
 addEventListener("beforeunload", beforeUnload);
 
-let original = current(); // Saving a variation does not change what Start over restores.
+let original = current(); // Saving a variation does not change what Revert restores.
 function identify() {
   const fields = current();
   $("name").textContent = fields.name || "Untitled";
@@ -67,22 +67,23 @@ function read() {
 }
 
 /** Changes the text by way of the patch. */
-function edit(change) {
+function edit(change, rename = false) {
   const patch = read();
   if (!patch) return;
   try {
-    if (typed) adopt(patch);
     change(patch);
   } catch {
     return ($("status").textContent = "The patch has nothing there that a slider can change.");
   }
-  typed = false;
   const { scrollTop, scrollLeft } = $("patch");
   $("patch").value = pretty(patch);
   identify();
   changed();
   $("file-error").textContent = "";
-  $("export").disabled = true;
+  if (!rename) {
+    unvalidated();
+    showSliders(patch);
+  }
   Object.assign($("patch"), { scrollTop, scrollLeft });
   $("copied").textContent = "";
 }
@@ -90,18 +91,26 @@ function edit(change) {
 const list = (x) => (Array.isArray(x) ? x : []);
 const number = (x) => (typeof x === "number" ? x : 0);
 const lane = (name) => (l) => l?.target === `macro.${name}`;
-let typed = false; // The text was changed by hand.
 let shown; // The macros that have sliders.
 
 /** A macro as a slider. Moving one that the phrase moves takes it over. */
-const macro = ({ name, help }) => ({
+const macro = ({ name, help, maps }) => ({
   name,
   help: typeof help === "string" ? help : "",
   min: 0,
   max: 1,
-  step: 0.01,
-  text: (x) => x.toFixed(2),
-  moves: (p) => list(p.performance?.automation).some(lane(name)),
+  step: "any",
+  digits: 3,
+  text: String,
+  hint(p) {
+    const lanes = list(p.performance?.automation);
+    const targets = list(maps).map((m) => m?.to).filter((to) => typeof to === "string");
+    const active = targets.filter((to) => !lanes.some((l) => l?.target === to));
+    if (!active.length) return { disabled: true, note: "Overridden by automation." };
+    const takeover = lanes.some(lane(name)) ? "Automated · moving overrides this." : "";
+    const which = active.length < targets.length ? "Only " : targets.length > 1 ? "Changes " : "";
+    return { note: [takeover, which && which + active.join(", ")].filter(Boolean).join(" ") };
+  },
   get: (p) => number(p.performance?.macros?.[name] ?? list(p.instrument.macros).find((m) => m.name === name).default),
   set: ({ performance }, x) => {
     performance.macros = { ...performance.macros, [name]: x };
@@ -112,7 +121,7 @@ const macro = ({ name, help }) => ({
 /** Sets the sliders to what the patch says. */
 function showSliders(patch) {
   const named = list(patch?.instrument?.macros).filter((m) => typeof m?.name === "string").slice(0, MOST_MACROS);
-  const key = JSON.stringify(named.map(({ name, help }) => [name, help]));
+  const key = JSON.stringify(named);
   if (key !== shown) {
     shown = key;
     $("macros").replaceChildren(...named.map((m) => slider(macro(m))));
@@ -121,17 +130,10 @@ function showSliders(patch) {
   for (const row of document.querySelectorAll(".slider")) row.show(patch);
 }
 
-/** The sliders, after the text was changed. */
-function follows(patch) {
-  if (typed) adopt(patch);
-  typed = false;
-  showSliders(patch);
-}
-
 let next = 0;
 
 function slider(of) {
-  const { name, help, step, text, get, set, moves = () => false } = of;
+  const { name, help, step, text, get, set, hint, reset } = of;
   const row = Object.assign(document.createElement("div"), { className: "slider" });
   const id = `slider-${next++}`;
   const label = Object.assign(document.createElement("label"), { htmlFor: id, textContent: name });
@@ -150,21 +152,42 @@ function slider(of) {
     input.style.setProperty("--from", Math.min(at, zero));
     input.style.setProperty("--to", Math.max(at, zero));
   };
+  const simple = reset && Object.assign(document.createElement("button"), {
+    type: "button", textContent: "Reset " + name, hidden: true, onclick: () => change(reset),
+  });
   row.show = (patch) => {
+    if (simple) simple.hidden = true;
+    if (!patch?.instrument || !patch.performance) {
+      input.disabled = true;
+      return;
+    }
     try {
+      const clash = reset && list(patch.instrument.macros).some((m) => m?.name === name);
+      label.textContent = clash ? "Extra " + name.toLowerCase() : name;
+      const { note, disabled } = hint?.(patch) ?? {};
+      about.textContent = [help, note].filter(Boolean).join(" · ");
       Object.assign(input, { min: of.min, max: of.max });
-      input.value = get(patch);
-      say(moves(patch) ? "Moving" : text(Number(input.value)));
-      input.disabled = false;
+      const x = get(patch);
+      if (x === null) {
+        input.disabled = true;
+        say("Custom");
+        simple.hidden = false;
+        return;
+      }
+      input.value = x;
+      say(text(x));
+      input.disabled = Boolean(disabled);
     } catch {
       input.disabled = true; // The text holds no such patch.
     }
   };
   input.oninput = () => {
-    say(text(Number(input.value)));
+    if (input.disabled) return;
+    // Keep imported fractions exact and round only deliberate movements.
+    const x = Number(Number(input.value).toFixed(of.digits ?? 2));
     edit((patch) => {
       patch.performance ??= {};
-      set(patch, Number(input.value));
+      set(patch, x);
     });
   };
   // The keys let go of a slider at every step.
@@ -173,16 +196,27 @@ function slider(of) {
     soon = setTimeout(update, 200);
   };
   row.append(label, value, input, about);
+  if (simple) row.append(simple);
   return row;
 }
 
 let clock;
 let soon; // A render that waits for the sliders to rest.
 
+function validated(ready) {
+  $("export").disabled = $("wav").disabled = $("link").disabled = !ready;
+  showPlaying();
+}
+
+function unvalidated() {
+  validated(false);
+  $("status").textContent = "Unapplied";
+}
+
 function busy(on) {
   clearInterval(clock);
   $("clock").textContent = "";
-  $("wav").disabled = on || !sound;
+  $("wav").disabled = on || !sound || $("export").disabled;
   $("play").disabled = !on && !sound;
   if (!on) return;
   const start = performance.now();
@@ -196,29 +230,25 @@ function busy(on) {
 async function update(wrong, rendered) {
   clearTimeout(soon);
   const patch = read();
-  if (patch !== undefined) follows(patch);
-  const name = chosen === CUSTOM ? filename() : chosen;
-  const start = performance.now();
+  validated(false);
   busy(true);
   $("refusal").replaceChildren();
-  if (wrong) $("status").textContent = wrong;
+  $("link-error").textContent = wrong ?? "";
+  const text = $("patch").value;
   try {
-    const text = $("patch").value;
     const x = rendered ?? (await render(text));
+    if ($("patch").value !== text) return busy(false);
     if (x.issues) return refused("Check these settings", x.issues);
-    if ($("patch").value === text) {
-      showBuilder(patch);
-      $("builder").inert = false;
-      $("export").disabled = false;
-    }
-    const took = (performance.now() - start) / 1000;
-    sound = { buffer: Player.buffer(x), wav: x.wav, seconds: x.seconds, name };
+    showBuilder(patch);
+    $("builder").inert = false;
+    sound = { buffer: Player.buffer(x), wav: x.wav, seconds: x.seconds };
+    validated(true);
     busy(false);
     const fact = (id, v, unit, none) => ($(id).textContent = v === null ? none : `${v.toFixed(1)} ${unit}`);
     fact("length", x.seconds, "s");
     fact("loudness", x.loudness_lufs, "LUFS", "–");
     fact("peak", x.peak_dbfs, "dBFS", "silent");
-    $("status").textContent = wrong ?? (rendered ? "Ready to play" : `Rendered in ${took.toFixed(1)} s`);
+    $("status").textContent = "Ready";
     $("notices").replaceChildren(
       ...x.notices.map((n) => Object.assign(document.createElement("li"), { textContent: n })),
     );
@@ -228,6 +258,7 @@ async function update(wrong, rendered) {
     draw();
   } catch (e) {
     if (e instanceof Replaced) return;
+    if ($("patch").value !== text) return busy(false);
     refused(e.message);
   }
 }
@@ -236,7 +267,7 @@ function refused(title, issues) {
   if (!sound) for (const id of ["length", "loudness", "peak"]) $(id).textContent = "–";
   wanted = false;
   busy(false);
-  $("status").textContent = sound ? "You can still play the last version." : "There is no sound yet.";
+  $("status").textContent = "Error";
   $("notices").replaceChildren();
   showIssues($("refusal"), title, issues);
   showPlaying();
@@ -265,7 +296,9 @@ function play(at = held) {
 
 function showPlaying() {
   const on = player.playing || wanted;
-  $("play").setAttribute("aria-label", on ? "Pause" : "Play");
+  const last = sound && $("export").disabled;
+  $("last").hidden = !last;
+  $("play").setAttribute("aria-label", (on ? "Pause" : "Play") + (last ? " last successful render" : ""));
   $("play").querySelector("use").setAttribute("href", on ? "#i-pause" : "#i-play");
   showHead();
   mark();
@@ -274,6 +307,7 @@ function showPlaying() {
 function showHead() {
   const at = drag ?? here();
   $("head").hidden = !sound || !(player.playing || at);
+  if (sound) tellPosition(at);
   if (sound) $("head").style.left = `${100 * Math.min(1, (still.matches && drag === undefined ? Math.floor(at) : at) / sound.seconds)}%`;
 }
 
@@ -319,7 +353,8 @@ function choose(wrong, rendered, draft) {
   $("copied").textContent = "";
   const source = all.find((p) => p.id === chosen);
   const { patch } = source;
-  original = { name: instrumentName(patch), about: source.about, text: pretty(patch) };
+  original = source.original ?? { name: instrumentName(patch), about: source.about, text: pretty(patch) };
+  $("intro").hidden = true;
   const fields = draft ?? original;
   $("description").value = fields.about;
   $("instrument-name").value = fields.name;
@@ -328,12 +363,14 @@ function choose(wrong, rendered, draft) {
   identify();
   $("file-error").textContent = "";
   // Built-in presets and checked files are ready before the sound renders.
-  const check = Boolean(draft) || chosen === SHARED;
+  const check = Boolean(source.original) || chosen === SHARED;
   showBuilder(check ? null : patch, true);
   $("builder").inert = check;
   $("export").disabled = true;
   if (!draft) checkpoint();
-  typed = true;
+  const loadedPatch = read();
+  adopt(loadedPatch, true);
+  showSliders(loadedPatch);
   newPreset = true;
   // What is there belongs to the preset before.
   wanted ||= player.playing;
@@ -343,7 +380,7 @@ function choose(wrong, rendered, draft) {
   browse();
   draw();
   showPlaying();
-  for (const id of ["previous", "next", "render", "save", "link", "reset", "new", "import"]) $(id).disabled = false;
+  for (const id of ["previous", "next", "render", "save", "reset", "new", "import"]) $(id).disabled = false;
   return update(wrong, rendered);
 }
 
@@ -438,7 +475,10 @@ function step(by) {
 }
 
 function titled(id) {
-  if (id === CUSTOM) return all.find((p) => p.id === id).patch.instrument.name || "Untitled";
+  if (id === CUSTOM) {
+    const source = all.find((p) => p.id === id);
+    return (source.original?.name ?? instrumentName(source.patch)) || "Untitled";
+  }
   return id === SHARED ? "From the link" : capital(id.replaceAll("_", " "));
 }
 
@@ -499,7 +539,8 @@ function hear(id) {
   anew();
 }
 
-function change(set) {
+function change(set, nodeId) {
+  if (nodeId) customize(nodeId);
   edit(set);
   clearTimeout(soon);
   soon = setTimeout(update, 160);
@@ -510,7 +551,7 @@ function instrumentName(patch) {
 }
 
 function filename() {
-  const name = instrumentName(read());
+  const name = $("instrument-name").value;
   return name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_") || "untitled";
 }
 
@@ -542,15 +583,17 @@ async function start(file, panel) {
     const result = await render(formatted);
     busy(false);
     if (!unchanged()) {
-      $("status").textContent = "The file was not opened because the patch changed.";
+      $("file-error").textContent = "The file was not opened because the patch changed.";
+      $("status").textContent = $("export").disabled ? "Unapplied" : "Ready";
       return;
     }
     if (result.issues) {
-      $("status").textContent = "The current patch is unchanged.";
+      $("status").textContent = "Error";
       showIssues($("file-error"), "Could not open this file", result.issues);
       return;
     }
     await local(source, result);
+    $("intro").hidden = Boolean(file);
     if (panel || $("synth").hidden) return;
     $("identity").open = true;
     $("instrument-name").focus();
@@ -558,12 +601,16 @@ async function start(file, panel) {
   } catch (e) {
     if (e instanceof Replaced) return;
     busy(false);
-    $("status").textContent = "The current patch is unchanged.";
+    $("status").textContent = "Error";
     $("file-error").textContent = e.message;
   }
 }
 
 $("new").onclick = () => start();
+$("edit-notes").onclick = () => {
+  $("json").open = true;
+  $("patch").focus();
+};
 $("show-modules").onclick = () => {
   $("studio").open = true;
   $("nodes").querySelector("[aria-pressed=true]")?.focus();
@@ -576,9 +623,7 @@ $("file").onchange = () => {
 };
 $("instrument-name").oninput = () => {
   const name = $("instrument-name").value;
-  const disabled = $("export").disabled;
-  edit((p) => (p.instrument.name = name));
-  $("export").disabled = disabled;
+  edit((p) => (p.instrument.name = name), true);
 };
 $("instrument-name").onchange = () => {
   const input = $("instrument-name");
@@ -608,7 +653,7 @@ $("export").onclick = () => {
 player.onend = showPlaying;
 player.onbreak = () => player.playing && pause();
 addEventListener("sounds", (e) => e.detail !== "preset" && pause());
-seek($("seek"), {
+const tellPosition = seek($("seek"), {
   length: () => sound?.seconds ?? 0,
   at: here,
   go: (at) => sound && play(Math.min(at, sound.seconds - 0.05)),
@@ -620,11 +665,20 @@ seek($("seek"), {
 $("previous").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 function moveFocus(e) {
-  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-  if (!by) return;
+  if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
   e.preventDefault();
-  const row = [...e.target.parentElement.children];
-  row[(row.indexOf(e.target) + by + row.length) % row.length].focus();
+  const buttons = [...e.target.parentElement.children];
+  const { offsetTop, offsetLeft, offsetWidth } = e.target;
+  const rows = [...new Set(buttons.map((b) => b.offsetTop))];
+  const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+  const next = (list, x) => list[(list.indexOf(x) + step + list.length) % list.length];
+  const row = (top) => buttons.filter((b) => b.offsetTop === top);
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    next(row(offsetTop), e.target).focus();
+  } else {
+    const distance = (b) => Math.abs(b.offsetLeft + b.offsetWidth / 2 - offsetLeft - offsetWidth / 2);
+    row(next(rows, offsetTop)).sort((a, b) => distance(a) - distance(b))[0].focus();
+  }
 }
 $("groups").onkeydown = $("presets").onkeydown = moveFocus;
 $("reset").onclick = () => {
@@ -633,15 +687,16 @@ $("reset").onclick = () => {
 $("patch").oninput = () => {
   changed();
   $("copied").textContent = "";
-  typed = true;
   $("builder").inert = true;
-  $("export").disabled = true;
+  unvalidated();
   clearTimeout(soon);
   const patch = read();
   if (patch !== undefined) {
     $("instrument-name").value = instrumentName(patch);
-    follows(patch);
+    adopt(patch);
   }
+  if (patch) showSliders(patch);
+  else for (const row of document.querySelectorAll(".slider")) row.show();
   identify();
 };
 $("render").onclick = () => update();
@@ -663,11 +718,10 @@ $("play").onclick = () => {
   }
 };
 $("loop").onchange = () => (player.loop = $("loop").checked);
-$("wav").onclick = () => save(`${sound.name}.wav`, sound.wav, "audio/wav");
+$("wav").onclick = () => save(`${filename()}.wav`, sound.wav, "audio/wav");
 $("link").onclick = copyLink;
 $("save").onclick = () => {
-  save(`${chosen}.json`, $("patch").value, "application/json");
-  checkpoint();
+  save(`${filename()}.patch.json`, $("patch").value, "application/json");
 };
 new ResizeObserver(() => {
   draw();
@@ -696,7 +750,7 @@ function navigate(layer) {
     const draft = recover();
     if (draft) {
       $("json").open = true;
-      return local(starter(), undefined, draft);
+      return local({ original: draft.original }, undefined, draft);
     }
   }
   if (layer) return shared(layer, location.hash);
@@ -720,6 +774,7 @@ try {
   reserve();
   await navigate();
 } catch (e) {
-  $("status").textContent = $("examples-error").textContent = "The engine did not load.";
+  $("status").textContent = "Error";
+  $("examples-error").textContent = "The engine did not load.";
   showIssues($("refusal"), e.message);
 }

@@ -39,13 +39,12 @@ function waveform(id, value, set) {
 }
 
 function numeric(spec, value, set) {
-  const { min, max, whole, unit = "", id } = spec;
+  const { min, max, whole, unit = "" } = spec;
   const log = spec.modulate_in === "octaves";
   const box = element("div", "", { className: "numeric" });
   const input = element("input", "", { type: "number", min, max, step: whole ? 1 : "any", value, required: true });
   const steps = whole && !log ? max - min : 1000;
   const slide = element("input", "", { type: "range", min: 0, max: steps });
-  for (const control of [slide, input]) control.setAttribute("aria-label", title(id));
   const show = (x) => {
     slide.value = steps * (log ? Math.log(x / min) / Math.log(max / min) : (x - min) / (max - min));
     slide.setAttribute("aria-valuetext", `${x} ${unit}`);
@@ -73,7 +72,6 @@ function numeric(spec, value, set) {
 function field(spec, value, set) {
   if (spec.options || typeof value === "boolean") {
     const select = element("select", "");
-    select.setAttribute("aria-label", title(spec.id));
     const choices = spec.options ?? [false, true];
     for (const x of choices) select.add(new Option(x === true ? "On" : x === false ? "Off" : title(x), x));
     select.value = value;
@@ -139,6 +137,7 @@ export function builder(modules, change, macro) {
   let selected;
   let previous;
   let patch;
+  let typing;
 
   function inspect() {
     const node = nodes(patch).find((n) => n.id === selected);
@@ -161,6 +160,9 @@ export function builder(modules, change, macro) {
         continue;
       }
       const row = element("div", "", { className: "setting" });
+      const heading = knob ? `${title(id)} · ${knob.name}` : title(id);
+      const port = module.inputs.find((input) => id === input.id + "_depth");
+      const missing = port && ![node.inputs?.[port.id]].flat().filter(Boolean).length;
       const routes = patch.instrument.modulation?.filter((r) => r.to === path);
       const key = `${node.type}.${path}`;
       const explicit = Object.hasOwn(node.params ?? {}, id) && !editedExtras.has(key);
@@ -170,18 +172,18 @@ export function builder(modules, change, macro) {
         (n.params ??= {})[id] = x;
         // Writing a default into the patch must not move its control on the next render.
         if (!first) editedExtras.add(key);
-      });
+      }, node.id);
       if (id === "bank" && node.params?.frames?.length) {
         row.append(element("strong", title(id)), element("p", "Custom frames replace this bank. Edit them in JSON."));
       } else if (automated) {
         row.append(element("strong", title(id)), element("p", "The patch changes this setting as it plays."));
       } else if (knob) {
         const control = macro(knob);
-        const moving = control.moves(patch);
+        const { note } = control.hint(patch);
         row.append(
-          element("strong", `${title(id)} · ${knob.name}`),
-          numeric({ id: knob.name, min: 0, max: 1 }, control.get(patch), (x) => change((p) => control.set(p, x))),
-          element("p", moving ? "Move this knob to take over from the patch." : help),
+          element("strong", heading),
+          numeric({ min: 0, max: 1 }, control.get(patch), (x) => change((p) => control.set(p, x))),
+          element("p", [help, note].filter(Boolean).join(" · ")),
         );
         const map = knob.maps.find((m) => m.to === path);
         const limits = element("details", "");
@@ -191,6 +193,7 @@ export function builder(modules, change, macro) {
           const input = element("input", "", {
             type: "number", min: spec.min, max: spec.max, step: "any", required: true, value: map[end],
           });
+          input.setAttribute("aria-label", `${heading} · ${label}`);
           input.onchange = () => {
             if (!input.reportValidity()) {
               input.value = map[end];
@@ -207,13 +210,33 @@ export function builder(modules, change, macro) {
         row.append(limits);
       } else if (node.type === "osc" && id === "wave") {
         row.classList.add("waveform");
-        row.append(waveform(id, value, set));
+        row.append(waveform(id, value, set), element("p", help));
       } else {
         row.append(element("strong", title(id)), field(spec, value, set), element("p", help));
       }
       if (routes?.length) {
         const sources = routes.map((r) => r.via ? `${r.from} via ${r.via}` : r.from);
         row.append(element("p", `Modulated by ${sources.join(", ")}.`));
+      }
+      if (missing) row.append(element("p", `Connect ${port.id.toUpperCase()} in JSON.`));
+      const descriptions = [...row.querySelectorAll("p")].map((p, i) => (p.id = `help-${id}-${i}`));
+      for (const control of row.querySelectorAll("input,select,button")) {
+        if (control.type !== "button" && !control.getAttribute("aria-label")) control.setAttribute("aria-label", heading);
+        control.setAttribute("aria-describedby", descriptions.join(" "));
+        if (missing && !knob) control.disabled = true;
+        if (control.type === "number") {
+          const commit = control.onchange;
+          control.oninput = () => (typing = control);
+          control.onchange = () => {
+            typing = undefined;
+            commit();
+          };
+          control.onblur = () => {
+            if (typing !== control) return;
+            typing = undefined;
+            refresh(patch);
+          };
+        }
       }
       if (first) panel.append(row);
       else more.push(row);
@@ -227,9 +250,12 @@ export function builder(modules, change, macro) {
     }
   }
 
-  return (p, reset = false) => {
+  return refresh;
+
+  function refresh(p, reset = false) {
     patch = p;
     if (reset) {
+      typing = undefined;
       editedExtras.clear();
       previous = selected = undefined;
       $("nodes").replaceChildren();
@@ -242,6 +268,8 @@ export function builder(modules, change, macro) {
     const key = JSON.stringify([patch.instrument, patch.performance.macros, patch.performance.automation]);
     if (document.activeElement !== $("instrument-name")) $("instrument-name").value = patch.instrument.name ?? "";
     if (key === previous) return;
+    // A render for the previous setting may finish midway through typing.
+    if (typing && document.activeElement === typing) return;
     previous = key;
     const { groups, step } = chain(patch.instrument, modules);
     if (!list.some((n) => n.id === selected)) selected = groups[0][1][0].id;
@@ -267,5 +295,5 @@ export function builder(modules, change, macro) {
     inspect();
     $("parameters").querySelectorAll("details").forEach((d, i) => (d.open = Boolean(open[i])));
     $("parameters").querySelectorAll("input,select,button")[focus]?.focus({ preventScroll: true });
-  };
+  }
 }

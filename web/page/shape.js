@@ -15,25 +15,21 @@ const effects = [
       type: "filter",
       params: { mode: x < 0 ? "lowpass" : "highpass", cutoff_hz: Math.round(x < 0 ? 18000 * 100 ** x : 20 * 100 ** x) },
     }),
-    value: ({ mode, cutoff_hz: hz }) => Math.log(mode === "lowpass" ? hz / 18000 : hz / 20) / Math.log(100),
   },
   {
     name: "Drive",
     help: "clean to distorted",
     node: (x) => ({ type: "drive", params: { shape: "tube", drive_db: round(18 * x), mix: round(Math.min(1, 4 * x)) } }),
-    value: (p) => p.drive_db / 18,
   },
   {
     name: "Echo",
     help: "repeats in time with the beat",
     node: (x) => ({ type: "delay", params: { time_beats: 0.75, feedback: round(0.25 + 0.35 * x), ping_pong: true, mix: round(0.5 * x) } }),
-    value: (p) => p.mix / 0.5,
   },
   {
     name: "Hall",
     help: "make the room sound larger",
     node: (x) => ({ type: "reverb", params: { decay_s: round(1 + 5 * x), mix: round(0.6 * x) } }),
-    value: (p) => p.mix / 0.6,
   },
 ];
 const round = (x) => Math.round(1000 * x) / 1000;
@@ -73,6 +69,43 @@ function redirect(instrument, from, to) {
   instrument.out = swap(instrument.out);
 }
 
+const customized = new Set();
+
+export function customize(nodeId) {
+  if (effects.some((effect) => id(effect) === nodeId)) customized.add(nodeId);
+}
+
+// Match the complete settings, independent of JSON key order. Inverting
+// the rounded filter cutoff would lose information near 20 Hz.
+function slider(effect) {
+  const key = ({ type, params }) => JSON.stringify([type, Object.entries(params ?? {}).sort()]);
+  const values = new Map();
+  for (let i = (effect.min ?? 0) * 100; i <= 100; i++) {
+    if (i) values.set(key(effect.node(i / 100)), i / 100);
+  }
+  const name = id(effect);
+  const get = ({ instrument }) => {
+    const node = instrument.shared_nodes?.find((n) => n.id === name);
+    if (!node) return 0;
+    return customized.has(name) ? null : values.get(key(node)) ?? null;
+  };
+  return {
+    min: 0,
+    max: 1,
+    step: 0.01,
+    text: percent,
+    ...effect,
+    get,
+    set: (patch, x) => {
+      if (get(patch) !== null) setEffect(effect, patch, x);
+    },
+    reset: (patch) => {
+      customized.delete(name);
+      setEffect(effect, patch, effect.min < 0 ? -0.5 : 0.5);
+    },
+  };
+}
+
 function setEffect(effect, patch, x) {
   const { instrument } = patch;
   const nodes = (instrument.shared_nodes ??= []);
@@ -107,12 +140,21 @@ function setEffect(effect, patch, x) {
 }
 
 let bpm; // Of the patch as it came.
-let moved; // How far the notes are from those, in semitones.
+let moved;
+let pitches;
+function notes(performance) {
+  const { key, notes } = performance ?? {};
+  if (!Array.isArray(notes)) return;
+  return JSON.stringify([key?.root, notes.map((n) => [n?.note, n?.degree, n?.octave])]);
+}
 
 /** Takes a patch as the one that the sliders start from. */
-export function adopt(patch) {
+export function adopt(patch, reset = false) {
+  if (reset) customized.clear();
   bpm = Number(patch?.performance?.bpm) || 120;
-  moved = 0;
+  const current = notes(patch?.performance);
+  if (reset || (current && current !== pitches)) moved = 0;
+  if (reset || current) pitches = current;
 }
 
 /** What every patch can be given. `get` and `set` take it. */
@@ -126,14 +168,15 @@ export const shapes = [
     get max() {
       return Math.min(300, Math.round(1.6 * bpm));
     },
-    step: 1,
-    text: (x) => `${x}`,
+    step: "any",
+    digits: 1,
+    text: String,
     get: (p) => p.performance.bpm ?? bpm,
     set: (p, x) => (p.performance.bpm = x),
   },
   {
-    name: "Pitch",
-    help: "lower or raise the notes in semitones",
+    name: "Transpose notes",
+    help: "semitones from loaded or edited notes · fixed oscillators keep their pitch",
     min: -12,
     max: 12,
     step: 1,
@@ -142,18 +185,8 @@ export const shapes = [
     set: (p, x) => {
       transpose(p.performance, x - moved);
       moved = x;
+      pitches = notes(p.performance);
     },
   },
-  ...effects.map((effect) => ({
-    min: 0,
-    max: 1,
-    step: 0.01,
-    text: percent,
-    ...effect,
-    get: ({ instrument }) => {
-      const node = instrument.shared_nodes?.find((n) => n.id === id(effect));
-      return node ? round(effect.value(node.params)) || 0 : 0;
-    },
-    set: (patch, x) => setEffect(effect, patch, x),
-  })),
+  ...effects.map(slider),
 ];

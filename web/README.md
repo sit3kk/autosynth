@@ -1,6 +1,6 @@
 # autosynth in a browser
 
-A static page: choose a preset, move its macros, shape it with tempo, pitch and four effects, edit the patch, play it, download the WAV, copy a link to it. It reads only its own files and sends nothing.
+A static page: choose a preset, move its macros, change the tempo, transpose notes and add effects, edit the patch, play it, download the WAV, copy a link to it. It reads only its own files and sends nothing.
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -12,19 +12,23 @@ python3 -m http.server -d web/dist
 
 ## Synth
 
-1. Choose a kind and a preset, start with **New synth**, or use **Open JSON** for a local file.
-2. Press **Play** and turn on **Loop** to hear each change after it renders. **Previous** and **Next** load the whole preset.
-3. Under **Change the sound**, try the instrument's main knobs (macros). One knob can change several settings. Moving it by hand takes over any automatic changes to that knob. If there are no macros, the page points to **Modules**. Open **Tempo, pitch and effects** for controls that work on any instrument.
+1. Choose a kind and a preset, start with **New synth**, or use **Open file** for a local file.
+2. Press **Play** and check **Loop playback** to hear changes as they render. Loop playback leaves the patch alone. **Previous** and **Next** load the whole preset.
+3. Under **Change the sound**, try the instrument's main knobs (macros). Shared knobs list the settings they change. Moving an **Automated** knob removes its automation. Automation on a setting itself takes priority over the knob. If there are no macros, the page points to **Modules**. Under **Tempo, transpose and extra effects**, **Transpose notes** is relative to the loaded notes or the last pitch edit in JSON. It leaves fixed oscillators alone.
 4. Look at **Modules** to follow the sound. **Voice** runs for each note, then **Shared** works on the combined sound. The numbers follow the audio inputs, starting over for the shared part. Parallel sources share a number. Envelopes, LFOs and other sources outside the sound path appear separately. The first module on the path is selected when you load an instrument.
-5. Use **Edit as JSON** for connections, notes, automation, modulation and lists such as partials. Press **Render** after a text edit.
+5. Use **Edit as JSON** for connections, notes, automation, modulation and lists such as partials. Press **Apply JSON** after a text edit, then **Play**. Until the new version is ready, Play previews the last successful render, if any. **Download WAV** and **Copy link** wait for the current version.
 
 Select a module to see its main choice (such as the waveform), settings written in the patch and those moved by a knob, modulation or automation. A setting mapped to a macro shows the knob and its range. A modulated setting names what moves it. **More settings** counts the remaining controls. Open it to edit them. A control stays in its group as you adjust it, even after a render.
 
-**Save preset** stays beside the name as you scroll. Change the name and description under **Preset name and description**. **Edited** means the instrument differs from the one you opened, even after a download. **Start over** brings the original back.
+Extra effects follow the instrument. Editing one in **Modules** marks its slider **Custom**. Use its reset button to replace those settings with the simple effect.
 
-**Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. **JSON** under the text editor gives a patch for the command line. Either download marks the current edits as saved. **Open JSON** reads either file locally and renders it before replacing the current instrument. A shared link carries the patch alone.
+**Play**, **Loop playback**, render status and **Save preset** stay beside the name as you scroll. Open **Audio details** for loudness and peak.
 
-The page asks before replacing unsaved edits. Your browser may also warn you when you leave. If local storage is available, the page keeps a draft of the name, description and patch text, including unfinished JSON. When you first open **Synth**, choose **OK** to restore the draft or **Cancel** to discard it and follow the link. Saving or discarding edits clears the draft.
+Change the name and description under **Preset name and description**. **Modified** means the instrument differs from the one you opened, even after a download. **Revert to original** brings the original back.
+
+**Save preset** downloads a file like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. Only **Save preset** marks edits as saved. **Download patch JSON** exports the editor text for the command line, even if unfinished. It omits the description. **Open file** reads either file locally and renders it before replacing the current instrument. A shared link carries the patch alone.
+
+The page asks before replacing unsaved edits. Your browser may also warn you when you leave. If local storage is available, the page keeps a draft of the name, description and patch text, including unfinished JSON, along with the original for reverting. Older drafts revert to the recovered snapshot. When you first open **Synth**, choose **OK** to restore the draft or **Cancel** to discard it and follow the link. Saving or discarding edits clears the draft.
 
 ## How it works
 

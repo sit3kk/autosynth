@@ -13,7 +13,9 @@ const answer = () => JSON.parse(Buffer.from(engine.memory.buffer, engine.text(),
 engine.list_modules();
 const modules = answer();
 engine.list_presets();
-const bass = answer().find((p) => p.id === "pulse_bass");
+const answerList = answer();
+const preset = (id) => answerList.find((p) => p.id === id);
+const bass = preset("pulse_bass");
 const format = await readFile(new URL("../dist/format.md", import.meta.url), "utf8");
 const track = ["one", "two"].map((id) => ({
   id, name: id, gain_db: 0, patch: { instrument: starter().patch.instrument, performance: { beats: 4, bpm: 120, notes: [{ bar: 0, beat: 0 }] } },
@@ -42,7 +44,8 @@ globalThis.Worker = class {
     } else {
       try {
         renders++;
-        JSON.parse(new TextDecoder().decode(input));
+        const patch = JSON.parse(new TextDecoder().decode(input));
+        if (!patch?.instrument || !patch.performance) throw new Error("Missing instrument or performance");
         answer = { left: new Float32Array(1), right: new Float32Array(1), seconds: 1, loudness_lufs: null, peak_dbfs: null, notices: [] };
       } catch {
         answer = { issues: [] };
@@ -149,7 +152,10 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
   };
   const prompts = [];
   Object.assign(globalThis, {
-    document: { getElementById: get, createElement: element, createElementNS: (_, tag) => element(tag), querySelectorAll: () => [] },
+    document: {
+      getElementById: get, createElement: element, createElementNS: (_, tag) => element(tag),
+      querySelectorAll: (selector) => selector === ".slider" ? [...get("macros").children, ...get("shape").children] : [],
+    },
     location: new URL(`https://example.org/synth/?test${hash}`), scrollX: 0, scrollY: 0,
     history: {
       get state() { return entry?.href === location.href ? entry.state : null; },
@@ -172,7 +178,10 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
   Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => store });
   await import(`../page/app.js?visit=${visit++}`);
   if (hash === "#track") assert.equal(get("track").hidden, false);
-  else assert.match(get("status").textContent, /^(Rendered|There is no sound yet)/);
+  else if (get("refusal").children.length) {
+    assert.equal(get("status").textContent, "Error");
+    assert.ok(get("play").disabled);
+  } else assert.equal(get("status").textContent, "Ready");
   const input = (id, value) => {
     get(id).value = value;
     get(id).oninput?.();
@@ -502,6 +511,12 @@ test("beforeunload follows edits, undo and both downloads, including a pending n
   input("patch", "{changed");
   get("save").onclick();
   t.mock.timers.tick(1000);
+  assert.equal(await resolveObjectURL(document.download.href).text(), "{changed");
+  assert.ok(warned());
+  assert.equal(store.values.size, 1);
+  input("patch", JSON.stringify(starter().patch));
+  await get("render").onclick();
+  get("export").onclick();
   assert.equal(warned(), false);
   assert.equal(store.values.size, 0);
   get("reset").onclick();
@@ -558,6 +573,8 @@ test("a malformed draft or unavailable storage cannot prevent editing and saving
     t.mock.timers.tick(1000);
     assert.ok(warned());
     get("save").onclick();
+    assert.ok(warned());
+    get("export").onclick();
     assert.equal(warned(), false);
   }
 });
@@ -601,6 +618,7 @@ test("saving in one tab leaves a newer draft from another tab alone", async (t) 
   t.mock.timers.tick(1000);
   assert.ok(first.warned());
   first.get("save").onclick();
+  first.get("export").onclick();
   const restored = await page({ store: first.store, accept: true });
   assert.equal(restored.get("description").value, "second");
   assert.ok(restored.warned());
@@ -993,7 +1011,7 @@ test("syntax and engine errors stay beside their file and copy back with the pat
   assert.equal(get("results").children[0].children[1].textContent, "Open");
 });
 
-test("pasted JSON observes Open JSON limits on raw UTF-8 bytes, depth and formatted size", async () => {
+test("pasted JSON observes Open file limits on raw UTF-8 bytes, depth and formatted size", async () => {
   const { get, input } = await page();
   await get("ask").onclick();
   input("answer", "音".repeat(350000));
@@ -1010,7 +1028,7 @@ test("pasted JSON observes Open JSON limits on raw UTF-8 bytes, depth and format
 test("the keyboard dialog starts folded and fits the narrow layout at 375 px", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
-  assert.match(html, /id="import".*Open JSON<\/button>\s*<button id="ask".*aria-haspopup="dialog".*>Ask an agent<\/button>/);
+  assert.match(html, /id="import".*Open file<\/button>\s*<button id="ask".*aria-haspopup="dialog".*>Ask an agent<\/button>/);
   assert.match(html, /<dialog id="agent" aria-labelledby="agent-title">/);
   assert.match(html, /<select id="starting-point" autofocus>/);
   assert.match(html, /<details id="preview">\s*<summary>Full prompt<\/summary>/);
@@ -1030,4 +1048,385 @@ test("only JSON files become results even with other fenced prose and an unfinis
   input("answer", "```text\nDesign notes\n```\n```JSON\n{\n" + fence(valid) + "\n```\n" + valid + "\n```");
   await settled();
   assert.deepEqual(get("results").children.map((row) => row.children[0].textContent), ["File 1", "New synth", "New synth"]);
+});
+
+const slider = (get, name) => [...get("macros").children, ...get("shape").children].find((row) => row.children[0].textContent === name);
+const range = (row) => row.querySelectorAll("input")[0];
+const setting = (get, name) => get("parameters").querySelectorAll("div").find((row) => row.children[0]?.textContent === name);
+function commit(field, value) {
+  field.reportValidity = () => true;
+  field.value = String(value);
+  field.valueAsNumber = value;
+  field.oninput?.();
+  field.onchange();
+}
+
+async function apply(editor, patch) {
+  editor.input("patch", JSON.stringify(patch));
+  await editor.get("render").onclick();
+}
+
+function examplePatch(id) {
+  const { instrument, example } = preset(id).file;
+  return structuredClone({ instrument, performance: example });
+}
+
+test("patch download protects an unsaved description on Next and reload", async () => {
+  const { get, input, store, warned, prompts } = await page();
+  await get("new").onclick();
+  input("description", "mine");
+  get("save").click();
+  get("next").click();
+  assert.equal(prompts.length, 1);
+  assert.ok(warned());
+  const restored = await page({ store, accept: true });
+  assert.equal(restored.get("description").value, "mine");
+});
+
+test("editing Echo feedback in Modules protects it until explicit reset", async (t) => {
+  const { get } = await page();
+  const echo = slider(get, "Echo");
+  commit(range(echo), 0.5);
+  t.mock.timers.tick(200);
+  await settled();
+  get("nodes").children.find((b) => b.value === "page_echo").click();
+  commit(setting(get, "Feedback").querySelectorAll("input")[1], 0.1);
+  t.mock.timers.tick(200);
+  await settled();
+  const params = () => JSON.parse(get("patch").value).instrument.shared_nodes[0].params;
+  if (!range(echo).disabled) commit(range(echo), 0.6);
+  assert.equal(params().feedback, 0.1);
+  assert.equal(echo.children[1].textContent, "Custom");
+  assert.ok(range(echo).disabled);
+  echo.querySelectorAll("button")[0].click();
+  t.mock.timers.tick(200);
+  await settled();
+  assert.equal(range(echo).disabled, false);
+  commit(range(echo), 0.6);
+  assert.equal(params().feedback, 0.46);
+});
+
+test("extra effects distinguish custom settings from Off and simple values", async () => {
+  const editor = await page();
+  const { get } = editor;
+  for (const [name, type, params] of [
+    ["Filter", "filter", { mode: "lowpass", cutoff_hz: 18000 }],
+    ["Drive", "drive", { shape: "tube", drive_db: 9, mix: 1, bias: 0.1 }],
+    ["Hall", "reverb", { decay_s: 2, mix: 0.3 }],
+  ]) {
+    const patch = starter().patch;
+    const id = "page_" + name.toLowerCase();
+    patch.instrument.shared_nodes = [{ id, type, params, inputs: { in: "voices" } }];
+    patch.instrument.out = id;
+    await apply(editor, patch);
+    assert.equal(slider(get, name).children[1].textContent, "Custom");
+    assert.ok(range(slider(get, name)).disabled);
+  }
+});
+
+test("unfinished JSON freezes graphical controls and labels playback of the last render", async () => {
+  const editor = await page();
+  const { get, input } = editor;
+  await apply(editor, examplePatch("acid"));
+  const squeal = range(slider(get, "Squeal"));
+  input("patch", "{");
+  await get("render").onclick();
+  assert.ok(squeal.disabled);
+  for (const row of document.querySelectorAll(".slider")) assert.ok(range(row).disabled);
+  assert.ok(get("builder").inert);
+  assert.match(get("play").getAttribute("aria-label"), /last/i);
+  assert.equal(get("last").hidden, false);
+  assert.equal(get("play").disabled, false);
+  get("play").click();
+  assert.match(get("play").getAttribute("aria-label"), /Pause.*last/i);
+  get("play").click();
+  assert.ok(get("wav").disabled && get("link").disabled);
+  await apply(editor, examplePatch("acid"));
+  assert.equal(range(slider(get, "Squeal")).disabled, false);
+  assert.equal(get("play").getAttribute("aria-label"), "Play");
+  assert.ok(get("last").hidden);
+});
+
+test("WAV and link require the current render even if JSON parses", async () => {
+  const { input, get } = await page();
+  const blocked = () => [get("wav").disabled, get("link").disabled];
+  input("patch", "{}");
+  assert.deepEqual(blocked(), [true, true]);
+  await get("render").onclick();
+  assert.deepEqual(blocked(), [true, true]);
+  input("patch", JSON.stringify(starter().patch));
+  const pending = get("render").onclick();
+  input("patch", "{");
+  await pending;
+  assert.deepEqual(blocked(), [true, true]);
+  input("patch", JSON.stringify(starter().patch));
+  await get("render").onclick();
+  assert.deepEqual(blocked(), [false, false]);
+  commit(range(slider(get, "Tempo")), 110);
+  assert.deepEqual(blocked(), [true, true]);
+});
+
+test("draft recovery keeps the loaded original and its title for revert", async () => {
+  const first = await page({ hash: "#preset=pulse_bass" });
+  const original = first.get("patch").value;
+  first.input("description", "edited");
+  assert.ok(first.warned());
+  const { get } = await page({ store: first.store, accept: true });
+  assert.equal(get("presets").querySelector("[aria-current=true]").textContent, "Pulse bass");
+  get("reset").click();
+  await settled();
+  assert.equal(get("patch").value, original);
+  assert.equal(get("description").value, bass.file.about);
+});
+
+test("legacy drafts revert to the recovered snapshot, even unfinished text", async () => {
+  for (const text of [JSON.stringify(examplePatch("pulse_bass")), "{"]) {
+    const store = storage();
+    store.setItem("autosynth.preset-draft", JSON.stringify({ text, about: "legacy", name: "Pulse bass" }));
+    const { get, input } = await page({ store, accept: true });
+    input("patch", "changed");
+    get("reset").click();
+    await settled();
+    assert.equal(get("patch").value, text);
+    assert.equal(get("description").value, "legacy");
+  }
+});
+
+test("a pending render leaves a focused uncommitted number intact", async (t) => {
+  const { get } = await page();
+  const number = (name) => setting(get, name).querySelectorAll("input")[1];
+  commit(number("Tuning"), 3);
+  const fine = number("Fine tune");
+  fine.focus();
+  fine.value = "-17";
+  fine.oninput?.();
+  t.mock.timers.tick(200);
+  await settled();
+  assert.equal(document.activeElement, fine);
+  assert.equal(document.activeElement, number("Fine tune"));
+  assert.equal(number("Fine tune").value, "-17");
+  commit(number("Fine tune"), -17);
+  assert.equal(JSON.parse(get("patch").value).instrument.voice_nodes[0].params.fine_cents, -17);
+});
+
+test("direct automation blocks a fully overridden knob and lists remaining destinations otherwise", async () => {
+  const editor = await page();
+  const patch = starter().patch;
+  patch.performance.automation = [{ target: "filter.cutoff_hz", points: [{ beat: 0, value: 1000 }, { beat: 2, value: 8000 }] }];
+  await apply(editor, patch);
+  const brightness = () => slider(editor.get, "Brightness");
+  assert.ok(range(brightness()).disabled);
+  assert.equal(editor.get("export").disabled, false);
+  assert.match(brightness().children[3].textContent, /automat/i);
+  patch.instrument.macros[0].maps.push({ to: "amp.level_db", min: -20, max: -10 });
+  await apply(editor, patch);
+  assert.equal(range(brightness()).disabled, false);
+  assert.match(brightness().children[3].textContent, /only amp.level_db/i);
+});
+
+test("depth controls require their matching catalog input", async () => {
+  const editor = await page();
+  for (const port of ["pm", "fm"]) {
+    const label = port.toUpperCase() + " depth";
+    const patch = starter().patch;
+    await apply(editor, patch);
+    const row = () => setting(editor.get, label);
+    assert.ok(row().querySelectorAll("input").every((el) => el.disabled));
+    assert.match(row().children.at(-1).textContent, new RegExp(port + ".*JSON", "i"));
+    patch.instrument.voice_nodes.push({ id: "mod", type: "osc" });
+    patch.instrument.voice_nodes[0].inputs = { [port]: "mod" };
+    await apply(editor, patch);
+    assert.ok(row().querySelectorAll("input").every((el) => !el.disabled));
+  }
+});
+
+test("Reverse swell retains fractional tempo and macro precision", async () => {
+  const editor = await page();
+  await apply(editor, examplePatch("reverse_swell"));
+  for (const [name, value] of [["Tempo", 87.5], ["Length", 0.946]]) {
+    const row = slider(editor.get, name);
+    assert.equal(row.children[1].textContent, String(value));
+    assert.equal(Number(range(row).value), value);
+    assert.equal(range(row).step, "any");
+  }
+});
+
+test("transposition survives unrelated JSON edits and resets for new notes", async () => {
+  const { get, input } = await page();
+  const pitch = get("shape").children[1];
+  commit(range(pitch), 5);
+  input("patch", get("patch").value + " ");
+  assert.equal(pitch.children[1].textContent, "+5");
+  assert.match(pitch.children[3].textContent, /fixed/i);
+  input("patch", "{");
+  input("patch", JSON.stringify({ ...starter().patch, performance: {
+    ...starter().patch.performance, bpm: 132, notes: [{ ...starter().patch.performance.notes[0], note: "F3" }],
+  } }));
+  assert.equal(pitch.children[1].textContent, "+5");
+  commit(range(pitch), 0);
+  assert.equal(JSON.parse(get("patch").value).performance.notes[0].note, "C3");
+  commit(range(pitch), 5);
+  input("patch", get("patch").value.replace("F3", "D3"));
+  assert.equal(pitch.children[1].textContent, "0");
+});
+
+test("all downloads use the name at click time", async () => {
+  const { get, input } = await page();
+  await get("new").onclick();
+  input("instrument-name", "Mine");
+  for (const [id, file] of [["export", "mine.json"], ["wav", "mine.wav"], ["save", "mine.patch.json"]]) {
+    assert.equal(get(id).disabled, false);
+    get(id).click();
+    assert.equal(document.download.download, file);
+  }
+});
+
+test("automated and shared knobs explain takeover and affected settings in both places", async () => {
+  const { get } = await page({ hash: "#preset=pulse_bass" });
+  const brightness = slider(get, "Brightness");
+  assert.match(brightness.children.map((x) => x.textContent).join(" "), /Automated.*overrid/i);
+  const destinations = /filt\.drive_db.*vca\.level_db/;
+  assert.match(slider(get, "Grit").children[3].textContent, destinations);
+  get("nodes").children.find((b) => b.value === "filt").click();
+  assert.match(setting(get, "Drive · Grit").children[2].textContent, destinations);
+  assert.match(setting(get, "Cutoff · Brightness").children[2].textContent, /Automated.*overrid/i);
+});
+
+test("sticky playback, loop checkbox and render status stay with the name", async () => {
+  const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
+  const bar = html.split('id="save-bar"')[1].split('<section id="browser"')[0];
+  for (const id of ["play", "loop", "status", "name", "export"]) assert.ok(bar.includes('id="' + id + '"'));
+  assert.match(bar, /type="checkbox".*Loop playback/);
+  const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.loop input \{[^}]*opacity: 0/);
+  assert.match(css, /#save-bar \{[^}]*position: sticky/);
+  const narrow = css.split("@media (max-width: 40rem)")[1];
+  assert.match(narrow, /#save-bar \{[^}]*flex-wrap: wrap/);
+  assert.match(narrow, /\.listen \{[^}]*width: 100%/);
+  assert.match(narrow, /#name \{ flex: 1/);
+  const { get, input } = await page();
+  const pending = get("render").onclick();
+  assert.equal(get("status").textContent, "Rendering");
+  await pending;
+  assert.equal(get("status").textContent, "Ready");
+  get("loop").checked = true;
+  get("loop").onchange();
+  get("play").click();
+  assert.equal([...playing][0].loop, true);
+  assert.equal(get("play").getAttribute("aria-label"), "Pause");
+  get("play").click();
+  assert.equal(JSON.parse(get("patch").value).performance.loop, undefined);
+  input("patch", "{");
+  await get("render").onclick();
+  assert.equal(get("status").textContent, "Error");
+});
+
+test("New synth offers a shortcut to edit connections and notes until another preset opens", async () => {
+  const { get } = await page();
+  assert.ok(get("intro").hidden);
+  await get("new").onclick();
+  assert.equal(get("intro").hidden, false);
+  get("edit-notes").click();
+  assert.ok(get("json").open);
+  assert.equal(document.activeElement, get("patch"));
+  get("next").click();
+  assert.ok(get("intro").hidden);
+  await settled();
+});
+
+test("Synth names distinguish actions, extra effects and folded audio details", async () => {
+  const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
+  for (const [id, label] of Object.entries({
+    save: "Download patch JSON", wav: "Download WAV", render: "Apply JSON", import: "Open file",
+    reset: "Revert to original", edited: "Modified",
+  })) assert.match(html, new RegExp('id="' + id + '".*>' + label + '<'));
+  assert.match(html, /Tempo, transpose and extra effects[\s\S]*after the instrument/);
+  assert.match(html, /id="length"[\s\S]*<details>\s*<summary>Audio details<\/summary>[\s\S]*id="loudness"[\s\S]*id="peak"/);
+  const editor = await page();
+  assert.equal(editor.get("status").textContent, "Ready");
+  await apply(editor, examplePatch("chip_lead"));
+  assert.ok(slider(editor.get, "Extra echo"));
+  assert.ok(slider(editor.get, "Echo"));
+  assert.ok(slider(editor.get, "Transpose notes"));
+});
+
+test("arrows follow visual rows and columns, including an incomplete row", async () => {
+  const { get } = await page();
+  for (const parentElement of [get("groups"), get("presets")]) {
+    const buttons = Array.from({ length: 5 }, (_, i) => Object.assign(element("button"), {
+      parentElement, offsetTop: Math.floor(i / 2) * 40, offsetLeft: i % 2 * 120, offsetWidth: 120,
+    }));
+    parentElement.replaceChildren(...buttons);
+    for (const [from, key, to] of [[0, "Down", 2], [2, "Right", 3], [3, "Up", 1], [1, "Left", 0], [3, "Down", 4]]) {
+      parentElement.onkeydown({ key: "Arrow" + key, target: buttons[from], preventDefault() {} });
+      assert.equal(buttons.indexOf(document.activeElement), to);
+    }
+  }
+});
+
+test("mapped inputs, endpoints and ordinary settings carry full labels and local help", async () => {
+  const { get } = await page({ hash: "#preset=pulse_bass" });
+  for (const [id, heading] of [["filt", "Drive · Grit"], ["vca", "Level · Grit"], ["a", "Width"]]) {
+    get("nodes").children.find((b) => b.value === id).click();
+    const row = setting(get, heading);
+    const controls = row.querySelectorAll("input");
+    const help = row.querySelectorAll("p");
+    assert.equal(controls.length, id === "a" ? 2 : 4);
+    for (const [i, field] of controls.entries()) {
+      assert.equal(field.getAttribute("aria-label"), i < 2 ? heading : heading + " · At " + (i - 2));
+      const ids = field.getAttribute("aria-describedby").split(" ");
+      assert.ok(help.every((p) => p.id && ids.includes(p.id)));
+    }
+  }
+});
+
+test("the focused seek value follows playback without a live region", async (t) => {
+  const { get } = await page();
+  const context = new AudioContext();
+  t.mock.method(globalThis, "AudioContext", function () { return context; });
+  let frame;
+  t.mock.method(globalThis, "requestAnimationFrame", (fn) => { frame = fn; });
+  const seek = get("seek");
+  seek.focus();
+  seek.onfocus();
+  get("play").click();
+  context.currentTime = 0.6;
+  frame();
+  assert.equal(seek.getAttribute("aria-valuenow"), "60");
+  get("play").click();
+  assert.equal(seek.getAttribute("aria-valuenow"), "60");
+  assert.equal(seek.getAttribute("aria-valuetext"), "0.6 s");
+  assert.equal(seek.getAttribute("aria-live"), undefined);
+  get("play").click();
+  get("name").focus();
+  context.currentTime = 0.9;
+  frame();
+  assert.equal(seek.getAttribute("aria-valuenow"), "60");
+  get("play").click();
+});
+
+test("a Filter edited to another simple cutoff still requires explicit reset", async (t) => {
+  const { get } = await page();
+  const filter = slider(get, "Filter");
+  commit(range(filter), -0.25);
+  t.mock.timers.tick(200);
+  await settled();
+  get("nodes").children.find((b) => b.value === "page_filter").click();
+  commit(setting(get, "Cutoff").querySelectorAll("input")[1], 1800);
+  assert.equal(filter.children[1].textContent, "Custom");
+  assert.ok(range(filter).disabled);
+  get("reset").click();
+  assert.ok(range(filter).disabled); // Cancelled discard
+});
+
+test("moving a main slider keeps focus throughout the edit", async () => {
+  const { get } = await page();
+  const control = range(slider(get, "Brightness"));
+  control.focus();
+  Object.defineProperty(control, "disabled", {
+    set(value) { if (value) document.activeElement = null; },
+    get() { return false; },
+  });
+  commit(control, 0.4);
+  assert.equal(document.activeElement, control);
 });

@@ -68,11 +68,11 @@ button.play { flex: none; justify-content: center; width: 3.5rem; height: 3.5rem
 button.play:hover:enabled { background: #fff; }
 button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .loop { color: var(--soft); }
-.loop input { position: absolute; opacity: 0; }
+.loop input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--text); }
 .loop input:checked ~ * { color: var(--text); }
 .loop input:focus-visible ~ span { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* A single row in the flow. Only the name shrinks, even with unsaved edits. */
+/* Keep playback and feedback in reach while editing. */
 #save-bar {
   position: sticky;
   top: 0;
@@ -85,7 +85,12 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
   border-bottom: 1px solid var(--line);
 }
 #name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: clamp(1.25rem, 3vw, 2rem); letter-spacing: -0.035em; }
-#export { flex: none; margin-left: auto; }
+#export { flex: none; }
+.listen { display: flex; align-items: center; margin-left: auto; gap: 0.5rem; }
+#play { width: 2.75rem; height: 2.75rem; }
+.progress { min-width: 9rem; color: var(--soft); font-size: 0.875rem; }
+#last { display: block; }
+#clock { font-variant-numeric: tabular-nums; }
 
 #browser { padding-top: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
 #browser h2 { margin-right: auto; }
@@ -127,17 +132,15 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 .bar { display: flex; align-items: center; gap: 0.5rem; }
 #downloads { justify-content: flex-end; }
 .transport { display: flex; align-items: center; gap: 0.25rem; margin-left: -0.625rem; }
-.facts { display: flex; flex: 1; justify-content: flex-end; gap: clamp(0.5rem, 2.5vw, 2.25rem); }
+#facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-left: auto; }
+.facts { display: flex; gap: clamp(0.5rem, 2.5vw, 2.25rem); }
 .facts div { min-width: 5.75rem; }
 .facts dt { color: var(--soft); font-size: 0.75rem; line-height: 1rem; }
 .facts dd { font: 500 0.875rem/1.25rem var(--mono); white-space: nowrap; }
-.facts.old dd { opacity: 0.45; }
-.says { display: flex; justify-content: space-between; gap: 1rem; min-height: 1.25rem; margin-top: 0.625rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--soft); }
-#clock { font-variant-numeric: tabular-nums; }
-
+#facts.old dd { opacity: 0.45; }
 #sound { margin-top: 1.25rem; padding-top: 0.875rem; border-top: 1px solid var(--line); }
 #macros:not(:empty), #no-macros { margin: 0.75rem 0 1.5rem; }
-#show-modules { padding: 0; text-decoration: underline; text-underline-offset: 0.2em; }
+#show-modules, #edit-notes { padding: 0; text-decoration: underline; text-underline-offset: 0.2em; }
 #sound > details, #builder > details, #json { border-top: 1px solid var(--line); }
 #shape, .identity, .rack { padding: 0.5rem 0 1.5rem; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.5rem; }
@@ -149,6 +152,7 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 #macros label { font-size: 1.0625rem; font-weight: 600; }
 #macros input { height: 2.25rem; background-size: 100% 4px; }
 .slider { display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center; column-gap: 0.625rem; }
+.slider button { grid-column: 1 / -1; justify-self: start; text-decoration: underline; padding: 0; }
 .slider label { font-weight: 500; line-height: 1.75rem; }
 .slider output { font: 500 0.875rem/1 var(--mono); }
 .slider p { grid-column: 1 / -1; color: var(--soft); font-size: 0.8125rem; line-height: 1.125rem; }
@@ -252,7 +256,12 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
   #wish { grid-template-columns: minmax(0, 1fr); }
   #browser h2 { width: 100%; }
   #parameters, .settings { grid-template-columns: minmax(0, 1fr); }
-  #save-bar { gap: 0.5rem; }
+  html:has(#synth:not([hidden])) { scroll-padding-top: 8rem; }
+  #save-bar { flex-wrap: wrap; gap: 0.25rem 0.5rem; }
+  #name { flex: 1; }
+  .listen { order: 1; width: 100%; }
+  .loop { padding: 0 0.25rem; font-size: 0.875rem; }
+  .progress { margin-left: auto; min-width: 0; text-align: right; }
   #export, #edited { font-size: 0.875rem; }
   header { gap: 0.25rem 1rem; }
   nav { gap: 1rem; }
@@ -327,8 +336,7 @@ code { font-family: var(--mono); }
   #downloads { justify-content: flex-start; }
   #about { min-height: 0 !important; }
   #top .bar { flex-wrap: wrap; }
-  .facts { order: 1; flex: 1 0 100%; justify-content: flex-start; margin: 0.75rem 0 0.25rem; }
-  .says { flex-direction: column; gap: 0; min-height: 2.5rem; }
+  #facts { flex: 0 1 auto; }
 }
 
 #refusal:not(:empty) { border-left: 2px solid var(--bad); padding-left: 0.875rem; }
@@ -342,5 +350,5 @@ code { font-family: var(--mono); }
   button, .loop { transition: background-color 0.12s, color 0.12s; }
   /* A short render does not make them blink. */
   button:disabled { transition: opacity 0.2s 0.3s; }
-  .wave canvas.old, .facts.old dd { transition: opacity 0.2s 0.15s; }
+  .wave canvas.old, #facts.old dd { transition: opacity 0.2s 0.15s; }
 }

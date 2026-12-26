@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Web: Synth protects drafts, custom effects and numbers in progress, labels the last playable render, and keeps playback and status beside the name
 - Web: use Ask an agent to copy a sound request into any AI chat, then paste the reply to check and open the presets
 - Web: try the main knobs first, follow the sound through the modules and open More settings for the remaining controls
 - Web: choose and edit presets in Synth and see what modulates each setting. In Examples, play a track, mute or solo layers and open any layer in Synth

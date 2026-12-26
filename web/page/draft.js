@@ -5,7 +5,7 @@ export function matches(a, b) {
 }
 
 /** Read the fields directly, even before an edit loses focus or renders. */
-export function edits(current) {
+export function edits(current, original = () => undefined) {
   let saved = current();
   let timer;
   let stored;
@@ -33,7 +33,12 @@ export function edits(current) {
     } catch {
       return;
     }
-    if (![draft?.text, draft?.name, draft?.about].every((x) => typeof x === "string")) return;
+    const fields = (v) => [v?.text, v?.name, v?.about].every((x) => typeof x === "string");
+    if (!fields(draft)) return;
+    if (!fields(draft.original)) {
+      const { name, about, text } = draft;
+      draft.original = { name, about, text };
+    }
     if (!confirm("Restore your unsaved preset? Cancel discards the draft and opens the page as requested.")) {
       return drop();
     }
@@ -50,7 +55,7 @@ export function edits(current) {
     clearTimeout(timer);
     if (!dirty(draft)) return drop();
     try {
-      const text = JSON.stringify(draft);
+      const text = JSON.stringify({ ...draft, original: original() });
       if (text === stored) return;
       localStorage.setItem(key, text);
       stored = text;
