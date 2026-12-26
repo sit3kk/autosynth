@@ -134,6 +134,10 @@ button.play svg { width: 1.625rem; height: 1.625rem; stroke: none; }
 
 .bar { display: flex; align-items: center; gap: 0.5rem; }
 #downloads { gap: 0; margin: -0.5rem -0.75rem 0; }
+@media (min-width: 48rem) {
+  #downloads { justify-content: flex-end; }
+  #copied { order: -1; margin-right: 0.75rem; } /* The buttons stay in place when it appears. */
+}
 #groups { flex: 1 1 24rem; }
 .meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 2rem; align-items: start; }
 #facts { min-height: 2.875rem; }
