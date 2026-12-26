@@ -136,7 +136,14 @@
       {"from": "turn_left", "to": "high_left.bell_hz", "amount": 0.86},
       {"from": "turn_right", "to": "high_right.bell_hz", "amount": 0.86},
       {"from": "turn_left", "to": "low_left.bell_hz", "amount": 0.86},
-      {"from": "turn_left", "to": "low_right.bell_hz", "amount": 0.86}
+      {"from": "turn_left", "to": "low_right.bell_hz", "amount": 0.86},
+      {"from": "note.velocity", "to": "filter.resonance", "amount": 0.8},
+      {
+        "from": "note.velocity",
+        "to": "filter.resonance",
+        "amount": -0.5,
+        "via": "note.velocity"
+      }
     ],
     "macros": [
       {
@@ -149,7 +156,7 @@
         "name": "Bite",
         "help": "resonance, from a soft rounded line to a sharp wet whistle over it",
         "default": 0.6,
-        "maps": [{"to": "filter.resonance", "min": 0.3, "max": 0.93, "curve": 0.433}]
+        "maps": [{"to": "filter.resonance", "min": 0, "max": 0.607, "curve": 0.433}]
       },
       {
         "name": "Gulp",
