@@ -97,15 +97,22 @@ export function agent(presets, catalog, current, formattedPatch, start) {
   }
 
   function refresh() {
+    // An open sound has its role. What is asked for is a change of it.
+    const change = $("starting-point").value === "current";
+    $("start-current").textContent = `Change “${$("name").textContent}”`;
+    $("role-field").hidden = change;
+    $("wish-label").textContent = change ? "What should change?" : "What should it sound like?";
+    $("description-wish").placeholder = change
+      ? "Darker, with a longer tail" : "A dark pad that opens slowly, like fog over water";
     copying.disabled = true;
     preview.value = "";
     if (!format) return;
     try {
       const wish = Object.fromEntries(Object.keys(examples).map((id) => [id, $(id).value]));
       wish.sound = $("description-wish").value;
-      wish.role = $("role").value;
+      wish.role = change ? "" : $("role").value;
       let file;
-      if ($("starting-point").value === "current") {
+      if (change) {
         const { text, about } = current();
         file = presetFile(unpack(text).patch, about);
       }

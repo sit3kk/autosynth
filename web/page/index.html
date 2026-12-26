@@ -62,14 +62,14 @@
     <div id="wish">
       <label>Starting point
         <select id="starting-point">
-          <option value="scratch">From scratch</option>
-          <option value="current">Change this sound</option>
+          <option value="scratch">A new sound</option>
+          <option id="start-current" value="current">Change the open sound</option>
         </select>
       </label>
-      <label>Role
+      <label id="role-field">Role
         <select id="role"></select>
       </label>
-      <label class="wide">What should it sound like?
+      <label class="wide"><span id="wish-label">What should it sound like?</span>
         <textarea id="description-wish" maxlength="600" placeholder="A dark pad that opens slowly, like fog over water" autofocus></textarea>
       </label>
     </div>

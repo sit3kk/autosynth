@@ -13,7 +13,7 @@ const extras = new Map([
 export const fields = {
   sound: "Sound",
   role: "Role",
-  change: "Change over time",
+  change: "Movement over time",
   context: "Tempo, key and note range",
   avoid: "Avoid",
   knobs: "Knobs",
@@ -52,7 +52,7 @@ const limit = 40000;
 export function prompt(wish, current, presets, catalog, format) {
   const file = current ?? example(presets, wish.role);
   const lines = Object.entries(fields).filter(([id]) => wish[id]?.trim())
-    .map(([id, label]) => label + ": " + wish[id].trim().replace(/\s+/g, " "));
+    .map(([id, label]) => (current && id === "sound" ? "What to change" : label) + ": " + wish[id].trim().replace(/\s+/g, " "));
   const start = `Design a sound for autosynth using only this message. No internet, files or tools are needed.
 
 # My wish
@@ -61,7 +61,7 @@ ${lines.join("\n")}
 
 # Return
 - Choose any details I left out and say what you chose.
-- Give me 3 clearly different sound designs, each a complete file in its own \`\`\`json block. Use strict JSON without comments or omissions. After each block explain the difference in one sentence.
+- Give me 3 clearly different ${current ? "versions of the current sound" : "sound designs"}, each a complete file in its own \`\`\`json block. Use strict JSON without comments or omissions. After each block explain the difference in one sentence.
 - Follow the preset shape below: "about" (a short description), "instrument" with a distinct name, and "example" with a short playable phrase. The format guide calls this last object performance. Use "example" as its key here. Start bar and beat at 0.
 - Use only the modules, inputs, parameters and ranges in the catalog below, even if the guide mentions others. No recordings. Include useful knobs as instrument.macros. Omit mapped parameters from params.
 - Keep each file light, as the page refuses heavy ones: at most 10 s of example at its bpm, instrument.oversample at 1 unless distortion needs 2, unison up to 4, polyphony up to 8 and releases under 4 s.

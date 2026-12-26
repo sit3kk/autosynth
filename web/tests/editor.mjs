@@ -1057,8 +1057,14 @@ test("Prompt template copies plain text and the live sound, then closes and poin
   assert.equal(get("prompt").children.length, 0);
   await get("ask").onclick();
   assert.equal(get("description-wish").value, markup);
+  assert.equal(get("start-current").textContent, "Change “Edited synth”");
+  assert.ok(!get("role-field").hidden);
   get("starting-point").value = "current";
   get("wish").oninput();
+  assert.ok(get("role-field").hidden);
+  assert.equal(get("wish-label").textContent, "What should change?");
+  assert.doesNotMatch(get("prompt").value, /^Role:|^Sound:|Design from scratch|different sound designs/m);
+  assert.ok(get("prompt").value.includes("What to change: " + markup));
   await get("copy-prompt").onclick();
   const { about, instrument, example } = JSON.parse(clip.text.match(/^```json\n(.*)/m)[1]);
   assert.equal(about, "my sound");
