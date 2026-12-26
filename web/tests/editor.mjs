@@ -1831,3 +1831,21 @@ test("a refused file leaves the status alone and brings back the render that it 
   assert.equal(get("status").textContent, "Rendering");
   await refuse();
 });
+
+test("a sound that is not saved can be deleted, a built-in preset cannot", async () => {
+  const { get, prompts, warned, store } = await page({ accept: true });
+  assert.ok(get("delete").hidden);
+  get("new").click();
+  get("create-name").value = "Fog";
+  await get("create-open").onclick();
+  assert.ok(warned());
+  assert.equal(get("delete").hidden, false);
+  get("delete").click();
+  await settled();
+  assert.deepEqual(prompts, ["Delete “Fog”? This cannot be undone."]);
+  assert.ok(!get("groups").children.some((b) => b.textContent === "Not saved"));
+  assert.ok(get("delete").hidden);
+  assert.ok(get("edited").hidden);
+  assert.equal(warned(), false);
+  assert.equal(store.values.size, 0);
+});

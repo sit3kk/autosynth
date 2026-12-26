@@ -466,7 +466,7 @@ function choose(wrong, rendered, draft) {
   const { patch } = source;
   original = opened(source);
   $("intro").hidden = true;
-  deletable(source.saved);
+  deletable(!builtin.has(chosen));
   const fields = draft ?? source.saved ?? original;
   $("description").value = fields.about;
   $("instrument-name").value = fields.name;
@@ -834,9 +834,9 @@ function deletable(yes) {
 }
 
 $("delete").onclick = () => {
-  if (!confirm(`Delete “${titled(chosen)}” from My sounds? This cannot be undone.`)) return;
+  if (!confirm(`Delete “${$("name").textContent}”? This cannot be undone.`)) return;
   try {
-    forget(chosen.slice(MINE.length));
+    if (chosen.startsWith(MINE)) forget(chosen.slice(MINE.length));
   } catch {
     $("link-error").textContent = "This browser did not let the page delete the sound.";
     return;
