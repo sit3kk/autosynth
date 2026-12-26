@@ -60,6 +60,7 @@ presets! {
         "slow_flute",
         "yowling_lead",
         "bowed_cello",
+        "gulping_lead",
     ],
     "keys": [
         "electric_piano",
@@ -75,6 +76,7 @@ presets! {
         "pulse_horns",
         "silver_pins",
         "swaying_keys",
+        "grand_piano",
     ],
     "plucked": [
         "kalimba",
