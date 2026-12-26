@@ -10,7 +10,7 @@
       {
         "id": "open",
         "type": "adsr",
-        "params": {"decay_ms": 562.0, "sustain": 1, "release_ms": 500}
+        "params": {"decay_ms": 560, "sustain": 1, "release_ms": 500}
       },
       {
         "id": "dull",
@@ -108,14 +108,14 @@
         "type": "eq",
         "inputs": {"in": "room"},
         "params": {
-          "low_db": 4.37,
+          "low_db": 4.4,
           "low_hz": 300,
           "bell_db": -6,
           "bell_hz": 900,
           "bell_q": 0.8,
-          "high_db": 0.99,
+          "high_db": 1,
           "high_hz": 3500,
-          "lowcut_hz": 64.8
+          "lowcut_hz": 65
         }
       },
       {
@@ -135,7 +135,7 @@
         "id": "trim",
         "type": "amp",
         "inputs": {"in": "ring_level"},
-        "params": {"level_db": 6.6, "pan": -0.034}
+        "params": {"pan": -0.03}
       },
       {
         "id": "limit",
@@ -156,8 +156,8 @@
       {"from": "open", "to": "dull.cutoff_hz", "amount": 1.5},
       {"from": "note.velocity", "to": "click.level_db", "amount": 10},
       {"from": "note.random", "to": "click.level_db", "amount": 3},
-      {"from": "note.velocity", "to": "vca.level_db", "amount": -2.03},
-      {"from": "note.key", "to": "vca.level_db", "amount": 0.257}
+      {"from": "note.velocity", "to": "vca.level_db", "amount": -2},
+      {"from": "note.key", "to": "vca.level_db", "amount": 0.26}
     ],
     "macros": [
       {
@@ -165,13 +165,14 @@
         "help": "a soft fingertip to a hard plectrum with its click",
         "default": 0.4,
         "maps": [
-          {"to": "down.hardness", "min": 0, "max": 1, "curve": 2.51},
-          {"to": "across.hardness", "min": 0, "max": 1, "curve": 2.51},
-          {"to": "click.level_db", "min": -70, "max": -26, "curve": 0.975},
+          {"to": "down.hardness", "min": 0, "max": 1, "curve": 2.5},
+          {"to": "across.hardness", "min": 0, "max": 1, "curve": 2.5},
+          {"to": "click.level_db", "min": -70, "max": -26, "curve": 0.98},
           {"to": "open.attack_ms", "min": 120, "max": 1, "curve": 1.13},
-          {"to": "down.pick", "min": 0.4, "max": 0.05, "curve": 0.244},
-          {"to": "across.pick", "min": 0.48, "max": 0.07, "curve": 0.416},
-          {"to": "vca.level_db", "min": -19.7, "max": -10.7, "curve": 1.2}
+          {"to": "down.pick", "min": 0.4, "max": 0.05, "curve": 0.24},
+          {"to": "across.pick", "min": 0.48, "max": 0.07, "curve": 0.42},
+          {"to": "vca.level_db", "min": -19.7, "max": -9.7, "curve": 1.31},
+          {"to": "trim.level_db", "min": 6.6, "max": 8.2, "curve": 5}
         ]
       },
       {
@@ -180,20 +181,20 @@
         "default": 0.45,
         "maps": [
           {"to": "dull.cutoff_hz", "min": 150, "max": 5000, "curve": 1.03},
-          {"to": "speaker.cutoff_hz", "min": 1200, "max": 8000, "curve": 0.893}
+          {"to": "speaker.cutoff_hz", "min": 1200, "max": 8000, "curve": 0.89}
         ]
       },
       {
         "name": "Ring",
         "help": "how long the strings sing on, from a short plunk to a long ring that hangs after the note",
-        "default": 0.4,
+        "default": 0.7,
         "maps": [
-          {"to": "down.decay_s", "min": 0.6, "max": 20, "curve": 0.172},
-          {"to": "across.decay_s", "min": 0.6, "max": 20, "curve": 0.177},
-          {"to": "down.brightness", "min": 0.45, "max": 1, "curve": 0.149},
-          {"to": "across.brightness", "min": 0.45, "max": 1, "curve": 0.149},
-          {"to": "env.release_ms", "min": 40, "max": 3000, "curve": 0.935},
-          {"to": "ring_level.level_db", "min": 6, "max": -2, "curve": 0.314}
+          {"to": "down.decay_s", "min": 0.6, "max": 20, "curve": 0.44},
+          {"to": "across.decay_s", "min": 0.6, "max": 20, "curve": 0.46},
+          {"to": "down.brightness", "min": 0.45, "max": 1, "curve": 0.38},
+          {"to": "across.brightness", "min": 0.45, "max": 1, "curve": 0.38},
+          {"to": "env.release_ms", "min": 40, "max": 3000, "curve": 2.4},
+          {"to": "ring_level.level_db", "min": 7, "max": -0.65, "curve": 0.25}
         ]
       },
       {
@@ -234,7 +235,7 @@
       {"bar": 2, "beat": 1.993, "length_beats": 1.8, "note": "E4", "velocity": 0.76, "string": 1},
       {"bar": 2, "beat": 3.011, "length_beats": 0.4, "note": "D4", "velocity": 0.5, "string": 2},
       {"bar": 2, "beat": 3.496, "length_beats": 0.45, "note": "B3", "velocity": 0.56, "string": 2},
-      {"bar": 3, "beat": 0.0, "length_beats": 3.7, "note": "G2", "velocity": 0.86, "string": 6},
+      {"bar": 3, "beat": 0, "length_beats": 3.7, "note": "G2", "velocity": 0.86, "string": 6},
       {"bar": 3, "beat": 0.043, "length_beats": 3.7, "note": "D3", "velocity": 0.74, "string": 4},
       {"bar": 3, "beat": 0.077, "length_beats": 3.7, "note": "G3", "velocity": 0.66, "string": 3},
       {"bar": 3, "beat": 0.104, "length_beats": 3.7, "note": "B3", "velocity": 0.72, "string": 2},

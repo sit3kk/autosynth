@@ -63,7 +63,7 @@
         "type": "comb",
         "inputs": {"in": ["grain"]},
         "params": {
-          "tune_hz": 1680.0,
+          "tune_hz": 1680,
           "feedback": -0.61,
           "damp_hz": 20000,
           "key_track": 0,
@@ -86,7 +86,7 @@
           ]
         },
         "params": {
-          "tune_hz": 675.0,
+          "tune_hz": 675,
           "feedback": -0.64,
           "damp_hz": 20000,
           "key_track": 0,
@@ -115,7 +115,7 @@
         "id": "lp2",
         "type": "filter",
         "inputs": {"in": "lp1"},
-        "params": {"mode": "lowpass", "cutoff_hz": 11600.0, "resonance": 0}
+        "params": {"mode": "lowpass", "cutoff_hz": 11600, "resonance": 0}
       },
       {
         "id": "open",
@@ -161,9 +161,9 @@
         "type": "eq",
         "inputs": {"in": "voices"},
         "params": {
-          "bell_hz": 77.6,
-          "bell_db": -21.7,
-          "bell_q": 1.37,
+          "bell_hz": 78.5,
+          "bell_db": -19.9,
+          "bell_q": 1.2,
           "lowcut_hz": 100,
           "low_hz": 107,
           "low_db": -20,
@@ -176,9 +176,9 @@
         "type": "eq",
         "inputs": {"in": "plate0"},
         "params": {
-          "bell_hz": 150,
-          "bell_db": -19.7,
-          "bell_q": 8,
+          "bell_hz": 145,
+          "bell_db": -13.5,
+          "bell_q": 10.5,
           "high_hz": 3125,
           "high_db": -12.5
         }
@@ -188,9 +188,9 @@
         "type": "eq",
         "inputs": {"in": "plate1"},
         "params": {
-          "bell_hz": 242.0,
-          "bell_db": -18.5,
-          "bell_q": 5.23,
+          "bell_hz": 215,
+          "bell_db": -12.4,
+          "bell_q": 1.84,
           "low_hz": 350,
           "low_db": 1.2,
           "high_hz": 3000,
@@ -201,43 +201,43 @@
         "id": "plate3",
         "type": "eq",
         "inputs": {"in": "plate2"},
-        "params": {"bell_hz": 288.0, "bell_db": -10, "bell_q": 12}
+        "params": {"bell_hz": 285, "bell_db": -4.8, "bell_q": 7.39}
       },
       {
         "id": "plate4",
         "type": "eq",
         "inputs": {"in": "plate3"},
-        "params": {"bell_hz": 438.0, "bell_db": -18.5, "bell_q": 1.13}
+        "params": {"bell_hz": 445, "bell_db": -15.6, "bell_q": 0.988}
       },
       {
         "id": "plate5",
         "type": "eq",
         "inputs": {"in": "plate4"},
-        "params": {"bell_hz": 768.0, "bell_db": 13.2, "bell_q": 12}
+        "params": {"bell_hz": 792, "bell_db": 14.8, "bell_q": 10.5}
       },
       {
         "id": "plate6",
         "type": "eq",
         "inputs": {"in": "plate5"},
-        "params": {"bell_hz": 668, "bell_db": 11.5, "bell_q": 12}
+        "params": {"bell_hz": 679, "bell_db": 8.8, "bell_q": 10.7}
       },
       {
         "id": "plate7",
         "type": "eq",
         "inputs": {"in": "plate6"},
-        "params": {"bell_hz": 760.0, "bell_db": -22, "bell_q": 1.55}
+        "params": {"bell_hz": 776, "bell_db": -19.7, "bell_q": 1.07}
       },
       {
         "id": "plate8",
         "type": "eq",
         "inputs": {"in": "plate7"},
-        "params": {"bell_hz": 2000.0, "bell_db": -17.2, "bell_q": 0.6}
+        "params": {"bell_hz": 1930, "bell_db": -16.1, "bell_q": 0.557}
       },
       {
         "id": "plate9",
         "type": "eq",
         "inputs": {"in": "plate8"},
-        "params": {"bell_hz": 2470.0, "bell_db": 15, "bell_q": 12}
+        "params": {"bell_hz": 2110, "bell_db": 10.7, "bell_q": 6.03}
       },
       {
         "id": "box",
@@ -274,7 +274,7 @@
         "id": "centre",
         "type": "amp",
         "inputs": {"in": "sides"},
-        "params": {"level_db": 10, "pan": -0.1}
+        "params": {"level_db": 12, "pan": -0.028}
       },
       {
         "id": "place",
@@ -287,7 +287,9 @@
           "absorb_low": 0.35,
           "absorb_mid": 0.38,
           "absorb_high": 0.5,
-          "spacing_m": 0.3
+          "spacing_m": 0.3,
+          "source_x": 0.5,
+          "listen_x": 0.5
         }
       },
       {
@@ -310,7 +312,7 @@
       {
         "from": "note.velocity",
         "to": "bite.scale",
-        "amount": -0.0595,
+        "amount": -0.06,
         "via": "note.velocity"
       },
       {"from": "bite", "to": "gripv.level_db", "amount": 62},
@@ -378,24 +380,18 @@
         "via": "note.velocity"
       },
       {"from": "note.random", "to": "env.attack_ms", "amount": 0.25},
-      {"from": "hand", "to": "vca.level_db", "amount": 0.8},
-      {"from": "note.velocity", "to": "vca.level_db", "amount": 16.7},
-      {
-        "from": "note.velocity",
-        "to": "vca.level_db",
-        "amount": 0.0859,
-        "via": "note.velocity"
-      },
-      {"from": "note.key", "to": "vca.level_db", "amount": -3.17},
-      {"from": "note.key", "to": "vca.level_db", "amount": 2.67, "via": "note.key"},
-      {"from": "note.key", "to": "vca.level_db", "amount": 3.67, "via": "note.velocity"},
       {"from": "hand", "to": "lp1.cutoff_hz", "amount": 0.3},
       {"from": "vibrato", "to": "saw.tune_st", "amount": 0.35},
       {"from": "vibrato", "to": "lp1.cutoff_hz", "amount": 0.12},
       {"from": "hand", "to": "vibrato.rate_hz", "amount": 0.12},
       {"from": "note.gate", "to": "bedv.level_db", "amount": 18},
       {"from": "note.gate", "to": "gripv.level_db", "amount": 18},
-      {"from": "note.gate", "to": "rosin.level_db", "amount": 18}
+      {"from": "note.gate", "to": "rosin.level_db", "amount": 18},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 7.4},
+      {"from": "note.key", "to": "vca.level_db", "amount": -0.51},
+      {"from": "note.key", "to": "vca.level_db", "amount": 1.21, "via": "note.key"},
+      {"from": "note.key", "to": "vca.level_db", "amount": -1.13, "via": "note.velocity"},
+      {"from": "hand", "to": "vca.level_db", "amount": 0.8}
     ],
     "macros": [
       {
@@ -404,7 +400,7 @@
         "default": 0.5,
         "maps": [
           {"to": "lp1.cutoff_hz", "min": 20, "max": 240, "curve": 1.62},
-          {"to": "vca.level_db", "min": -3.5, "max": -5.5, "curve": 1.02}
+          {"to": "vca.level_db", "min": 2.7, "max": 0.7, "curve": 1.02}
         ]
       },
       {
@@ -419,13 +415,13 @@
       },
       {
         "name": "Hair",
-        "help": "the hiss and rub of the bow hair, from none to plain to hear",
-        "default": 0.2,
+        "help": "the hiss and rub of the bow hair, from a clean tone to plain to hear",
+        "default": 0,
         "maps": [
-          {"to": "rosin.level_db", "min": -96, "max": -46, "curve": 1.3},
-          {"to": "gripv.level_db", "min": -96, "max": -42, "curve": 0.761},
-          {"to": "bedv.level_db", "min": -96, "max": -60, "curve": 1.56},
-          {"to": "press.level_db", "min": -60, "max": 7, "curve": 0.442}
+          {"to": "rosin.level_db", "min": -89.8, "max": -46, "curve": 0.7},
+          {"to": "gripv.level_db", "min": -80.1, "max": -42, "curve": 0.7},
+          {"to": "bedv.level_db", "min": -93.1, "max": -60, "curve": 0.7},
+          {"to": "press.level_db", "min": -27.1, "max": 7, "curve": 0.7}
         ]
       },
       {
@@ -447,23 +443,23 @@
     "bpm": 72,
     "loop": false,
     "notes": [
-      {"bar": 0, "beat": 0, "length_beats": 1.55, "note": "D3", "velocity": 0.55},
+      {"bar": 0, "beat": 0, "length_beats": 1.55, "note": "D3", "velocity": 0.28},
       {"bar": 0, "beat": 1.514, "length_beats": 0.55, "note": "F3", "velocity": 0.6},
-      {"bar": 0, "beat": 1.99, "length_beats": 1.95, "note": "A3", "velocity": 0.75},
-      {"bar": 0, "beat": 3.95, "length_beats": 0.55, "note": "G3", "velocity": 0.62},
-      {"bar": 1, "beat": 0.511, "length_beats": 0.52, "note": "F3", "velocity": 0.55},
-      {"bar": 1, "beat": 1.017, "length_beats": 1.5, "note": "E3", "velocity": 0.62},
-      {"bar": 1, "beat": 2.493, "length_beats": 0.55, "note": "C3", "velocity": 0.5},
-      {"bar": 1, "beat": 3.012, "length_beats": 1.0, "note": "D3", "velocity": 0.58},
-      {"bar": 2, "beat": 0.05, "length_beats": 1.5, "note": "A2", "velocity": 0.6},
-      {"bar": 2, "beat": 1.51, "length_beats": 0.55, "note": "D3", "velocity": 0.65},
-      {"bar": 2, "beat": 1.988, "length_beats": 1.0, "note": "F3", "velocity": 0.78},
-      {"bar": 2, "beat": 3.007, "length_beats": 1.05, "note": "C4", "velocity": 0.9},
-      {"bar": 3, "beat": 0.014, "length_beats": 1.5, "note": "A#3", "velocity": 0.85},
-      {"bar": 3, "beat": 1.494, "length_beats": 0.55, "note": "A3", "velocity": 0.7},
-      {"bar": 3, "beat": 2.012, "length_beats": 1.0, "note": "G3", "velocity": 0.62},
-      {"bar": 3, "beat": 3.005, "length_beats": 1.0, "note": "E3", "velocity": 0.55},
-      {"bar": 4, "beat": 0.05, "length_beats": 3.4, "note": "D2", "velocity": 0.62}
+      {"bar": 0, "beat": 1.99, "length_beats": 1.95, "note": "A3", "velocity": 0.88},
+      {"bar": 0, "beat": 3.95, "length_beats": 0.55, "note": "G3", "velocity": 0.81},
+      {"bar": 1, "beat": 0.511, "length_beats": 0.52, "note": "F3", "velocity": 0.51},
+      {"bar": 1, "beat": 1.017, "length_beats": 1.5, "note": "E3", "velocity": 0.48},
+      {"bar": 1, "beat": 2.493, "length_beats": 0.55, "note": "C3", "velocity": 0.53},
+      {"bar": 1, "beat": 3.012, "length_beats": 1, "note": "D3", "velocity": 0.31},
+      {"bar": 2, "beat": 0.05, "length_beats": 1.5, "note": "A2", "velocity": 0.71},
+      {"bar": 2, "beat": 1.51, "length_beats": 0.55, "note": "D3", "velocity": 0.48},
+      {"bar": 2, "beat": 1.988, "length_beats": 1, "note": "F3", "velocity": 0.87},
+      {"bar": 2, "beat": 3.007, "length_beats": 1.05, "note": "C4", "velocity": 1},
+      {"bar": 3, "beat": 0.014, "length_beats": 1.5, "note": "A#3", "velocity": 0.74},
+      {"bar": 3, "beat": 1.494, "length_beats": 0.55, "note": "A3", "velocity": 0.74},
+      {"bar": 3, "beat": 2.012, "length_beats": 1, "note": "G3", "velocity": 0.91},
+      {"bar": 3, "beat": 3.005, "length_beats": 1, "note": "E3", "velocity": 0.33},
+      {"bar": 4, "beat": 0.05, "length_beats": 3.4, "note": "D2", "velocity": 0.86}
     ]
   }
 }

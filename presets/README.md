@@ -89,7 +89,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [dusk_chords](chords/dusk_chords.json) | wide chords of six saws, each at a pitch and a place of its own: bright at the strike, closed to a dark hum after a second, sooner on high notes | Light, Dusk, Swarm, Space |
 | [rave_stab](chords/rave_stab.json) | one key plays a whole minor chord, short and bright, for lines of single notes; the top tone of the chord sheds its overtones one after another in the first half second | Light, Peel, Tail, Space |
 | [grainy_chord](chords/grainy_chord.json) | one key plays a whole minor chord that snaps shut at once, with a grainy top and uneven echoes; for short syncopated lines | Bite, Length, Grit, Space |
-| [flint_stab](chords/flint_stab.json) | a short, rough saw chord with a dark tail and a fixed stereo hollow, for stabs and lines | Open, Length, Grit, Swarm |
+| [flint_stab](chords/flint_stab.json) | a short, rough saw chord an octave under its key, with a dark tail and a fixed stereo hollow, for stabs and lines | Open, Length, Grit, Swarm |
 
 ## Pads
 
