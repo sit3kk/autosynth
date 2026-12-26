@@ -288,7 +288,7 @@ impl Module for Drive {
             let s = &mut self.s[c];
             let (mut k, mut down) = of(0);
             for i in 0..io.n {
-                if d.moving() {
+                if d.varies() {
                     (k, down) = of(i);
                 }
                 let m = io.params[self.mix].at(i);
@@ -340,8 +340,9 @@ pub(super) fn drive() -> ModuleDef {
         settles: |r| if r.choice("shape") < TUBE { 0.1 } else { 0.3 },
         cost: |r| {
             let curve = if r.choice("shape") < TUBE { 40 } else { 67 };
-            let tone = if r.bounds("tone_db") == (0.0, 0.0) { 0 } else { 8 };
-            10.0 + ((curve + tone) * Oversampler::factor(r.rate) * like_input(r)) as f64
+            let tone = if r.bounds("tone_db") == (0.0, 0.0) { 0 } else { 18 };
+            let moving = if r.moves("drive_db") { 15.0 } else { 0.0 };
+            10.0 + moving + ((curve + tone) * Oversampler::factor(r.rate) * like_input(r)) as f64
         },
         make: |s| {
             let kind = s.choice("shape");

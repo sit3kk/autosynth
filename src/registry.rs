@@ -1,6 +1,7 @@
 //! The registry of module types: the one definition that validation, the
 //! description an agent reads, the defaults and the DSP all come from.
 
+use crate::compile::ParamPlan;
 use crate::patch::{limits, Curve, EnvPoint, Partial, PartialTable, Zone};
 use crate::sample::{Sample, Samples};
 use serde::Serialize;
@@ -56,6 +57,8 @@ impl Buf {
 pub struct Track {
     pub(crate) v: [f64; BLOCK],
     pub(crate) moving: bool,
+    /// Whether it is one value through this block, though it can move.
+    pub(crate) rests: bool,
     pub(crate) audio: bool,
 }
 
@@ -70,6 +73,12 @@ impl Track {
     /// computed once stays right.
     pub fn moving(&self) -> bool {
         self.moving
+    }
+
+    /// Whether it may differ from sample to sample in this block. One that
+    /// only the note moves does so where a note starts, ends, bends or glides.
+    pub fn varies(&self) -> bool {
+        self.moving && !self.rests
     }
 
     /// Whether audio moves it, so that every sample has to be read. Only on a
@@ -326,6 +335,7 @@ pub struct Reach<'a> {
     pub(crate) settings: &'a [Setting],
     pub(crate) bounds: &'a [(f64, f64)],
     pub(crate) audio: &'a [bool],
+    pub(crate) params: &'a [Option<ParamPlan>],
     /// Whether a note of the performance has a `bend` or a `string`.
     pub bends: bool,
     /// Seconds of one beat.
@@ -354,6 +364,9 @@ pub struct Reach<'a> {
     pub(crate) lives: &'a Lives,
     /// What a voice plays, where its cost is asked for.
     pub sung: Option<Sung>,
+    /// Whether that is asked for the time between the start and the end of the
+    /// note.
+    pub(crate) settled: bool,
 }
 
 /// The longest a note is heard that lies among some tables, by the first of
@@ -389,6 +402,22 @@ impl Reach<'_> {
     /// that moves it.
     pub fn bounds(&self, id: &str) -> (f64, f64) {
         self.bounds[self.at(id)]
+    }
+
+    /// Whether a number moves, where the cost is asked for. That is asked
+    /// twice for a voice: for the moments in which a note starts or ends, and
+    /// for the rest, in which a route from the note alone stands still.
+    pub fn moves(&self, id: &str) -> bool {
+        let k = self.at(id);
+        self.bounds[k].0 < self.bounds[k].1 && self.moves_at(k)
+    }
+
+    pub(crate) fn moves_at(&self, k: usize) -> bool {
+        self.params[k].as_ref().is_some_and(|p| {
+            let bends = self.sung.is_some_and(|s| s.bends) && p.reads_key();
+            let stands = p.per_note || p.follows_note() && !bends;
+            p.moves() && !(self.settled && stands)
+        })
     }
 
     /// Whether audio moves a number.

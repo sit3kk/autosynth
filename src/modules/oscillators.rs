@@ -104,7 +104,7 @@ impl Pitch {
     pub(super) fn fill(&self, io: &Io, hz: &mut [f64; BLOCK]) {
         let (tune, fine) = (&io.params[self.tune], &io.params[self.fine]);
         let (ratio, fixed) = (io.params[self.ratio].at(0), io.params[self.fixed].at(0));
-        let moving = tune.moving() || fine.moving();
+        let moving = tune.varies() || fine.varies();
         let of = |i: usize| ((tune.at(i) + fine.at(i) * 0.01) / 12.0).exp2();
         let mut m = of(0);
         for (i, h) in hz.iter_mut().enumerate().take(io.n) {
@@ -550,7 +550,7 @@ impl Edges {
         let fine = io.n * f;
         let sync = self.sync.map(|p| &io.params[p]);
         let ratio = |i: usize| sync.map_or(1.0, |t| (t.at(i) / 12.0).exp2());
-        let moving = sync.is_some_and(|t| t.moving());
+        let moving = sync.is_some_and(|t| t.varies());
         let feedback = &io.params[fb];
         let depth = &io.params[self.depth];
         let catch_up = 200.0 / copies.rate;
@@ -990,19 +990,19 @@ pub(super) fn wavetable() -> ModuleDef {
         channels: stereo,
         cost: |r| {
             let unison = r.bounds("unison").1;
-            let moves = |p| r.bounds(p).0 < r.bounds(p).1;
             let even = if r.choice("morph") == 1 { 8.0 } else { 0.0 };
             // By how much the pitch moves, in semitones.
             let sweep = {
-                let span = |p, st: f64| (r.bounds(p).1 - r.bounds(p).0) * st;
-                let times = |p| 12.0 * (r.bounds(p).1 / r.bounds(p).0.max(1e-3)).max(1.0).log2();
+                let ends = |p| if r.moves(p) { r.bounds(p) } else { (1.0, 1.0) };
+                let span = |p, st: f64| (ends(p).1 - ends(p).0) * st;
+                let times = |p| 12.0 * (ends(p).1 / ends(p).0.max(1e-3)).max(1.0).log2();
                 span("tune_st", 1.0) + span("fine_cents", 0.01) + times("ratio") + times("fixed_hz")
             };
             // The time of a cycle at about 55 Hz, where it takes the longest,
             // drawn in every block; a pitch moves less far in one.
             let drawn = if !warps(r) {
                 0.0
-            } else if moves("warp_amount") || moves("position") {
+            } else if r.moves("warp_amount") || r.moves("position") {
                 144_000.0 / BLOCK as f64
             } else if r.bends || sweep > 1.5 {
                 38_400.0 / BLOCK as f64

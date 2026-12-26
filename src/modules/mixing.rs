@@ -21,18 +21,21 @@ impl Module for Amp {
             gain *= 1.0 - v + v * io.note.velocity;
         }
         let pan = &io.params[self.pan];
+        // Equal power, the middle at 0 dB.
+        let sides = |i: usize| ((pan.at(i) + 1.0) * std::f64::consts::FRAC_PI_4).sin_cos();
+        let (mut s, mut c) = sides(0);
         for i in 0..io.n {
             let mut a = gain;
-            if g.moving() {
+            if g.varies() {
                 a *= db(g.at(i) - g.at(0));
             }
             if self.control {
                 a *= io.ports[1].l[i];
             }
             if self.channels == 2 {
-                let p = pan.at(i);
-                // Equal power, the middle at 0 dB.
-                let (s, c) = ((p + 1.0) * std::f64::consts::FRAC_PI_4).sin_cos();
+                if pan.varies() {
+                    (s, c) = sides(i);
+                }
                 let up = std::f64::consts::SQRT_2;
                 io.out.l[i] = io.ports[0].l[i] * a * c * up;
                 io.out.r[i] = io.ports[0].r[i] * a * s * up;
@@ -79,7 +82,10 @@ pub(super) fn amp() -> ModuleDef {
             }
         },
         ends: Ends::With("gain"),
-        cost: |r| 4.0 * like_input(r) as f64,
+        cost: |r| {
+            let moving = ["level_db", "pan"].iter().filter(|p| r.moves(p)).count();
+            4.0 * like_input(r) as f64 + 8.0 * moving as f64
+        },
         make: |s| {
             Box::new(Amp {
                 gain: s.param("level_db"),
