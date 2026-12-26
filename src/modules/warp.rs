@@ -22,6 +22,8 @@ const OVER: f64 = 0.25;
 /// The last place in a cycle.
 const ALMOST: f64 = 1.0 - f64::EPSILON;
 
+/// The fewest samples there is a transform for.
+const LEAST: usize = 32;
 /// The shortest and the longest cycle that is drawn.
 const SIZES: (usize, usize) = (1024, 4096);
 /// The longest time from one cycle to the next, in seconds.
@@ -33,16 +35,31 @@ const STEPS: [f64; 2] = [0.002, 0.007];
 const STILL: f64 = 1e-5;
 
 struct Transforms {
-    /// For half of each size, from the shortest.
+    /// For half of each size, from `LEAST`.
     fft: Vec<Fft<f32>>,
     /// Cosine and sine of each part of the longest cycle.
     turn: Vec<(f32, f32)>,
 }
 
+impl Transforms {
+    fn plan(&self, n: usize) -> &Fft<f32> {
+        &self.fft[(n.ilog2() - LEAST.ilog2()) as usize]
+    }
+
+    fn turn(&self, k: usize, n: usize) -> (f32, f32) {
+        self.turn[k * (SIZES.1 / n)]
+    }
+}
+
+/// Where the transform of `n` real samples keeps partial `k`.
+fn place(k: usize, n: usize) -> usize {
+    k.reverse_bits() >> (usize::BITS - (n / 2).ilog2())
+}
+
 fn transforms() -> &'static Transforms {
     static T: OnceLock<Transforms> = OnceLock::new();
     T.get_or_init(|| Transforms {
-        fft: (SIZES.0.ilog2()..=SIZES.1.ilog2())
+        fft: (LEAST.ilog2()..=SIZES.1.ilog2())
             .map(|bit| Fft::new(1 << (bit - 1), |x| x as f32))
             .collect(),
         turn: (0..SIZES.1)
@@ -113,16 +130,36 @@ struct Cycle {
     /// The samples, with the two before them and the three after them; none
     /// where the wave is as it was.
     y: Vec<f32>,
+    /// The same with the lower half of the partials, and half of these, down to
+    /// one, for a phase that is bent.
+    fewer: Vec<Vec<f32>>,
 }
 
 impl Cycle {
     #[inline]
     fn read(&self, phase: f64) -> f64 {
-        let size = self.y.len() - 5;
+        Self::one(&self.y, phase)
+    }
+
+    #[inline]
+    fn one(y: &[f32], phase: f64) -> f64 {
+        let size = y.len() - 5;
         let x = phase * size as f64;
         let i = (x as usize).min(size - 1);
-        let y = &self.y[i..i + 6];
+        let y = &y[i..i + 6];
         lagrange(x - i as f64, |k| f64::from(y[k]))
+    }
+
+    /// With the partials that an [`octave`](crate::dsp::octave) has room for.
+    #[inline]
+    fn read_at(&self, phase: f64, (k, f): (usize, f64)) -> f64 {
+        let first = 0.5 * self.want.level;
+        let table = |k: usize| match k.saturating_sub(first as usize).min(self.fewer.len()) {
+            0 => &self.y,
+            k => &self.fewer[k - 1],
+        };
+        let (a, b) = (Self::one(table(k), phase), Self::one(table(k + 1), phase));
+        a + (b - a) * f
     }
 }
 
@@ -144,6 +181,8 @@ impl Plain {
 
 pub(super) struct Warp {
     kind: usize,
+    /// Whether the phase is bent, so that all sizes of a cycle are drawn.
+    bent: bool,
     from: Cycle,
     to: Cycle,
     /// Samples from one to the other, and how many of them have passed.
@@ -158,7 +197,7 @@ pub(super) struct Warp {
 }
 
 impl Warp {
-    pub(super) fn new(kind: usize, rate: f64) -> Self {
+    pub(super) fn new(kind: usize, rate: f64, bent: bool) -> Self {
         let none = Cycle {
             want: Want {
                 amount: 0.0,
@@ -167,9 +206,11 @@ impl Warp {
             },
             shape: 1.0,
             y: Vec::new(),
+            fewer: Vec::new(),
         };
         Warp {
             kind,
+            bent,
             from: none.clone(),
             to: none,
             span: 1.0,
@@ -180,6 +221,12 @@ impl Warp {
             re: Vec::new(),
             im: Vec::new(),
         }
+    }
+
+    /// The level a cycle is drawn for whose phase is bent, at a step a sample:
+    /// where it is slow, two octaves more of its partials are heard.
+    pub(super) fn widest(step: f64) -> f64 {
+        2.0 * (0.5 * Wave::level(0.25 * step)).floor()
     }
 
     /// Gets ready for a block that starts with one setting and ends with
@@ -237,14 +284,37 @@ impl Warp {
     /// The sample `i` of the block; `plain` is the wave without a warp.
     #[inline]
     pub(super) fn read(&self, phase: f64, i: usize, plain: impl Fn(f64) -> f64) -> f64 {
+        self.at(phase, (i + 1) as f64, plain, Cycle::read)
+    }
+
+    /// The same at any time of the block, for a phase that is bent.
+    #[inline]
+    pub(super) fn read_at(
+        &self,
+        phase: f64,
+        time: f64,
+        octave: (usize, f64),
+        plain: impl Fn(f64) -> f64,
+    ) -> f64 {
+        self.at(phase, time, plain, |c, phase| c.read_at(phase, octave))
+    }
+
+    #[inline]
+    fn at(
+        &self,
+        phase: f64,
+        time: f64,
+        plain: impl Fn(f64) -> f64,
+        read: impl Fn(&Cycle, f64) -> f64,
+    ) -> f64 {
         let one = |c: &Cycle, phase: f64| {
             if c.y.is_empty() {
                 plain(phase)
             } else {
-                c.read(phase)
+                read(c, phase)
             }
         };
-        let t = (self.at + (i + 1) as f64) / self.span;
+        let t = (self.at + time) / self.span;
         if t >= 1.0 || self.from.y.is_empty() && self.to.y.is_empty() {
             return one(&self.to, phase);
         }
@@ -283,20 +353,26 @@ impl Warp {
             3 => 1.0 - 0.5 * a,
             _ => 1.0,
         };
-        let mut y = Vec::new();
+        let (mut y, mut fewer) = (Vec::new(), Vec::new());
         if want.amount > 0.0 {
             let most = Wave::highest(want.level);
             let size = size_for(most, 4);
             self.bend(size, want, shape, wave);
-            let drawn = size_for(most, 8);
-            self.limit(size, drawn, most, want.level);
-            let samples = self.re.iter().zip(&self.im);
-            let round = samples.cycle().skip(drawn / 2 - 1).take(drawn / 2 + 3);
-            y.reserve_exact(drawn + 6);
-            y.extend(round.flat_map(|(a, b)| [*a, *b]));
-            y.truncate(drawn + 5);
+            let partials = self.partials(size, most, want.level);
+            y = self.sum(&partials, size_for(most, 8));
+            let mut left = most / 2;
+            while self.bent && left > 0 {
+                let drawn = (8 * left).next_power_of_two().clamp(LEAST, SIZES.1);
+                fewer.push(self.sum(&partials[..left], drawn));
+                left /= 2;
+            }
         }
-        Cycle { want, shape, y }
+        Cycle {
+            want,
+            shape,
+            y,
+            fewer,
+        }
     }
 
     /// One cycle of the bent wave in `x`. Each stretch is read from a table
@@ -370,40 +446,38 @@ impl Warp {
         }
     }
 
-    /// Takes the partials 1 to `most` of `x` and draws them as `drawn`
-    /// samples, even ones in `re` and odd ones in `im`.
-    fn limit(&mut self, size: usize, drawn: usize, most: usize, level: f64) {
+    /// Partials 1 to `most` of `x`, as cosine and sine.
+    fn partials(&mut self, size: usize, most: usize, level: f64) -> Vec<(f32, f32)> {
         let t = transforms();
-        let plan = |n: usize| &t.fft[(n.ilog2() - SIZES.0.ilog2()) as usize];
-        let turn = |k: usize, n: usize| t.turn[k * (SIZES.1 / n)];
-        let place = |k: usize, n: usize| k.reverse_bits() >> (usize::BITS - (n / 2).ilog2());
         let share = Wave::shares(level);
         let (re, im) = (&mut self.re, &mut self.im);
         re.clear();
         im.clear();
         re.extend(self.x.iter().step_by(2).map(|x| *x as f32));
         im.extend(self.x.iter().skip(1).step_by(2).map(|x| *x as f32));
-        plan(size).forward(re, im);
+        t.plan(size).forward(re, im);
         // Two real samples went in as one complex one: parted here.
-        let partials: [Vec<f32>; 2] = {
-            let mut all = [Vec::with_capacity(most), Vec::with_capacity(most)];
-            for k in 1..=most {
-                let (a, b) = (place(k, size), place(size / 2 - k, size));
-                let (c, s) = turn(k, size);
-                let (er, ei) = (re[a] + re[b], im[a] - im[b]);
-                let (or, oi) = (im[a] + im[b], re[b] - re[a]);
-                let g = (share(k) * 0.5 / size as f64) as f32;
-                all[0].push(g * (er + or * c + oi * s));
-                all[1].push(g * (ei + oi * c - or * s));
-            }
-            all
+        let one = |k: usize| {
+            let (a, b) = (place(k, size), place(size / 2 - k, size));
+            let (c, s) = t.turn(k, size);
+            let (er, ei) = (re[a] + re[b], im[a] - im[b]);
+            let (or, oi) = (im[a] + im[b], re[b] - re[a]);
+            let g = (share(k) * 0.5 / size as f64) as f32;
+            (g * (er + or * c + oi * s), g * (ei + oi * c - or * s))
         };
+        (1..=most).map(one).collect()
+    }
+
+    /// Draws a cycle of these partials as `drawn` samples, with those round it.
+    fn sum(&mut self, partials: &[(f32, f32)], drawn: usize) -> Vec<f32> {
+        let t = transforms();
+        let (re, im) = (&mut self.re, &mut self.im);
         re.clear();
         im.clear();
         re.resize(drawn / 2, 0.0);
         im.resize(drawn / 2, 0.0);
-        for (k, (r, i)) in (1..).zip(partials[0].iter().zip(&partials[1])) {
-            let (c, s) = turn(k, drawn);
+        for (k, (r, i)) in (1..).zip(partials) {
+            let (c, s) = t.turn(k, drawn);
             let (a, b) = (place(k, drawn), place(drawn / 2 - k, drawn));
             // The turn by which odd samples differ from even ones.
             let (or, oi) = (r * c - i * s, r * s + i * c);
@@ -412,7 +486,14 @@ impl Warp {
             re[b] += r + oi;
             im[b] += or - i;
         }
-        plan(drawn).inverse(re, im);
+        t.plan(drawn).inverse(re, im);
+        // Even samples are in `re` and odd ones in `im`.
+        let round = re.iter().zip(&*im).cycle();
+        let round = round.skip(drawn / 2 - 1).take(drawn / 2 + 3);
+        let mut y = Vec::with_capacity(drawn + 6);
+        y.extend(round.flat_map(|(a, b)| [*a, *b]));
+        y.truncate(drawn + 5);
+        y
     }
 }
 
@@ -432,7 +513,8 @@ mod tests {
             level: Wave::level(step),
         };
         for (kind, name) in WARPS.iter().enumerate().skip(1) {
-            let (mut moving, mut exact) = (Warp::new(kind, RATE), Warp::new(kind, RATE));
+            let (mut moving, mut exact) =
+                (Warp::new(kind, RATE, false), Warp::new(kind, RATE, false));
             let (mut off, mut all) = (0.0, 0.0);
             moving.aim(want(0), want(0), &saw);
             moving.pass(BLOCK);
@@ -470,7 +552,7 @@ mod tests {
         for (kind, name) in WARPS.iter().enumerate().skip(1) {
             // From rest, and from the middle of a move.
             for moves in [false, true] {
-                let mut warp = Warp::new(kind, 96_000.0);
+                let mut warp = Warp::new(kind, 96_000.0, false);
                 warp.aim(want(0.5, 1.0), want(0.5, 1.0), &saw);
                 warp.pass(2 * BLOCK);
                 if moves {
@@ -480,7 +562,7 @@ mod tests {
                 let last = want(warp.to.want.amount, 7.0);
                 warp.aim(last, last, &saw);
                 assert_eq!(warp.at < warp.span, moves, "{name}");
-                let mut fresh = Warp::new(kind, 96_000.0);
+                let mut fresh = Warp::new(kind, 96_000.0, false);
                 for c in [&warp.from, &warp.to].into_iter().skip(usize::from(!moves)) {
                     let high = fresh.draw(want(c.want.amount, 7.0), &saw);
                     assert!(c.y == high.y, "{name}");

@@ -335,6 +335,17 @@ fn the_estimate_counts_every_cycle_drawn_anew() {
     assert!((still / plain - 1.0).abs() < 0.01, "{still} {plain}");
     assert!(pitch > 5.0 * plain, "{pitch} {plain}");
     assert!(amount > 3.0 * pitch, "{amount} {pitch}");
+    // Bent, it runs at four times the rate; an input at a depth of 0 is free.
+    let bent = |depth: f64, unison: usize| {
+        let p = json!({"pm_depth": depth, "unison": unison});
+        let v = driven(p, "pm", json!({}), "A1");
+        let p = autosynth::variant::Patch::from_json(&v).unwrap();
+        let r = autosynth::Registry::standard();
+        let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
+        c.estimated_seconds
+    };
+    assert!(bent(1.0, 1) > 2.0 * bent(0.0, 1));
+    assert!(bent(1.0, 7) > 4.0 * bent(0.0, 7));
 }
 
 #[test]
@@ -554,4 +565,106 @@ fn frames_are_held_once_for_all_voices() {
     let want = 32.0 * 20.0 * 16_384.0 * 4.0;
     assert!((want..1.1 * want).contains(&more), "{more}");
     assert!(cost(full.clone(), 1) > want);
+}
+
+/// A wavetable with `by` in its port.
+fn driven(params: Value, port: &str, by: Value, note: &str) -> Value {
+    let mut v = table(params, note);
+    let nodes = v["instrument"]["voice_nodes"].as_array_mut().unwrap();
+    nodes[0]["inputs"] = json!({port: "by"});
+    nodes.push(json!({"id": "by", "type": "osc", "params": by}));
+    v
+}
+
+#[test]
+fn modulation_of_a_sine_is_that_of_an_osc() {
+    // The sine of an osc is reckoned, not read from a table.
+    for (port, param, depth) in [("pm", "pm_depth", 4.0), ("fm", "fm_depth", 2.0)] {
+        for note in ["A1", "A4", "A6"] {
+            let by = json!({"wave": "sine", "ratio": 2});
+            let own = json!({"frames": [{"partial": [1], "level_db": [0]}], param: depth});
+            let mut osc = driven(
+                json!({"wave": "sine", param: depth}),
+                port,
+                by.clone(),
+                note,
+            );
+            osc["instrument"]["voice_nodes"][0]["type"] = json!("osc");
+            if port == "pm" {
+                osc["instrument"]["voice_nodes"][0]["params"]["clean"] = json!(true);
+            }
+            let own = render(&driven(own, port, by, note)).left;
+            let osc = render(&osc).left;
+            // A frame has a loudness of its own.
+            let times = 10f64.powf((rms_db(&own) - rms_db(&osc)) / 20.0) as f32;
+            let off: Vec<f32> = own.iter().zip(&osc).map(|(a, b)| a - times * b).collect();
+            let under = rms_db(&own) - rms_db(&off);
+            assert!(under > 60.0, "{port} {note}: {under:.1} dB");
+        }
+    }
+}
+
+#[test]
+fn modulated_tables_do_not_alias() {
+    // Whole ratios: every partial that belongs is a multiple of the note.
+    let frames =
+        json!([{"tilt_db": -3}, {"partial": [1, 3, 30, 31, 200], "level_db": [0, -6, 0, 0, -6]}]);
+    let sources = [json!({"frames": frames}), json!({"bank": "digital"})];
+    for (note, f0) in [("A2", 110.0), ("A4", 440.0), ("A6", 1760.0)] {
+        for warp in ["none", "sync", "squeeze", "mirror", "fold"] {
+            for (k, source) in sources.iter().enumerate() {
+                for (port, param, depth, ratio) in [
+                    ("pm", "pm_depth", 1.1, 3),
+                    ("pm", "pm_depth", 12.0, 1),
+                    ("pm", "pm_depth", 4.0, 3),
+                    ("fm", "fm_depth", 6.0, 1),
+                    ("fm", "fm_depth", 6.0, 3),
+                ] {
+                    let mut p = source.clone();
+                    p["position"] = json!(0.5);
+                    p["warp"] = json!(warp);
+                    p["warp_amount"] = json!(0.5);
+                    p[param] = json!(depth);
+                    let mut v = driven(p, port, json!({"wave": "sine", "ratio": ratio}), note);
+                    v["instrument"]["oversample"] = json!(1);
+                    let clear = off_harmonic(&render(&v).left[14_400..80_000], 48_000, f0);
+                    assert!(
+                        clear > 65.0,
+                        "{note} {warp} {k}, {port} {depth} at {ratio}: {clear:.1} dB"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn modulation_that_does_nothing_leaves_the_wave() {
+    let p = json!({"bank": "vowel", "position": 0.3, "unison": 3, "spread": 0.5, "warp": "fold", "warp_amount": 0.4});
+    let want = render(&table(p.clone(), "A3"));
+    // At a depth of 0 it is the same path, bit for bit.
+    let off = render(&driven(p.clone(), "pm", json!({}), "A3"));
+    assert_eq!(off.left, want.left);
+    // Next to nothing runs the other path, which sounds the same.
+    let mut little = p;
+    little["pm_depth"] = json!(1e-4);
+    let is = render(&driven(little, "pm", json!({}), "A3"));
+    let (is, want) = (loudness(&is), loudness(&want));
+    assert!((is - want).abs() < 0.1, "{is:.2}, {want:.2} LUFS");
+}
+
+#[test]
+fn an_even_morph_makes_no_steps_while_the_pitch_moves() {
+    let sine = json!({"partial": [1], "level_db": [0]});
+    let mut v = table(json!({"frames": [sine, sine], "morph": "even"}), "C3");
+    let nodes = v["instrument"]["voice_nodes"].as_array_mut().unwrap();
+    nodes.push(json!({"id": "l", "type": "lfo", "params": {"rate_hz": 5}}));
+    v["instrument"]["modulation"] = json!([{"from": "l", "to": "osc.tune_st", "amount": 12}]);
+    let x = render(&v).left;
+    // 2000 Hz is over the sine and what the vibrato puts around it.
+    let most = (2..20)
+        .map(|k| at_hz(&x[9600..57_600], 48_000, 1000.0 * f64::from(k)))
+        .fold(f64::MIN, f64::max);
+    let clear = rms_db(&x[9600..57_600]) - most;
+    assert!(clear > 100.0, "{clear:.1} dB");
 }
