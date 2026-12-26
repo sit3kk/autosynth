@@ -94,6 +94,7 @@ presets! {
         "swarming_pluck",
         "tossed_pluck",
         "clean_guitar",
+        "bouzouki",
     ],
     "chords": [
         "blooming_saws",
