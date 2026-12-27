@@ -1,7 +1,7 @@
 // Each example has its own mix and playhead. Nothing renders until a
 // listener presses Play; the drawings are stored.
 import { RATE, module } from "./engine.js";
-import { newContext } from "./player.js";
+import { Output } from "./player.js";
 import { seek } from "./seek.js";
 import { bars } from "./wave.js";
 
@@ -110,6 +110,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
   list.append(row);
 
   let layers;
+  const output = new Output(() => playing && pause());
   let context;
   let playing; // {out, press, start, sources, end}
   let wanted = false;
@@ -218,8 +219,8 @@ function example(list, { name, about, seconds: duration, shape, file }) {
   }
 
   function wake() {
-    context ??= newContext(() => playing && pause());
-    context.resume();
+    output.wake(!playing);
+    context = output.context;
   }
 
   function play() {
@@ -230,15 +231,22 @@ function example(list, { name, about, seconds: duration, shape, file }) {
     const out = new GainNode(context, { gain: factor(-0.5) });
     if (from) out.gain.setValueAtTime(0, context.currentTime + 0.05).linearRampToValueAtTime(factor(-0.5), context.currentTime + 0.05 + FADE);
     press.connect(out).connect(context.destination);
-    const end = setTimeout(() => {
-      stop();
-      from = 0;
-      show();
-    }, Math.max(0, duration - from) * 1000 + 100);
-    playing = { out, press, start: context.currentTime + 0.05 - from, sources: [], end };
+    playing = { out, press, start: context.currentTime + 0.05 - from, sources: [] };
+    finish();
+    output.watch();
     for (const layer of layers) if (layer.sound) join(layer);
     show();
     move();
+  }
+
+  /** Stops at the end. The clock may have stood still on the way there. */
+  function finish() {
+    playing.end = setTimeout(() => {
+      if (duration - here() > 0.1) return finish();
+      stop();
+      from = 0;
+      show();
+    }, Math.max(0, duration - here()) * 1000 + 100);
   }
 
   /** Adds a layer to what plays, at the place where it is by now. */
@@ -266,6 +274,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
     if (playing) {
       const { sources, out, end } = playing;
       playing = undefined;
+      output.rest();
       clearTimeout(end);
       clearTimeout(tick);
       cancelAnimationFrame(frame);

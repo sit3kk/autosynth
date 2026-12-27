@@ -11,6 +11,7 @@
 - Web: choose and edit presets in Synth and see what modulates each setting. In Example, play a track and turn any of its sounds off
 - Web: build a preset from a simple synth or another patch, edit module settings and macro ranges, open and save JSON files
 - Web: the page has an icon
+- Web: a sound that an iPhone left standing still starts again, or stops so that the next press plays it
 - The preset builder warns before losing unsaved changes and offers to restore a local draft when the page opens
 - `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
 - `wavetable`: inputs `pm` and `fm` with `pm_depth` and `fm_depth`, as on `osc`, for a bank or own frames, with `warp` and `unison`, and almost without aliases while a sine does it

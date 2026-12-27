@@ -58,7 +58,12 @@ globalThis.Worker = class {
   terminate() {}
 };
 let woken = 0;
-globalThis.AudioContext = class { currentTime = 0; resume() { woken++; } };
+globalThis.AudioContext = class {
+  currentTime = 0;
+  resume() { woken++; }
+  suspend() {}
+  close() {}
+};
 globalThis.GainNode = globalThis.DynamicsCompressorNode = class {
   constructor(context, options) {
     this.gain = {
@@ -159,6 +164,7 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
   const prompts = [];
   Object.assign(globalThis, {
     document: {
+      hidden: false, addEventListener: events.addEventListener.bind(events),
       getElementById: get, querySelector: () => null, createElement: element, createElementNS: (_, tag) => element(tag),
       querySelectorAll: (selector) => selector === ".slider" ? [...get("macros").children, ...get("shape").children] : [],
     },
@@ -2147,4 +2153,129 @@ test("Rename opens the name and description, and closes them", async () => {
   assert.equal(get("identity").hidden, false);
   get("rename").click();
   assert.ok(get("identity").hidden);
+});
+
+/** Lists the contexts that the page makes and what it asks of them. `stuck` is a clock that stands still. */
+function contexts(t) {
+  const made = [];
+  const { AudioContext } = globalThis;
+  const held = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  made.press = { isActive: true };
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userActivation: made.press } });
+  t.after(() => {
+    globalThis.AudioContext = AudioContext;
+    if (held) Object.defineProperty(globalThis, "navigator", held);
+    else delete globalThis.navigator;
+  });
+  globalThis.AudioContext = class {
+    calls = [];
+    state = "running";
+    #reads = 0;
+    constructor() { made.push(this); this.stuck = made.stuck; }
+    get currentTime() { return this.stuck ? this.#reads : ++this.#reads; }
+    resume() { this.calls.push("resume"); if (this.mends) this.stuck = false; }
+    suspend() {
+      this.calls.push("suspend");
+      this.state = "suspended";
+      this.onstatechange?.();
+      this.state = "running";
+    }
+    close() { this.calls.push("close"); this.onstatechange?.(); }
+  };
+  return made;
+}
+
+test("a clock that stands still is started again, and the sound stops if that fails", async (t) => {
+  const made = contexts(t);
+  for (const mends of [true, false]) {
+    const { get } = await page();
+    made.stuck = true;
+    get("play").click();
+    made.stuck = false;
+    const context = made.at(-1);
+    context.mends = mends;
+    context.calls.length = 0;
+    t.mock.timers.tick(1000);
+    assert.deepEqual(context.calls, ["suspend"]);
+    assert.equal(get("play").getAttribute("aria-label"), "Pause");
+    t.mock.timers.tick(200);
+    assert.deepEqual(context.calls, ["suspend", "resume"]);
+    t.mock.timers.tick(3000);
+    assert.equal(get("play").getAttribute("aria-label"), mends ? "Pause" : "Play");
+    if (mends) continue;
+    const before = made.length;
+    get("play").click();
+    assert.deepEqual(context.calls.slice(2), ["close"]);
+    assert.equal(made.length, before + 1);
+    t.mock.timers.tick(5000);
+    assert.equal(get("play").getAttribute("aria-label"), "Pause");
+    assert.deepEqual(made.at(-1).calls, ["resume"]);
+  }
+});
+
+test("after the page was left, what plays is looked at again and the next press gets a new context", async (t) => {
+  const made = contexts(t);
+  const { get } = await page();
+  const see = (hidden) => {
+    document.hidden = hidden;
+    get.events.dispatchEvent(new Event("visibilitychange"));
+  };
+  get("play").click();
+  t.mock.timers.tick(5000);
+  const [context] = made;
+  assert.deepEqual(context.calls, ["resume"]);
+  see(true);
+  context.stuck = true;
+  t.mock.timers.tick(5000);
+  assert.deepEqual(context.calls, ["resume"]);
+  see(false);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(context.calls, ["resume", "suspend"]);
+  context.stuck = false;
+  t.mock.timers.tick(1200);
+  assert.equal(get("play").getAttribute("aria-label"), "Pause");
+  get("next").click(); // It plays while the next one renders, and no press is left when that ends.
+  made.press.isActive = false;
+  await settled();
+  assert.equal(get("play").getAttribute("aria-label"), "Pause");
+  get("play").click();
+  assert.equal(made.length, 1);
+  made.press.isActive = true;
+  get("play").click();
+  assert.equal(made.length, 2);
+  assert.equal(context.calls.at(-1), "close");
+});
+
+test("an example that stood still plays on to its end", async (t) => {
+  contexts(t);
+  let now = 0;
+  let still = false;
+  const asked = [];
+  globalThis.AudioContext = class {
+    state = "running";
+    get currentTime() { return now; }
+    resume() { asked.push("resume"); still = false; }
+    suspend() { asked.push("suspend"); }
+  };
+  const { get } = await page({ hash: "#track" });
+  const { play } = example(get);
+  play.click();
+  for (let n = 0; n < 5; n++) await settled();
+  assert.equal(playing.size, 2);
+  asked.length = 0;
+  const seconds = (136 * 60) / 116; // As app.js says.
+  const run = (length) => {
+    for (let n = 0; n < length * 10; n++) {
+      if (!still) now += 0.1;
+      t.mock.timers.tick(100);
+    }
+  };
+  run(1.5);
+  still = true;
+  run(2.5);
+  assert.deepEqual(asked, ["suspend", "resume"]);
+  run(seconds - now - 0.3);
+  assert.equal(playing.size, 2);
+  run(1);
+  assert.equal(playing.size, 0);
 });
