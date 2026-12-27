@@ -47,4 +47,13 @@ export function seek(el, { length, at, show, go }) {
     e.preventDefault();
     jump(clamp((at() / length() || 0) + by / STEPS) * length());
   };
+  // Synth calls this from its playhead update. Only refresh on focus,
+  // and at most once per half-second of playback.
+  let last;
+  return (seconds) => {
+    if (document.activeElement !== el || held) return;
+    if (last !== undefined && Math.abs(seconds - last) < 0.5) return;
+    tell(seconds);
+    last = seconds;
+  };
 }

@@ -11,7 +11,7 @@ const deeper = (v, than) =>
   v !== null && typeof v === "object" && (than === 0 || Object.values(v).some((x) => deeper(x, than - 1)));
 
 /** Throws when it is no patch, or one that the page could choke on. */
-function check(patch) {
+export function check(patch) {
   if (patch === null || typeof patch !== "object" || Array.isArray(patch)) throw new Error("it is not a patch");
   if (deeper(patch, MOST_DEPTH)) throw new Error("it is nested too deep");
   return patch;
