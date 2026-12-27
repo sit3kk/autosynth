@@ -334,6 +334,7 @@ let working; // The render of the editor, until it ends. One that a file took ov
 /** Renders the text. `wrong` is what to say of the link that led here. */
 async function update(wrong, rendered) {
   clearTimeout(soon);
+  soon = undefined;
   const patch = read();
   record();
   validated(false);
@@ -720,6 +721,11 @@ async function start(file, made, latest) {
     const formatted = formattedPatch(source);
     if (!unchanged()) return;
     status = $("status").textContent;
+    if (soon) { // The text waits until this one is refused.
+      clearTimeout(soon);
+      soon = undefined;
+      working ??= {};
+    }
     busy(rendering = true);
     const result = await render(formatted);
     busy(false);
@@ -871,7 +877,9 @@ $("rename").onclick = () => {
   const open = $("identity").hidden;
   $("identity").hidden = !open;
   $("rename").setAttribute("aria-expanded", open);
-  if (open) $("instrument-name").select();
+  if (!open) return;
+  $("instrument-name").focus();
+  $("instrument-name").select();
 };
 
 $("delete").onclick = () => {

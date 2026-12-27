@@ -155,6 +155,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
   const reply = $("reply");
   let revision = 0;
   let resting;
+  let from = "paste"; // The button to go back to.
   function clear() {
     revision++;
     checks.stop();
@@ -169,6 +170,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
   function show(message) {
     checking.textContent = message;
     if (paster.open) return;
+    from = panel.open ? "ask" : "paste";
     if (panel.open) panel.close();
     paster.showModal();
   }
@@ -265,7 +267,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
   paster.onclose = () => {
     clear();
     reply.value = "";
-    refocus("paste");
+    refocus(from);
   };
 
   $("close-agent").onclick = () => panel.close();

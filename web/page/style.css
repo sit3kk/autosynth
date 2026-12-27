@@ -327,12 +327,12 @@ dialog::backdrop { background: #000a; }
 }
 
 #json > * { margin-bottom: 0.75rem; }
-/* The line that a slider has just changed is lit behind the text. */
 /* The buttons sit on the text they paste over and copy. */
 #json-bar { display: flex; align-items: center; justify-content: flex-end; gap: 0.25rem; margin-bottom: 0; padding: 0.25rem; border: 1px solid var(--edge); border-bottom: 0; border-radius: 8px 8px 0 0; }
 #json-copied { margin-right: auto; padding-left: 0.625rem; }
 .code { position: relative; overflow: hidden; border-radius: 0 0 8px 8px; background: var(--field); font: 1rem/1.5 var(--mono); }
 .code textarea { position: relative; border-radius: 0 0 8px 8px; background: none; }
+/* The line that a slider has just changed is lit behind the text. */
 #changed { position: absolute; inset-inline: 0; top: calc(0.75rem + 1px + var(--row, 0) * 1.5em - var(--scroll, 0) * 1px); height: 1.5em; background: #62d9e633; box-shadow: inset 3px 0 #62d9e6; }
 summary { padding: 0.75rem 0; color: var(--soft); font-weight: 500; cursor: pointer; }
 summary:hover, [open] > summary { color: var(--text); }

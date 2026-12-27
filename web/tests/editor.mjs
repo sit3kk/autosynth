@@ -1923,6 +1923,35 @@ test("a dropped file opens, but not over the example", async () => {
   assert.equal(get("name").textContent, "Dropped");
 });
 
+test("a file opens though broken JSON waits to be checked, and a refused one leaves that to happen", async (t) => {
+  const { postMessage } = Worker.prototype;
+  t.after(() => (Worker.prototype.postMessage = postMessage));
+  for (const works of [true, false]) {
+    const { get, input } = await page({ accept: true });
+    input("patch", "");
+    const event = new Event("drop", { cancelable: true });
+    const text = works ? named("Dropped") : '{"instrument":{},"performance":0}';
+    event.dataTransfer = { types: ["Files"], files: [new Blob([text])] };
+    let answer; // The render of the file ends when this is called.
+    Worker.prototype.postMessage = function (data) {
+      Worker.prototype.postMessage = postMessage;
+      answer = () => postMessage.call(this, data);
+    };
+    get.events.dispatchEvent(event);
+    await settled();
+    assert.equal(get("status").textContent, "Rendering");
+    t.mock.timers.tick(1500);
+    await settled();
+    assert.equal(get("status").textContent, "Rendering");
+    answer();
+    await settled();
+    if (works) assert.equal(get("name").textContent, "Dropped");
+    assert.equal(get("status").textContent, works ? "Ready" : "Error");
+    assert.equal(get("file-error").children.length > 0, !works);
+    assert.equal(get("json-error").children.length > 0, !works);
+  }
+});
+
 test("Copy puts the JSON on the clipboard", async (t) => {
   const { get } = await page();
   const clip = clipboard(t);
