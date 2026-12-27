@@ -1,7 +1,7 @@
 // Each example has its own mix and playhead. Nothing renders until a
 // listener presses Play; the drawings are stored.
 import { RATE, module } from "./engine.js";
-import { newContext } from "./player.js";
+import { Output } from "./player.js";
 import { seek } from "./seek.js";
 import { bars } from "./wave.js";
 
@@ -110,6 +110,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
   list.append(row);
 
   let layers;
+  const output = new Output(() => playing && pause());
   let context;
   let playing; // {out, press, start, sources, end}
   let wanted = false;
@@ -218,8 +219,8 @@ function example(list, { name, about, seconds: duration, shape, file }) {
   }
 
   function wake() {
-    context ??= newContext(() => playing && pause());
-    context.resume();
+    output.wake(!playing);
+    context = output.context;
   }
 
   function play() {
@@ -236,6 +237,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
       show();
     }, Math.max(0, duration - from) * 1000 + 100);
     playing = { out, press, start: context.currentTime + 0.05 - from, sources: [], end };
+    output.watch();
     for (const layer of layers) if (layer.sound) join(layer);
     show();
     move();
@@ -266,6 +268,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
     if (playing) {
       const { sources, out, end } = playing;
       playing = undefined;
+      output.rest();
       clearTimeout(end);
       clearTimeout(tick);
       cancelAnimationFrame(frame);
