@@ -259,6 +259,20 @@ fn stages(length: usize, limit: usize) -> Vec<(usize, usize)> {
 }
 
 impl Convolver {
+    pub(crate) fn clear(&mut self) {
+        self.left = 0;
+        for s in &mut self.stages {
+            s.head = 0;
+            s.at = 0;
+            // Invalidate the stored spectra. Input and sums are overwritten
+            // from the beginning of the next part before they are read.
+            s.loud.fill(false);
+            for channel in &mut s.out {
+                channel.fill(0.0);
+            }
+        }
+    }
+
     /// From the left and the right response, equally long and not empty.
     pub fn new(response: [&[f64]; 2]) -> Self {
         Self::with_limit(response, usize::MAX)

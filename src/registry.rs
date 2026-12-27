@@ -166,7 +166,7 @@ impl Turns {
 
 /// A running module. It keeps its own state and shares none.
 pub trait Module: Send {
-    /// Restore a prepared voice for a new random stream and song phase.
+    /// Restore a prepared module for a new random stream and song phase.
     /// False if the module cannot be reused without allocating.
     fn restart(&mut self, _key: u64, _phase: f64) -> bool {
         false

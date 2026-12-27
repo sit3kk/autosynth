@@ -5,6 +5,36 @@ use common::*;
 use serde_json::{json, Value};
 
 #[test]
+fn shared_effects_pass_live_restart_and_play() {
+    for effect in [
+        "chorus",
+        "delay",
+        "reverb",
+        "room",
+        "compressor",
+        "multiband",
+        "limiter",
+        "duck",
+    ] {
+        let p = autosynth::variant::Patch::from_json(&json!({
+            "instrument":{
+                "voice_nodes":[{"id":"osc","type":"osc"}],"voice_out":"osc",
+                "shared_nodes":[{"id":"fx","type":effect,"inputs":{"in":"voices"}}],
+                "out":"fx"
+            },
+            "performance":{"beats":1,"bpm":120}
+        }))
+        .unwrap();
+        let mut live =
+            autosynth::Live::prepare(&autosynth::Registry::standard(), &p, 48000).unwrap();
+        let (mut l, mut r) = (vec![0.0; 4096], vec![0.0; 4096]);
+        assert!(live.note_on(48, 1.0));
+        live.process(&mut l, &mut r);
+        assert!(l.iter().any(|&x| x != 0.0), "{effect}");
+    }
+}
+
+#[test]
 fn notes_are_in_tune_whatever_the_wave_and_the_rate() {
     for (wave, note, hz) in [
         ("sine", "A1", 55.0),

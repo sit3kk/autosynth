@@ -35,6 +35,7 @@ struct Player {
     since: f64,
     glide: f64,
     recover: i64,
+    weight: f64,
     last: Vec<[f64; 2]>,
 }
 
@@ -51,6 +52,7 @@ impl Player {
             since: 1.0,
             glide: 1.0,
             recover: 0,
+            weight: 1.0,
             last: vec![[0.0; 2]; taps],
         }
     }
@@ -99,7 +101,7 @@ impl Player {
             for i in 0..n {
                 let remaining = self.left - i as i64;
                 let up = self.fade - (self.recover - i as i64).max(0);
-                let w = remaining.min(up) as f64 / self.fade as f64;
+                let w = self.weight * remaining.min(up) as f64 / self.fade as f64;
                 *last = [out.l[i] * w, out.r[i] * w];
                 b.l[offset + i] = f64::from(b.l[offset + i] as f32 + last[0] as f32);
                 b.r[offset + i] = f64::from(b.r[offset + i] as f32 + last[1] as f32);
@@ -109,6 +111,12 @@ impl Player {
         self.age += n as i64;
         self.left -= n as i64;
     }
+}
+
+struct Release {
+    length: i64,
+    fade: i64,
+    gate_only: bool,
 }
 
 struct Slot {
@@ -136,6 +144,8 @@ impl Slot {
         }
         std::mem::swap(&mut self.tail, &mut self.voice);
         if self.tail.left > fade {
+            // Shortening an existing gate fade must not turn it back up.
+            self.tail.weight = self.tail.left.min(self.tail.fade) as f64 / self.tail.fade as f64;
             self.tail.left = fade;
             self.tail.fade = fade;
         }
@@ -159,7 +169,7 @@ pub struct Live {
     slots: Vec<Slot>,
     presses: u64,
     clocks: Vec<Clock>,
-    release: [(i64, i64); 128],
+    release: [Release; 128],
     steal: i64,
     taps: Vec<usize>,
     bus: Vec<(Buf, bool)>,
@@ -240,9 +250,21 @@ impl Live {
         let key = |id: &str| mix64(seed ^ name_key(id));
         let late = plan.late(rate);
         let delay = late_by(plan.out, &late) as usize;
-        let mut shared = plan.graph(&plan.shared, &f, rate, key, false, &[]);
+        let prepare_graph = |nodes: &[NodePlan], rate, voice| {
+            let mut graph = plan.graph(nodes, &f, rate, key, voice, &[]);
+            for (n, node) in nodes.iter().zip(&mut graph.nodes) {
+                if !node.module.restart(key(&n.id), 0.0) {
+                    return Err(Rejected::one(
+                        &n.id,
+                        format!("{} cannot restart live without allocating", n.def.id),
+                    ));
+                }
+            }
+            Ok(graph)
+        };
+        let mut shared = prepare_graph(&plan.shared, rate, false)?;
         shared.align(&late);
-        let globals = plan.graph(&plan.globals, &f, rate / TICK as f64, key, false, &[]);
+        let globals = prepare_graph(&plan.globals, rate / TICK as f64, false)?;
         let clocks = plan
             .voice
             .iter()
@@ -262,16 +284,7 @@ impl Live {
             .collect();
         crate::dsp::classic();
         let player = || {
-            let mut graph = plan.graph(&plan.voice, &f, rate, key, true, &[]);
-            for (n, node) in plan.voice.iter().zip(&mut graph.nodes) {
-                if !node.module.restart(0, 0.0) {
-                    return Err(Rejected::one(
-                        &n.id,
-                        format!("{} cannot restart live without allocating", n.def.id),
-                    ));
-                }
-            }
-            Ok(Player::new(graph, plan.taps.len()))
+            prepare_graph(&plan.voice, rate, true).map(|graph| Player::new(graph, plan.taps.len()))
         };
         let mut slots = Vec::with_capacity(count);
         for _ in 0..count {
@@ -290,13 +303,18 @@ impl Live {
             let life = plan.voice_life(0.0, midi as i32);
             if life.is_finite() {
                 let fade = (0.002 * rate) as i64;
-                (
-                    ((life.min(LONGEST_RELEASE) * rate).ceil() as i64).max(fade),
+                Release {
+                    length: ((life.min(LONGEST_RELEASE) * rate).ceil() as i64).max(fade),
                     fade,
-                )
+                    gate_only: false,
+                }
             } else {
                 let fade = (GATE_FADE_SECONDS * rate) as i64;
-                (fade, fade)
+                Release {
+                    length: fade,
+                    fade,
+                    gate_only: true,
+                }
             }
         });
         let knobs: Vec<_> = plan
@@ -516,6 +534,7 @@ impl Live {
                 );
             }
             v.age = 0;
+            v.weight = 1.0;
             v.recover = 0;
             v.fade = 1;
         } else if v.left < v.fade {
@@ -579,12 +598,15 @@ impl Live {
             if v.left > 0 && v.note.gate && key.is_none_or(|k| i32::from(k) == v.note.midi) {
                 s.released = self.frame + self.filled as i64;
                 v.note.gate = false;
-                if v.recover > 0 {
+                let release = &self.release[v.note.midi as usize];
+                if release.gate_only && v.recover > 0 {
                     v.left = v.fade - v.recover;
                     v.recover = 0;
                 } else {
-                    (v.left, v.fade) = self.release[v.note.midi as usize];
-                    v.left += i64::from(v.age == 0);
+                    v.left = release.length + i64::from(v.note.starts);
+                    // Keep the weight when the two keys fade at different speeds.
+                    v.recover = v.recover * release.fade / v.fade.max(1);
+                    v.fade = release.fade;
                 }
             }
         }
@@ -599,7 +621,7 @@ impl Live {
         for s in &mut self.slots {
             for v in [&mut s.tail, &mut s.voice] {
                 // Like the score, hold even a same-frame note for one engine sample.
-                let short = v.age == 0 && !v.note.gate && v.left > 0;
+                let short = v.note.starts && !v.note.gate && v.left > 0;
                 let mut at = start;
                 if short {
                     v.note.gate = true;

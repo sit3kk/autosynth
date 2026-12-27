@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Library: `Live` plays notes and macros into stereo buffers with prepared voices, custom waves, mono key priority and bounded room transforms (prototype)
+- Live input keeps the attack and release of short mono retriggers, fades stolen voices from their current level and refuses modules that cannot restart
 - Web: **New synth** asks what it plays, how it sounds, what each note does and which effects to add, lets you listen, and opens the result with a knob for each
 - Web: Synth protects drafts, custom effects and numbers in progress, labels the last playable render, and keeps playback and status beside the name
 - Web: Save keeps sounds in the browser under My sounds, Undo takes back a change at a time, and Play is beside the waveform

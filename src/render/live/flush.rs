@@ -18,6 +18,8 @@ mod control {
 
     pub fn write(word: u32) {
         // SAFETY: only the flush bit of the saved word may differ.
+        // Changing the floating-point environment is an accepted risk.
+        // The compiler may assume default handling of subnormal values.
         unsafe { asm!("ldmxcsr [{}]", in(reg) &word, options(nostack, preserves_flags)) }
     }
 }
@@ -37,6 +39,8 @@ mod control {
 
     pub fn write(word: u32) {
         // SAFETY: write back the saved FPCR with only FZ possibly changed.
+        // Changing the floating-point environment is an accepted risk.
+        // The compiler may assume default handling of subnormal values.
         unsafe { asm!("msr fpcr, {}", in(reg) u64::from(word), options(nostack, preserves_flags)) }
     }
 }
@@ -88,4 +92,34 @@ fn restores_the_host_after_processing_and_events() {
         live.all_notes_off();
         assert_eq!(control::read(), word);
     }
+}
+
+#[test]
+#[cfg(any(
+    target_arch = "aarch64",
+    target_arch = "x86_64",
+    all(target_arch = "x86", target_feature = "sse")
+))]
+fn process_flushes_inside_module_run() {
+    use crate::registry::{Io, Module};
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+    struct Probe(Arc<AtomicBool>);
+    impl Module for Probe {
+        fn run(&mut self, _: &mut Io) {
+            assert_ne!(control::read() & control::FLUSH, 0);
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+    let patch = crate::presets::get("acid").unwrap().patch().unwrap();
+    let mut live = super::Live::prepare(&crate::Registry::standard(), &patch, 48000).unwrap();
+    live.note_on(60, 0.8);
+    let ran = Arc::new(AtomicBool::new(false));
+    live.slots[0].voice.graph.nodes[0].module = Box::new(Probe(ran.clone()));
+    let saved = Restore(control::read());
+    control::write(saved.0 & !control::FLUSH);
+    live.process(&mut [0.; 173], &mut [0.; 173]);
+    assert!(ran.load(Ordering::Relaxed));
 }

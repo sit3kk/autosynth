@@ -30,6 +30,11 @@ struct Compressor {
 }
 
 impl Module for Compressor {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.down = 0.0;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [threshold, ratio, attack, release, makeup, mix] =
             self.p.map(|p| io.params[p].at(io.n - 1));
@@ -170,6 +175,12 @@ struct Multiband {
 }
 
 impl Module for Multiband {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.bands = Default::default();
+        self.followers = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [amount, level, up, down, limit, time] = self.p.map(|p| &io.params[p]);
         let time = time.at(io.n - 1);
@@ -205,6 +216,10 @@ impl Module for Multiband {
 struct Pass(usize);
 
 impl Module for Pass {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         for c in 0..self.0 {
             *io.out.ch_mut(c) = *io.ports[0].ch(c);
@@ -353,6 +368,22 @@ struct Limiter {
 }
 
 impl Module for Limiter {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        for x in &mut self.x {
+            x.x.fill(0.0);
+            x.at = 0;
+        }
+        self.low.clear();
+        self.now = 0;
+        self.held = 1.0;
+        for m in &mut self.means {
+            m.last.x.fill(1.0);
+            m.last.at = 0;
+            m.sum = m.last.len as f64;
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let release = io.params[self.release].at(io.n - 1);
         let back = 1.0 - (-1.0 / (release * 0.001 * self.rate)).exp();
@@ -460,6 +491,10 @@ struct Duck {
 }
 
 impl Module for Duck {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [depth, attack, hold, release] = self.p;
         let ms = 0.001 * self.rate;
