@@ -52,7 +52,7 @@ const loose = () => all.find((p) => p.id === CUSTOM && p.loose);
 /** What Reset goes back to. */
 const opened = ({ original, patch, about }) => original ?? { name: instrumentName(patch), about, text: pretty(patch) };
 
-const { recover, checkpoint, changed, leave, beforeUnload, unsaved } = edits(
+const { recover, checkpoint, suspect, changed, leave, beforeUnload, unsaved } = edits(
   current,
   () => ({ ...original, loose: chosen === CUSTOM && Boolean(loose()) }),
   () => {
@@ -729,11 +729,13 @@ async function start(file, made, latest) {
     }
     if (latest && !latest()) {
       $("status").textContent = status;
+      if (working) update(); // This one took its place.
       return;
     }
     if (result.issues) return fail(result.issues);
     working = undefined;
     if (made || latest) wanted = true; // It is heard at once, like a preset.
+    record();
     back = { all, chosen, past, hash: loaded, draft: before, clean: !unsaved() };
     await local(source, result);
     $("intro").hidden = !made;
@@ -757,7 +759,7 @@ $("back").onclick = () => {
   choose(undefined, undefined, back.draft);
   past = back.past;
   if (back.clean) checkpoint();
-  else changed(); // The draft in the browser is still of the sound that leaves.
+  else suspect(); // The draft in the browser is still of the sound that leaves.
   identify();
   $("play").focus({ preventScroll: true });
 };

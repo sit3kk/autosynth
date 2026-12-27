@@ -1,7 +1,7 @@
 import { MOST_TEXT, requests, Replaced } from "./engine.js";
 import { listener } from "./listen.js";
 import { presetFile, unpack } from "./preset.js";
-import { fields, prompt } from "./prompt.js";
+import { fields, opening, prompt } from "./prompt.js";
 
 const $ = (id) => document.getElementById(id);
 const encoder = new TextEncoder();
@@ -182,8 +182,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
       return show("Paste up to 1 MiB at a time.");
     }
     if (reply.value !== text) reply.value = text;
-    const plain = (s) => s.replaceAll("\r", "").trim();
-    if (preview.value && plain(text) === plain(preview.value)) {
+    if (text.trimStart().startsWith(opening)) {
       return show("This is the prompt. Send it to your chat, then copy the whole reply.");
     }
     const files = blocks(text);

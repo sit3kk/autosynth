@@ -52,6 +52,12 @@ export function edits(current, original = () => undefined, spare = () => undefin
     flush();
   }
 
+  /** Counts what is there as not saved, whatever it equals. */
+  function suspect() {
+    saved = undefined;
+    flush();
+  }
+
   function flush(draft = current()) {
     clearTimeout(timer);
     const kept = dirty(draft) ? { ...draft, original: original() } : spare();
@@ -83,5 +89,5 @@ export function edits(current, original = () => undefined, spare = () => undefin
     event.returnValue = true;
   }
 
-  return { recover, checkpoint, changed, leave, beforeUnload, unsaved: () => dirty(current()) };
+  return { recover, checkpoint, suspect, changed, leave, beforeUnload, unsaved: () => dirty(current()) };
 }

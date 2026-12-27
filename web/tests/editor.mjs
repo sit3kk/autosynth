@@ -1740,6 +1740,12 @@ test("Paste sound opens and plays what is on the clipboard, and Undo brings back
   }
 });
 
+const named = (name) => {
+  const { patch } = starter();
+  patch.instrument.name = name;
+  return JSON.stringify(patch);
+};
+
 test("without the clipboard the page shows a field, and a text without a sound says so", async (t) => {
   const { get } = await page();
   const before = get("patch").value;
@@ -1754,13 +1760,16 @@ test("without the clipboard the page shows a field, and a text without a sound s
   assert.match(get("checking").textContent, /no sound in this text/);
   assert.equal(get("patch").value, before);
   // The keyboard of a phone may only tell of an input.
-  get("reply").value = fence(JSON.stringify(starter().patch));
+  get("reply").value = fence(named("Typed"));
   get("reply").oninput();
   t.mock.timers.tick(700);
   await settled();
   assert.equal(get("paster").open, false);
   assert.equal(get("reply").value, "");
-  assert.equal(get("name").textContent, "New synth");
+  assert.equal(get("name").textContent, "Typed");
+  clip.readText = async () => named("Read");
+  await get("paste").onclick();
+  assert.equal(get("reply").value, ""); // Or it would be there when the clipboard is next refused.
 });
 
 test("a paste outside a field opens a sound, and one in a field stays there", async () => {
@@ -1835,11 +1844,6 @@ test("Undo after a paste brings back edits that a download holds, the steps befo
 
 test("of two pastes the later one opens", async () => {
   const { get, paste } = await page({ accept: true });
-  const named = (name) => {
-    const { patch } = starter();
-    patch.instrument.name = name;
-    return JSON.stringify(patch);
-  };
   paste(named("One"));
   for (let i = 0; i < 3; i++) await Promise.resolve();
   paste(named("Two"));
@@ -1856,13 +1860,58 @@ test("the prompt itself is not taken for a reply", async (t) => {
   await get("paste-reply").onclick();
   assert.match(get("checking").textContent, /^This is the prompt\./);
   assert.ok(get("back").hidden);
+  const later = await page(); // As after the phone has put the tab away.
+  await later.get("paste").onclick();
+  assert.match(later.get("checking").textContent, /^This is the prompt\./);
+});
+
+test("Undo after a paste of the very same sound still marks it as not saved", async () => {
+  const { get, input, store } = await page({ accept: true });
+  input("instrument-name", "Mine");
+  input("description", "");
+  get("instrument-name").onchange();
+  get("patch").onpaste({ clipboardData: { getData: () => get("patch").value }, preventDefault() {} });
+  await settled();
+  assert.equal(get("back").hidden, false);
+  get("back").onclick();
+  assert.equal(get("edited").hidden, false);
+  assert.ok([...store.values.values()].some((v) => v.includes("original")));
+});
+
+test("unfinished JSON is a step of its own after a paste and Undo", async () => {
+  const { get, input, paste } = await page({ accept: true });
+  const before = get("patch").value;
+  input("patch", "{");
+  paste(named("Reply"));
+  await settled();
+  get("back").onclick();
+  await settled();
+  assert.equal(get("patch").value, "{");
+  assert.equal(get("undo").disabled, false);
+  get("undo").onclick();
+  assert.equal(get("patch").value, before);
+});
+
+test("a press on Open or a paste wakes the sound, which a phone allows only then", async () => {
+  const { get, paste } = await page({ accept: true });
+  const wakes = async (press) => {
+    const before = woken;
+    const done = press();
+    assert.ok(woken > before);
+    await done;
+  };
+  await wakes(() => paste(fence(named("One")) + "\n" + fence(named("Two"))));
+  await settled();
+  await wakes(() => get("results").children[1].children[2].onclick());
+  assert.equal(get("name").textContent, "Two");
+  await wakes(() => get("reply").onpaste({ clipboardData: { getData: () => named("Three") }, preventDefault() {} }));
 });
 
 test("a dropped file opens, but not over the example", async () => {
   const { get, go } = await page();
   const drop = () => {
     const event = new Event("drop", { cancelable: true });
-    event.dataTransfer = { types: ["Files"], files: [new Blob([JSON.stringify(starter().patch)])] };
+    event.dataTransfer = { types: ["Files"], files: [new Blob([named("Dropped")])] };
     get.events.dispatchEvent(event);
     return event.defaultPrevented;
   };
@@ -1871,7 +1920,7 @@ test("a dropped file opens, but not over the example", async () => {
   go("#synth");
   assert.equal(drop(), true);
   await settled();
-  assert.equal(get("name").textContent, "New synth");
+  assert.equal(get("name").textContent, "Dropped");
 });
 
 test("Copy puts the JSON on the clipboard", async (t) => {
