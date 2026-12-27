@@ -5,8 +5,8 @@
 - Web: **New synth** asks what it plays, how it sounds, what each note does and which effects to add, lets you listen, and opens the result with a knob for each
 - Web: Synth protects drafts, custom effects and numbers in progress, labels the last playable render, and keeps playback and status beside the name
 - Web: Save keeps sounds in the browser under My sounds, Undo takes back a change at a time, and Play is beside the waveform
-- Web: the JSON of the sound is always on the page, below the sliders and modules. The controls change it, and what you type or paste there changes the sound
-- Web: use Prompt template to copy a sound request into any AI chat, then paste the reply into the JSON
+- Web: the JSON of the sound is always on the page, below the sliders and modules. The controls change it, and what you type or paste there changes the sound. **Copy** takes it all
+- Web: use Prompt template to copy a sound request into any AI chat, then **Paste sound** opens and plays the reply
 - Web: try the main knobs first, follow the sound through the modules and open More settings for the remaining controls
 - Web: choose and edit presets in Synth and see what modulates each setting. In Example, play a track and turn any of its sounds off
 - Web: build a preset from a simple synth or another patch, edit module settings and macro ranges, open and save JSON files
