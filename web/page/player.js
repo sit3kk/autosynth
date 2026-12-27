@@ -5,7 +5,7 @@ const FADE = 0.01;
 /** A context whose sound an iPhone does not mute with its silent switch.
     `onbreak` is called when the system stops it, as for a call. */
 export function newContext(onbreak) {
-  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  if (globalThis.navigator?.audioSession) navigator.audioSession.type = "playback";
   const context = new AudioContext({ sampleRate: RATE });
   context.onstatechange = () => context.state !== "running" && onbreak();
   return context;
