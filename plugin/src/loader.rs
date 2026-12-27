@@ -15,9 +15,9 @@ struct Instrument {
 }
 
 impl Instrument {
-    fn new(index: usize, rate: Rate, frames: usize) -> Result<Box<Self>, PluginError> {
+    fn new(index: usize, rate: Rate) -> Result<Box<Self>, PluginError> {
         let patch = bank::preset(index).patch()?;
-        let live = Live::prepare(&patch, rate.engine, frames)?;
+        let live = Live::prepare(&autosynth::Registry::standard(), &patch, rate.engine)?;
         let output = rate
             .output(live.latency())
             .ok_or("preset exceeds the host latency")?;
@@ -78,8 +78,8 @@ pub struct Loader {
 }
 
 impl Loader {
-    pub fn new(index: usize, rate: Rate, frames: usize) -> Result<Self, PluginError> {
-        let make = move |i| Instrument::new(i, rate, frames);
+    pub fn new(index: usize, rate: Rate) -> Result<Self, PluginError> {
+        let make = move |i| Instrument::new(i, rate);
         let active = make(index)?;
         // COUNT means there is no outstanding build request.
         let wanted = Arc::new(AtomicUsize::new(bank::COUNT));
@@ -295,8 +295,8 @@ fn the_whole_bank_fits_and_renders() {
         assert!(ids.insert(id));
         for hz in [22_050., 44_100., 48_000., 96_000., 192_000.] {
             let rate = Rate::new(hz);
-            let mut s = Instrument::new(index, rate, 128)
-                .unwrap_or_else(|e| panic!("{id} at {hz} Hz: {e}"));
+            let mut s =
+                Instrument::new(index, rate).unwrap_or_else(|e| panic!("{id} at {hz} Hz: {e}"));
             let (mut l, mut r) = ([0.; 128], [0.; 128]);
             let calls = allocator_calls(|| {
                 s.live.note_on(48, 0.8);

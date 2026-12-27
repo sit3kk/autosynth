@@ -83,7 +83,8 @@ fn note_timing_is_independent_of_host_blocks() {
         assert_eq!(audio, play(&[1, 18, 1, 7, 128, 5, 321]));
         if rate == 48000. {
             let patch = bank::preset(0).patch().unwrap();
-            let mut live = autosynth::Live::prepare(&patch, 48000, 512).unwrap();
+            let mut live =
+                autosynth::Live::prepare(&autosynth::Registry::standard(), &patch, 48000).unwrap();
             let (mut l, mut r) = ([0.; 2048], [0.; 2048]);
             live.process(&mut l[..19], &mut r[..19]);
             live.note_on(KEY.key, KEY.velocity.into());
@@ -97,7 +98,7 @@ fn note_timing_is_independent_of_host_blocks() {
 #[test]
 fn switching_instruments_keeps_sustained_keys_without_heap_traffic() {
     let mut synth = Synth {
-        loader: Loader::new(0, Rate::new(48000.), 128).unwrap(),
+        loader: Loader::new(0, Rate::new(48000.)).unwrap(),
         notifier: HostNotifier::default(),
         selected: None,
         held: Keys::new(),
@@ -268,7 +269,8 @@ fn first_note_matches_after_a_hundred_ms_for_every_macro_preset() {
             continue;
         }
         let (host, latency) = host(id, 48000.);
-        let mut live = autosynth::Live::prepare(&patch, 48000, 128).unwrap();
+        let mut live =
+            autosynth::Live::prepare(&autosynth::Registry::standard(), &patch, 48000).unwrap();
         let mut processor = AutoSynth::new()
             .processor(&host.editor_context().setup().unwrap(), host.parameters())
             .unwrap();
@@ -390,7 +392,7 @@ fn mono_replay_keeps_pedal_keys_and_the_latest_press_through_the_fade() {
 
 #[test]
 fn realtime_resets_and_sound_off_use_prepared_storage() {
-    let mut loader = Loader::new(0, Rate::new(44100.5), 128).unwrap();
+    let mut loader = Loader::new(0, Rate::new(44100.5)).unwrap();
     let mut held = Keys::new();
     let (mut l, mut r) = ([0.; 1536], [0.; 1536]);
     assert_eq!(

@@ -1478,7 +1478,8 @@ fn live_reset_clears_the_shared_effects() {
             "performance":{"beats":1,"bpm":120}
         }))
         .unwrap();
-        let mut live = autosynth::Live::prepare(&p, 48000, 128).unwrap();
+        let mut live =
+            autosynth::Live::prepare(&autosynth::Registry::standard(), &p, 48000).unwrap();
         let play = |s: &mut autosynth::Live| {
             let (mut l, mut r) = (vec![0.0; 24017], vec![0.0; 24017]);
             assert!(s.note_on(48, 1.0));

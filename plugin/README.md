@@ -61,7 +61,7 @@ expression or tempo sync. Beat effects follow the preset tempo.
   marks a block offline, the plugin waits for the selected program before
   processing that block. The incoming program retriggers held keys and
   fades in over 5 ms after its latency.
-- The [engine measurements](../docs/live.csv) exclude host overhead
+- The [engine measurements](../docs/live.md#measurements) exclude host overhead
   and overlapping instruments during changes. Try a larger buffer for
   intermittent dropouts. For sustained overload, play fewer voices or
   freeze the track.

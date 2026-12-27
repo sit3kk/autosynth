@@ -99,7 +99,7 @@ impl Plugin for AutoSynth {
         if !(1000.0..=1_536_000.0).contains(&rate) {
             return Err("AutoSynth supports host rates from 1000 to 1536000 Hz".into());
         }
-        let loader = Loader::new(preset, Rate::new(rate), setup.max_frames)?;
+        let loader = Loader::new(preset, Rate::new(rate))?;
         Ok(Synth {
             loader,
             notifier: self.notifier.get().cloned().unwrap_or_default(),

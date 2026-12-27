@@ -25,7 +25,7 @@ fn no_heap_from_first_note_through_reuse() {
     for preset in presets::PRESETS {
         let mut p = preset.patch().unwrap();
         p.instrument.voice.polyphony = 1;
-        let mut live = match Live::prepare(&p, 48000, 257) {
+        let mut live = match Live::prepare(&Registry::standard(), &p, 48000) {
             Ok(x) => x,
             Err(e) => {
                 refused.push((preset.id, e.to_string()));
@@ -58,7 +58,7 @@ fn events_alone_set_the_boundaries() {
     let mut p = presets::get("swarming_pluck").unwrap().patch().unwrap();
     p.instrument.voice.polyphony = 1;
     let run = |blocks: &[usize]| {
-        let mut live = Live::prepare(&p, 44100, *blocks.iter().max().unwrap()).unwrap();
+        let mut live = Live::prepare(&Registry::standard(), &p, 44100).unwrap();
         let (mut l, mut r) = (vec![0.0; 8000], vec![0.0; 8000]);
         let mut start = 0;
         for (i, end) in [1201, 1304, 1350, 4003, 8000].into_iter().enumerate() {
@@ -98,7 +98,7 @@ fn the_same_note_after_the_reported_delay() {
         .unwrap()
         .render(&Options::default())
         .unwrap();
-    let mut live = Live::prepare(&p, 48000, 48000).unwrap();
+    let mut live = Live::prepare(&Registry::standard(), &p, 48000).unwrap();
     let delay = live.latency();
     let (mut l, mut r) = (vec![0.0; 48000 + delay], vec![0.0; 48000 + delay]);
     live.note_on(60, 1.0);
@@ -118,12 +118,17 @@ fn the_same_note_after_the_reported_delay() {
     assert!(!live.process(&mut l[..2], &mut r[..1]));
 }
 
+const _: fn() = || {
+    fn send<T: Send>() {}
+    send::<Live>();
+};
+
 #[test]
-fn stealing_and_a_knob_move_do_not_step() {
+fn gate_fades_and_a_knob_move_do_not_step() {
     // A constant signal makes a jump at either end of a fade easy to see.
     let mut p = autosynth::variant::Patch::from_json(&serde_json::json!({
         "instrument": {
-            "oversample":1, "voice":{"polyphony":1},
+            "oversample":1, "voice":{"mode":"mono"},
             "voice_nodes":[
                 {"id":"src","type":"osc","params":{"wave":"sine","phase":0.25,"ratio":0}},
                 {"id":"out","type":"amp","inputs":{"in":"src"}}
@@ -133,29 +138,126 @@ fn stealing_and_a_knob_move_do_not_step() {
         },
         "performance":{"beats":1,"bpm":120}
     })).unwrap();
-    let mut live = Live::prepare(&p, 48000, 512).unwrap();
-    let mut l = [0.0; 1400];
-    let mut r = [0.0; 1400];
+    let reg = Registry::standard();
+    let mut live = Live::prepare(&reg, &p, 48000).unwrap();
+    let (mut l, mut r) = ([0.0; 1400], [0.0; 1400]);
     live.note_on(60, 1.0);
     live.process(&mut l[..157], &mut r[..157]);
-    live.note_on(61, 1.0);
-    live.process(&mut l[157..208], &mut r[157..208]);
-    live.note_on(62, 1.0);
-    live.process(&mut l[208..600], &mut r[208..600]);
+    live.note_off(60);
+    live.process(&mut l[157..317], &mut r[157..317]);
+    live.note_on(60, 1.0);
+    live.process(&mut l[317..600], &mut r[317..600]);
     assert!(live.set_macro("Level", 1.0));
     assert!(!live.set_macro("Level", f64::NAN));
     live.process(&mut l[600..1000], &mut r[600..1000]);
     live.all_notes_off();
     live.process(&mut l[1000..], &mut r[1000..]);
-    assert!(l[120] > 0.24 && l[599] > 0.24 && l[980] < 0.02);
+    assert!(l[120] > 0.24 && l[349] < 0.1 && l[599] > 0.24 && l[980] < 0.02);
     assert!(l[100..].windows(2).all(|x| (x[1] - x[0]).abs() < 0.01));
     assert_eq!(l[1399], 0.0);
+
+    // Replacing two simultaneous notes must keep both new keys.
+    p.instrument.voice.mode = autosynth::patch::VoiceMode::Poly;
+    p.instrument.voice.polyphony = 2;
+    let mut live = Live::prepare(&reg, &p, 48000).unwrap();
+    for key in 60..64 {
+        live.note_on(key, 1.0);
+    }
+    live.process(&mut l[..100], &mut r[..100]);
+    live.note_off(62);
+    live.note_off(63);
+    live.process(&mut l[100..], &mut r[100..]);
+    assert!(l[90] > 0.49 && l[500] == 0.0);
     p.instrument.macros[0].maps[0].to = "src.phase".into();
-    assert!(Live::prepare(&p, 48000, 512)
+    assert!(Live::prepare(&reg, &p, 48000)
         .err()
         .unwrap()
         .to_string()
         .contains("fixed"));
+}
+
+#[test]
+fn a_stolen_voice_fades_but_the_new_strike_matches_the_score() {
+    let reg = Registry::standard();
+    let mut p = presets::get("tambourine").unwrap().patch().unwrap();
+    p.instrument.voice.polyphony = 1;
+    p.performance.bpm = 120.0;
+    p.performance.beats = Some(1);
+    p.performance.looped = Some(false);
+    p.performance.notes.truncate(2);
+    for (i, n) in p.performance.notes.iter_mut().enumerate() {
+        n.beat = 0.25 * i as f64;
+        n.length_beats = 0.5;
+        n.velocity = 1.0;
+        n.accent = 1.0;
+    }
+    let offline = p.plan(&reg).unwrap().render(&Options::default()).unwrap();
+    let mut live = Live::prepare(&reg, &p, 48000).unwrap();
+    let n = 12000 + live.latency();
+    let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+    live.note_on_accent(60, 1.0, 1.0);
+    live.process(&mut l[..6000], &mut r[..6000]);
+    live.note_on_accent(59, 1.0, 1.0);
+    live.process(&mut l[6000..], &mut r[6000..]);
+    for (actual, expected) in [(&l, &offline.left), (&r, &offline.right)] {
+        let peak = actual[live.latency()..]
+            .iter()
+            .zip(expected)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(peak < 0.001, "peak {peak}");
+    }
+}
+
+#[test]
+fn same_frame_events_keep_the_attack() {
+    let mut p = autosynth::variant::Patch::from_json(&serde_json::json!({
+        "instrument":{"oversample":1,"voice":{"mode":"mono","legato":true},
+            "voice_nodes":[{"id":"osc","type":"osc"},{"id":"env","type":"adsr",
+                "params":{"attack_ms":0.1,"sustain":1,"release_ms":20}},
+                {"id":"out","type":"amp","inputs":{"in":"osc","gain":"env"}}],
+            "voice_out":"out"},"performance":{"beats":1,"bpm":120}
+    }))
+    .unwrap();
+    let reg = Registry::standard();
+    for back in [false, true] {
+        let play = |pair| {
+            let mut live = Live::prepare(&reg, &p, 48000).unwrap();
+            let (mut l, mut r) = ([0.0; 3000], [0.0; 3000]);
+            live.note_on(60, 1.0);
+            live.process(&mut l[..512], &mut r[..512]);
+            live.note_off(60);
+            live.process(&mut l[..400], &mut r[..400]);
+            if pair {
+                live.note_on(64, 1.0);
+                live.note_on(67, 1.0);
+                if back {
+                    live.note_off(67);
+                }
+            } else {
+                live.note_on(if back { 64 } else { 67 }, 1.0);
+            }
+            live.process(&mut l, &mut r);
+            l
+        };
+        let actual = play(true);
+        assert!(actual[2000..].iter().any(|x| x.abs() > 0.1));
+        assert!(actual == play(false));
+    }
+    p.instrument.voice.mode = autosynth::patch::VoiceMode::Poly;
+    p.instrument.voice.legato = false;
+    let play = |held| {
+        let mut live = Live::prepare(&reg, &p, 48000).unwrap();
+        let (mut l, mut r) = ([0.0; 1500], [0.0; 1500]);
+        live.note_on(64, 1.0);
+        live.process(&mut l[..held], &mut r[..held]);
+        live.note_off(64);
+        live.process(&mut l[held..], &mut r[held..]);
+        l
+    };
+    let short = play(0);
+    assert!(short.iter().any(|x| x.abs() > 0.01));
+    assert!(short == play(1));
 }
 
 #[test]
@@ -183,7 +285,7 @@ fn own_frames_match_offline_without_heap_calls() {
                 .unwrap()
                 .render(&Options::default())
                 .unwrap();
-            let mut live = Live::prepare(&p, 48000, 128).unwrap();
+            let mut live = Live::prepare(&Registry::standard(), &p, 48000).unwrap();
             let delay = live.latency();
             let (mut l, mut r) = (vec![0.0; 24000 + delay], vec![0.0; 24000 + delay]);
             CALLS.with(|c| c.set(0));
@@ -231,10 +333,10 @@ fn knobs_before_first_note_match_prepared_values() {
     })).unwrap();
     for silence in [0, 157] {
         p.performance.macros.clear();
-        let mut live = Live::prepare(&p, 48000, 128).unwrap();
+        let mut live = Live::prepare(&Registry::standard(), &p, 48000).unwrap();
         p.performance.macros.insert("Pitch".into(), 0.75);
         p.performance.macros.insert("Move".into(), 1.0);
-        let mut prepared = Live::prepare(&p, 48000, 128).unwrap();
+        let mut prepared = Live::prepare(&Registry::standard(), &p, 48000).unwrap();
         let play = |s: &mut Live, set: bool| {
             let (mut l, mut r) = ([0.0; 4096], [0.0; 4096]);
             CALLS.with(|c| c.set(0));
@@ -271,7 +373,7 @@ fn mono_returns_like_an_overlapping_note() {
                 "voice_out":"amp"},"performance":{"beats":1,"bpm":120}
         })).unwrap();
         let play = |explicit: bool| {
-            let mut live = Live::prepare(&p, 48000, 128).unwrap();
+            let mut live = Live::prepare(&Registry::standard(), &p, 48000).unwrap();
             let (mut l, mut r) = (vec![0.0; 12000], vec![0.0; 12000]);
             CALLS.with(|c| c.set(0));
             for (i, (l, r)) in l.chunks_mut(1000).zip(r.chunks_mut(1000)).enumerate() {
@@ -329,7 +431,7 @@ fn long_room_matches_offline_across_large_stage_boundaries() {
                 ..Options::default()
             })
             .unwrap();
-        let mut live = Live::prepare(&p, rate, block).unwrap();
+        let mut live = Live::prepare(&Registry::standard(), &p, rate).unwrap();
         let delay = live.latency();
         assert_eq!(delay, latency);
         let n = 3 * rate as usize + delay;
@@ -359,7 +461,7 @@ fn reset_rewinds_voices_and_clocks_with_the_last_knob_targets() {
     for preset in presets::PRESETS {
         let mut p = preset.patch().unwrap();
         p.instrument.voice.polyphony = 1;
-        let mut live = Live::prepare(&p, 48000, 257).unwrap();
+        let mut live = Live::prepare(&Registry::standard(), &p, 48000).unwrap();
         let play = |s: &mut Live| {
             let (mut l, mut r) = ([0.0; 3019], [0.0; 3019]);
             assert!(s.note_on(48, 0.8));
@@ -410,7 +512,7 @@ fn own_waves_move_and_restart_without_heap_calls() {
             .unwrap()
             .render(&Options::default())
             .unwrap();
-        let mut live = Live::prepare(&p, 48000, 128).unwrap();
+        let mut live = Live::prepare(&Registry::standard(), &p, 48000).unwrap();
         let (mut l, mut r) = ([0.; 2048], [0.; 2048]);
         CALLS.with(|c| c.set(0));
         live.note_on(48, 0.8);
