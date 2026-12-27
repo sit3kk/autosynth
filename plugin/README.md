@@ -1,9 +1,60 @@
 # AutoSynth for VST3 and CLAP (prototype)
 
-A stereo instrument over the library's [live input](../docs/live.md). The
-DAW supplies the keyboard, audio device and generic parameter view. The
-plugin contains the 115 factory instruments. It has no patch editor, file
-picker or standalone player.
+AutoSynth has no window of its own. Use the host’s parameter list to
+choose a factory program and adjust its macros and output. This stereo
+instrument uses the library’s [live input](../docs/live.md) and includes
+115 factory instruments. The host supplies the keyboard and audio device.
+There is no patch editor, file picker or standalone player.
+
+## Install a test build
+
+Open the CI run for the commit you want, download the artifact for your
+system and extract it. Keep the licence files and `NOTICES.txt`. Quit the
+host before replacing a plugin. Copy the entire bundle for each format
+your host uses, including everything inside it.
+
+### macOS on Apple silicon only
+
+Use `AutoSynth-macos-arm64.tar.gz` with a native arm64 host. Intel Macs
+and hosts running under Rosetta are unsupported. In Finder, use **Go >
+Go to Folder** to reach the folders below. Create them if needed.
+
+| Bundle | Copy into |
+|---|---|
+| `AutoSynth.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
+| `AutoSynth.clap` | `~/Library/Audio/Plug-Ins/CLAP/` |
+
+The bundles are signed ad hoc and have no Apple notarisation. If macOS
+blocks a downloaded build, verify its source first. Only for a build you
+trust, run the line for each bundle you installed in Terminal. These
+commands remove quarantine from those two bundles only.
+
+```sh
+xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/VST3/AutoSynth.vst3"
+xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/CLAP/AutoSynth.clap"
+```
+
+In FL Studio, install the VST3 and start FL Studio in native mode. Open
+**Options > File settings > Manage plugins**, enable **Verify plugins**
+and click **Find installed plugins**. For an update, enable **Rescan
+previously verified plugins** before scanning. Look for AutoSynth in the
+generator list and add it to the Channel Rack. See the [FL Studio scan
+guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm).
+Logic Pro and GarageBand require Audio Units (AU). This build has no AU.
+
+### Windows x64
+
+Extract `AutoSynth-windows-x64.zip`. Copy the `AutoSynth.vst3` folder to
+`C:\Program Files\Common Files\VST3\` and `AutoSynth.clap` to
+`C:\Program Files\Common Files\CLAP\`. Rescan in the host.
+
+### Linux x86-64
+
+Extract `AutoSynth-linux-x86_64.tar.gz`. Copy the `AutoSynth.vst3` folder
+to `~/.vst3/` and `AutoSynth.clap` to `~/.clap/`. Rescan in the host.
+[plugframe 0.3.9](https://github.com/emulette/plugframe/blob/v0.3.9/README.md#formats)
+supports Ubuntu 26.04 and newer. Other distributions may work if their
+glibc is recent enough.
 
 ## Build
 
@@ -16,9 +67,7 @@ python3 notices.py
 ```
 
 Look in `target/bundles/` under this directory, or `$CARGO_TARGET_DIR/bundles/`
-if set. Keep `NOTICES.txt` with the binaries. On Linux, copy the entire
-`AutoSynth.vst3` directory to `~/.vst3/` or the file `AutoSynth.clap` to
-`~/.clap/`. Use the host's scan paths on other systems. Rescan plugins.
+if set. Follow the install steps above for the bundles in that directory.
 
 ## Play
 
@@ -34,16 +83,18 @@ if set. Keep `NOTICES.txt` with the binaries. On Linux, copy the entire
    after a reset or a program change that replays held notes. Later moves
    and Output changes take about 5 ms. Some targets latch at note start.
 4. Save and reopen the project. Check the program, macros and output.
-   The project stores these settings. It does not store a recording,
-   playing notes or effect tails.
+   The project stores these settings by index. The number and order of
+   a patch’s macros are part of the saved state too. Changing them can
+   redirect saved automation. Playing notes and effect tails are not saved.
 
 All MIDI channels share one keyboard. Keys 12 through 119, velocity,
 and sustain (CC64) are supported. Releasing a key releases all its
 instances. Mono programs return to the last key still held. CC123
 releases all keys and lets effects ring out. CC120 clears voices and
 effects at the event and fades the last output frame to silence. A new
-note can start at the same event offset. There is no pitch bend, channel
-expression or tempo sync. Beat effects follow the preset tempo.
+note can start at the same event offset. MIDI program change, channel
+pressure and polyphonic key pressure are ignored. There is no pitch bend,
+channel expression or tempo sync. Beat effects follow the preset tempo.
 
 ## Timing and limits
 
@@ -59,8 +110,14 @@ expression or tempo sync. Beat effects follow the preset tempo.
   realtime playback the previous instrument keeps playing while the next
   loads. Short notes can finish on the previous instrument. When the host
   marks a block offline, the plugin waits for the selected program before
-  processing that block. The incoming program retriggers held keys and
-  fades in over 5 ms after its latency.
+  processing that block. Hosts that export without marking blocks offline
+  may keep the previous program for a moment. The incoming program
+  retriggers held keys and fades in over 5 ms after its latency.
+- The worker sleeps between requests. If loading fails, the current
+  instrument keeps playing and receiving notes and releases. Select a
+  different program and try again. If the worker stopped, reactivate the
+  plugin. After a release the engine keeps running through silence so
+  effect tails and beat-synced modulation stay in time.
 - The [engine measurements](../docs/live.md#measurements) exclude host overhead
   and overlapping instruments during changes. Try a larger buffer for
   intermittent dropouts. For sustained overload, play fewer voices or

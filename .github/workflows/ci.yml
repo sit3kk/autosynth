@@ -48,7 +48,17 @@ jobs:
       - run: cargo build --release --locked --manifest-path plugin/Cargo.toml
 
   plugin-validation:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, archive: AutoSynth-linux-x86_64.tar.gz}
+          - {os: macos-latest, archive: AutoSynth-macos-arm64.tar.gz}
+          - {os: windows-latest, archive: AutoSynth-windows-x64.zip}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 30
     env:
       CARGO_BUILD_JOBS: 4
@@ -56,10 +66,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rust
       - run: cargo install --locked cargo-plugframe --version '=0.3.9'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
       - name: Bundle VST3 and CLAP
         working-directory: plugin
-        run: cargo plugframe bundle --release --locked
+        run: |
+          cargo plugframe bundle --release --locked
+          python notices.py
+          test -s target/bundles/NOTICES.txt
+      - name: Check Apple silicon binaries and ad hoc signatures
+        if: runner.os == 'macOS'
+        working-directory: plugin/target/bundles
+        run: |
+          for bundle in AutoSynth.vst3 AutoSynth.clap; do
+            test "$(lipo -archs "$bundle/Contents/MacOS/AutoSynth")" = arm64
+            # cargo plugframe signs both bundles ad hoc.
+            codesign --verify --deep --strict "$bundle"
+            codesign -dv "$bundle" 2>&1 | grep -Fx 'Signature=adhoc'
+          done
       - name: Check out the Steinberg SDK
+        if: runner.os != 'Windows'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: steinbergmedia/vst3sdk
@@ -68,34 +95,59 @@ jobs:
           path: vst3sdk
           persist-credentials: false
       - name: Install validators
+        if: runner.os != 'Windows'
         run: |
           build="$RUNNER_TEMP/vst3-build"
           cmake -S vst3sdk -B "$build" -DCMAKE_BUILD_TYPE=Release \
             -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF \
             -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF
           cmake --build "$build" --target validator --parallel 4
-          validator=$(find "$build" -type f -name validator -executable -print -quit)
-          test -n "$validator"
+          validator=$(find "$build" -type f -name validator -print)
+          test -x "$validator"
           dirname "$validator" >> "$GITHUB_PATH"
           cargo install --locked --git https://github.com/free-audio/clap-validator --rev 1ca4c22f3214089d8c422a8df096d977adfe7ce7 clap-validator
       - name: Validate both bundles
+        if: runner.os != 'Windows'
         working-directory: plugin
         run: |
           validator "$PWD/target/bundles/AutoSynth.vst3"
           clap-validator validate --jobs 2 "$PWD/target/bundles/AutoSynth.clap"
 
-  # The oldest Rust that Cargo.toml promises.
+      - name: Archive the bundles and licences
+        working-directory: plugin/target/bundles
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          cp ../../../LICENSE-MIT ../../../LICENSE-APACHE ../../CLAP-MIT.txt ../../Steinberg-MIT.txt ../../README.md .
+          files=(AutoSynth.vst3 AutoSynth.clap NOTICES.txt LICENSE-MIT LICENSE-APACHE CLAP-MIT.txt Steinberg-MIT.txt README.md)
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "$ARCHIVE" "${files[@]}"
+          else
+            tar -czf "$ARCHIVE" "${files[@]}"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: plugin/target/bundles/${{ matrix.archive }}
+          archive: false
+          if-no-files-found: error
+
+  # Check each crate with the oldest Rust its own manifest promises.
   msrv:
+    strategy:
+      matrix:
+        manifest: [Cargo.toml, plugin/Cargo.toml]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: msrv
-        run: sed -n 's/^rust-version = "\(.*\)"$/version=\1/p' Cargo.toml >> "$GITHUB_OUTPUT"
+        env:
+          MANIFEST: ${{ matrix.manifest }}
+        run: sed -n 's/^rust-version = "\(.*\)"$/version=\1/p' "$MANIFEST" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/rust
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
-      - run: cargo check --locked
+      - run: cargo check --locked --manifest-path ${{ matrix.manifest }}
 
   web:
     runs-on: ubuntu-latest
