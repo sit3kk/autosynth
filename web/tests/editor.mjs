@@ -213,6 +213,8 @@ const settled = () => new Promise(setImmediate);
 
 const trackPlay = (get) => example(get).play;
 
+const APPLY = { key: "Enter", ctrlKey: true, preventDefault() {} };
+
 test("leaving either view stops even pending playback, and each player stops the other", async () => {
   const { get, go } = await page();
   get("play").click();
@@ -303,7 +305,7 @@ test("the chain follows summed inputs and shared effects even in reverse file or
   voice_nodes.reverse();
   shared_nodes.reverse();
   input("patch", JSON.stringify(patch));
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   const buttons = get("nodes").querySelectorAll("button");
   assert.deepEqual(get("nodes").children.map((el) => el.tag === "h3" ? el.textContent : [el.value, el.dataset.step]), [
     "Voice · each note", ["sub", "1"], ["a", "1"], ["filt", "2"], ["vca", "3"],
@@ -325,7 +327,7 @@ test("a voice bus reaches the shared output while a modulation-only oscillator s
   ins.shared_nodes = [{ id: "end", type: "limiter", inputs: { in: ["voices", { from: "voices.low", gain_db: -6 }] } }];
   ins.out = "end";
   input("patch", JSON.stringify(patch));
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   const buttons = get("nodes").querySelectorAll("button");
   assert.deepEqual(buttons.map((b) => b.value), ["sub", "osc", "filter", "amp", "end", "mod", "env"]);
   assert.deepEqual(buttons.map((b) => b.dataset.step), ["1", "1", "2", "3", "1", undefined, undefined]);
@@ -336,7 +338,7 @@ test("the main choice, explicit settings, macro targets and modulation come firs
   const patch = JSON.parse(get("patch").value);
   patch.instrument.voice_nodes[0].params = { clean: false, tune_st: 0 };
   input("patch", JSON.stringify(patch));
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   const label = (row) => row.children[0].getAttribute("aria-label") ?? row.children[0].textContent;
   const rows = () => get("parameters").children;
   assert.deepEqual(rows().slice(0, -1).map(label), ["Wave", "Tuning", "Width", "Clean"]);
@@ -389,7 +391,7 @@ test("a synth without macros points to the selected module", async () => {
   const patch = starter().patch;
   delete patch.instrument.macros;
   input("patch", JSON.stringify(patch));
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   assert.equal(get("macros").children.length, 0);
   assert.equal(get("no-macros").hidden, false);
   get("show-modules").click();
@@ -412,12 +414,12 @@ test("modulation is named on plain and macro settings and the JSON note follows 
   const patch = JSON.parse(get("patch").value);
   patch.instrument.modulation[2].from = "note.random";
   input("patch", JSON.stringify(patch));
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   assert.match(note("Width"), /Modulated by note.random/);
   const custom = starter().patch;
   custom.instrument.voice_nodes[0] = { id: "osc", type: "wavetable", params: { frames: [{ tilt_db: -6 }] } };
   input("patch", JSON.stringify(custom));
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   assert.equal(get("complex").hidden, false);
   assert.ok(!get("parameters").children.some((row) => row.children[0]?.textContent === "Bank")); // The frames replace it.
 });
@@ -527,7 +529,7 @@ test("beforeunload follows edits, undo and the download, including a pending nam
   assert.ok(warned());
   assert.equal(store.values.size, 1);
   input("patch", JSON.stringify(starter().patch));
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   get("export").onclick();
   assert.equal(warned(), false);
   assert.equal(store.values.size, 0);
@@ -1133,7 +1135,7 @@ function commit(field, value) {
 
 async function apply(editor, patch) {
   editor.input("patch", JSON.stringify(patch));
-  await editor.get("render").onclick();
+  await editor.get("patch").onkeydown(APPLY);
 }
 
 function examplePatch(id) {
@@ -1200,7 +1202,7 @@ test("unfinished JSON freezes graphical controls and labels playback of the last
   await apply(editor, examplePatch("acid"));
   const squeal = range(slider(get, "Squeal"));
   input("patch", "{");
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   assert.ok(squeal.disabled);
   for (const row of document.querySelectorAll(".slider")) assert.ok(range(row).disabled);
   assert.ok(get("builder").inert);
@@ -1222,15 +1224,15 @@ test("WAV and link require the current render even if JSON parses", async () => 
   const blocked = () => [get("wav").disabled, get("link").disabled];
   input("patch", "{}");
   assert.deepEqual(blocked(), [true, true]);
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   assert.deepEqual(blocked(), [true, true]);
   input("patch", JSON.stringify(starter().patch));
-  const pending = get("render").onclick();
+  const pending = get("patch").onkeydown(APPLY);
   input("patch", "{");
   await pending;
   assert.deepEqual(blocked(), [true, true]);
   input("patch", JSON.stringify(starter().patch));
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   assert.deepEqual(blocked(), [false, false]);
   commit(range(slider(get, "Tempo")), 110);
   assert.deepEqual(blocked(), [true, true]);
@@ -1379,7 +1381,7 @@ test("Play sits beside the waveform and both stay in reach with the name, status
   assert.match(css, /#save-bar \{[^}]*position: sticky/);
   assert.match(css, /\.player \.wave \{ flex: 1; min-width: 0/);
   const { get, input } = await page();
-  const pending = get("render").onclick();
+  const pending = get("patch").onkeydown(APPLY);
   assert.equal(get("status").textContent, "Rendering");
   await pending;
   assert.equal(get("status").textContent, "Ready");
@@ -1391,7 +1393,7 @@ test("Play sits beside the waveform and both stay in reach with the name, status
   get("play").click();
   assert.equal(JSON.parse(get("patch").value).performance.loop, undefined);
   input("patch", "{");
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   assert.equal(get("status").textContent, "Error");
 });
 
@@ -1464,7 +1466,7 @@ test("New synth offers a shortcut to edit connections and notes until another pr
 test("Synth names distinguish actions, extra effects and the measures", async () => {
   const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
   for (const [id, label] of Object.entries({
-    wav: "Download WAV", render: "Apply now", import: "Open file",
+    wav: "Download WAV", rename: "Rename", delete: "Delete", import: "Open file",
     edited: "Not saved", reset: "Reset to original", undo: "Undo", keep: "Save", export: "Download JSON",
   })) assert.match(html, new RegExp('id="' + id + '".*>' + label + '<'));
   assert.match(html, /Tempo, transpose and extra effects[\s\S]*after the instrument/);
@@ -1679,12 +1681,10 @@ test("Save keeps a sound in the browser, updates it in place, and Reset still fi
   assert.equal(JSON.parse(store.getItem("autosynth.sounds")).length, 1);
   assert.equal(JSON.parse(store.getItem("autosynth.sounds"))[0].about, "draft");
   assert.equal(draft.get("delete").hidden, false);
-  assert.equal(draft.get("or").textContent, ", describe or delete");
   draft.get("delete").click();
   assert.deepEqual(JSON.parse(store.getItem("autosynth.sounds")), []);
   assert.ok(!kinds(draft.get).includes("My sounds"));
   assert.ok(draft.get("delete").hidden);
-  assert.equal(draft.get("or").textContent, " or describe");
   await settled();
 });
 
@@ -2032,7 +2032,7 @@ test("leaving Synth closes its dialogs", async () => {
 test("the reason for refused JSON stands below it, and goes with the next change", async () => {
   const { get, input } = await page();
   input("patch", "{x");
-  await get("render").onclick();
+  await get("patch").onkeydown(APPLY);
   assert.equal(get("json-error").children[0].textContent, "This is not valid JSON");
   assert.equal(get("refusal").children.length, 0);
   input("patch", "{");
@@ -2089,4 +2089,33 @@ test("a sound that is not saved can be deleted, a built-in preset cannot", async
   assert.ok(get("edited").hidden);
   assert.equal(warned(), false);
   assert.equal(store.values.size, 0);
+});
+
+test("typing that stops at broken JSON says so by itself, and going on takes it back", async (t) => {
+  const { get, input } = await page();
+  const whole = get("patch").value;
+  input("patch", "{");
+  t.mock.timers.tick(1400);
+  await settled();
+  assert.equal(get("json-error").children.length, 0);
+  assert.ok(get("rename").disabled);
+  t.mock.timers.tick(100);
+  await settled();
+  assert.equal(get("status").textContent, "Error");
+  assert.equal(get("json-error").children[0].textContent, "This is not valid JSON");
+  input("patch", whole);
+  assert.equal(get("json-error").children.length, 0);
+  t.mock.timers.tick(700);
+  await settled();
+  assert.equal(get("status").textContent, "Ready");
+  assert.equal(get("rename").disabled, false);
+});
+
+test("Rename opens the name and description, and closes them", async () => {
+  const { get } = await page();
+  get("identity").hidden = true; // As in the HTML, which these tests do not read.
+  get("rename").click();
+  assert.equal(get("identity").hidden, false);
+  get("rename").click();
+  assert.ok(get("identity").hidden);
 });

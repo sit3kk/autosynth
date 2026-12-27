@@ -114,7 +114,7 @@ function put({ text, name, about, shape }) {
 }
 
 const describe = (about) => ($("about").textContent = about.replaceAll("`", "").replace(/^./, (c) => c.toUpperCase()));
-const lock = (on) => ($("builder").inert = $("identity").inert = on);
+const lock = (on) => ($("builder").inert = $("identity").inert = $("rename").disabled = on);
 
 /** JSON with what is short on one line. */
 function pretty(v, indent = "") {
@@ -154,7 +154,7 @@ function edit(change, rename = false) {
   changed();
   $("file-error").textContent = "";
   if (!rename) {
-    unvalidated("Updating…");
+    unvalidated();
     showSliders(patch);
   }
   Object.assign($("patch"), { scrollTop, scrollLeft });
@@ -310,9 +310,9 @@ function validated(ready) {
   showPlaying();
 }
 
-function unvalidated(words = "Unapplied") {
+function unvalidated() {
   validated(false);
-  $("status").textContent = words;
+  $("status").textContent = "Updating…";
 }
 
 function busy(on) {
@@ -500,7 +500,7 @@ function choose(wrong, rendered, draft) {
   browse();
   draw();
   showPlaying();
-  for (const id of ["previous", "next", "render", "new", "import"]) $(id).disabled = false;
+  for (const id of ["previous", "next", "new", "import"]) $(id).disabled = false;
   return update(wrong, rendered);
 }
 
@@ -865,10 +865,14 @@ $("keep").onclick = () => {
   $("link-error").textContent = "";
   $("status").textContent = "Saved in My sounds";
 };
-function deletable(yes) {
-  $("delete").hidden = !yes;
-  $("or").textContent = yes ? ", describe or delete" : " or describe";
-}
+const deletable = (yes) => ($("delete").hidden = !yes);
+
+$("rename").onclick = () => {
+  const open = $("identity").hidden;
+  $("identity").hidden = !open;
+  $("rename").setAttribute("aria-expanded", open);
+  if (open) $("instrument-name").select();
+};
 
 $("delete").onclick = () => {
   if (!confirm(`Delete “${$("name").textContent}”? This cannot be undone.`)) return;
@@ -947,8 +951,8 @@ $("patch").oninput = () => {
     adopt(patch);
   }
   $("changed").hidden = true;
-  // A text that is whole is heard once the typing rests.
-  if (patch?.instrument) soon = setTimeout(update, 700);
+  // A text that is whole is heard once the typing rests. Another is given longer, then says what is wrong.
+  soon = setTimeout(update, patch?.instrument ? 700 : 1500);
   if (patch) showSliders(patch);
   else for (const row of document.querySelectorAll(".slider")) row.show();
   identify();
@@ -986,11 +990,10 @@ $("copy-json").onclick = async () => {
     $("json-copied").textContent = "Copy the selected text";
   }
 };
-$("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
-    update();
+    return update();
   }
 };
 $("play").onclick = () => {
