@@ -901,7 +901,7 @@ test("Example keeps the track address, strict policy and narrow layout with full
   assert.match(html, /href="#track">Example<\/a>/);
   assert.match(html, /<h2 id="track-title">Example<\/h2>/);
   assert.doesNotMatch(html, /Written by an agent|How it went|track-status|track-time/);
-  assert.match(html, /content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"/);
+  assert.match(html, /content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"/);
   const css = await readFile(new URL("../page/style.css", import.meta.url), "utf8");
   const narrow = css.split("@media (max-width: 40rem)").at(-1).split("@media")[0];
   assert.match(narrow, /\.layer \{[^}]*minmax\(0, 1fr\)/);
