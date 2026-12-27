@@ -155,7 +155,7 @@ fn host(id: &str, rate: f64) -> (TestHost<AutoSynth>, usize) {
 }
 
 fn select(host: &TestHost<AutoSynth>, id: &str) {
-    let index = IDS.iter().position(|&s| s == id).unwrap();
+    let index = PROGRAMS.iter().position(|&(s, _)| s == id).unwrap();
     host.parameters().set_plain(0usize, index as f64);
 }
 
@@ -263,7 +263,7 @@ fn knobs(host: &TestHost<AutoSynth>, end: f64) {
 
 #[test]
 fn first_note_matches_after_a_hundred_ms_for_every_macro_preset() {
-    for (index, id) in IDS.iter().enumerate() {
+    for (index, (id, _)) in PROGRAMS.iter().enumerate() {
         let patch = bank::preset(index).patch().unwrap();
         if patch.instrument.macros.is_empty() {
             continue;
@@ -400,9 +400,7 @@ fn realtime_resets_and_sound_off_use_prepared_storage() {
             for _ in 0..8 {
                 loader.reset();
                 held.clear();
-                loader
-                    .get(0, [1.; MACROS], &held, ProcessMode::Realtime)
-                    .unwrap();
+                loader.get(0, [1.; MACROS], &held, ProcessMode::Realtime);
                 loader.event(&mut held, Message::NoteOn(KEY));
                 loader.render(&mut l, &mut r);
                 assert!(l.iter().any(|&v| v != 0.));
@@ -487,4 +485,101 @@ fn idle_preset_change_waits_for_a_valid_note_even_with_conversion() {
     let fresh = play(&direct, 3072, &on);
     assert!(fresh[0].iter().any(|&v| v != 0.));
     assert!(play(&switch, 3072, &on) == fresh);
+}
+
+fn failed_switch(panic: bool) {
+    for mode in [ProcessMode::Realtime, ProcessMode::Offline] {
+        let play = |fail: bool| {
+            let mut synth = Synth {
+                loader: Loader::failing(panic),
+                notifier: HostNotifier::default(),
+                selected: None,
+                held: Keys::new(),
+                level: Smoothed::new(0.8, 0.005, 48000.),
+            };
+            let params = Parameters::new(AutoSynth::PARAMETERS);
+            let process = |synth: &mut Synth, index: usize, n, mode, event| {
+                params.set_plain(0usize, index as f64);
+                let mut events = EventBuffer::new();
+                if let Some(message) = event {
+                    events.push(Event::new(37, message));
+                }
+                let mut audio = [vec![0.; n], vec![0.; n]];
+                let [l, r] = &mut audio;
+                let mut channels: [&mut [f32]; 2] = [l, r];
+                let mut block = BlockBuilder::new(&mut channels, &params)
+                    .with_mode(mode)
+                    .with_events(events.events())
+                    .build();
+                synth.process(&mut block);
+                audio
+            };
+            process(&mut synth, 0, 2048, mode, Some(Message::NoteOn(KEY)));
+            // An offline failure during a fade must leave both clocks intact.
+            let active = if mode == ProcessMode::Offline { 1 } else { 0 };
+            let index = if fail { 2 } else { active };
+            if mode == ProcessMode::Offline {
+                process(&mut synth, 1, 91, mode, None);
+            } else if fail {
+                process(&mut synth, 2, 0, mode, None);
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while !synth.loader.worker_responded() {
+                    assert!(Instant::now() < deadline);
+                    std::thread::yield_now();
+                }
+            }
+            let audio = process(&mut synth, index, 4096, mode, Some(Message::NoteOff(KEY)));
+            assert!(!synth.held.any());
+            assert!(audio[0].iter().any(|x| x.abs() > 0.001));
+            let tail = process(&mut synth, index, 2048, mode, None);
+            if fail && !panic {
+                process(&mut synth, 3, 2048, ProcessMode::Offline, None);
+                assert!(synth.loader.settled(3));
+            }
+            (audio, tail)
+        };
+        assert!(play(true) == play(false));
+    }
+}
+
+#[test]
+fn build_failure_keeps_playing_and_delivers_note_off() {
+    failed_switch(false);
+}
+
+#[test]
+fn worker_panic_keeps_playing_and_delivers_note_off() {
+    failed_switch(true);
+}
+
+#[test]
+fn program_names_match_the_patch_at_each_saved_index() {
+    for (index, (id, _)) in PROGRAMS.iter().enumerate() {
+        let preset = AutoSynth::PRESETS[index];
+        let name = bank::preset(index).patch().unwrap().instrument.name;
+        assert_eq!(preset.id(), *id);
+        assert_eq!(preset.name(), name);
+        assert_eq!(preset.value(&AutoSynth::PARAMETERS[0]), index as f64);
+        assert_eq!(AutoSynth::PARAMETERS[0].text(index as f64), name);
+    }
+}
+
+#[test]
+fn silent_frames_still_advance_the_next_notes_beat() {
+    let (host, _) = host("pulse_bass", 48000.);
+    let hit = [
+        Event::new(0, Message::NoteOn(KEY)),
+        Event::new(512, Message::NoteOff(KEY)),
+    ];
+    let play_after = |extra| {
+        host.reset();
+        play(&host, 1024, &hit);
+        for _ in 0..60 {
+            play(&host, 8000, &[]);
+        }
+        let gap = play(&host, extra, &[]);
+        assert!(gap.iter().flatten().all(|&x| x == 0.));
+        play(&host, 4096, &hit)
+    };
+    assert!(play_after(4096) != play_after(8192));
 }

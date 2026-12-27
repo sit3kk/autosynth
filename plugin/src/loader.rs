@@ -70,25 +70,36 @@ pub struct Loader {
     carry: [f32; 2],
     remaining: usize,
     requested: usize,
+    failed: bool,
     wanted: Arc<AtomicUsize>,
     ready: Consumer<Result<Box<Instrument>, usize>>,
     retired: Producer<Box<Instrument>>,
     running: Arc<AtomicBool>,
-    _worker: Worker,
+    worker: Worker,
 }
 
 impl Loader {
     pub fn new(index: usize, rate: Rate) -> Result<Self, PluginError> {
-        let make = move |i| Instrument::new(i, rate);
+        Self::with_builder(index, rate, move |i| Instrument::new(i, rate))
+    }
+
+    fn with_builder(
+        index: usize,
+        rate: Rate,
+        make: impl Fn(usize) -> Result<Box<Instrument>, PluginError> + Send + 'static,
+    ) -> Result<Self, PluginError> {
         let active = make(index)?;
         // COUNT means there is no outstanding build request.
         let wanted = Arc::new(AtomicUsize::new(bank::COUNT));
         let target = wanted.clone();
         let (mut send, ready) = RingBuffer::new(1);
-        let (retired, mut recycle) = RingBuffer::new(1);
-        let interval = Duration::from_millis(2);
-        let worker = Worker::spawn("autosynth", interval, interval, move || {
-            drop(recycle.pop());
+        // An offline switch can retire both sides of an unfinished fade.
+        let (retired, mut recycle) = RingBuffer::new(2);
+        // Park until a request, a freed result slot, retirement or shutdown.
+        let worker = Worker::spawn("autosynth", Duration::MAX, Duration::MAX, move || {
+            while let Ok(old) = recycle.pop() {
+                drop(old);
+            }
             if !send.is_full() {
                 let i = target.swap(bank::COUNT, Ordering::Relaxed);
                 if i == bank::COUNT {
@@ -113,8 +124,9 @@ impl Loader {
             carry: [0.; 2],
             remaining: 0,
             requested: index,
+            failed: false,
             running: worker.running(),
-            _worker: worker,
+            worker,
         })
     }
 
@@ -127,83 +139,92 @@ impl Loader {
         self.remaining = 0;
     }
 
-    pub fn get(
-        &mut self,
-        index: usize,
-        knobs: [f64; MACROS],
-        held: &Keys,
-        mode: ProcessMode,
-    ) -> Result<(), ()> {
+    fn retire(&mut self, instrument: Box<Instrument>) {
+        // Only this thread pushes. The caller has reserved a free slot.
+        let _ = self.retired.push(instrument);
+        self.worker.wake();
+    }
+
+    pub fn get(&mut self, index: usize, knobs: [f64; MACROS], held: &Keys, mode: ProcessMode) {
         if self.requested != index {
             self.requested = index;
-            self.wanted.store(index, Ordering::Relaxed);
+            self.failed = false;
+            if self.active.index != index {
+                self.wanted.store(index, Ordering::Relaxed);
+                self.worker.wake();
+            }
         }
         let offline = mode == ProcessMode::Offline;
-        // An offline change can interrupt a fade. Render its remaining
-        // contribution now, before we retire either instrument. Waiting
-        // for the host to advance the fade would deadlock this block.
-        let interrupted = offline && self.active.index != index && self.left > 0;
+        loop {
+            if self.left == 0
+                && !self.retired.is_full()
+                && let Some(old) = self.old.take()
+            {
+                self.retire(old);
+            }
+            if self.active.index == index {
+                self.active.set(knobs);
+                return;
+            }
+            // A failed change must not consume this block's MIDI or advance
+            // either side of a fade. Retry a failed build on reselection.
+            if self.failed || !self.running.load(Ordering::Acquire) {
+                return;
+            }
+            if (offline || self.left == 0)
+                && self.retired.slots() > usize::from(self.old.is_some())
+                && let Ok(next) = self.ready.pop()
+            {
+                // A newer request may be waiting for the result slot.
+                self.worker.wake();
+                match next {
+                    Ok(mut next) if next.index == index => {
+                        next.set(knobs);
+                        held.replay(&mut next.live);
+                        self.switch(next, held);
+                        return;
+                    }
+                    Ok(stale) => self.retire(stale),
+                    Err(failed) if failed == index => {
+                        self.failed = true;
+                        return;
+                    }
+                    Err(_) => {}
+                }
+            }
+            if !offline {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn switch(&mut self, next: Box<Instrument>, held: &Keys) {
+        let interrupted = self.left > 0;
         if interrupted {
+            // Only now is it safe to finish the previous fade.
+            // Waiting for another host block would deadlock.
             self.active.live.all_notes_off();
             let n = self.latency + self.fade;
             let (mut l, mut r) = (vec![0.; n], vec![0.; n]);
             self.active.render(&mut l, &mut r);
             self.mix(&mut l, &mut r);
             self.buffered = [l, r];
+            if let Some(old) = self.old.take() {
+                self.retire(old);
+            }
         }
-        loop {
-            if !self.running.load(Ordering::Acquire) {
-                return Err(());
-            }
-            if self.left == 0
-                && !self.retired.is_full()
-                && let Some(old) = self.old.take()
-            {
-                let _ = self.retired.push(old);
-            }
-            if self.active.index == index {
-                self.active.set(knobs);
-                return Ok(());
-            }
-            // Only this thread pushes. Reserve room before taking ownership.
-            if self.left == 0
-                && self.old.is_none()
-                && !self.retired.is_full()
-                && let Ok(next) = self.ready.pop()
-            {
-                match next {
-                    Ok(mut next) if next.index == index => {
-                        next.set(knobs);
-                        held.replay(&mut next.live);
-                        let mut old = std::mem::replace(&mut self.active, next);
-                        if interrupted || self.started {
-                            self.left = self.latency + self.fade;
-                        }
-                        if self.started && !interrupted {
-                            old.live.all_notes_off();
-                            self.old = Some(old);
-                        } else {
-                            let _ = self.retired.push(old);
-                        }
-                        self.started = held.any();
-                        return Ok(());
-                    }
-                    Ok(stale) => {
-                        let _ = self.retired.push(stale);
-                    }
-                    Err(failed) if failed == index => {
-                        // Allow another request if the host retries the block.
-                        self.requested = bank::COUNT;
-                        return Err(());
-                    }
-                    Err(_) => {}
-                }
-            }
-            if !offline {
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(1));
+        let mut old = std::mem::replace(&mut self.active, next);
+        if interrupted || self.started {
+            self.left = self.latency + self.fade;
         }
+        if self.started && !interrupted {
+            old.live.all_notes_off();
+            self.old = Some(old);
+        } else {
+            self.retire(old);
+        }
+        self.started = held.any();
     }
 
     pub fn event(&mut self, held: &mut Keys, message: Message<'_>) {
@@ -282,6 +303,22 @@ impl Loader {
 
 #[cfg(test)]
 impl Loader {
+    pub fn failing(panic: bool) -> Self {
+        let rate = Rate::new(48000.);
+        Self::with_builder(0, rate, move |i| {
+            if i == 2 {
+                assert!(!panic, "worker panic");
+                return Err("build failed".into());
+            }
+            Instrument::new(i, rate)
+        })
+        .unwrap()
+    }
+
+    pub fn worker_responded(&self) -> bool {
+        self.failed || !self.running.load(Ordering::Acquire) || !self.ready.is_empty()
+    }
+
     pub fn settled(&self, index: usize) -> bool {
         self.active.index == index && self.left == 0
     }
@@ -291,7 +328,7 @@ impl Loader {
 fn the_whole_bank_fits_and_renders() {
     use plugframe::audit::allocator_calls;
     let mut ids = std::collections::HashSet::new();
-    for (index, id) in bank::IDS.iter().enumerate() {
+    for (index, (id, _)) in bank::PROGRAMS.iter().enumerate() {
         assert!(ids.insert(id));
         for hz in [22_050., 44_100., 48_000., 96_000., 192_000.] {
             let rate = Rate::new(hz);

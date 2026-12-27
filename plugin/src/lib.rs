@@ -1,4 +1,4 @@
-use bank::{COUNT, IDS};
+use bank::{COUNT, NAMES, PROGRAMS};
 use plugframe::{
     Automation, Block, Buses, HostNotifier, Layout, Notice, Parameter, Parameters, Plugin,
     PluginError, Preset, Processor, Range, Setup, Smoothed, StateKind, Tail,
@@ -47,7 +47,7 @@ impl Plugin for AutoSynth {
     const BUSES: &'static [Buses] = &[Buses::instrument(Layout::Stereo)];
     const MIDI_INPUT: bool = true;
     const PARAMETERS: &'static [Parameter] = &[
-        Parameter::new("preset", "Preset", Range::Choice(&IDS), 0.0)
+        Parameter::new("preset", "Preset", Range::Choice(&NAMES), 0.0)
             .with_automation(Automation::NotAutomatable),
         knob("macro1", "Macro 1"),
         knob("macro2", "Macro 2"),
@@ -62,7 +62,7 @@ impl Plugin for AutoSynth {
         let mut presets = [Preset::new("", "", &[]); COUNT];
         let mut i = 0;
         while i < COUNT {
-            presets[i] = Preset::new(IDS[i], IDS[i], &VALUES[i]);
+            presets[i] = Preset::new(PROGRAMS[i].0, NAMES[i], &VALUES[i]);
             i += 1;
         }
         presets
@@ -146,14 +146,7 @@ impl Processor for Synth {
         }
         let knobs = std::array::from_fn(|i| block.plain(i + 1));
         self.level.set_target(block.plain(MACROS + 1) as f32);
-        if self
-            .loader
-            .get(index, knobs, &self.held, block.mode())
-            .is_err()
-        {
-            block.fail();
-            return;
-        }
+        self.loader.get(index, knobs, &self.held, block.mode());
         let events = block.events();
         let [left, right] = block.channels() else {
             block.fail();
