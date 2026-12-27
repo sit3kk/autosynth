@@ -531,3 +531,188 @@ fn own_waves_move_and_restart_without_heap_calls() {
         assert!((900..1080).any(|i| error(i) > 0.001), "{warp}");
     }
 }
+
+fn retrigger(release_ms: u32, gap: usize, duration: usize) -> Vec<f32> {
+    let patch = autosynth::variant::Patch::from_json(&serde_json::json!({
+        "instrument":{"oversample":1,"voice":{"mode":"mono"},
+            "voice_nodes":[
+                {"id":"src","type":"osc","params":{"wave":"sine","phase":0.25,"ratio":0}},
+                {"id":"env","type":"adsr","params":{"attack_ms":0.1,"sustain":1,"release_ms":release_ms}},
+                {"id":"out","type":"amp","inputs":{"in":"src","gain":"env"}}],
+            "voice_out":"out"},"performance":{"beats":1,"bpm":120}
+    })).unwrap();
+    let mut live = Live::prepare(&Registry::standard(), &patch, 48000).unwrap();
+    live.note_on(60, 1.);
+    frames(&mut live, 512);
+    live.note_off(60);
+    frames(&mut live, gap);
+    let mut l = vec![0.; 5200];
+    let mut r = vec![0.; l.len()];
+    live.note_on(64, 1.);
+    live.process(&mut l[..duration], &mut r[..duration]);
+    live.note_off(64);
+    live.process(&mut l[duration..], &mut r[duration..]);
+    l
+}
+
+#[test]
+fn mono_same_frame_retrigger_keeps_one_sample_of_attack() {
+    let short = retrigger(20, 400, 0);
+    let held = retrigger(20, 400, 1);
+    let peak = |x: &[f32]| x[80..].iter().copied().fold(0., f32::max);
+    eprintln!("peaks {} {}", peak(&short), peak(&held));
+    assert!(peak(&held) > 0.3);
+    assert!(short == held);
+}
+
+#[test]
+fn mono_late_retrigger_keeps_its_own_release() {
+    for gap in [4740, 4765, 4790] {
+        let audio = retrigger(100, gap, 10);
+        let last = audio.iter().rposition(|&x| x != 0.).unwrap();
+        eprintln!("gap {gap} last {last}");
+        assert!((4600..5000).contains(&last), "{gap}: {last}");
+    }
+}
+
+#[test]
+fn mono_retrigger_between_an_endless_and_a_dying_key_does_not_jump() {
+    let patch = autosynth::variant::Patch::from_json(&serde_json::json!({
+        "instrument":{"oversample":1,"voice":{"mode":"mono"},
+            "voice_nodes":[{"id":"src","type":"additive","params":{"tables":[
+                {"key":"C3","level_db":[0],"decay_s":[100]},
+                {"key":"C6","level_db":[0],"decay_s":[1]}]}}],
+            "voice_out":"src"},"performance":{"beats":1,"bpm":120}
+    }))
+    .unwrap();
+    let step = |gap: usize, hold: usize| {
+        let mut live = Live::prepare(&Registry::standard(), &patch, 48000).unwrap();
+        live.note_on(48, 1.);
+        frames(&mut live, 1000);
+        live.note_off(48);
+        let mut l = frames(&mut live, gap);
+        live.note_on(84, 1.);
+        l.extend(frames(&mut live, hold));
+        live.note_off(84);
+        l.extend(frames(&mut live, 600));
+        l[gap.saturating_sub(1)..]
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0., f32::max)
+    };
+    for gap in [100, 150, 200, 235] {
+        let held = step(gap, 1000);
+        for hold in [0, 1, 20] {
+            let short = step(gap, hold);
+            assert!(short < 1.05 * held, "{gap} {hold}: {short} {held}");
+        }
+    }
+}
+
+fn constant(polyphony: usize) -> Live {
+    let patch = autosynth::variant::Patch::from_json(&serde_json::json!({
+        "instrument":{"oversample":1,"voice":{"mode":"poly","polyphony":polyphony},
+            "voice_nodes":[
+                {"id":"src","type":"osc","params":{"wave":"sine","phase":0.25,"ratio":0}},
+                {"id":"out","type":"amp","params":{"velocity":1},"inputs":{"in":"src"}}],
+            "voice_out":"out"},"performance":{"beats":1,"bpm":120}
+    }))
+    .unwrap();
+    Live::prepare(&Registry::standard(), &patch, 48000).unwrap()
+}
+
+fn frames(live: &mut Live, count: usize) -> Vec<f32> {
+    let mut l = vec![0.; count];
+    live.process(&mut l, &mut vec![0.; count]);
+    l
+}
+
+#[test]
+fn stealing_during_a_gate_fade_preserves_the_weight() {
+    let mut live = constant(1);
+    live.note_on(60, 0.5);
+    let level = frames(&mut live, 512)[511];
+    live.note_off(60);
+    frames(&mut live, 46);
+    live.note_on(62, 0.0001);
+    let l = frames(&mut live, 400);
+    let step = l.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0., f32::max);
+    eprintln!("step {step} start {} end {}", l[0], l[399]);
+    assert!(l[0] > 0.1 && l[399] < 0.001);
+    assert!(step < 0.01, "{step}");
+    // The reused voice is back at full weight.
+    live.note_on(64, 0.5);
+    let again = frames(&mut live, 512)[511];
+    assert!((again - level).abs() < 1e-5, "{again} {level}");
+}
+
+#[test]
+fn stealing_prefers_the_oldest_release_to_the_oldest_press() {
+    let mut live = constant(3);
+    for key in 60..63 {
+        live.note_on(key, 0.25);
+        frames(&mut live, 128);
+    }
+    live.note_off(62);
+    frames(&mut live, 32);
+    live.note_off(61);
+    frames(&mut live, 8);
+    live.note_on(63, 0.25);
+    let l = frames(&mut live, 512);
+    // When the stolen tail ends, key 61 must still have 40 samples of
+    // gate fade left. Stealing it instead would leave only 8 on key 62.
+    let at = live.latency() + 192;
+    assert!((l[at] - (0.5 + 0.25 * 40. / 240.)).abs() < 1e-5);
+    assert!(l[511] > 0.4, "the held key must survive");
+}
+
+#[test]
+fn stealing_twice_carries_the_first_tail() {
+    let mut live = constant(1);
+    live.note_on(60, 0.5);
+    frames(&mut live, 512);
+    live.note_on(62, 0.0001);
+    frames(&mut live, 80);
+    live.note_on(64, 0.0001);
+    let l = frames(&mut live, 400);
+    let at = live.latency();
+    assert!(l[at] > 0.1 && l[399] < 0.001);
+    assert!((l[at] - l[at - 1]).abs() < 0.001);
+}
+
+#[test]
+fn prepare_refuses_shared_and_global_modules_without_restart() {
+    use autosynth::registry::{ModuleDef, PortDef, Scope, Signal};
+    use serde_json::json;
+    let mut registry = Registry::standard();
+    registry
+        .register(ModuleDef {
+            id: "effect",
+            scope: Scope::Shared,
+            inputs: vec![PortDef::audio("in", "input")],
+            ..ModuleDef::blank()
+        })
+        .unwrap();
+    registry
+        .register(ModuleDef {
+            id: "control",
+            scope: Scope::Shared,
+            output: Signal::Control,
+            ..ModuleDef::blank()
+        })
+        .unwrap();
+    for (source, effect, id) in [("lfo", "effect", "fx"), ("control", "amp", "pulse")] {
+        let patch = autosynth::variant::Patch::from_json(&json!({
+            "instrument":{"voice_nodes":[{"id":"osc","type":"osc"},{"id":"vca","type":"amp","inputs":{"in":"osc"}}],"voice_out":"vca",
+                "shared_nodes":[{"id":"pulse","type":source},{"id":"fx","type":effect,"inputs":{"in":"voices"}}],
+                "modulation":[{"from":"pulse","to":"vca.level_db","amount":6}],"out":"fx"},
+            "performance":{"beats":1,"bpm":120,"notes":[{"bar":0,"beat":0,"length_beats":0.5,"note":"C4"}]}
+        })).unwrap();
+        patch.plan(&registry).unwrap();
+        let err = Live::prepare(&registry, &patch, 48000)
+            .err()
+            .expect("cannot restart");
+        assert_eq!(err.issues[0].path, id);
+        assert!(err.issues[0].problem.contains("cannot restart"));
+    }
+}
