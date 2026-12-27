@@ -95,8 +95,12 @@ impl Loader {
         let (mut send, ready) = RingBuffer::new(1);
         // An offline switch can retire both sides of an unfinished fade.
         let (retired, mut recycle) = RingBuffer::new(2);
-        // Park until a request, a freed result slot, retirement or shutdown.
-        let worker = Worker::spawn("autosynth", Duration::MAX, Duration::MAX, move || {
+        // A request, a freed result slot, retirement and shutdown wake the
+        // worker. The limit is for a shutdown while the build waits for a table
+        // that another instance fills: on macOS that wait parks the thread too
+        // and can take the only wake, so an endless park would never join.
+        let limit = Duration::from_millis(500);
+        let worker = Worker::spawn("autosynth", limit, limit, move || {
             while let Ok(old) = recycle.pop() {
                 drop(old);
             }
@@ -309,6 +313,18 @@ impl Loader {
             if i == 2 {
                 assert!(!panic, "worker panic");
                 return Err("build failed".into());
+            }
+            Instrument::new(i, rate)
+        })
+        .unwrap()
+    }
+
+    /// Building program 2 calls `wait` first.
+    pub fn waiting(wait: impl Fn() + Send + 'static) -> Self {
+        let rate = Rate::new(48000.);
+        Self::with_builder(0, rate, move |i| {
+            if i == 2 {
+                wait();
             }
             Instrument::new(i, rate)
         })

@@ -553,6 +553,38 @@ fn worker_panic_keeps_playing_and_delivers_note_off() {
 }
 
 #[test]
+fn a_build_that_takes_the_shutdown_wake_does_not_hold_up_the_drop() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, mpsc};
+
+    let limit = Duration::from_secs(10);
+    let done = Arc::new(AtomicBool::new(false));
+    let (woken, wakes) = mpsc::channel();
+    let flag = done.clone();
+    // Waits as `OnceLock` does on macOS.
+    let mut loader = Loader::waiting(move || {
+        woken.send(std::thread::current()).unwrap();
+        while !flag.load(Ordering::Acquire) {
+            std::thread::park();
+            woken.send(std::thread::current()).unwrap();
+        }
+    });
+    loader.get(2, [0.; MACROS], &Keys::new(), ProcessMode::Realtime);
+    wakes.recv_timeout(limit).unwrap();
+    let (dropped, end) = mpsc::channel();
+    std::thread::spawn(move || {
+        drop(loader);
+        dropped.send(()).unwrap();
+    });
+    let worker = wakes.recv_timeout(limit).unwrap();
+    // Parked again, it spends the last wake here too.
+    std::thread::sleep(Duration::from_millis(100));
+    done.store(true, Ordering::Release);
+    worker.unpark();
+    end.recv_timeout(limit).expect("the drop returns");
+}
+
+#[test]
 fn program_names_match_the_patch_at_each_saved_index() {
     for (index, (id, _)) in PROGRAMS.iter().enumerate() {
         let preset = AutoSynth::PRESETS[index];
