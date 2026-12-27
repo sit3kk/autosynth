@@ -141,15 +141,23 @@ impl HalfBand {
         }
     }
 
+    #[inline]
+    fn section(&mut self, i: usize, x: f64) -> f64 {
+        let y = (x - self.y[i]) * self.a[i] + self.x[i];
+        self.x[i] = x;
+        self.y[i] = rest(y);
+        y
+    }
+
     /// The two chains, each fed one of two neighbouring samples.
     #[inline]
     fn chains(&mut self, mut even: f64, mut odd: f64) -> (f64, f64) {
-        for i in 0..self.n {
-            let v = if i % 2 == 0 { &mut even } else { &mut odd };
-            let y = (*v - self.y[i]) * self.a[i] + self.x[i];
-            self.x[i] = *v;
-            self.y[i] = rest(y);
-            *v = y;
+        for i in (0..self.n - 1).step_by(2) {
+            even = self.section(i, even);
+            odd = self.section(i + 1, odd);
+        }
+        if self.n % 2 == 1 {
+            even = self.section(self.n - 1, even);
         }
         (even, odd)
     }

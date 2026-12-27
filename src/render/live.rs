@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::patch::{Glide, Voice, VoiceMode};
+use crate::registry::Ends;
 use crate::schedule::{GATE_FADE_SECONDS, LONGEST_RELEASE, STEAL_SECONDS};
 use crate::variant::Patch;
 use crate::Registry;
@@ -26,6 +27,8 @@ struct Clock {
 
 struct Player {
     graph: Graph,
+    envelope: Option<usize>,
+    steady: u8,
     note: NoteNow,
     random: f64,
     age: i64,
@@ -40,9 +43,11 @@ struct Player {
 }
 
 impl Player {
-    fn new(graph: Graph, taps: usize) -> Self {
+    fn new(graph: Graph, taps: usize, envelope: Option<usize>) -> Self {
         Self {
             graph,
+            envelope,
+            steady: 0,
             note: held(),
             random: 0.0,
             age: 0,
@@ -74,7 +79,19 @@ impl Player {
         if n == 0 {
             return;
         }
-        if self.since >= self.glide {
+        // Keep counting down so stealing picks the same slot.
+        if !self.note.gate
+            && self
+                .envelope
+                .is_some_and(|j| self.graph.nodes[j].module.silent_until_note())
+        {
+            self.last.fill([0.0; 2]);
+            self.age += n as i64;
+            self.left -= n as i64;
+            return;
+        }
+        let fixed = self.since >= self.glide;
+        if fixed {
             self.note.hz.fill(midi_hz(f64::from(self.note.midi)));
         } else {
             for i in 0..n {
@@ -92,8 +109,15 @@ impl Player {
             env,
             &[],
             self.note.starts,
-            [false; 2],
+            // After a knob moves, allow its last ramp, the step from its
+            // last sample and a whole block with the final value.
+            [self.steady >= 3; 2],
         );
+        self.steady = if fixed && n == BLOCK {
+            self.steady.saturating_add(1)
+        } else {
+            0
+        };
         self.note.starts = false;
         self.note.on = None;
         for ((&tap, (b, _)), last) in taps.iter().zip(bus).zip(&mut self.last) {
@@ -110,6 +134,17 @@ impl Player {
         self.recover = (self.recover - n as i64).max(0);
         self.age += n as i64;
         self.left -= n as i64;
+    }
+}
+
+fn final_envelope(node: &NodePlan) -> Option<usize> {
+    let Ends::With(port) = node.def.ends else {
+        return None;
+    };
+    let i = node.def.inputs.iter().position(|p| p.id == port)?;
+    match node.inputs[i].as_slice() {
+        &[(Src::Node(j), _)] => Some(j),
+        _ => None,
     }
 }
 
@@ -254,6 +289,14 @@ impl Live {
         let prepare_graph = |nodes: &[NodePlan], rate, voice| {
             let mut graph = plan.graph(nodes, &f, rate, key, voice, &[]);
             for (n, node) in nodes.iter().zip(&mut graph.nodes) {
+                if voice {
+                    // A knob also stands still between moves.
+                    for p in node.params.iter_mut().flatten() {
+                        if matches!(p.plan.base, Base::Macro(..)) {
+                            p.follows_note = p.plan.note_sources_only();
+                        }
+                    }
+                }
                 if !node.module.restart(key(&n.id), 0.0) {
                     return Err(Rejected::one(
                         &n.id,
@@ -290,8 +333,14 @@ impl Live {
             })
             .collect();
         crate::dsp::classic();
+        // A mono retrigger can still need the old oscillator and filter state.
+        let envelope = match (mode.mode, plan.taps.as_slice()) {
+            (VoiceMode::Poly, &[tap]) => final_envelope(&plan.voice[tap]),
+            _ => None,
+        };
         let player = || {
-            prepare_graph(&plan.voice, rate, true).map(|graph| Player::new(graph, plan.taps.len()))
+            prepare_graph(&plan.voice, rate, true)
+                .map(|graph| Player::new(graph, plan.taps.len(), envelope))
         };
         let mut slots = Vec::with_capacity(count);
         for _ in 0..count {
@@ -485,6 +534,12 @@ impl Live {
                 t[end] = x;
             }
         };
+        if self.knobs.iter().any(|k| k.left > 0) {
+            for s in &mut self.slots {
+                s.voice.steady = 0;
+                s.tail.steady = 0;
+            }
+        }
         for (k, t) in self.knobs.iter_mut().zip(&mut self.env.lanes) {
             if k.left > 0 {
                 k.now += (k.target - k.now) / k.left as f64;
@@ -620,6 +675,7 @@ impl Live {
             ..held()
         };
         self.counts[k] = self.counts[k].wrapping_add(1);
+        v.steady = 0;
         v.left = i64::MAX;
         slot.released = i64::MAX;
         true
@@ -658,6 +714,7 @@ impl Live {
             if v.left > 0 && v.note.gate && key.is_none_or(|k| i32::from(k) == v.note.midi) {
                 s.released = self.frame + self.filled as i64;
                 v.note.gate = false;
+                v.steady = 0;
                 let release = &self.release[v.note.midi as usize];
                 if release.gate_only && v.recover > 0 {
                     v.left = v.fade - v.recover;

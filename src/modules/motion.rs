@@ -41,6 +41,10 @@ impl Module for Adsr {
         true
     }
 
+    fn silent_until_note(&self) -> bool {
+        self.stage == Stage::Idle
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [a, h, d, s, r, curve] = self.p;
         let ms = self.rate * 0.001;

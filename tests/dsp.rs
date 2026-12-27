@@ -1522,3 +1522,130 @@ fn live_reset_clears_the_shared_effects() {
         assert!(fresh == play(&mut live), "{effect}");
     }
 }
+
+#[test]
+fn a_released_voice_stops_work_when_its_only_envelope_finishes() {
+    use autosynth::registry::{Io, Module, ModuleDef};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static SAMPLES: AtomicUsize = AtomicUsize::new(0);
+    struct Source;
+    impl Module for Source {
+        fn restart(&mut self, _: u64, _: f64) -> bool {
+            true
+        }
+
+        fn run(&mut self, io: &mut Io) {
+            SAMPLES.fetch_add(io.n, Ordering::Relaxed);
+            io.out.l.fill(0.25);
+        }
+    }
+
+    let mut registry = autosynth::Registry::standard();
+    registry
+        .register(ModuleDef {
+            id: "counter",
+            make: |_| Box::new(Source),
+            ..ModuleDef::blank()
+        })
+        .unwrap();
+    let mut patch = json!({
+        "instrument":{
+            "oversample":1, "voice":{"mode":"poly","polyphony":1},
+            "voice_nodes":[
+                {"id":"src","type":"counter"},
+                {"id":"env","type":"adsr"},
+                {"id":"out","type":"amp","inputs":{"in":"src","gain":"env"}}
+            ],
+            "voice_out":"out",
+            "macros":[{"name":"Length","default":0,"maps":[{"to":"env.release_ms","min":5,"max":1000}]}]
+        },
+        "performance":{"beats":1,"bpm":120}
+    });
+    for bus in [false, true] {
+        if bus {
+            let ins = &mut patch["instrument"];
+            ins["voice_nodes"].as_array_mut().unwrap().extend([
+                json!({"id":"slow","type":"adsr","params":{"release_ms":500}}),
+                json!({"id":"ring","type":"amp","inputs":{"in":"src","gain":"slow"}}),
+            ]);
+            ins["voice_buses"] = json!({"dry":"ring"});
+            ins["shared_nodes"] =
+                json!([{"id":"sum","type":"amp","inputs":{"in":["voices","voices.dry"]}}]);
+            ins["out"] = json!("sum");
+        }
+        let p = autosynth::variant::Patch::from_json(&patch).unwrap();
+        let mut live = autosynth::Live::prepare(&registry, &p, 48000).unwrap();
+        let (mut l, mut r) = ([0.; 512], [0.; 512]);
+        live.note_on(60, 1.);
+        live.process(&mut l, &mut r);
+        assert!(l[511] > 0.);
+        live.note_off(60);
+        live.process(&mut l, &mut r);
+        let before = SAMPLES.load(Ordering::Relaxed);
+        live.process(&mut l, &mut r);
+        assert_eq!(
+            SAMPLES.load(Ordering::Relaxed) - before,
+            if bus { 512 } else { 0 }
+        );
+        assert_eq!(l[511] > 0., bus);
+        live.note_on(62, 1.);
+        live.process(&mut l, &mut r);
+        assert!(l[511] > 0.);
+    }
+}
+
+#[test]
+fn resting_controls_follow_the_next_move_and_glide() {
+    let play = |always_move| {
+        let mut patch = json!({
+            "instrument":{
+                "voice":{"mode":"mono","legato":true,"glide_ms":45},
+                "voice_nodes":[
+                    {"id":"src","type":"osc"},
+                    {"id":"tone","type":"filter","inputs":{"in":"src"}},
+                    {"id":"amp","type":"amp","inputs":{"in":"tone"}}
+                ],
+                "voice_out":"amp",
+                "shared_nodes":[
+                    {"id":"press","type":"drive","params":{"shape":"tube"},"inputs":{"in":"voices"}},
+                    {"id":"limit","type":"limiter","inputs":{"in":"press"}}
+                ],
+                "out":"limit",
+                "modulation":[{"from":"note.key","to":"tone.cutoff_hz","amount":0.5}],
+                "macros":[{"name":"Tone","default":0.2,"maps":[
+                    {"to":"tone.cutoff_hz","min":200,"max":4000},
+                    {"to":"amp.level_db","min":-18,"max":0}
+                ]}]
+            },
+            "performance":{"beats":1,"bpm":120}
+        });
+        if always_move {
+            // A zero route keeps the reference computing every control step.
+            let ins = &mut patch["instrument"];
+            ins["voice_nodes"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":"lfo","type":"lfo"}));
+            for to in ["tone.cutoff_hz", "amp.level_db"] {
+                ins["modulation"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"from":"lfo","to":to,"amount":0}));
+            }
+        }
+        let p = autosynth::variant::Patch::from_json(&patch).unwrap();
+        let mut live =
+            autosynth::Live::prepare(&autosynth::Registry::standard(), &p, 48000).unwrap();
+        let (mut l, mut r) = (vec![0.; 9600], vec![0.; 9600]);
+        live.note_on(48, 0.6);
+        live.process(&mut l[..1547], &mut r[..1547]);
+        assert!(live.set_macro("Tone", 0.9));
+        live.process(&mut l[1547..2617], &mut r[1547..2617]);
+        live.note_on(67, 1.);
+        live.process(&mut l[2617..], &mut r[2617..]);
+        assert!(l[5000..].iter().any(|x| x.abs() > 0.01));
+        [l, r]
+    };
+    assert!(play(false) == play(true));
+}

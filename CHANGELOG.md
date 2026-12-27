@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Live playback skips finished polyphonic voices and reuses controls while notes and knobs stand still. Filters, drive and limiting do less work at the same settings.
 - Plugin: play the factory presets and automate their macros in VST3 and CLAP hosts (prototype)
 - The plugin resets in place with `Live::reset`, waits for preset changes during offline renders, applies knobs before replaying held keys and fades out voices and effects on CC120
 - Plugin: install test builds for macOS arm64, Windows x64 and Linux x86-64, choose programs by name and keep playing if a program fails to load

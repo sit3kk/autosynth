@@ -51,7 +51,10 @@ fn main() -> Result<(), autosynth::Rejected> {
 - Live events replace the phrase, its automation and looping. The patch
   supplies the tempo, gain, seed and starting knob positions. Each call
   affects the next input frame. Keep calling `process` during silence for
-  releases and effects. Report `latency()` in frames to the host.
+  releases and effects. In poly mode, when one envelope gates the only
+  voice output, its release can stop the work of that voice early. This
+  preserves stealing order and leaves clocks and effects running.
+  Report `latency()` in frames to the host.
 - Host buffers can change length on every call, down to one frame.
   Unequal channels return false and silence without advancing time.
 - MIDI keys 12 through 119, velocity above zero through 1.

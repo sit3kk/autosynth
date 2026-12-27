@@ -142,28 +142,25 @@ fn integral(kind: usize, x: f64) -> f64 {
 /// A shape read as its mean between two samples, which makes far fewer
 /// partials over the rate than its value at each (first-order antiderivative
 /// anti-aliasing).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Smooth {
     x: f64,
-    f: f64,
+    f: Option<f64>,
 }
 
 impl Smooth {
-    fn new(kind: usize, x: f64) -> Self {
-        Smooth {
-            x,
-            f: integral(kind, x),
-        }
-    }
-
     #[inline]
     fn next(&mut self, kind: usize, x: f64) -> f64 {
-        let last = std::mem::replace(self, Smooth::new(kind, x));
-        let step = x - last.x;
+        let last = std::mem::replace(&mut self.x, x);
+        let step = x - last;
         if step.abs() < 1e-5 {
-            shape(kind, 0.5 * (x + last.x))
+            // A run of small steps only needs the integral at its end.
+            self.f = None;
+            shape(kind, 0.5 * (x + last))
         } else {
-            (self.f - last.f) / step
+            let f = integral(kind, x);
+            let before = self.f.replace(f).unwrap_or_else(|| integral(kind, last));
+            (f - before) / step
         }
     }
 }
@@ -225,7 +222,7 @@ impl Circuit {
         };
         Circuit {
             kind,
-            wave: Smooth::new(kind, 0.0),
+            wave: Smooth::default(),
             bias: 0.0,
             shelves: Shelf::pair(hz, high, rate),
             load: 0.0,
@@ -267,7 +264,7 @@ impl Module for Drive {
     fn restart(&mut self, _: u64, _: f64) -> bool {
         for s in &mut self.s {
             s.over.clear();
-            s.wave = Smooth::new(self.shape, 0.0);
+            s.wave = Smooth::default();
             s.rest = s.wave;
             s.dc = OnePole::default();
             s.tilt = OnePole::default();
@@ -365,8 +362,8 @@ pub(super) fn drive() -> ModuleDef {
             let kind = s.choice("shape");
             let side = Side {
                 over: Oversampler::new(s.rate),
-                wave: Smooth::new(kind, 0.0),
-                rest: Smooth::new(kind, 0.0),
+                wave: Smooth::default(),
+                rest: Smooth::default(),
                 dc: OnePole::default(),
                 circuit: (kind >= TUBE)
                     .then(|| Circuit::new(kind, s.rate * Oversampler::factor(s.rate) as f64)),

@@ -172,6 +172,11 @@ pub trait Module: Send {
         false
     }
 
+    /// True if every output stays zero until the next note or restart.
+    fn silent_until_note(&self) -> bool {
+        false
+    }
+
     /// Computes one block.
     fn run(&mut self, io: &mut Io);
 }
