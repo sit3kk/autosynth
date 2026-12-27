@@ -80,7 +80,7 @@ function refocus(id) {
   if (document.activeElement !== $("play")) $(id).focus();
 }
 
-/** The dialogs behind Prompt template and Paste sound. `start` opens a sound,
+/** The dialogs behind Prompt template and Paste. `start` opens a sound,
     and `wake` lets the page play it: a browser wants that during a press. */
 export function agent(presets, catalog, current, formattedPatch, start, wake) {
   const panel = $("agent");
@@ -143,7 +143,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
       preview.select();
       return;
     }
-    status.textContent = "Copied. Send it to your chat and copy the whole reply. Then press Paste sound.";
+    status.textContent = "Copied. Send it to your chat and copy the whole reply. Then press Paste reply.";
   };
 
   const { listen, hush } = listener("agent");
@@ -161,7 +161,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
     hush();
     $("results").replaceChildren();
     checking.textContent = "";
-    $("paste").textContent = "Paste sound";
+    $("paste-label").textContent = "Paste";
     clearTimeout(resting);
   }
 
@@ -193,7 +193,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
       return show(`Paste up to ${MOST_FILES} sounds at a time.`);
     }
     let right = 0;
-    $("paste").textContent = "Checking…";
+    $("paste-label").textContent = "Checking…";
     for (const [i, json] of files.entries()) {
       checking.textContent = `Checking file ${i + 1} of ${files.length}…`;
       let name = `File ${i + 1}`;
@@ -214,7 +214,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
       if (version !== revision) return;
       if (!error && files.length === 1) {
         checking.textContent = "";
-        $("paste").textContent = "Paste sound";
+        $("paste-label").textContent = "Paste";
         if (!paster.open) reply.value = "";
         return open(json);
       }
@@ -225,7 +225,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
       });
     }
     checks.stop();
-    $("paste").textContent = "Paste sound";
+    $("paste-label").textContent = "Paste";
     show(files.length === 1
       ? "This sound does not work yet, so the open one is unchanged."
       : `${right} of ${files.length} sounds work.`);

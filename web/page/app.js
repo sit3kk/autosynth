@@ -704,7 +704,7 @@ async function start(file, made, latest) {
   const before = current();
   const unchanged = () => matches(current(), before);
   if (!made && !replace()) return; // New synth has asked.
-  const status = $("status").textContent;
+  let status;
   let rendering = false;
   const fail = (issues) => {
     showIssues($("file-error"), made ? "Could not create this sound" : "Could not open this file", issues);
@@ -719,6 +719,7 @@ async function start(file, made, latest) {
     const source = made ?? unpack(await file.text());
     const formatted = formattedPatch(source);
     if (!unchanged()) return;
+    status = $("status").textContent;
     busy(rendering = true);
     const result = await render(formatted);
     busy(false);

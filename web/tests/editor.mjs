@@ -923,7 +923,7 @@ function clipboard(t) {
   return clipboard;
 }
 
-test("Prompt template copies plain text and the live sound, then points to Paste sound", async (t) => {
+test("Prompt template copies plain text and the live sound, then points to Paste reply", async (t) => {
   const { get, input } = await page();
   const clip = clipboard(t);
   const markup = '</textarea><img src=x onerror="bad()">';
@@ -946,7 +946,7 @@ test("Prompt template copies plain text and the live sound, then points to Paste
   await get("copy-prompt").onclick();
   assert.equal(clip.text, get("prompt").value);
   assert.ok(get("agent").open);
-  assert.match(get("prompt-status").textContent, /^Copied\..*Paste sound\.$/);
+  assert.match(get("prompt-status").textContent, /^Copied\..*Paste reply\.$/);
   assert.match(clip.text, /^Role: bass$/m);
   assert.ok(clip.text.includes(JSON.stringify(bass.file)));
   for (const value of Object.values(fields)) assert.ok(clip.text.includes(": " + value + "\n"));
@@ -1715,7 +1715,7 @@ test("a full or broken store keeps the sound unsaved and says what to do", async
   assert.equal(get("edited").hidden, false);
 });
 
-test("Paste sound opens and plays what is on the clipboard, and Undo brings back the sound before with its edits", async (t) => {
+test("Paste opens and plays what is on the clipboard, and Undo brings back the sound before with its edits", async (t) => {
   for (const id of ["paste", "paste-reply"]) {
     const { get, input, prompts } = await page({ accept: true });
     const clip = clipboard(t);

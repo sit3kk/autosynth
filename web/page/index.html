@@ -24,6 +24,8 @@
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5.500 15H4V4h11v1.500"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9 5H5v15.500h14V5h-4M9 3.500h6v3.500H9zM12 10.500v6.500M9 14l3 3 3-3"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/></symbol>
 </svg>
 <header>
@@ -41,7 +43,6 @@
     <div class="row">
       <h2>Presets</h2>
       <button id="ask" type="button" aria-haspopup="dialog" disabled>Prompt template</button>
-      <button id="paste" type="button" disabled>Paste sound</button>
       <button id="new" type="button" aria-haspopup="dialog" disabled>+ New synth</button>
       <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open file</button>
       <input id="file" type="file" accept=".json,application/json" hidden>
@@ -75,7 +76,7 @@
       <h2 id="agent-title">Prompt template</h2>
       <button id="close-agent" type="button">Close</button>
     </div>
-    <p class="hint">Fill in as much as you like and copy the prompt into any AI chat. Then copy its whole reply and come back to <strong>Paste sound</strong>. This page sends nothing.</p>
+    <p class="hint">Fill in as much as you like and copy the prompt into any AI chat. Then copy its whole reply and come back to <strong>Paste reply</strong>. This page sends nothing.</p>
     <div id="wish">
       <label>Starting point
         <select id="starting-point">
@@ -92,7 +93,7 @@
     </div>
     <div class="row">
       <button id="copy-prompt" class="solid" type="button" disabled>Copy prompt</button>
-      <button id="paste-reply" type="button">Paste sound</button>
+      <button id="paste-reply" type="button">Paste reply</button>
     </div>
     <p id="prompt-status" role="status"></p>
     <details id="preview">
@@ -202,14 +203,13 @@
   </div>
 
   <section id="json" aria-labelledby="json-title">
-    <div class="head">
-      <h2 id="json-title">The same sound as JSON</h2>
-      <div class="row">
-        <span id="json-copied" class="hint" role="status"></span>
-        <button id="copy-json" type="button">Copy</button>
-      </div>
-    </div>
+    <h2 id="json-title">The same sound as JSON</h2>
     <p id="patch-help" class="hint">This text is what plays. The controls above change it, and what you change here changes the sound. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
+    <div id="json-bar">
+      <span id="json-copied" class="hint" role="status"></span>
+      <button id="paste" type="button" disabled><svg><use href="#i-paste"/></svg><span id="paste-label">Paste</span></button>
+      <button id="copy-json" type="button"><svg><use href="#i-copy"/></svg>Copy</button>
+    </div>
     <div class="code">
       <div id="changed" aria-hidden="true" hidden></div>
       <textarea id="patch" aria-labelledby="json-title" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
