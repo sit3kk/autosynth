@@ -7,6 +7,9 @@ use crate::schedule::{GATE_FADE_SECONDS, LONGEST_RELEASE, STEAL_SECONDS};
 use crate::variant::Patch;
 use crate::Registry;
 
+#[allow(unsafe_code)]
+mod flush;
+
 struct Knob {
     name: String,
     now: f64,
@@ -31,7 +34,7 @@ struct Player {
     from: f64,
     since: f64,
     glide: f64,
-    rise: i64,
+    recover: i64,
     last: Vec<[f64; 2]>,
 }
 
@@ -47,7 +50,7 @@ impl Player {
             from: 0.0,
             since: 1.0,
             glide: 1.0,
-            rise: 0,
+            recover: 0,
             last: vec![[0.0; 2]; taps],
         }
     }
@@ -94,17 +97,15 @@ impl Player {
         for ((&tap, (b, _)), last) in taps.iter().zip(bus).zip(&mut self.last) {
             let out = &self.graph.outs[tap];
             for i in 0..n {
-                let w = ((self.left - i as i64) as f64 / self.fade as f64).min(1.0);
-                let w = if self.age + (i as i64) < self.rise {
-                    w * (self.age + i as i64) as f64 / self.rise as f64
-                } else {
-                    w
-                };
+                let remaining = self.left - i as i64;
+                let up = self.fade - (self.recover - i as i64).max(0);
+                let w = remaining.min(up) as f64 / self.fade as f64;
                 *last = [out.l[i] * w, out.r[i] * w];
                 b.l[offset + i] = f64::from(b.l[offset + i] as f32 + last[0] as f32);
                 b.r[offset + i] = f64::from(b.r[offset + i] as f32 + last[1] as f32);
             }
         }
+        self.recover = (self.recover - n as i64).max(0);
         self.age += n as i64;
         self.left -= n as i64;
     }
@@ -117,6 +118,7 @@ struct Slot {
     carry: Vec<[f64; 2]>,
     left: i64,
     released: i64,
+    order: u64,
 }
 
 impl Slot {
@@ -140,8 +142,10 @@ impl Slot {
     }
 }
 
-/// A prepared instrument. All methods except preparation and destruction
-/// can run on the audio thread. Send events between calls to [Self::process].
+/// A prepared instrument. This prototype API may change.
+///
+/// Prepare and drop it off the audio thread. Send events between calls
+/// to [Self::process]. Custom modules must also be safe to run on the audio thread.
 pub struct Live {
     rate: f64,
     over: usize,
@@ -153,6 +157,7 @@ pub struct Live {
     // Mono keys in press order, at most one entry per MIDI key.
     held: Vec<(u8, f64, f64)>,
     slots: Vec<Slot>,
+    presses: u64,
     clocks: Vec<Clock>,
     release: [(i64, i64); 128],
     steal: i64,
@@ -179,13 +184,7 @@ impl Live {
     /// Play the instrument of a patch at its tempo, gain, seed and macro
     /// settings. Live events replace the score (notes, lanes and looping).
     /// The host may split buffers freely, even down to a single frame.
-    pub fn prepare(patch: &Patch, rate: u32, max_block: usize) -> Result<Self, Rejected> {
-        if max_block == 0 {
-            return Err(Rejected::one(
-                "max_block",
-                "a block must hold at least one frame",
-            ));
-        }
+    pub fn prepare(registry: &Registry, patch: &Patch, rate: u32) -> Result<Self, Rejected> {
         if !(limits::RATES.0..=limits::RATES.1).contains(&rate) {
             return Err(Rejected::one(
                 "rate",
@@ -202,8 +201,7 @@ impl Live {
                 "a trigger list needs an offline performance",
             ));
         }
-        let registry = Registry::standard();
-        let plan = Plan::compile(&registry, &patch.instrument, &perf, true)?;
+        let plan = Plan::compile(registry, &patch.instrument, &perf, true)?;
         let mode = plan.instrument.voice.clone();
         let count = if mode.mode == VoiceMode::Mono {
             1
@@ -283,6 +281,7 @@ impl Live {
                 carry: vec![[0.0; 2]; plan.taps.len()],
                 left: 0,
                 released: 0,
+                order: 0,
             });
         }
         // Holding a note longer cannot lengthen the time after release.
@@ -346,6 +345,7 @@ impl Live {
             held: Vec::with_capacity(if mode.mode == VoiceMode::Mono { 128 } else { 0 }),
             mode,
             slots,
+            presses: 0,
             clocks,
             release,
             steal: (STEAL_SECONDS * rate) as i64,
@@ -378,6 +378,7 @@ impl Live {
     /// Before the first note this sets the starting value. Later moves take
     /// 5 ms. Per-note settings latch at the next note.
     pub fn set_macro(&mut self, name: &str, value: f64) -> bool {
+        let _flush = flush::enter();
         if !(0.0..=1.0).contains(&value) {
             return false;
         }
@@ -453,6 +454,7 @@ impl Live {
 
     /// Like [Self::note_on], with a separate accent from 0 to 1.
     pub fn note_on_accent(&mut self, key: u8, velocity: f64, accent: f64) -> bool {
+        let _flush = flush::enter();
         if !(12..=119).contains(&key)
             || !(velocity > 0.0 && velocity <= 1.0)
             || !(0.0..=1.0).contains(&accent)
@@ -487,10 +489,12 @@ impl Live {
         let slot = self
             .slots
             .iter_mut()
-            .min_by_key(|s| (s.voice.left > 0, s.released, -s.voice.age));
+            .min_by_key(|s| (s.voice.left > 0, s.released, s.order));
         let Some(slot) = slot else {
             return false;
         };
+        self.presses = self.presses.wrapping_add(1);
+        slot.order = self.presses;
         let mono = self.mode.mode == VoiceMode::Mono && slot.voice.left > 0 && slot.voice.age > 0;
         if !mono {
             slot.steal(self.steal);
@@ -512,7 +516,11 @@ impl Live {
                 );
             }
             v.age = 0;
-            v.rise = if slot.tail.left > 0 { self.steal } else { 0 };
+            v.recover = 0;
+            v.fade = 1;
+        } else if v.left < v.fade {
+            // Reverse the gate fade at its current weight.
+            v.recover = v.fade - v.left;
         }
         v.from = if glide { v.pitch() } else { f64::from(key) };
         v.glide = (self.mode.glide_ms * 0.001 * self.rate).max(1.0);
@@ -525,18 +533,22 @@ impl Live {
             random: 0.5 + 0.5 * v.random,
             nth: self.counts[k],
             starts: true,
-            on: (!(overlap && self.mode.legato)).then_some(mono),
+            on: if overlap && self.mode.legato {
+                v.note.on
+            } else {
+                Some(mono)
+            },
             ..held()
         };
         self.counts[k] = self.counts[k].wrapping_add(1);
         v.left = i64::MAX;
-        v.fade = 1;
         slot.released = i64::MAX;
         true
     }
 
     /// Release every held instance of this key.
     pub fn note_off(&mut self, key: u8) {
+        let _flush = flush::enter();
         if self.mode.mode == VoiceMode::Mono {
             if self.held.last().is_none_or(|&(k, _, _)| k != key) {
                 self.held.retain(|&(k, _, _)| k != key);
@@ -555,6 +567,7 @@ impl Live {
 
     /// Release all keys. Envelopes and effects ring out.
     pub fn all_notes_off(&mut self) {
+        let _flush = flush::enter();
         self.held.clear();
         self.release(None);
     }
@@ -566,9 +579,12 @@ impl Live {
             if v.left > 0 && v.note.gate && key.is_none_or(|k| i32::from(k) == v.note.midi) {
                 s.released = self.frame + self.filled as i64;
                 v.note.gate = false;
-                (v.left, v.fade) = self.release[v.note.midi as usize];
-                if v.age == 0 {
-                    v.left = 0;
+                if v.recover > 0 {
+                    v.left = v.fade - v.recover;
+                    v.recover = 0;
+                } else {
+                    (v.left, v.fade) = self.release[v.note.midi as usize];
+                    v.left += i64::from(v.age == 0);
                 }
             }
         }
@@ -582,10 +598,26 @@ impl Live {
         }
         for s in &mut self.slots {
             for v in [&mut s.tail, &mut s.voice] {
+                // Like the score, hold even a same-frame note for one engine sample.
+                let short = v.age == 0 && !v.note.gate && v.left > 0;
+                let mut at = start;
+                if short {
+                    v.note.gate = true;
+                    v.run(
+                        self.frame + at as i64,
+                        at,
+                        1,
+                        &self.env,
+                        &self.taps,
+                        &mut self.bus,
+                    );
+                    v.note.gate = false;
+                    at += 1;
+                }
                 v.run(
-                    self.frame + start as i64,
-                    start,
-                    n,
+                    self.frame + at as i64,
+                    at,
+                    self.filled - at,
                     &self.env,
                     &self.taps,
                     &mut self.bus,
@@ -630,7 +662,7 @@ impl Live {
             *x = [b.l[i] as f32, b.r[i] as f32];
         }
         for i in (0..BLOCK).step_by(self.over) {
-            let sample = downsample(&self.filter, true, |k| self.history[i + k]);
+            let sample = downsample(&self.filter, &self.history[i..]);
             self.output[i / self.over] = sample.map(|x| {
                 let y = x * self.gain;
                 let out = match self.guard {
@@ -656,6 +688,7 @@ impl Live {
     /// Fill stereo buffers. Unequal lengths are silenced without advancing
     /// time and return false. No allocations, locks or I/O.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) -> bool {
+        let _flush = flush::enter();
         if left.len() != right.len() {
             left.fill(0.0);
             right.fill(0.0);
@@ -678,4 +711,16 @@ impl Live {
         }
         true
     }
+}
+
+fn downsample(taps: &[f64], frames: &[[f32; 2]]) -> [f64; 2] {
+    if taps.len() == 1 {
+        return frames[0].map(f64::from);
+    }
+    let mut x = [0.0; 2];
+    for (t, y) in taps.iter().zip(frames) {
+        x[0] += t * f64::from(y[0]);
+        x[1] += t * f64::from(y[1]);
+    }
+    x
 }

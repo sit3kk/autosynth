@@ -54,7 +54,7 @@ fn time(p: &Patch, voices: usize, runs: usize) -> String {
     let mut samples = vec![vec![Duration::ZERO; runs]; blocks];
     let over = |d: Duration| d.as_secs_f64() * f64::from(RATE) > BLOCK as f64;
     for run in 0..runs {
-        let mut live = Live::prepare(&p, RATE, BLOCK).unwrap();
+        let mut live = Live::prepare(&Registry::standard(), &p, RATE).unwrap();
         for (i, times) in samples.iter_mut().enumerate() {
             let start = Instant::now();
             let before = cpu();
@@ -133,7 +133,7 @@ fn difference(p: &Patch) -> (usize, f64, f64) {
         .unwrap()
         .render(&Options::default())
         .unwrap();
-    let mut live = Live::prepare(&p, RATE, BLOCK).unwrap();
+    let mut live = Live::prepare(&Registry::standard(), &p, RATE).unwrap();
     let delay = live.latency();
     let frames = RATE as usize + delay;
     let (mut l, mut r) = (vec![0.0; frames], vec![0.0; frames]);
@@ -163,7 +163,7 @@ fn difference(p: &Patch) -> (usize, f64, f64) {
 // Sample the callbacks where a 16384-sample room partition would finish.
 fn room(p: &Patch) {
     let stride = 16384 / (BLOCK * p.instrument.oversample as usize);
-    let mut live = Live::prepare(p, RATE, BLOCK).unwrap();
+    let mut live = Live::prepare(&Registry::standard(), p, RATE).unwrap();
     let (mut l, mut r) = ([0.; BLOCK], [0.; BLOCK]);
     let mut times = Vec::with_capacity(stride * 24);
     for i in 0..stride * 24 {
@@ -228,7 +228,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Patch::from_json(&v)?
         }
     };
-    let mut live = Live::prepare(&p, RATE, BLOCK)?;
+    let mut live = Live::prepare(&Registry::standard(), &p, RATE)?;
     let (mut l, mut r) = (vec![0.0; 144000], vec![0.0; 144000]);
     live.note_on(48, 0.8);
     for (i, (l, r)) in l.chunks_mut(BLOCK).zip(r.chunks_mut(BLOCK)).enumerate() {

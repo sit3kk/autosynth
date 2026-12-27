@@ -17,7 +17,7 @@
 //! instruments to start from, [`audit`] finds what is likely wrong with a sound.
 
 #![warn(missing_docs)]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 pub mod audit;
 mod bank;

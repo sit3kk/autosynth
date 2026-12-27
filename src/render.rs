@@ -410,7 +410,19 @@ impl Plan<'_> {
         for i in 0..n {
             let at = f.from + i as i64;
             let c = at * f.over;
-            let x = downsample(&taps, stereo, |k| frame(c + k as i64 - half));
+            let mut x = [0.0f64; 2];
+            if f.over == 1 {
+                let y = frame(c);
+                x = [f64::from(y[0]), f64::from(y[1])];
+            } else {
+                for (k, t) in taps.iter().enumerate() {
+                    let y = frame(c + k as i64 - half);
+                    x[0] += t * f64::from(y[0]);
+                    if stereo {
+                        x[1] += t * f64::from(y[1]);
+                    }
+                }
+            }
             let mut g = gain;
             if !f.round && f.total - at <= edge {
                 g *= (f.total - at) as f64 / edge as f64;
@@ -925,22 +937,6 @@ impl Bend<'_> {
             _ => a.value,
         }
     }
-}
-
-#[inline]
-fn downsample(taps: &[f64], stereo: bool, frame: impl Fn(usize) -> [f32; 2]) -> [f64; 2] {
-    if taps.len() == 1 {
-        return frame(0).map(f64::from);
-    }
-    let mut x = [0.0; 2];
-    for (k, t) in taps.iter().enumerate() {
-        let y = frame(k);
-        x[0] += t * f64::from(y[0]);
-        if stereo {
-            x[1] += t * f64::from(y[1]);
-        }
-    }
-    x
 }
 
 const GUARD_KNEE: f64 = 0.707_945_784_384_137_9;
