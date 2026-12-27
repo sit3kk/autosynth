@@ -539,6 +539,40 @@ fn mono_late_retrigger_keeps_its_own_release() {
     }
 }
 
+#[test]
+fn mono_retrigger_between_an_endless_and_a_dying_key_does_not_jump() {
+    let patch = autosynth::variant::Patch::from_json(&serde_json::json!({
+        "instrument":{"oversample":1,"voice":{"mode":"mono"},
+            "voice_nodes":[{"id":"src","type":"additive","params":{"tables":[
+                {"key":"C3","level_db":[0],"decay_s":[100]},
+                {"key":"C6","level_db":[0],"decay_s":[1]}]}}],
+            "voice_out":"src"},"performance":{"beats":1,"bpm":120}
+    }))
+    .unwrap();
+    let step = |gap: usize, hold: usize| {
+        let mut live = Live::prepare(&Registry::standard(), &patch, 48000).unwrap();
+        live.note_on(48, 1.);
+        frames(&mut live, 1000);
+        live.note_off(48);
+        let mut l = frames(&mut live, gap);
+        live.note_on(84, 1.);
+        l.extend(frames(&mut live, hold));
+        live.note_off(84);
+        l.extend(frames(&mut live, 600));
+        l[gap.saturating_sub(1)..]
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0., f32::max)
+    };
+    for gap in [100, 150, 200, 235] {
+        let held = step(gap, 1000);
+        for hold in [0, 1, 20] {
+            let short = step(gap, hold);
+            assert!(short < 1.05 * held, "{gap} {hold}: {short} {held}");
+        }
+    }
+}
+
 fn constant(polyphony: usize) -> Live {
     let patch = autosynth::variant::Patch::from_json(&serde_json::json!({
         "instrument":{"oversample":1,"voice":{"mode":"poly","polyphony":polyphony},
@@ -561,7 +595,7 @@ fn frames(live: &mut Live, count: usize) -> Vec<f32> {
 fn stealing_during_a_gate_fade_preserves_the_weight() {
     let mut live = constant(1);
     live.note_on(60, 0.5);
-    frames(&mut live, 512);
+    let level = frames(&mut live, 512)[511];
     live.note_off(60);
     frames(&mut live, 46);
     live.note_on(62, 0.0001);
@@ -570,6 +604,10 @@ fn stealing_during_a_gate_fade_preserves_the_weight() {
     eprintln!("step {step} start {} end {}", l[0], l[399]);
     assert!(l[0] > 0.1 && l[399] < 0.001);
     assert!(step < 0.01, "{step}");
+    // The reused voice is back at full weight.
+    live.note_on(64, 0.5);
+    let again = frames(&mut live, 512)[511];
+    assert!((again - level).abs() < 1e-5, "{again} {level}");
 }
 
 #[test]

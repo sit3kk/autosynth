@@ -604,6 +604,8 @@ impl Live {
                     v.recover = 0;
                 } else {
                     v.left = release.length + i64::from(v.note.starts);
+                    // Keep the weight when the two keys fade at different speeds.
+                    v.recover = v.recover * release.fade / v.fade.max(1);
                     v.fade = release.fade;
                 }
             }
