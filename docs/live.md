@@ -57,7 +57,7 @@ fn main() -> Result<(), autosynth::Rejected> {
 - MIDI keys 12 through 119, velocity above zero through 1.
   `note_on_accent` adds a separate accent from 0 to 1. Invalid inputs
   return false. `note_off` releases all instances of a key.
-  A polyphonic note released in its first frame lasts at least one
+  A note released in its first frame lasts at least one
   internal sample. When voices run out, the oldest release gives way
   first, then the oldest held note. Only the outgoing voice fades.
   `all_notes_off` clears every held key. In mono, releasing the sounding
@@ -83,12 +83,19 @@ fn main() -> Result<(), autosynth::Rejected> {
   grouping of sums can change the last digits of the samples.
 - Prepare and drop instruments away from the callback. A note event
   may finish part of a voice block. The rendering and event methods
-  use only prepared storage. With a custom registry, voice modules must
-  support `restart`. Keep allocation, locks and I/O out of all callbacks.
+  use only prepared storage. In a custom registry, voice, shared and global
+  modules must support `restart`. Keep allocation, locks and I/O out of
+  all callbacks.
 - On x86 with SSE and on AArch64, events and processing flush tiny
   floating-point results to zero and restore the host's control register.
+  WebAssembly and other targets get no protection against denormals.
 
 ## Measurements
+
+For a room, run `target/release/examples/live --room grand_piano` after
+the build below. The CSV gives elapsed time per block and marks where a
+16384-sample partition would end. Thread CPU time is zero outside Linux
+x86-64.
 
 ```sh
 cargo build --release --locked --example live

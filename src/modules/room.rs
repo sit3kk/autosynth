@@ -394,6 +394,12 @@ struct Room {
 }
 
 impl Module for Room {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.before.clear();
+        self.room.clear();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [wait, level, mix] = self.p;
         let mut x = [0.0; BLOCK];
