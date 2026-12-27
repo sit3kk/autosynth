@@ -9,6 +9,7 @@
 - Web: use Prompt template to copy a sound request into any AI chat, then **Paste** opens and plays the reply
 - Web: try the main knobs first, follow the sound through the modules and open More settings for the remaining controls
 - Web: choose and edit presets in Synth and see what modulates each setting. In Example, play a track and turn any of its sounds off
+- Web: on a touch screen the sound that was touched last no longer looks chosen as well
 - Web: build a preset from a simple synth or another patch, edit module settings and macro ranges, open and save JSON files
 - Web: the page has an icon
 - Web: a sound that an iPhone left standing still starts again, or stops so that the next press plays it
