@@ -1714,6 +1714,29 @@ test("a full or broken store keeps the sound unsaved and says what to do", async
   assert.equal(get("edited").hidden, false);
 });
 
+test("saving keeps stored entries that this version cannot open, and puts a broken list aside", async () => {
+  const odd = { id: "later", text: "{", name: "", about: "", original: {} };
+  for (const [text, length] of [[JSON.stringify([odd]), 2], ["[{", 1]]) {
+    const store = storage();
+    store.setItem("autosynth.sounds", text);
+    const { get, input } = await page({ store });
+    input("description", "mine");
+    get("keep").click();
+    const list = JSON.parse(store.getItem("autosynth.sounds"));
+    assert.equal(list.length, length);
+    if (length === 2) assert.deepEqual(list[1], odd);
+    assert.equal(store.getItem("autosynth.sounds.broken"), length === 2 ? null : text);
+  }
+});
+
+test("a paste of too many sounds is refused before any is checked", async () => {
+  const { get, paste } = await page();
+  paste(Array(21).fill(fence('{"instrument":{}}')).join("\n"));
+  await settled();
+  assert.match(get("checking").textContent, /up to 20/);
+  assert.equal(get("results").children.length, 0);
+});
+
 test("the JSON is the sound: typing plays, a slider lights its line, and only a whole sound replaces the text", async (t) => {
   const { get, input, paste } = await page();
   const patch = JSON.parse(get("patch").value);

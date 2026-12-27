@@ -5,6 +5,7 @@ import { fields, prompt } from "./prompt.js";
 
 const $ = (id) => document.getElementById(id);
 const encoder = new TextEncoder();
+const MOST_FILES = 20;
 const examples = {
   change: "The filter opens over two bars",
   context: "110 BPM, F minor, low notes",
@@ -163,6 +164,10 @@ export function agent(presets, catalog, current, formattedPatch, start) {
       return;
     }
     const files = blocks(text);
+    if (files.length > MOST_FILES) {
+      checking.textContent = `Paste up to ${MOST_FILES} sounds at a time.`;
+      return;
+    }
     let right = 0;
     for (const [i, json] of files.entries()) {
       checking.textContent = `Checking file ${i + 1} of ${files.length}…`;
