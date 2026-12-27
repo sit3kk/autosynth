@@ -1,7 +1,7 @@
 import { MOST_TEXT, requests, Replaced } from "./engine.js";
 import { listener } from "./listen.js";
 import { presetFile, unpack } from "./preset.js";
-import { fields, prompt } from "./prompt.js";
+import { fields, opening, prompt } from "./prompt.js";
 
 const $ = (id) => document.getElementById(id);
 const encoder = new TextEncoder();
@@ -75,7 +75,14 @@ function result(name, error, listen, open) {
   $("results").append(row);
 }
 
-export function agent(presets, catalog, current, formattedPatch, start) {
+/** Goes back to the button of a dialog that closed, unless a sound was opened. */
+function refocus(id) {
+  if (document.activeElement !== $("play")) $(id).focus();
+}
+
+/** The dialogs behind Prompt template and Paste. `start` opens a sound,
+    and `wake` lets the page play it: a browser wants that during a press. */
+export function agent(presets, catalog, current, formattedPatch, start, wake) {
   const panel = $("agent");
   const status = $("prompt-status");
   const copying = $("copy-prompt");
@@ -126,7 +133,6 @@ export function agent(presets, catalog, current, formattedPatch, start) {
   }
 
   $("wish").oninput = refresh;
-  let copied = false;
   copying.onclick = async () => {
     try {
       await navigator.clipboard.writeText(preview.value);
@@ -137,8 +143,7 @@ export function agent(presets, catalog, current, formattedPatch, start) {
       preview.select();
       return;
     }
-    copied = true;
-    panel.close();
+    status.textContent = "Copied. Send it to your chat and copy the whole reply. Then press Paste reply.";
   };
 
   const { listen, hush } = listener("agent");
@@ -146,29 +151,51 @@ export function agent(presets, catalog, current, formattedPatch, start) {
   // Check in order, without keeping the audio buffers for every version.
   const checks = requests();
   const checking = $("checking");
+  const paster = $("paster");
+  const reply = $("reply");
   let revision = 0;
+  let resting;
+  let from = "paste"; // The button to go back to.
   function clear() {
     revision++;
     checks.stop();
     hush();
     $("results").replaceChildren();
     checking.textContent = "";
+    $("paste-label").textContent = "Paste";
+    clearTimeout(resting);
+  }
+
+  /** Shows the field to paste into, with what is wrong or to choose from. */
+  function show(message) {
+    checking.textContent = message;
+    if (paster.open) return;
+    from = panel.open ? "ask" : "paste";
+    if (panel.open) panel.close();
+    paster.showModal();
   }
 
   /** Opens the sound in a pasted text, or lists them when there are more. */
   async function take(text) {
     clear();
     const version = revision;
+    const open = (json) => start(new Blob([json]), undefined, () => version === revision);
     if (encoder.encode(text).length > MOST_TEXT) {
-      checking.textContent = "Paste up to 1 MiB at a time.";
-      return;
+      return show("Paste up to 1 MiB at a time.");
+    }
+    if (reply.value !== text) reply.value = text;
+    if (text.trimStart().startsWith(opening)) {
+      return show("This is the prompt. Send it to your chat, then copy the whole reply.");
     }
     const files = blocks(text);
+    if (!files.length) {
+      return show("There is no sound in this text. Copy the whole reply of the chat.");
+    }
     if (files.length > MOST_FILES) {
-      checking.textContent = `Paste up to ${MOST_FILES} sounds at a time.`;
-      return;
+      return show(`Paste up to ${MOST_FILES} sounds at a time.`);
     }
     let right = 0;
+    $("paste-label").textContent = "Checking…";
     for (const [i, json] of files.entries()) {
       checking.textContent = `Checking file ${i + 1} of ${files.length}…`;
       let name = `File ${i + 1}`;
@@ -189,25 +216,62 @@ export function agent(presets, catalog, current, formattedPatch, start) {
       if (version !== revision) return;
       if (!error && files.length === 1) {
         checking.textContent = "";
-        return start(new Blob([json]));
+        $("paste-label").textContent = "Paste";
+        if (!paster.open) reply.value = "";
+        return open(json);
       }
       if (!error) right++;
-      result(name, error, (button, name, status) => listen(button, name, patch, status), () => start(new Blob([json])));
+      result(name, error, (button, name, status) => listen(button, name, patch, status), () => {
+        wake();
+        return open(json);
+      });
     }
     checks.stop();
-    checking.textContent = files.length === 1
-      ? "This sound does not work yet, so the one above is unchanged."
-      : `${right} of ${files.length} sounds work.`;
-    $("results").scrollIntoView({ block: "nearest" });
+    $("paste-label").textContent = "Paste";
+    show(files.length === 1
+      ? "This sound does not work yet, so the open one is unchanged."
+      : `${right} of ${files.length} sounds work.`);
+    checking.scrollIntoView({ block: "nearest" });
   }
 
-  $("close-agent").onclick = () => panel.close();
-  panel.onclose = () => {
-    if (!copied) return $("ask").focus();
-    copied = false;
-    checking.textContent = "Prompt copied. Send it to your chat, then paste the answer into the JSON.";
-    $("patch").focus();
+  /** Takes what is on the clipboard, or shows where to paste it by hand. */
+  async function fetchReply() {
+    wake();
+    clear();
+    const version = revision;
+    let text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      if (version !== revision) return;
+      show("The browser did not let the page read the clipboard. Paste into the field instead.");
+      reply.focus();
+      return;
+    }
+    if (version === revision) return take(text);
+  }
+
+  for (const id of ["paste", "paste-reply", "paste-again"]) $(id).onclick = fetchReply;
+  $("paste").disabled = false;
+  reply.onpaste = (e) => {
+    e.preventDefault(); // It takes the place of a former reply.
+    wake();
+    return take(e.clipboardData.getData("text/plain"));
   };
+  // The keyboard of a phone can put in the clipboard without a paste.
+  reply.oninput = () => {
+    clearTimeout(resting);
+    resting = setTimeout(() => take(reply.value), 700);
+  };
+  $("close-paster").onclick = () => paster.close();
+  paster.onclose = () => {
+    clear();
+    reply.value = "";
+    refocus(from);
+  };
+
+  $("close-agent").onclick = () => panel.close();
+  panel.onclose = () => refocus("ask");
   $("ask").disabled = false;
   $("ask").onclick = async () => {
     panel.showModal();

@@ -10,6 +10,9 @@ const extras = new Map([
   ["textures", "grains comb phaser delay reverb"],
 ]);
 
+/** How every prompt starts, which tells it from a reply. */
+export const opening = "Design a sound for autosynth using only this message.";
+
 export const fields = {
   sound: "Sound",
   role: "Role",
@@ -53,7 +56,7 @@ export function prompt(wish, current, presets, catalog, format) {
   const file = current ?? example(presets, wish.role);
   const lines = Object.entries(fields).filter(([id]) => wish[id]?.trim())
     .map(([id, label]) => (current && id === "sound" ? "What to change" : label) + ": " + wish[id].trim().replace(/\s+/g, " "));
-  const start = `Design a sound for autosynth using only this message. No internet, files or tools are needed.
+  const start = `${opening} No internet, files or tools are needed.
 
 # My wish
 ${current ? "Change the current sound below." : "Design from scratch. Use the preset below as a format example."}

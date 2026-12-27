@@ -8,12 +8,14 @@
 - Web: **New synth** asks what it plays, how it sounds, what each note does and which effects to add, lets you listen, and opens the result with a knob for each
 - Web: Synth protects drafts, custom effects and numbers in progress, labels the last playable render, and keeps playback and status beside the name
 - Web: Save keeps sounds in the browser under My sounds, Undo takes back a change at a time, and Play is beside the waveform
-- Web: the JSON of the sound is always on the page, below the sliders and modules. The controls change it, and what you type or paste there changes the sound
-- Web: use Prompt template to copy a sound request into any AI chat, then paste the reply into the JSON
+- Web: the JSON of the sound is always on the page, below the sliders and modules. The controls change it, and what you type or paste there changes the sound. **Copy** takes it all
+- Web: use Prompt template to copy a sound request into any AI chat, then **Paste** opens and plays the reply
 - Web: try the main knobs first, follow the sound through the modules and open More settings for the remaining controls
 - Web: choose and edit presets in Synth and see what modulates each setting. In Example, play a track and turn any of its sounds off
+- Web: on a touch screen the sound that was touched last no longer looks chosen as well
 - Web: build a preset from a simple synth or another patch, edit module settings and macro ranges, open and save JSON files
 - Web: the page has an icon
+- Web: a sound that an iPhone left standing still starts again, or stops so that the next press plays it
 - The preset builder warns before losing unsaved changes and offers to restore a local draft when the page opens
 - `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
 - `wavetable`: inputs `pm` and `fm` with `pm_depth` and `fm_depth`, as on `osc`, for a bank or own frames, with `warp` and `unison`, and almost without aliases while a sine does it

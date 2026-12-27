@@ -52,7 +52,7 @@ const loose = () => all.find((p) => p.id === CUSTOM && p.loose);
 /** What Reset goes back to. */
 const opened = ({ original, patch, about }) => original ?? { name: instrumentName(patch), about, text: pretty(patch) };
 
-const { recover, checkpoint, changed, leave, beforeUnload, unsaved } = edits(
+const { recover, checkpoint, suspect, changed, leave, beforeUnload, unsaved } = edits(
   current,
   () => ({ ...original, loose: chosen === CUSTOM && Boolean(loose()) }),
   () => {
@@ -76,9 +76,10 @@ let gesture; // The slider that is held, so that a drag is one step of Undo.
 const MOST_STEPS = 50;
 
 function identify() {
-  $("downloaded").textContent = "";
+  $("downloaded").textContent = $("json-copied").textContent = "";
   const fields = current();
   $("name").textContent = fields.name || "Untitled";
+  if (unsaved() || chosen !== CUSTOM) tell();
   $("edited").hidden = !(chosen === CUSTOM && loose()) && !unsaved();
   $("reset").disabled = matches(fields, original);
   $("undo").disabled = !past.length && (!last || matches(fields, last));
@@ -113,7 +114,7 @@ function put({ text, name, about, shape }) {
 }
 
 const describe = (about) => ($("about").textContent = about.replaceAll("`", "").replace(/^./, (c) => c.toUpperCase()));
-const lock = (on) => ($("builder").inert = $("identity").inert = on);
+const lock = (on) => ($("builder").inert = $("identity").inert = $("rename").disabled = on);
 
 /** JSON with what is short on one line. */
 function pretty(v, indent = "") {
@@ -153,7 +154,7 @@ function edit(change, rename = false) {
   changed();
   $("file-error").textContent = "";
   if (!rename) {
-    unvalidated("Updating…");
+    unvalidated();
     showSliders(patch);
   }
   Object.assign($("patch"), { scrollTop, scrollLeft });
@@ -309,9 +310,9 @@ function validated(ready) {
   showPlaying();
 }
 
-function unvalidated(words = "Unapplied") {
+function unvalidated() {
   validated(false);
-  $("status").textContent = words;
+  $("status").textContent = "Updating…";
 }
 
 function busy(on) {
@@ -333,6 +334,7 @@ let working; // The render of the editor, until it ends. One that a file took ov
 /** Renders the text. `wrong` is what to say of the link that led here. */
 async function update(wrong, rendered) {
   clearTimeout(soon);
+  soon = undefined;
   const patch = read();
   record();
   validated(false);
@@ -466,6 +468,7 @@ function choose(wrong, rendered, draft) {
   const { patch } = source;
   original = opened(source);
   $("intro").hidden = true;
+  tell();
   deletable(!builtin.has(chosen));
   const fields = draft ?? source.saved ?? original;
   $("description").value = fields.about;
@@ -477,7 +480,7 @@ function choose(wrong, rendered, draft) {
   describe(fields.about);
   $("file-error").textContent = "";
   // Built-in presets and checked files are ready before the sound renders.
-  const check = Boolean(source.original) || chosen === SHARED;
+  const check = Boolean(source.original || draft) || chosen === SHARED;
   showBuilder(check ? null : patch, true);
   lock(check);
   $("keep").disabled = $("export").disabled = true;
@@ -498,7 +501,7 @@ function choose(wrong, rendered, draft) {
   browse();
   draw();
   showPlaying();
-  for (const id of ["previous", "next", "render", "new", "import"]) $(id).disabled = false;
+  for (const id of ["previous", "next", "new", "import"]) $(id).disabled = false;
   return update(wrong, rendered);
 }
 
@@ -687,12 +690,22 @@ function formattedPatch(source) {
   return formatted;
 }
 
-/** Opens a file, or a sound that New synth made. */
-async function start(file, made) {
+let back; // The way back from a sound that was pasted.
+
+/** Says what a paste opened, with a way back. Without a name, takes that away. */
+function tell(name) {
+  $("back").hidden = !name;
+  $("opened-name").textContent = name ? `Opened “${name}”.` : "";
+  $("back").setAttribute("aria-label", `Undo opening “${name}”`);
+}
+
+/** Opens a file, a sound that New synth made or one that was pasted.
+    `latest` says whether nothing took the place of that paste. */
+async function start(file, made, latest) {
   const before = current();
   const unchanged = () => matches(current(), before);
   if (!made && !replace()) return; // New synth has asked.
-  const status = $("status").textContent;
+  let status;
   let rendering = false;
   const fail = (issues) => {
     showIssues($("file-error"), made ? "Could not create this sound" : "Could not open this file", issues);
@@ -707,6 +720,12 @@ async function start(file, made) {
     const source = made ?? unpack(await file.text());
     const formatted = formattedPatch(source);
     if (!unchanged()) return;
+    status = $("status").textContent;
+    if (soon) { // The text waits until this one is refused.
+      clearTimeout(soon);
+      soon = undefined;
+      working ??= {};
+    }
     busy(rendering = true);
     const result = await render(formatted);
     busy(false);
@@ -715,18 +734,42 @@ async function start(file, made) {
       $("status").textContent = $("export").disabled ? "Unapplied" : "Ready";
       return;
     }
+    if (latest && !latest()) {
+      $("status").textContent = status;
+      if (working) update(); // This one took its place.
+      return;
+    }
     if (result.issues) return fail(result.issues);
     working = undefined;
-    if (made) wanted = true; // It is heard at once, like a preset.
+    if (made || latest) wanted = true; // It is heard at once, like a preset.
+    record();
+    back = { all, chosen, past, hash: loaded, draft: before, clean: !unsaved() };
     await local(source, result);
     $("intro").hidden = !made;
+    if (latest) {
+      for (const id of ["agent", "paster"]) if ($(id).open) $(id).close();
+      tell($("name").textContent);
+    }
     if ($("synth").hidden) return;
-    $("save-bar").scrollIntoView({ block: "nearest" });
+    $(latest ? "opened" : "save-bar").scrollIntoView({ block: "nearest" });
     $("play").focus({ preventScroll: true });
   } catch (e) {
     if (!(e instanceof Replaced)) fail([{ path: file?.name ?? "JSON", problem: e.message }]);
   }
 }
+
+$("back").onclick = () => {
+  ({ all, chosen } = back);
+  wanted = false;
+  pause();
+  address(back.hash);
+  choose(undefined, undefined, back.draft);
+  past = back.past;
+  if (back.clean) checkpoint();
+  else suspect(); // The draft in the browser is still of the sound that leaves.
+  identify();
+  $("play").focus({ preventScroll: true });
+};
 
 creator((made) => {
   player.wake();
@@ -828,10 +871,16 @@ $("keep").onclick = () => {
   $("link-error").textContent = "";
   $("status").textContent = "Saved in My sounds";
 };
-function deletable(yes) {
-  $("delete").hidden = !yes;
-  $("or").textContent = yes ? ", describe or delete" : " or describe";
-}
+const deletable = (yes) => ($("delete").hidden = !yes);
+
+$("rename").onclick = () => {
+  const open = $("identity").hidden;
+  $("identity").hidden = !open;
+  $("rename").setAttribute("aria-expanded", open);
+  if (!open) return;
+  $("instrument-name").focus();
+  $("instrument-name").select();
+};
 
 $("delete").onclick = () => {
   if (!confirm(`Delete “${$("name").textContent}”? This cannot be undone.`)) return;
@@ -910,8 +959,8 @@ $("patch").oninput = () => {
     adopt(patch);
   }
   $("changed").hidden = true;
-  // A text that is whole is heard once the typing rests.
-  if (patch?.instrument) soon = setTimeout(update, 700);
+  // A text that is whole is heard once the typing rests. Another is given longer, then says what is wrong.
+  soon = setTimeout(update, patch?.instrument ? 700 : 1500);
   if (patch) showSliders(patch);
   else for (const row of document.querySelectorAll(".slider")) row.show();
   identify();
@@ -922,13 +971,37 @@ $("patch").onpaste = (e) => {
   const text = e.clipboardData.getData("text/plain");
   if (!text.includes('"instrument"')) return;
   e.preventDefault();
+  player.wake();
   pasted?.take(text);
 };
-$("render").onclick = () => update();
+const typing = ({ tagName, type }) => tagName === "TEXTAREA"
+  || (tagName === "INPUT" && !["range", "checkbox", "radio"].includes(type));
+// The same anywhere on the page, but not in a field with text.
+addEventListener("paste", (e) => {
+  if (e.defaultPrevented || $("synth").hidden || $("create").open || typing(e.target)) return;
+  $("patch").onpaste(e);
+});
+const files = (e) => chosen && !$("synth").hidden && !document.querySelector("dialog[open]") && e.dataTransfer?.types.includes("Files");
+addEventListener("dragover", (e) => files(e) && e.preventDefault());
+addEventListener("drop", (e) => {
+  if (!files(e)) return;
+  e.preventDefault();
+  start(e.dataTransfer.files[0]);
+});
+$("copy-json").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("patch").value);
+    $("json-copied").textContent = "Copied";
+  } catch {
+    $("patch").focus();
+    $("patch").select();
+    $("json-copied").textContent = "Copy the selected text";
+  }
+};
 $("patch").onkeydown = (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
-    update();
+    return update();
   }
 };
 $("play").onclick = () => {
@@ -957,10 +1030,12 @@ function view() {
   active.setAttribute("aria-current", "page");
   other.removeAttribute("aria-current");
   document.title = `${example ? "Example" : "Synth"} · autosynth`;
-  if (example) pause();
-  else exampleList?.pause();
+  if (example) {
+    pause();
+    pasted?.clear(); // What it opens or asks belongs to the other view.
+  } else exampleList?.pause();
   // An open dialog would keep the other view out of reach.
-  for (const id of ["create", "agent"]) if ($(id).open) $(id).close();
+  for (const id of ["create", "agent", "paster"]) if ($(id).open) $(id).close();
   $("synth").hidden = example;
   $("track").hidden = !example;
   if (example) exampleList?.show();
@@ -998,7 +1073,7 @@ try {
   all = [...saved().map(mine), ...list];
   const catalog = new Map((await modules()).map((m) => [m.type, m]));
   showBuilder = builder(catalog, change, macro);
-  pasted = agent(list, catalog, current, formattedPatch, start);
+  pasted = agent(list, catalog, current, formattedPatch, start, () => player.wake());
   exampleList = examples($("examples"), tracks);
   if (location.hash === "#track") exampleList.show();
   reserve();
