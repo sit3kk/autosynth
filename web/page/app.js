@@ -79,7 +79,7 @@ function identify() {
   $("downloaded").textContent = $("json-copied").textContent = "";
   const fields = current();
   $("name").textContent = fields.name || "Untitled";
-  if (unsaved() || chosen !== CUSTOM) $("opened").hidden = true;
+  if (unsaved() || chosen !== CUSTOM) tell();
   $("edited").hidden = !(chosen === CUSTOM && loose()) && !unsaved();
   $("reset").disabled = matches(fields, original);
   $("undo").disabled = !past.length && (!last || matches(fields, last));
@@ -466,7 +466,8 @@ function choose(wrong, rendered, draft) {
   const source = all.find((p) => p.id === chosen);
   const { patch } = source;
   original = opened(source);
-  $("intro").hidden = $("opened").hidden = true;
+  $("intro").hidden = true;
+  tell();
   deletable(!builtin.has(chosen));
   const fields = draft ?? source.saved ?? original;
   $("description").value = fields.about;
@@ -478,7 +479,7 @@ function choose(wrong, rendered, draft) {
   describe(fields.about);
   $("file-error").textContent = "";
   // Built-in presets and checked files are ready before the sound renders.
-  const check = Boolean(source.original) || chosen === SHARED;
+  const check = Boolean(source.original || draft) || chosen === SHARED;
   showBuilder(check ? null : patch, true);
   lock(check);
   $("keep").disabled = $("export").disabled = true;
@@ -690,8 +691,16 @@ function formattedPatch(source) {
 
 let back; // The way back from a sound that was pasted.
 
-/** Opens a file, a sound that New synth made or one that was pasted. */
-async function start(file, made, reply) {
+/** Says what a paste opened, with a way back. Without a name, takes that away. */
+function tell(name) {
+  $("back").hidden = !name;
+  $("opened-name").textContent = name ? `Opened “${name}”.` : "";
+  $("back").setAttribute("aria-label", `Undo opening “${name}”`);
+}
+
+/** Opens a file, a sound that New synth made or one that was pasted.
+    `latest` says whether nothing took the place of that paste. */
+async function start(file, made, latest) {
   const before = current();
   const unchanged = () => matches(current(), before);
   if (!made && !replace()) return; // New synth has asked.
@@ -718,19 +727,22 @@ async function start(file, made, reply) {
       $("status").textContent = $("export").disabled ? "Unapplied" : "Ready";
       return;
     }
+    if (latest && !latest()) {
+      $("status").textContent = status;
+      return;
+    }
     if (result.issues) return fail(result.issues);
     working = undefined;
-    if (made || reply) wanted = true; // It is heard at once, like a preset.
-    back = { all, chosen, hash: loaded, draft: unsaved() ? before : undefined };
+    if (made || latest) wanted = true; // It is heard at once, like a preset.
+    back = { all, chosen, past, hash: loaded, draft: before, clean: !unsaved() };
     await local(source, result);
     $("intro").hidden = !made;
-    if (reply) {
+    if (latest) {
       for (const id of ["agent", "paster"]) if ($(id).open) $(id).close();
-      $("opened").hidden = false;
-      $("opened-name").textContent = `Opened “${$("name").textContent}”.`;
+      tell($("name").textContent);
     }
     if ($("synth").hidden) return;
-    $(reply ? "opened" : "save-bar").scrollIntoView({ block: "nearest" });
+    $(latest ? "opened" : "save-bar").scrollIntoView({ block: "nearest" });
     $("play").focus({ preventScroll: true });
   } catch (e) {
     if (!(e instanceof Replaced)) fail([{ path: file?.name ?? "JSON", problem: e.message }]);
@@ -743,6 +755,10 @@ $("back").onclick = () => {
   pause();
   address(back.hash);
   choose(undefined, undefined, back.draft);
+  past = back.past;
+  if (back.clean) checkpoint();
+  else changed(); // The draft in the browser is still of the sound that leaves.
+  identify();
   $("play").focus({ preventScroll: true });
 };
 
@@ -943,12 +959,14 @@ $("patch").onpaste = (e) => {
   player.wake();
   pasted?.take(text);
 };
-// The same anywhere on the page, but not in a field.
+const typing = ({ tagName, type }) => tagName === "TEXTAREA"
+  || (tagName === "INPUT" && !["range", "checkbox", "radio"].includes(type));
+// The same anywhere on the page, but not in a field with text.
 addEventListener("paste", (e) => {
-  if (e.defaultPrevented || $("synth").hidden || $("create").open || e.target.closest?.("input, textarea, select")) return;
+  if (e.defaultPrevented || $("synth").hidden || $("create").open || typing(e.target)) return;
   $("patch").onpaste(e);
 });
-const files = (e) => !$("synth").hidden && !document.querySelector("dialog[open]") && e.dataTransfer?.types.includes("Files");
+const files = (e) => chosen && !$("synth").hidden && !document.querySelector("dialog[open]") && e.dataTransfer?.types.includes("Files");
 addEventListener("dragover", (e) => files(e) && e.preventDefault());
 addEventListener("drop", (e) => {
   if (!files(e)) return;
@@ -998,8 +1016,10 @@ function view() {
   active.setAttribute("aria-current", "page");
   other.removeAttribute("aria-current");
   document.title = `${example ? "Example" : "Synth"} · autosynth`;
-  if (example) pause();
-  else exampleList?.pause();
+  if (example) {
+    pause();
+    pasted?.clear(); // What it opens or asks belongs to the other view.
+  } else exampleList?.pause();
   // An open dialog would keep the other view out of reach.
   for (const id of ["create", "agent", "paster"]) if ($(id).open) $(id).close();
   $("synth").hidden = example;

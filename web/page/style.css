@@ -251,6 +251,7 @@ dialog::backdrop { background: #000a; }
 #paster textarea { height: 8rem; }
 #json .head .row { flex-wrap: nowrap; }
 #opened { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; margin-top: 0.75rem; scroll-margin: 9rem 0 1rem; }
+#opened:has(#back[hidden]) { margin-top: 0; }
 #opened-name { min-width: 0; overflow-wrap: anywhere; }
 #opened button { text-decoration: underline; text-underline-offset: 0.2em; }
 #json { padding: 1.25rem 0; border-top: 1px solid var(--line); }

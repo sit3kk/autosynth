@@ -57,7 +57,8 @@ globalThis.Worker = class {
   }
   terminate() {}
 };
-globalThis.AudioContext = class { currentTime = 0; resume() {} };
+let woken = 0;
+globalThis.AudioContext = class { currentTime = 0; resume() { woken++; } };
 globalThis.GainNode = globalThis.DynamicsCompressorNode = class {
   constructor(context, options) {
     this.gain = {
@@ -99,7 +100,6 @@ function element(tag) {
     }, value: "",
     addEventListener(type, fn) { this[type] = fn; },
     replaceChildren(...items) { this.children = items; },
-    closest(selector) { return selector.split(", ").includes(this.tag) ? this : null; },
     contains(el) { return this.children.includes(el); },
     querySelector(selector) {
       if (selector === "use") return element("use");
@@ -159,7 +159,7 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
   const prompts = [];
   Object.assign(globalThis, {
     document: {
-      getElementById: get, createElement: element, createElementNS: (_, tag) => element(tag),
+      getElementById: get, querySelector: () => null, createElement: element, createElementNS: (_, tag) => element(tag),
       querySelectorAll: (selector) => selector === ".slider" ? [...get("macros").children, ...get("shape").children] : [],
     },
     location: new URL(`https://example.org/synth/?test${hash}`), scrollX: 0, scrollY: 0,
@@ -1727,7 +1727,7 @@ test("Paste sound opens and plays what is on the clipboard, and Undo brings back
     assert.deepEqual(prompts, ["Discard changes to this sound?"]);
     assert.equal(get("name").textContent, "New synth");
     assert.equal(get("opened-name").textContent, "Opened “New synth”.");
-    assert.equal(get("opened").hidden, false);
+    assert.equal(get("back").hidden, false);
     assert.ok(!get("agent").open && !get("paster").open);
     assert.equal(playing.size, 1);
     get("back").click();
@@ -1735,7 +1735,7 @@ test("Paste sound opens and plays what is on the clipboard, and Undo brings back
     assert.deepEqual([get("name").textContent, get("patch").value, location.hash], before);
     assert.equal(get("description").value, "mine");
     assert.equal(get("edited").hidden, false);
-    assert.ok(get("opened").hidden);
+    assert.ok(get("back").hidden);
     assert.equal(playing.size, 0);
   }
 });
@@ -1765,21 +1765,113 @@ test("without the clipboard the page shows a field, and a text without a sound s
 
 test("a paste outside a field opens a sound, and one in a field stays there", async () => {
   const { get } = await page();
-  const pasteAt = (tag, text) => {
+  const pasteAt = (tag, text, type) => {
     const event = new Event("paste", { cancelable: true });
-    Object.defineProperty(event, "target", { value: element(tag) });
+    Object.defineProperty(event, "target", { value: { tagName: tag, type } });
     event.clipboardData = { getData: () => text };
     events.dispatchEvent(event);
     return event.defaultPrevented;
   };
   const { events } = get;
   const text = JSON.stringify(starter().patch);
-  assert.equal(pasteAt("input", text), false);
-  assert.equal(pasteAt("main", "words"), false);
-  assert.ok(get("opened").hidden);
-  assert.equal(pasteAt("main", text), true);
+  assert.equal(pasteAt("INPUT", text, "text"), false);
+  assert.equal(pasteAt("MAIN", "words"), false);
+  assert.ok(get("back").hidden);
+  assert.equal(pasteAt("INPUT", text, "range"), true);
   await settled();
-  assert.equal(get("opened").hidden, false);
+  assert.equal(get("back").hidden, false);
+});
+
+test("leaving or closing while the clipboard is read opens nothing", async (t) => {
+  const clip = clipboard(t);
+  const text = JSON.stringify(starter().patch);
+  for (const leave of ["example", "close"]) {
+    for (const answer of [() => text, () => "{", () => { throw new Error("denied"); }]) {
+      const { get, go } = await page({ hash: "#preset=pulse_bass" });
+      const name = get("name").textContent;
+      let ready;
+      const wait = new Promise((resolve) => { ready = resolve; });
+      if (leave === "close") {
+        clip.readText = () => { throw new Error("denied"); };
+        await get("paste").onclick();
+      }
+      clip.readText = () => wait.then(answer);
+      const before = woken;
+      const pending = get(leave === "close" ? "paste-again" : "paste").onclick();
+      assert.ok(woken > before); // During the press, or a phone stays silent.
+      if (leave === "close") get("close-paster").onclick();
+      else go("#track");
+      ready();
+      await pending;
+      await settled();
+      assert.ok(!get("paster").open);
+      assert.equal(playing.size, 0);
+      if (leave === "example") go("#synth");
+      assert.equal(get("name").textContent, name);
+    }
+  }
+});
+
+test("Undo after a paste brings back edits that a download holds, the steps before and the stored draft", async (t) => {
+  for (const saved of [false, true]) {
+    const { get, input, paste, store } = await page({ accept: true });
+    input("instrument-name", "Mine");
+    get("instrument-name").onchange();
+    if (saved) get("export").onclick();
+    paste(JSON.stringify(starter().patch));
+    await settled();
+    assert.equal(get("name").textContent, "New synth");
+    get("back").onclick();
+    await settled();
+    assert.equal(get("name").textContent, "Mine");
+    assert.equal(get("edited").hidden, saved);
+    assert.equal(get("undo").disabled, false);
+    t.mock.timers.tick(300);
+    const draft = [...store.values.values()].find((v) => v.includes("original"));
+    if (saved) assert.equal(draft, undefined);
+    else assert.equal(JSON.parse(draft).name, "Mine");
+  }
+});
+
+test("of two pastes the later one opens", async () => {
+  const { get, paste } = await page({ accept: true });
+  const named = (name) => {
+    const { patch } = starter();
+    patch.instrument.name = name;
+    return JSON.stringify(patch);
+  };
+  paste(named("One"));
+  for (let i = 0; i < 3; i++) await Promise.resolve();
+  paste(named("Two"));
+  await settled();
+  assert.equal(get("name").textContent, "Two");
+});
+
+test("the prompt itself is not taken for a reply", async (t) => {
+  const clip = clipboard(t);
+  const { get } = await page();
+  await get("ask").onclick();
+  await get("copy-prompt").onclick();
+  clip.readText = async () => clip.text.replaceAll("\n", "\r\n");
+  await get("paste-reply").onclick();
+  assert.match(get("checking").textContent, /^This is the prompt\./);
+  assert.ok(get("back").hidden);
+});
+
+test("a dropped file opens, but not over the example", async () => {
+  const { get, go } = await page();
+  const drop = () => {
+    const event = new Event("drop", { cancelable: true });
+    event.dataTransfer = { types: ["Files"], files: [new Blob([JSON.stringify(starter().patch)])] };
+    get.events.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  go("#track");
+  assert.equal(drop(), false);
+  go("#synth");
+  assert.equal(drop(), true);
+  await settled();
+  assert.equal(get("name").textContent, "New synth");
 });
 
 test("Copy puts the JSON on the clipboard", async (t) => {

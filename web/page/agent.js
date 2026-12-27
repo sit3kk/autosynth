@@ -177,11 +177,15 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
   async function take(text) {
     clear();
     const version = revision;
-    const open = (json) => start(new Blob([json]), undefined, true);
+    const open = (json) => start(new Blob([json]), undefined, () => version === revision);
     if (encoder.encode(text).length > MOST_TEXT) {
       return show("Paste up to 1 MiB at a time.");
     }
     if (reply.value !== text) reply.value = text;
+    const plain = (s) => s.replaceAll("\r", "").trim();
+    if (preview.value && plain(text) === plain(preview.value)) {
+      return show("This is the prompt. Send it to your chat, then copy the whole reply.");
+    }
     const files = blocks(text);
     if (!files.length) {
       return show("There is no sound in this text. Copy the whole reply of the chat.");
@@ -212,6 +216,7 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
       if (!error && files.length === 1) {
         checking.textContent = "";
         $("paste").textContent = "Paste sound";
+        if (!paster.open) reply.value = "";
         return open(json);
       }
       if (!error) right++;
@@ -231,16 +236,18 @@ export function agent(presets, catalog, current, formattedPatch, start, wake) {
   /** Takes what is on the clipboard, or shows where to paste it by hand. */
   async function fetchReply() {
     wake();
+    clear();
+    const version = revision;
     let text;
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      clear();
+      if (version !== revision) return;
       show("The browser did not let the page read the clipboard. Paste into the field instead.");
       reply.focus();
       return;
     }
-    return take(text);
+    if (version === revision) return take(text);
   }
 
   for (const id of ["paste", "paste-reply", "paste-again"]) $(id).onclick = fetchReply;
