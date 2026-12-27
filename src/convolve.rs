@@ -101,6 +101,8 @@ struct Stage {
     head: usize,
     at: usize,
     input: Vec<f64>,
+    work: [Vec<f64>; 2],
+    sum: Spectra,
     /// What this stage adds from `at` on, left and right, and after it the
     /// half that runs into the next part.
     out: [Vec<f64>; 2],
@@ -135,38 +137,22 @@ impl Stage {
             head: 0,
             at: 0,
             input: vec![0.0; size],
+            work: [(); 2].map(|_| vec![0.0; n]),
+            sum: [(); 2].map(|_| vec![0.0; n]),
             out: [(); 2].map(|_| vec![0.0; n]),
         }
     }
 
-    /// Takes a full `input` in and moves `out` on by one part.
-    fn turn(&mut self) {
-        let (size, n) = (self.size, 2 * self.size);
-        self.at = 0;
-        self.head = (self.head + 1) % self.parts;
-        let head = self.head;
-        self.loud[head] = self.input.iter().any(|x| *x != 0.0);
-        if self.loud[head] {
-            let mut re = self.input.clone();
-            re.resize(n, 0.0);
-            let mut im = vec![0.0; n];
-            self.fft.forward(&mut re, &mut im);
-            for (past, x) in self.past.iter_mut().zip([re, im]) {
-                for (past, x) in past[head * n..].iter_mut().zip(x) {
-                    *past = x as f32;
-                }
-            }
+    fn clear_sum(&mut self) {
+        for x in &mut self.sum {
+            x.fill(0.0);
         }
-        for out in &mut self.out {
-            out.copy_within(size.., 0);
-            out[size..].fill(0.0);
-        }
-        if !self.loud.contains(&true) {
-            return;
-        }
-        let mut sum = [(); 2].map(|_| vec![0.0f32; n]);
-        let [re, im] = &mut sum;
-        for part in 0..self.parts {
+    }
+
+    fn add(&mut self, head: usize, parts: std::ops::Range<usize>) {
+        let n = 2 * self.size;
+        let [re, im] = &mut self.sum;
+        for part in parts {
             let old = (head + self.parts - part) % self.parts;
             if !self.loud[old] {
                 continue;
@@ -183,9 +169,63 @@ impl Stage {
                 *im += xr * hi + xi * hr;
             }
         }
-        let [mut re, mut im] = sum.map(|x| x.into_iter().map(f64::from).collect::<Vec<_>>());
-        self.fft.inverse(&mut re, &mut im);
-        for (out, x) in self.out.iter_mut().zip([re, im]) {
+    }
+
+    // Only the capped live stage can have this many parts. All but part
+    // zero use input already in the ring. Divide them across the blocks
+    // leading up to the next turn, before it overwrites the oldest slot.
+    fn ahead(&mut self, n: usize) {
+        if self.at == 0 {
+            self.clear_sum();
+        }
+        let part = |at| 1 + at * (self.parts - 1) / self.size;
+        self.add(
+            (self.head + 1) % self.parts,
+            part(self.at)..part(self.at + n),
+        );
+    }
+
+    /// Takes a full `input` in and moves `out` on by one part.
+    fn turn(&mut self) {
+        let (size, n) = (self.size, 2 * self.size);
+        self.at = 0;
+        self.head = (self.head + 1) % self.parts;
+        let head = self.head;
+        self.loud[head] = self.input.iter().any(|x| *x != 0.0);
+        if self.loud[head] {
+            let [re, im] = &mut self.work;
+            re[..size].copy_from_slice(&self.input);
+            re[size..].fill(0.0);
+            im.fill(0.0);
+            self.fft.forward(re, im);
+            for (past, x) in self.past.iter_mut().zip(&self.work) {
+                for (past, x) in past[head * n..].iter_mut().zip(x) {
+                    *past = *x as f32;
+                }
+            }
+        }
+        for out in &mut self.out {
+            out.copy_within(size.., 0);
+            out[size..].fill(0.0);
+        }
+        if !self.loud.contains(&true) {
+            return;
+        }
+        if self.parts > 2 * GROWTH {
+            // The older spectra have already been added while input filled.
+            self.add(head, 0..1);
+        } else {
+            self.clear_sum();
+            self.add(head, 0..self.parts);
+        }
+        for (work, sum) in self.work.iter_mut().zip(&self.sum) {
+            for (x, y) in work.iter_mut().zip(sum) {
+                *x = f64::from(*y);
+            }
+        }
+        let [re, im] = &mut self.work;
+        self.fft.inverse(re, im);
+        for (out, x) in self.out.iter_mut().zip(&self.work) {
             for (out, x) in out.iter_mut().zip(x) {
                 *out += x;
             }
@@ -204,12 +244,12 @@ pub struct Convolver {
 }
 
 /// Length of the parts and where they end in the response, for each stage.
-fn stages(length: usize) -> Vec<(usize, usize)> {
+fn stages(length: usize, limit: usize) -> Vec<(usize, usize)> {
     let mut all = Vec::new();
     let mut size = BLOCK;
     loop {
         // Longer parts pay when there are at least two of them.
-        if length <= 2 * GROWTH * size {
+        if size >= limit || length <= 2 * GROWTH * size {
             all.push((size, length));
             return all;
         }
@@ -221,6 +261,15 @@ fn stages(length: usize) -> Vec<(usize, usize)> {
 impl Convolver {
     /// From the left and the right response, equally long and not empty.
     pub fn new(response: [&[f64]; 2]) -> Self {
+        Self::with_limit(response, usize::MAX)
+    }
+
+    // Bound the forward and inverse transforms due in any one live block.
+    pub(crate) fn live(response: [&[f64]; 2]) -> Self {
+        Self::with_limit(response, 2048)
+    }
+
+    fn with_limit(response: [&[f64]; 2], limit: usize) -> Self {
         let length = response[0].len();
         assert!(length > 0 && response[1].len() == length);
         let mut from = 0;
@@ -230,7 +279,7 @@ impl Convolver {
             s
         };
         Convolver {
-            stages: stages(length).into_iter().map(stage).collect(),
+            stages: stages(length, limit).into_iter().map(stage).collect(),
             length,
             left: 0,
         }
@@ -255,6 +304,9 @@ impl Convolver {
                 }
             }
             if k > 0 {
+                if s.parts > 2 * GROWTH {
+                    s.ahead(n);
+                }
                 s.at += n;
                 if s.at == s.size {
                     s.turn();
@@ -282,7 +334,7 @@ impl Convolver {
     /// with a response of so many samples.
     pub(crate) fn work(length: usize) -> (f64, f64) {
         let mut from = 0;
-        stages(length)
+        stages(length, usize::MAX)
             .into_iter()
             .fold((0.0, 0.0), |(passes, parts), (size, end)| {
                 let more = (end - from).div_ceil(size);
@@ -292,5 +344,53 @@ impl Convolver {
                     parts + 2.0 * more as f64,
                 )
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_live_responses_limit_transforms_and_spread_products() {
+        let response = vec![1.0; 262_144];
+        let mut live = Convolver::live([&response; 2]);
+        assert!(live.stages.iter().all(|s| s.size <= 2048));
+        // At DC each part of ones contributes exactly half its input
+        // spectrum. Seed the history with unit spectra to count products.
+        let tail = live.stages.last_mut().unwrap();
+        tail.loud.fill(true);
+        tail.past[0].fill(1.0);
+        let blocks = tail.size / BLOCK;
+        let parts = tail.parts;
+        let mut previous = 0.0;
+        for _ in 0..blocks {
+            live.run(&[0.0; BLOCK], [&mut [0.0; BLOCK], &mut [0.0; BLOCK]]);
+            let done = 2.0 * live.stages.last().unwrap().sum[0][0];
+            assert!((done - previous) <= parts.div_ceil(blocks) as f32);
+            previous = done;
+        }
+        // The newest input is silent, so only the older parts count.
+        assert_eq!(previous, (parts - 1) as f32);
+    }
+
+    #[test]
+    fn live_parts_bound_the_transform_and_keep_the_tail() {
+        let mut h = vec![0.0; 96001];
+        for i in [0, 2047, 2048, 16384, 65535, 96000] {
+            h[i] = 0.25;
+        }
+        let mut room = Convolver::live([&h, &h]);
+        assert!(room.stages.iter().all(|s| s.size <= 2048));
+        let mut x = [0.; BLOCK];
+        x[0] = 1.;
+        for part in h.chunks(BLOCK) {
+            let (mut l, mut r) = ([0.; BLOCK], [0.; BLOCK]);
+            room.run(&x, [&mut l, &mut r]);
+            for y in [l, r] {
+                assert!(y.iter().zip(part).all(|(a, b)| (a - b).abs() < 1e-6));
+            }
+            x.fill(0.);
+        }
     }
 }

@@ -439,7 +439,7 @@ pub(super) fn limiter() -> ModuleDef {
                 half,
                 x: [(); 2].map(|()| Recent::new((s.latency + 1).max(2 * half + 1), 0.0)),
                 span: span as u64,
-                low: VecDeque::new(),
+                low: VecDeque::with_capacity(span + 1),
                 now: 0,
                 held: 1.0,
                 means: [Mean::new(a), Mean::new(span + 1 - a)],
@@ -452,6 +452,7 @@ pub(super) fn limiter() -> ModuleDef {
 struct Duck {
     /// Event times in frames, in order.
     events: Vec<f64>,
+    periodic: Option<(f64, f64)>,
     round: Option<f64>,
     p: [usize; 4],
     rate: f64,
@@ -496,7 +497,15 @@ impl Module for Duck {
                     }
                 }
             };
-            let s = if n == 0 {
+            let s = if let Some((first, every)) = self.periodic {
+                let t = f - first;
+                if t < 0.0 {
+                    0.0
+                } else {
+                    let ago = t.rem_euclid(every);
+                    shape(ago).max(if t >= every { shape(ago + every) } else { 0.0 })
+                }
+            } else if n == 0 {
                 0.0
             } else {
                 shape(since(1)).max(shape(since(2)))
@@ -542,6 +551,10 @@ pub(super) fn duck() -> ModuleDef {
                     .collect()
             };
             Box::new(Duck {
+                periodic: s.live.then(|| {
+                    let frames = s.beat * s.rate;
+                    (s.number("offset_beats") * frames, s.number("every_beats") * frames)
+                }),
                 events,
                 round: s.loop_frames,
                 p: ["depth_db", "attack_ms", "hold_ms", "release_ms"].map(|p| s.param(p)),

@@ -7,6 +7,9 @@
 //! preview renders part of the same thing: the same voices at the same times
 //! with the same automation.
 
+mod live;
+pub use live::Live;
+
 use crate::compile::{Base, NodePlan, ParamPlan, Plan, Src};
 use crate::dsp::{db, decimator, mix64, name_key, random_at};
 use crate::issue::Rejected;
@@ -95,7 +98,7 @@ struct Frames {
     /// Engine rate.
     rate: f64,
     over: i64,
-    /// The whole performance at the output rate.
+    /// The whole performance at the output rate, or zero for live input.
     total: i64,
     /// The part to give, at the output rate.
     from: i64,
@@ -349,6 +352,7 @@ impl Plan<'_> {
         let mut env = Env {
             lanes: Vec::new(),
             globals: Vec::new(),
+            live: false,
             whole,
             round: self.performance.is_loop(),
         };
@@ -576,6 +580,7 @@ impl Plan<'_> {
                 .is_loop()
                 .then(|| (f.total * f.over) as f64 * rate / f.rate),
             beats: f64::from(self.performance.total_beats()),
+            live: f.total == 0,
             random,
             song_random: mix64(mix64(u64::from(self.performance.seed)) ^ name_key(&n.id)),
             oversample: f.over as f64,
@@ -857,12 +862,7 @@ impl Plan<'_> {
             turns,
         );
         let late = self.late(f.rate);
-        for (n, l) in g.nodes.iter_mut().zip(&late) {
-            n.late = l.into;
-            for (w, (s, _)) in n.waits.iter_mut().flatten().zip(n.inputs.iter().flatten()) {
-                *w = Wait::new(l.into - late_by(*s, &late));
-            }
-        }
+        g.align(&late);
         let late = late[out].out;
         let note = held();
         let start = bus.shared_from;
@@ -1094,6 +1094,7 @@ impl Bus {
 struct Env {
     lanes: Vec<Vec<f32>>,
     globals: Vec<Vec<f32>>,
+    live: bool,
     whole: i64,
     round: bool,
 }
@@ -1228,6 +1229,15 @@ struct Graph {
 }
 
 impl Graph {
+    fn align(&mut self, late: &[Late]) {
+        for (n, l) in self.nodes.iter_mut().zip(late) {
+            n.late = l.into;
+            for (w, (s, _)) in n.waits.iter_mut().flatten().zip(n.inputs.iter().flatten()) {
+                *w = Wait::new(l.into - late_by(*s, late));
+            }
+        }
+    }
+
     /// One block. `scale` is engine frames a sample (a tick in the graph of
     /// the shared controls); `fresh` is true when a note starts or the graph
     /// does; `still` when the note is as it was all through the last
@@ -1272,7 +1282,11 @@ impl Graph {
                     continue;
                 }
                 let value = |i: usize| -> f64 {
-                    let at = frame + i as i64 * scale;
+                    let at = if scale == TICK && env.live {
+                        (frame + i as i64) * scale
+                    } else {
+                        frame + i as i64 * scale
+                    };
                     p.plan.value(env, at, |s| control(s, i))
                 };
                 if p.plan.per_note {

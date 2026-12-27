@@ -719,6 +719,7 @@ const BASS: f64 = 250.0;
 const BEND: f64 = 0.004;
 
 fn make_reverb(s: &Setup) -> Reverb {
+    readings();
     let kind = &KIND[s.choice("character")];
     let (size, decay) = (s.number("size"), s.number("decay_s"));
     let ms = 0.001 * s.rate;

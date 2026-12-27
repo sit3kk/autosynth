@@ -1439,3 +1439,20 @@ fn a_measure_tells_dc_of_either_side_and_takes_any_rate() {
     }
     autosynth::wav::to_bytes(u32::MAX, &l, &r);
 }
+
+#[test]
+fn even_morph_uses_the_last_pair_of_a_full_bank() {
+    let play = |count: usize| {
+        let mut frames = vec![json!({"level_db":[0]}); count - 2];
+        frames.push(json!({"level_db":[0,-6]}));
+        frames.push(json!({"level_db":[-6,0]}));
+        let mut p = tone(json!({}), a4());
+        p["instrument"]["voice_nodes"][0] = json!({"id":"osc","type":"wavetable",
+            "params":{"morph":"even","frames":frames,"position":1.0-0.5/(count-1) as f64}});
+        render(&p).left
+    };
+    let pair = play(2);
+    let full = play(32);
+    assert!(at_hz(&full[4800..24000], 48000, 880.0) > -30.0);
+    assert!(pair.iter().zip(full).all(|(a, b)| (a - b).abs() < 1e-6));
+}

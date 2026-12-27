@@ -442,6 +442,23 @@ impl Body {
 }
 
 impl Module for Body {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        for (modes, filter) in &mut self.modes {
+            modes.fill(State::default());
+            *filter = Svf::default();
+        }
+        self.tilt = Default::default();
+        if let Some(strings) = &mut self.strings {
+            strings.dc = OnePole::default();
+            strings.still = strings.empty;
+            for s in &mut strings.all {
+                s.line.clear();
+                s.lp = 0.0;
+            }
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let both = self.modes.len() < self.channels;
         let mut i = 0;

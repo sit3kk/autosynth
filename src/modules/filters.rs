@@ -16,11 +16,20 @@ pub(super) const SIXTY_DB: f64 = 6.907_755_278_982_137;
 pub(super) struct Sweep(Option<(f64, Oversampler)>);
 
 impl Sweep {
+    pub(super) fn clear(&mut self, rate: f64) {
+        let (first, over) = self.0.get_or_insert_with(|| (0.0, Oversampler::new(rate)));
+        *first = f64::NAN;
+        over.clear();
+    }
+
     /// The cutoff in Hz for each sample of the higher rate.
     pub(super) fn run(&mut self, hz: f64, rate: f64) -> [f64; Oversampler::MOST] {
         let x = hz.log2();
         // From where it starts, not from 0.
         let (first, over) = self.0.get_or_insert_with(|| (x, Oversampler::new(rate)));
+        if first.is_nan() {
+            *first = x;
+        }
         over.up(x - *first)
             .map(|y| (y + *first).exp2().min(0.45 * rate))
     }
@@ -93,6 +102,11 @@ fn ladder_ring(r: &Reach) -> f64 {
 }
 
 impl Module for Filter {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.s = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let (c, q, t) = (
             &io.params[self.cutoff],
@@ -292,6 +306,16 @@ impl Rungs {
 }
 
 impl Module for Ladder {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.sweep.clear(self.rate);
+        for (over, state) in &mut self.s {
+            over.clear();
+            *state = Default::default();
+        }
+        self.down = 1.0;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [cutoff, resonance, drive, bass, track] = self.p;
         let track = io.params[track].at(0);
@@ -436,6 +460,12 @@ struct Eq {
 }
 
 impl Module for Eq {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.s = Default::default();
+        self.cut = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [lc, lg, lf, pg, pf, pq, hg, hf] = self.p.map(|p| io.params[p].at(io.n - 1));
         let amp = |g: f64| 10f64.powf(g / 40.0);

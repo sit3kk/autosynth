@@ -595,6 +595,23 @@ impl Additive {
 }
 
 impl Module for Additive {
+    fn restart(&mut self, key: u64, _: f64) -> bool {
+        self.key = key;
+        self.turns = 0.0;
+        self.rise = 0.0;
+        self.awake.fill(true);
+        self.lanes.fill(Lane::ZERO);
+        self.tuned = [f64::NAN; 3];
+        self.levels = [f64::NAN; 2];
+        self.decays = [f64::NAN; 2];
+        for v in &mut self.voices {
+            v.env = 1.0;
+            v.slow_env = 1.0;
+            v.wander = Wander::new(key.wrapping_add((v.number as u64 + 1) * 0x9E37_79B9));
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let n = io.n;
         let mut hz = [0.0; BLOCK];

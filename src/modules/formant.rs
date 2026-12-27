@@ -225,6 +225,13 @@ struct Formant {
 }
 
 impl Module for Formant {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.now = None;
+        self.bank = Bank::default();
+        self.s.fill(Throat::default());
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let mut i = 0;
         while i < io.n {

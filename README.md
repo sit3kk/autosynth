@@ -95,6 +95,11 @@ A patch with a `sampler` takes `--samples DIR`, the folder of its WAV files.
 
 `check` reports each error with the path of the wrong field, and a notice for a setting that is not heard because something else in the patch replaces it or an input is missing. `audit` plays the patch in short probes, lists what is likely wrong with the sound and exits with 2 on a fault ([how](https://github.com/sit3kk/autosynth/blob/main/docs/audit.md)). The same patch gives the same samples on the same build and machine.
 
+## Live input (prototype)
+
+The Rust library can play a patch from note and macro events into stereo buffers.
+[Try a preset or your own JSON file](docs/live.md).
+
 ## In a browser
 
 [sit3kk.github.io/autosynth](https://sit3kk.github.io/autosynth/) renders the presets and your own patches in the browser and sends nothing. A link can hold a patch. Its source is in [`web/`](https://github.com/sit3kk/autosynth/tree/main/web).
