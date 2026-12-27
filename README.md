@@ -101,9 +101,9 @@ A patch with a `sampler` takes `--samples DIR`, the folder of its WAV files.
 
 ## Get a sound from an AI chat
 
-In **Synth**, choose **Prompt template** and say what it should sound like. You can also pick a role, start from the sound you have open, or give a tempo and key. Press **Copy prompt** and paste it into any AI chat. The prompt includes the preset and the instructions the agent needs. The page sends nothing.
+In **Synth**, choose **Prompt template** and say what it should sound like. You can also pick a role, start from the sound you have open, or give a tempo and key. Press **Copy prompt** and send it to any AI chat. The prompt includes the preset and the instructions the agent needs. The page sends nothing.
 
-Paste the whole reply into **The same sound as JSON** at the bottom of the page. The browser checks each sound. Choose **Listen** to hear one without replacing yours, **Open** to edit it, or **Copy the error for the agent** to ask for a correction.
+Copy the whole reply and press **Paste sound**. The browser checks it, then opens and plays it; **Undo** brings back the sound you had. If the reply has several sounds, choose **Listen** to hear one without replacing yours, **Open** to edit it, or **Copy the error for the agent** to ask for a correction.
 
 An agent with the [MCP tools](#use-with-an-mcp-client) can check a patch and measure the sound itself.
 

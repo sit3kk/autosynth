@@ -76,9 +76,10 @@ let gesture; // The slider that is held, so that a drag is one step of Undo.
 const MOST_STEPS = 50;
 
 function identify() {
-  $("downloaded").textContent = "";
+  $("downloaded").textContent = $("json-copied").textContent = "";
   const fields = current();
   $("name").textContent = fields.name || "Untitled";
+  if (unsaved() || chosen !== CUSTOM) $("opened").hidden = true;
   $("edited").hidden = !(chosen === CUSTOM && loose()) && !unsaved();
   $("reset").disabled = matches(fields, original);
   $("undo").disabled = !past.length && (!last || matches(fields, last));
@@ -465,7 +466,7 @@ function choose(wrong, rendered, draft) {
   const source = all.find((p) => p.id === chosen);
   const { patch } = source;
   original = opened(source);
-  $("intro").hidden = true;
+  $("intro").hidden = $("opened").hidden = true;
   deletable(!builtin.has(chosen));
   const fields = draft ?? source.saved ?? original;
   $("description").value = fields.about;
@@ -687,8 +688,10 @@ function formattedPatch(source) {
   return formatted;
 }
 
-/** Opens a file, or a sound that New synth made. */
-async function start(file, made) {
+let back; // The way back from a sound that was pasted.
+
+/** Opens a file, a sound that New synth made or one that was pasted. */
+async function start(file, made, reply) {
   const before = current();
   const unchanged = () => matches(current(), before);
   if (!made && !replace()) return; // New synth has asked.
@@ -717,16 +720,31 @@ async function start(file, made) {
     }
     if (result.issues) return fail(result.issues);
     working = undefined;
-    if (made) wanted = true; // It is heard at once, like a preset.
+    if (made || reply) wanted = true; // It is heard at once, like a preset.
+    back = { all, chosen, hash: loaded, draft: unsaved() ? before : undefined };
     await local(source, result);
     $("intro").hidden = !made;
+    if (reply) {
+      for (const id of ["agent", "paster"]) if ($(id).open) $(id).close();
+      $("opened").hidden = false;
+      $("opened-name").textContent = `Opened “${$("name").textContent}”.`;
+    }
     if ($("synth").hidden) return;
-    $("save-bar").scrollIntoView({ block: "nearest" });
+    $(reply ? "opened" : "save-bar").scrollIntoView({ block: "nearest" });
     $("play").focus({ preventScroll: true });
   } catch (e) {
     if (!(e instanceof Replaced)) fail([{ path: file?.name ?? "JSON", problem: e.message }]);
   }
 }
+
+$("back").onclick = () => {
+  ({ all, chosen } = back);
+  wanted = false;
+  pause();
+  address(back.hash);
+  choose(undefined, undefined, back.draft);
+  $("play").focus({ preventScroll: true });
+};
 
 creator((made) => {
   player.wake();
@@ -922,7 +940,30 @@ $("patch").onpaste = (e) => {
   const text = e.clipboardData.getData("text/plain");
   if (!text.includes('"instrument"')) return;
   e.preventDefault();
+  player.wake();
   pasted?.take(text);
+};
+// The same anywhere on the page, but not in a field.
+addEventListener("paste", (e) => {
+  if (e.defaultPrevented || $("synth").hidden || $("create").open || e.target.closest?.("input, textarea, select")) return;
+  $("patch").onpaste(e);
+});
+const files = (e) => !$("synth").hidden && !document.querySelector("dialog[open]") && e.dataTransfer?.types.includes("Files");
+addEventListener("dragover", (e) => files(e) && e.preventDefault());
+addEventListener("drop", (e) => {
+  if (!files(e)) return;
+  e.preventDefault();
+  start(e.dataTransfer.files[0]);
+});
+$("copy-json").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("patch").value);
+    $("json-copied").textContent = "Copied";
+  } catch {
+    $("patch").focus();
+    $("patch").select();
+    $("json-copied").textContent = "Copy the selected text";
+  }
 };
 $("render").onclick = () => update();
 $("patch").onkeydown = (e) => {
@@ -960,7 +1001,7 @@ function view() {
   if (example) pause();
   else exampleList?.pause();
   // An open dialog would keep the other view out of reach.
-  for (const id of ["create", "agent"]) if ($(id).open) $(id).close();
+  for (const id of ["create", "agent", "paster"]) if ($(id).open) $(id).close();
   $("synth").hidden = example;
   $("track").hidden = !example;
   if (example) exampleList?.show();
@@ -998,7 +1039,7 @@ try {
   all = [...saved().map(mine), ...list];
   const catalog = new Map((await modules()).map((m) => [m.type, m]));
   showBuilder = builder(catalog, change, macro);
-  pasted = agent(list, catalog, current, formattedPatch, start);
+  pasted = agent(list, catalog, current, formattedPatch, start, () => player.wake());
   exampleList = examples($("examples"), tracks);
   if (location.hash === "#track") exampleList.show();
   reserve();

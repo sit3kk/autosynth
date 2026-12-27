@@ -99,6 +99,7 @@ function element(tag) {
     }, value: "",
     addEventListener(type, fn) { this[type] = fn; },
     replaceChildren(...items) { this.children = items; },
+    closest(selector) { return selector.split(", ").includes(this.tag) ? this : null; },
     contains(el) { return this.children.includes(el); },
     querySelector(selector) {
       if (selector === "use") return element("use");
@@ -147,6 +148,7 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
     return fields.get(id);
   };
   const events = new EventTarget();
+  get.events = events;
   let entry;
   const stack = [];
   const go = (hash, state = null) => {
@@ -921,7 +923,7 @@ function clipboard(t) {
   return clipboard;
 }
 
-test("Prompt template copies plain text and the live sound, then closes and points to the JSON for the answer", async (t) => {
+test("Prompt template copies plain text and the live sound, then points to Paste sound", async (t) => {
   const { get, input } = await page();
   const clip = clipboard(t);
   const markup = '</textarea><img src=x onerror="bad()">';
@@ -943,9 +945,8 @@ test("Prompt template copies plain text and the live sound, then closes and poin
   get("wish").oninput();
   await get("copy-prompt").onclick();
   assert.equal(clip.text, get("prompt").value);
-  assert.equal(get("agent").open, false);
-  assert.match(get("checking").textContent, /^Prompt copied\./);
-  assert.equal(document.activeElement, get("patch"));
+  assert.ok(get("agent").open);
+  assert.match(get("prompt-status").textContent, /^Copied\..*Paste sound\.$/);
   assert.match(clip.text, /^Role: bass$/m);
   assert.ok(clip.text.includes(JSON.stringify(bass.file)));
   for (const value of Object.values(fields)) assert.ok(clip.text.includes(": " + value + "\n"));
@@ -999,7 +1000,7 @@ test("three files with prose are checked independently, named safely and opened 
     assert.deepEqual(rows.map((r) => r.children[0].textContent), names);
     assert.deepEqual(rows.map((r) => r.children.slice(1, 3).map((b) => b.textContent)), names.map(() => ["Listen", "Open"]));
     assert.equal(get("checking").textContent, "3 of 3 sounds work.");
-    assert.ok(get("results").scrolled);
+    assert.ok(get("paster").open);
     assert.deepEqual(prompts, []);
     assert.ok(warned());
     await rows[1].children[2].onclick();
@@ -1712,6 +1713,81 @@ test("a full or broken store keeps the sound unsaved and says what to do", async
   assert.match(get("link-error").textContent, /Download JSON/);
   assert.ok(warned());
   assert.equal(get("edited").hidden, false);
+});
+
+test("Paste sound opens and plays what is on the clipboard, and Undo brings back the sound before with its edits", async (t) => {
+  for (const id of ["paste", "paste-reply"]) {
+    const { get, input, prompts } = await page({ accept: true });
+    const clip = clipboard(t);
+    clip.readText = async () => "Here you go\n" + fence(JSON.stringify(starter().patch));
+    input("description", "mine");
+    const before = [get("name").textContent, get("patch").value, location.hash];
+    if (id === "paste-reply") await get("ask").onclick();
+    await get(id).onclick();
+    assert.deepEqual(prompts, ["Discard changes to this sound?"]);
+    assert.equal(get("name").textContent, "New synth");
+    assert.equal(get("opened-name").textContent, "Opened “New synth”.");
+    assert.equal(get("opened").hidden, false);
+    assert.ok(!get("agent").open && !get("paster").open);
+    assert.equal(playing.size, 1);
+    get("back").click();
+    await settled();
+    assert.deepEqual([get("name").textContent, get("patch").value, location.hash], before);
+    assert.equal(get("description").value, "mine");
+    assert.equal(get("edited").hidden, false);
+    assert.ok(get("opened").hidden);
+    assert.equal(playing.size, 0);
+  }
+});
+
+test("without the clipboard the page shows a field, and a text without a sound says so", async (t) => {
+  const { get } = await page();
+  const before = get("patch").value;
+  const clip = clipboard(t);
+  clip.readText = async () => { throw new Error("denied"); };
+  await get("paste").onclick();
+  assert.ok(get("paster").open);
+  assert.equal(document.activeElement, get("reply"));
+  assert.match(get("checking").textContent, /Paste into the field/);
+  clip.readText = async () => "Sure, what should it sound like?";
+  await get("paste-again").onclick();
+  assert.match(get("checking").textContent, /no sound in this text/);
+  assert.equal(get("patch").value, before);
+  // The keyboard of a phone may only tell of an input.
+  get("reply").value = fence(JSON.stringify(starter().patch));
+  get("reply").oninput();
+  t.mock.timers.tick(700);
+  await settled();
+  assert.equal(get("paster").open, false);
+  assert.equal(get("reply").value, "");
+  assert.equal(get("name").textContent, "New synth");
+});
+
+test("a paste outside a field opens a sound, and one in a field stays there", async () => {
+  const { get } = await page();
+  const pasteAt = (tag, text) => {
+    const event = new Event("paste", { cancelable: true });
+    Object.defineProperty(event, "target", { value: element(tag) });
+    event.clipboardData = { getData: () => text };
+    events.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const { events } = get;
+  const text = JSON.stringify(starter().patch);
+  assert.equal(pasteAt("input", text), false);
+  assert.equal(pasteAt("main", "words"), false);
+  assert.ok(get("opened").hidden);
+  assert.equal(pasteAt("main", text), true);
+  await settled();
+  assert.equal(get("opened").hidden, false);
+});
+
+test("Copy puts the JSON on the clipboard", async (t) => {
+  const { get } = await page();
+  const clip = clipboard(t);
+  await get("copy-json").onclick();
+  assert.equal(clip.text, get("patch").value);
+  assert.equal(get("json-copied").textContent, "Copied");
 });
 
 test("saving keeps stored entries that this version cannot open, and puts a broken list aside", async () => {
