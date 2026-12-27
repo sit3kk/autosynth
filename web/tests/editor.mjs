@@ -2159,7 +2159,14 @@ test("Rename opens the name and description, and closes them", async () => {
 function contexts(t) {
   const made = [];
   const { AudioContext } = globalThis;
-  t.after(() => (globalThis.AudioContext = AudioContext));
+  const held = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  made.press = { isActive: true };
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userActivation: made.press } });
+  t.after(() => {
+    globalThis.AudioContext = AudioContext;
+    if (held) Object.defineProperty(globalThis, "navigator", held);
+    else delete globalThis.navigator;
+  });
   globalThis.AudioContext = class {
     calls = [];
     state = "running";
@@ -2193,7 +2200,7 @@ test("a clock that stands still is started again, and the sound stops if that fa
     assert.equal(get("play").getAttribute("aria-label"), "Pause");
     t.mock.timers.tick(200);
     assert.deepEqual(context.calls, ["suspend", "resume"]);
-    t.mock.timers.tick(1000);
+    t.mock.timers.tick(3000);
     assert.equal(get("play").getAttribute("aria-label"), mends ? "Pause" : "Play");
     if (mends) continue;
     const before = made.length;
@@ -2227,9 +2234,48 @@ test("after the page was left, what plays is looked at again and the next press 
   context.stuck = false;
   t.mock.timers.tick(1200);
   assert.equal(get("play").getAttribute("aria-label"), "Pause");
+  get("next").click(); // It plays while the next one renders, and no press is left when that ends.
+  made.press.isActive = false;
+  await settled();
+  assert.equal(get("play").getAttribute("aria-label"), "Pause");
   get("play").click();
   assert.equal(made.length, 1);
+  made.press.isActive = true;
   get("play").click();
   assert.equal(made.length, 2);
   assert.equal(context.calls.at(-1), "close");
+});
+
+test("an example that stood still plays on to its end", async (t) => {
+  contexts(t);
+  let now = 0;
+  let still = false;
+  const asked = [];
+  globalThis.AudioContext = class {
+    state = "running";
+    get currentTime() { return now; }
+    resume() { asked.push("resume"); still = false; }
+    suspend() { asked.push("suspend"); }
+  };
+  const { get } = await page({ hash: "#track" });
+  const { play } = example(get);
+  play.click();
+  for (let n = 0; n < 5; n++) await settled();
+  assert.equal(playing.size, 2);
+  asked.length = 0;
+  const seconds = (136 * 60) / 116; // As app.js says.
+  const run = (length) => {
+    for (let n = 0; n < length * 10; n++) {
+      if (!still) now += 0.1;
+      t.mock.timers.tick(100);
+    }
+  };
+  run(1.5);
+  still = true;
+  run(2.5);
+  assert.deepEqual(asked, ["suspend", "resume"]);
+  run(seconds - now - 0.3);
+  assert.equal(playing.size, 2);
+  run(1);
+  assert.equal(playing.size, 0);
 });

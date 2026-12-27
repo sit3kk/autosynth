@@ -3,6 +3,7 @@ import { RATE } from "./engine.js";
 const FADE = 0.01;
 
 const LOOK = 1000; // Milliseconds between two looks at the clock.
+const START = 3000; // The time that it gets when it was started again.
 
 /** The way out for the sound. Safari on an iPhone can come back from another
     app or a locked screen with a context that says "running" and stands still. */
@@ -25,7 +26,7 @@ export class Output {
   /** Call it from a press: a browser gives no sound before one.
       `idle` says that nothing plays, so that the context can be replaced. */
   wake(idle) {
-    if (this.context && this.#old && idle && navigator.userActivation?.isActive !== false) {
+    if (this.context && this.#old && idle && globalThis.navigator?.userActivation?.isActive) {
       this.rest();
       this.context.onstatechange = null;
       this.context.close();
@@ -57,7 +58,7 @@ export class Output {
         context.resume();
         this.watch(false);
       }, 200);
-    }, LOOK);
+    }, again ? LOOK : START);
   }
 
   rest() {
