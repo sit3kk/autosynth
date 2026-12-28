@@ -250,6 +250,7 @@ struct Auditor<'a> {
     length: f64,
     /// Estimated seconds that are left.
     work: f64,
+    fits: &'a dyn Fn(&Plan, &Options, crate::Cost) -> bool,
     /// The most that a probe can be charged with: a warning where the example
     /// does not say that the sound is meant for it.
     most: Level,
@@ -273,6 +274,15 @@ pub fn audit_until(
     patch: &Patch,
     registry: &Registry,
     stop: &dyn Fn() -> bool,
+) -> Result<Option<Audit>, Rejected> {
+    audit_limited(patch, registry, stop, &|_, _, _| true)
+}
+
+pub(crate) fn audit_limited(
+    patch: &Patch,
+    registry: &Registry,
+    stop: &dyn Fn() -> bool,
+    fits: &dyn Fn(&Plan, &Options, crate::Cost) -> bool,
 ) -> Result<Option<Audit>, Rejected> {
     let plan = patch.plan(registry)?;
     // The example gets half of the work, and is shortened to that.
@@ -303,6 +313,7 @@ pub fn audit_until(
         },
         length,
         work: MOST_WORK,
+        fits,
         most: Level::Fault,
         far: true,
         stopped: None,
@@ -772,12 +783,14 @@ impl Auditor<'_> {
     ) -> Result<Option<Rendered>, Stopped> {
         // The patch itself is not refused, so what is here is over a ceiling.
         let plan = p.plan(self.registry);
-        let work = plan.and_then(|p| Ok((p.estimate(o)?.estimated_seconds, p)));
-        let Some((work, plan)) = work.ok().filter(|(work, _)| *work <= self.work) else {
+        let probe = plan.and_then(|p| Ok((p.estimate(o)?, p)));
+        let Some((cost, plan)) = probe.ok().filter(|(cost, plan)| {
+            cost.estimated_seconds <= self.work && (self.fits)(plan, o, *cost)
+        }) else {
             self.skipped.push(at.into());
             return Ok(None);
         };
-        self.work -= work;
+        self.work -= cost.estimated_seconds;
         self.probes += 1;
         match plan.render_until(o, self.stop) {
             Ok(Some(x)) => Ok(Some(x)),

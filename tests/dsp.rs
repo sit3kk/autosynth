@@ -1649,3 +1649,44 @@ fn resting_controls_follow_the_next_move_and_glide() {
     };
     assert!(play(false) == play(true));
 }
+
+#[test]
+fn a_constrained_host_counts_the_long_buffers_before_rendering() {
+    use autosynth::{mcp::Limits, variant::Patch, Registry};
+
+    let host = Limits {
+        memory_bytes: 60_000_000,
+        ..Limits::ENGINE
+    };
+    let registry = Registry::standard();
+    let options = Options::default();
+    for kind in [
+        "pluck", "chorus", "comb", "body", "limiter", "room", "reverb",
+    ] {
+        let mut patch = tone(json!({}), a4());
+        let instrument = &mut patch["instrument"];
+        if kind == "pluck" {
+            instrument["voice_nodes"][0]["type"] = json!(kind);
+        } else {
+            let params = match kind {
+                "body" => json!({"strings": 1}),
+                "room" | "reverb" => json!({"predelay_ms": 250}),
+                _ => json!({}),
+            };
+            instrument["shared_nodes"] = json!([{
+                "id": "fx", "type": kind, "inputs": {"in": "voices"}, "params": params
+            }]);
+            instrument["out"] = json!("fx");
+        }
+        let patch = Patch::from_json(&patch).unwrap();
+        let plan = patch.plan(&registry).unwrap();
+        let base = plan.cost(&options).unwrap();
+        let held = host.allow(&plan, &options).unwrap().memory_bytes;
+        assert!(held > base.memory_bytes, "{kind}");
+        let tight = Limits {
+            memory_bytes: held - 1,
+            ..host
+        };
+        assert!(tight.allow(&plan, &options).is_err(), "{kind}");
+    }
+}

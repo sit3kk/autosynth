@@ -433,6 +433,14 @@ fn tail(r: &Reach) -> f64 {
     shape(r).seconds() + 0.001 * r.bounds("predelay_ms").1 + 0.001
 }
 
+pub(super) fn buffers(r: &Reach) -> f64 {
+    let length = (shape(r).seconds() * r.rate) as usize + 2;
+    let wait = 0.001 * r.bounds("predelay_ms").1 * r.rate;
+    // Both impulse responses coexist with the convolver during construction.
+    // The pair of FFT buffers used to draw them can be up to twice as long.
+    Delay::memory(wait as usize + 4) + 16.0 * length as f64
+}
+
 pub(super) fn room() -> ModuleDef {
     let metres =
         |id, most, default, help| ParamDef::log(id, (1.2, most), default, "m", help).fixed();

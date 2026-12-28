@@ -269,6 +269,10 @@ fn comb_ring(r: &Reach) -> f64 {
     3.0 / (hz * -low.abs().max(high.abs()).max(1e-3).log10())
 }
 
+pub(super) fn comb_buffers(r: &Reach) -> f64 {
+    like_input(r) as f64 * Delay::memory((r.rate / LOWEST_COMB) as usize + 2)
+}
+
 pub(super) fn comb() -> ModuleDef {
     ModuleDef {
         id: "comb",

@@ -829,6 +829,26 @@ fn longest(r: &Reach) -> f64 {
     r.bounds("decay_s").1 * r.bounds("bass").1.max(1.0)
 }
 
+pub(super) fn reverb_buffers(r: &Reach) -> f64 {
+    let kind = &KIND[r.choice("character")];
+    let size = r.bounds("size").1;
+    let ms = 0.001 * r.rate;
+    let wait = r.bounds("predelay_ms").1 * ms;
+    let (short, long) = kind.lines;
+    // make_reverb places one line in each Nth of the interval. Use its
+    // upper edge, including the guard samples and the repeated block.
+    let line = |n: f64| n.ceil() + (3 * (BLOCK + PAST)) as f64;
+    let mut samples = 0.0;
+    for k in 1..=N {
+        let at = k as f64 / N as f64;
+        for span in kind.spread {
+            samples += line(at * span * size.min(1.2) * ms);
+        }
+        samples += line(1.15 * (short + (long - short) * at) * size.cbrt() * ms);
+    }
+    2.0 * Delay::memory(wait as usize + 1) + 4.0 * samples
+}
+
 pub(super) fn reverb() -> ModuleDef {
     ModuleDef {
         id: "reverb",

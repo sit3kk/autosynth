@@ -124,6 +124,22 @@ fn a_server_can_allow_less_than_the_engine() {
 }
 
 #[test]
+fn the_audit_checks_each_probe_against_the_hosts_memory() {
+    let args = json!({"patch": {
+        "instrument": {"voice_nodes": [{"id":"o", "type":"osc"}], "voice_out":"o"},
+        "performance": {"beats":1, "bpm":120,
+            "notes":[{"bar":0, "beat":0, "length_beats":0.25, "note":"A4"}]}
+    }});
+    let (_, check, _) = call(&host(), "check_patch", args.clone());
+    let mut small = host();
+    small.limits.memory_bytes = check["cost"]["memory_bytes"].as_u64().unwrap();
+    let (_, full, _) = call(&host(), "audit_patch", args.clone());
+    let (_, limited, _) = call(&small, "audit_patch", args);
+    assert!(!limited["skipped"].as_array().unwrap().is_empty());
+    assert!(limited["probes"].as_u64().unwrap() < full["probes"].as_u64().unwrap());
+}
+
+#[test]
 fn a_server_can_name_its_rates() {
     let host = Host {
         rates: &[44_100, 48_000],

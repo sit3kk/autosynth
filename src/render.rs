@@ -305,6 +305,24 @@ impl Plan<'_> {
         Ok(())
     }
 
+    /// Extra working memory for a constrained host. Offline voices run one
+    /// at a time. Shared graph inputs can also wait for a slower source.
+    pub(crate) fn extra_buffers(&self, o: &Options) -> u64 {
+        let mut bytes = 0;
+        let over = self.instrument.oversample as usize;
+        let rate = f64::from(o.rate) * over as f64;
+        for n in self.voice.iter().chain(&self.shared) {
+            bytes += crate::modules::buffers(n, self.beat(), rate, over);
+        }
+        let late = self.late(rate);
+        for (n, l) in self.shared.iter().zip(&late) {
+            for (s, _) in n.inputs.iter().flatten() {
+                bytes += (l.into - late_by(*s, &late)) as u64 * 16;
+            }
+        }
+        bytes
+    }
+
     /// The same, however much work it is.
     pub(crate) fn estimate(&self, o: &Options) -> Result<Cost, Rejected> {
         let f = self.frames(o)?;
