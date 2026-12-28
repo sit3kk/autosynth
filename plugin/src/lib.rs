@@ -7,6 +7,8 @@ use std::sync::{Arc, OnceLock};
 
 mod bank;
 mod document;
+#[cfg(target_os = "macos")]
+mod editor;
 mod keys;
 mod loader;
 mod rate;
@@ -80,6 +82,14 @@ impl Plugin for AutoSynth {
             notifier: OnceLock::new(),
             document: Arc::default(),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn editor(&self) -> Option<Box<dyn plugframe::Editor>> {
+        Some(Box::new(editor::Panel {
+            document: self.document.clone(),
+            notifier: self.notifier.get().cloned().unwrap_or_default(),
+        }))
     }
 
     fn set_host_notifier(&self, notifier: HostNotifier) {

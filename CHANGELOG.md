@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Plugin: edit modules, open JSON and adjust live controls in the instrument window on Apple silicon Macs
 - Web and plugin: download a VST3 preset from Synth and keep its JSON in the host project
 - Plugin: follow host BPM for beat delays, ducking, LFOs and point envelopes without retriggering notes
 - Plugin: bend pitch by two semitones either way and use the modulation wheel to raise the first macro

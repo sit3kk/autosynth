@@ -23,7 +23,7 @@ Modular synthesizer, one Rust crate with a library and a command line. Read [CON
 | `pyproject.toml` | The command as a Python wheel; releasing is in `docs/releasing.md` |
 | `.github/workflows/` | CI; a new job goes into the `needs` of `test` |
 | `deny.toml` | Licences allowed for dependencies |
-| `plugin/` | VST3 and CLAP instrument, a separate crate over `Live` (prototype) |
+| `plugin/` | VST3 and CLAP instrument, a separate crate over `Live` (prototype). The macOS editor in `plugin/editor/` shares the module inspector and styles in `web/page/` |
 | `web/` | A page that renders in the browser; a crate of its own, with its limits in `web/src/lib.rs` |
 
 ## Tests

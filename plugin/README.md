@@ -1,10 +1,10 @@
 # AutoSynth for VST3 and CLAP (prototype)
 
-AutoSynth has no window of its own. Use the host’s parameter list to
-choose a factory program and adjust its macros and output. This stereo
-instrument uses the library’s [live input](../docs/live.md) and includes
-115 factory instruments. The host supplies the keyboard and audio device.
-There is no patch editor, file picker or standalone player.
+On Apple silicon Macs, AutoSynth opens its own editor using the system
+WebKit. On Windows and Linux use the host’s parameter list. All three
+support the same parameters and project state. The host supplies the
+keyboard and audio device for 115 factory instruments and imported
+sounds using the library’s [live input](../docs/live.md).
 
 ## Install a test build
 
@@ -42,6 +42,22 @@ previously verified plugins** before scanning. Look for AutoSynth in the
 generator list and add it to the Channel Rack. See the [FL Studio scan
 guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm).
 Logic Pro and GarageBand require Audio Units (AU). This build has no AU.
+
+#### Edit a sound on a Mac
+
+Open the instrument window. Its controls and module inspector come
+from Synth, bundled locally without a server or a network connection.
+Pick a sound at the top. The macro offsets and output change live.
+Choosing a sound here resets the offsets and leaves output alone.
+
+Edit a module, change the name or paste into **Patch JSON**. **Open
+JSON** reads a file into the same draft. **Apply** checks it and
+replaces this instance’s single **Project JSON** sound, keeping live
+offsets. **Revert** reloads the host sound. Closing the window loses
+unapplied changes. If the host switches sounds while editing, copy
+the draft before reverting. Edits never write to the original file.
+Use the menu to switch back to **Project JSON** after trying a factory
+sound. A full factory preset recall from the host can clear the JSON.
 
 ### Windows x64
 
