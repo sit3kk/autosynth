@@ -34,14 +34,14 @@
       {
         "id": "env",
         "type": "adsr",
-        "params": {"attack_ms": 0.8, "sustain": 0, "curve": 0.75}
+        "params": {"attack_ms": 2.8, "sustain": 0, "curve": 0.75}
       },
       {"id": "twist", "type": "osc", "params": {"wave": "sine"}},
       {
         "id": "bar",
         "type": "osc",
         "inputs": {"pm": "twist"},
-        "params": {"wave": "sine", "pm_depth": 0.7}
+        "params": {"wave": "sine", "pm_depth": 0.6}
       },
       {"id": "wood", "type": "osc", "params": {"wave": "sine"}},
       {
@@ -50,7 +50,7 @@
         "inputs": {
           "in": [
             {"from": "bar", "gain_db": 0},
-            {"from": "wood", "gain_db": -6}
+            {"from": "wood", "gain_db": -4}
           ]
         },
         "params": {"velocity": 0}
@@ -63,7 +63,7 @@
           "slope": "12",
           "cutoff_hz": 1000,
           "resonance": 0.45,
-          "drive_db": 10,
+          "drive_db": 8,
           "key_track": 0.4
         }
       },
@@ -71,7 +71,7 @@
         "id": "hard",
         "type": "drive",
         "inputs": {"in": "gate"},
-        "params": {"shape": "tanh", "drive_db": 12}
+        "params": {"shape": "tanh", "drive_db": 9}
       },
       {
         "id": "hit",
@@ -86,7 +86,7 @@
         "id": "push",
         "type": "drive",
         "inputs": {"in": "voices"},
-        "params": {"shape": "tanh", "drive_db": 8}
+        "params": {"shape": "tanh", "drive_db": 3}
       },
       {
         "id": "clear",
@@ -99,7 +99,7 @@
           "bell_q": 0.8,
           "low_hz": 150,
           "low_db": 2.5,
-          "high_db": 5,
+          "high_db": 3,
           "high_hz": 2600
         }
       },
@@ -110,7 +110,7 @@
         "params": {
           "time_beats": 0.75,
           "right_beats": 0.5,
-          "feedback": 0.42,
+          "feedback": 0.32,
           "lowcut_hz": 350,
           "highcut_hz": 3800,
           "cross": 0.5
@@ -144,13 +144,13 @@
     ],
     "out": "lim",
     "modulation": [
-      {"from": "wind", "to": "twist.ratio", "amount": 1.2},
+      {"from": "wind", "to": "twist.ratio", "amount": 0.85},
       {"from": "wind", "to": "bar.pm_depth", "amount": 0.5},
       {"from": "turn", "to": "gate.cutoff_hz", "amount": 0.8},
       {"from": "drop", "to": "bar.tune_st", "amount": 5},
       {"from": "drop", "to": "wood.tune_st", "amount": 5},
-      {"from": "bend", "to": "bar.pm_depth", "amount": 3.2},
-      {"from": "note.velocity", "to": "bar.pm_depth", "amount": 0.7},
+      {"from": "bend", "to": "bar.pm_depth", "amount": 2.2},
+      {"from": "note.velocity", "to": "bar.pm_depth", "amount": 1.1},
       {"from": "env", "to": "gate.cutoff_hz", "amount": 2.6},
       {"from": "note.velocity", "to": "gate.cutoff_hz", "amount": 0.9}
     ],
@@ -158,7 +158,7 @@
       {
         "name": "Metal",
         "help": "dead wood to a struck pipe",
-        "default": 0.48,
+        "default": 0.36,
         "maps": [
           {"to": "twist.ratio", "min": 1.5, "max": 3.75},
           {"to": "bend.decay_ms", "min": 30, "max": 130}
@@ -176,7 +176,7 @@
       {
         "name": "Length",
         "help": "a tick to a ring",
-        "default": 0.4,
+        "default": 0.56,
         "maps": [
           {"to": "env.decay_ms", "min": 90, "max": 420},
           {"to": "env.release_ms", "min": 60, "max": 240}

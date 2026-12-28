@@ -26,6 +26,7 @@
 - Web: the page has an icon
 - Web: a sound that an iPhone left standing still starts again, or stops so that the next press plays it
 - The preset builder warns before losing unsaved changes and offers to restore a local draft when the page opens
+- Presets: give `prowling_bass` a steady low sine, soften the attack of `winding_blip` and the top of `harp`, bring out the strike of `tubular_bell` and adjust the articulation of `chip_lead`, `screech` and `whistle_lead`
 - `wavetable` and `grains`: `frames` gives them up to 32 waves of a patch's own, in place of a `bank`: by the levels of their partials, a tilt, points of a drawn cycle, or these together. They are band-limited and as loud as each other, as the banks are
 - `wavetable`: inputs `pm` and `fm` with `pm_depth` and `fm_depth`, as on `osc`, for a bank or own frames, with `warp` and `unison`, and almost without aliases while a sine does it
 - 4 presets more, 115 in all, on waves of their own: `gnashing_bass` and `babbling_bass`, whose waves are bent through `pm`, `hollow_lead` and `aurora`, a pad

@@ -4,17 +4,17 @@
     "format": 1,
     "name": "Harp",
     "oversample": 1,
-    "voice": {"mode": "poly", "polyphony": 26},
+    "voice": {"mode": "poly", "polyphony": 32},
     "voice_nodes": [
       {
         "id": "string",
         "type": "resonator",
-        "params": {"model": "string", "damping": 0.34, "release_s": 7}
+        "params": {"model": "string", "damping": 0.46, "release_s": 7}
       },
       {
         "id": "flesh",
         "type": "pluck",
-        "params": {"brightness": 0.42, "release_s": 3, "fine_cents": 1.2}
+        "params": {"brightness": 0.33, "release_s": 3, "fine_cents": 1.2}
       },
       {"id": "skin", "type": "noise", "params": {"color": "pink"}},
       {
@@ -35,7 +35,7 @@
         "inputs": {
           "in": ["string", {"from": "flesh", "gain_db": -9}, {"from": "touch", "gain_db": -14}]
         },
-        "params": {"velocity": 0.45}
+        "params": {"velocity": 0.6}
       }
     ],
     "voice_out": "vca",
@@ -53,9 +53,15 @@
         }
       },
       {
+        "id": "tone",
+        "type": "eq",
+        "inputs": {"in": "board"},
+        "params": {"bell_hz": 1300, "bell_db": 1.5, "bell_q": 0.9, "high_hz": 3600, "high_db": -7}
+      },
+      {
         "id": "hall",
         "type": "reverb",
-        "inputs": {"in": "board"},
+        "inputs": {"in": "tone"},
         "params": {"decay_s": 2.2, "size": 1.2, "predelay_ms": 16, "lowcut_hz": 200}
       },
       {"id": "trim", "type": "amp", "inputs": {"in": "hall"}, "params": {"pan": 0.07}},

@@ -23,12 +23,12 @@
       {
         "id": "env",
         "type": "adsr",
-        "params": {"attack_ms": 2, "decay_ms": 400, "sustain": 0.75, "release_ms": 40}
+        "params": {"attack_ms": 2, "decay_ms": 280, "sustain": 0.64, "release_ms": 40}
       },
       {
         "id": "throat",
         "type": "svf",
-        "inputs": {"in": [{"from": "saw", "gain_db": -9}, {"from": "low", "gain_db": -19}]},
+        "inputs": {"in": [{"from": "saw", "gain_db": -9}, {"from": "low", "gain_db": -14}]},
         "params": {"mode": "lowpass", "slope": "12", "key_track": 1}
       },
       {"id": "teeth", "type": "drive", "inputs": {"in": "throat"}, "params": {"shape": "diode"}},
@@ -36,7 +36,7 @@
         "id": "vca",
         "type": "amp",
         "inputs": {"in": "teeth", "gain": "env"},
-        "params": {"velocity": 0.5}
+        "params": {"velocity": 0.78}
       }
     ],
     "voice_out": "vca",
@@ -46,12 +46,12 @@
         "type": "eq",
         "inputs": {"in": "voices"},
         "params": {
-          "lowcut_hz": 110,
-          "bell_db": 2,
-          "bell_hz": 900,
+          "lowcut_hz": 75,
+          "bell_db": -2,
+          "bell_hz": 1450,
           "bell_q": 0.6,
-          "high_db": -3,
-          "high_hz": 7500
+          "high_db": 1,
+          "high_hz": 4000
         }
       },
       {
@@ -73,7 +73,7 @@
     "modulation": [
       {"from": "rise", "to": "throat.cutoff_hz", "amount": 1.7},
       {"from": "note.accent", "to": "throat.cutoff_hz", "amount": 0.7},
-      {"from": "shake", "to": "throat.cutoff_hz", "amount": 0.5}
+      {"from": "shake", "to": "throat.cutoff_hz", "amount": 0.32}
     ],
     "macros": [
       {
@@ -85,13 +85,13 @@
       {
         "name": "Squeal",
         "help": "rough to a held whistle",
-        "default": 0.6,
+        "default": 0.52,
         "maps": [{"to": "throat.resonance", "min": 0.6, "max": 0.96}]
       },
       {
         "name": "Teeth",
         "help": "firm to torn",
-        "default": 0.45,
+        "default": 0.35,
         "maps": [
           {"to": "teeth.drive_db", "min": 10, "max": 32},
           {"to": "trim.level_db", "min": -3, "max": -6.5}

@@ -77,7 +77,7 @@
         "id": "vca",
         "type": "amp",
         "inputs": {
-          "in": ["hum_vca", "strike", "rim", {"from": "skin", "gain_db": -4}],
+          "in": ["hum_vca", "strike", {"from": "rim", "gain_db": 4}, {"from": "skin", "gain_db": -4}],
           "gain": "pedal"
         },
         "params": {"velocity": 0.6, "pan": -0.05}
@@ -106,18 +106,18 @@
       {
         "name": "Hammer",
         "help": "wound with felt to bare rawhide",
-        "default": 0.45,
+        "default": 0.61,
         "maps": [
           {"to": "strike.tilt_db", "min": -3.5, "max": 0.3},
-          {"to": "rim.tilt_db", "min": -9, "max": 0},
-          {"to": "vca.level_db", "min": -13.5, "max": -19.5},
+          {"to": "rim.tilt_db", "min": -8, "max": -1},
+          {"to": "vca.level_db", "min": -13.5, "max": -22},
           {"to": "rawhide.level_db", "min": -22, "max": -2}
         ]
       },
       {
         "name": "Hum",
         "help": "the slow low modes under the note",
-        "default": 0.45,
+        "default": 0.54,
         "maps": [{"to": "hum_vca.level_db", "min": -24, "max": 6}]
       },
       {
@@ -133,7 +133,7 @@
       {
         "name": "Space",
         "help": "a nave; 0 is dry",
-        "default": 0.35,
+        "default": 0.25,
         "maps": [{"to": "nave.mix", "min": 0, "max": 0.6}]
       }
     ]
