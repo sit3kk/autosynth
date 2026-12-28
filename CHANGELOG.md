@@ -6,6 +6,7 @@
 - Plugin: play the factory presets and automate their macros in VST3 and CLAP hosts (prototype)
 - The plugin resets in place with `Live::reset`, waits for preset changes during offline renders, applies knobs before replaying held keys and fades out voices and effects on CC120
 - Plugin: install test builds for macOS arm64, Windows x64 and Linux x86-64, choose programs by name and keep playing if a program fails to load
+- CI: browser UI and documentation pull requests can skip native test matrices, plugin bundles and preset audits. Every push to `main` still runs the full suite.
 - Library: `Live` plays notes and macros into stereo buffers with prepared voices, custom waves, mono key priority and bounded room transforms (prototype)
 - Live input keeps the attack and release of short mono retriggers, fades stolen voices from their current level and refuses modules that cannot restart
 - Web: **New synth** asks what it plays, how it sounds, what each note does and which effects to add, lets you listen, and opens the result with a knob for each
