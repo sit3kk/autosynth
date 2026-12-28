@@ -146,6 +146,7 @@ impl Processor for Synth {
         }
         let knobs = std::array::from_fn(|i| block.plain(i + 1));
         self.level.set_target(block.plain(MACROS + 1) as f32);
+        self.loader.tempo(block.transport().tempo());
         self.loader.get(index, knobs, &self.held, block.mode());
         let events = block.events();
         let [left, right] = block.channels() else {

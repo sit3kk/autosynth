@@ -200,6 +200,8 @@ pub struct Live {
     over: usize,
     latency: usize,
     beat: f64,
+    origin: f64,
+    next_beat: f64,
     seed: u64,
     mode: Voice,
     started: bool,
@@ -251,7 +253,7 @@ impl Live {
                 "a trigger list needs an offline performance",
             ));
         }
-        let plan = Plan::compile(registry, &patch.instrument, &perf, true)?;
+        let mut plan = Plan::compile(registry, &patch.instrument, &perf, true)?;
         let mode = plan.instrument.voice.clone();
         let count = if mode.mode == VoiceMode::Mono {
             1
@@ -269,7 +271,20 @@ impl Live {
             to: 0,
             round: false,
         };
-        let memory = |nodes: &[NodePlan]| nodes.iter().map(|n| n.fixed(beat, rate)[1]).sum::<f64>();
+        // A live delay reserves its longest read at the slowest tempo.
+        let memory = |nodes: &[NodePlan]| {
+            nodes
+                .iter()
+                .map(|n| {
+                    let at = if n.def.id == "delay" {
+                        60.0 / limits::BPM.0
+                    } else {
+                        beat
+                    };
+                    n.fixed(at, rate)[1]
+                })
+                .sum::<f64>()
+        };
         let nodes = plan.voice.iter().chain(&plan.shared);
         let frames = crate::bank::weight(nodes.flat_map(|n| &n.settings))[1];
         if memory(&plan.voice) * (2 * count) as f64 + memory(&plan.shared) + frames > MOST_HELD {
@@ -359,6 +374,8 @@ impl Live {
         }
         // Holding a note longer cannot lengthen the time after release.
         // Querying this here also keeps the table lookup locks off the host.
+        // Beat-based points may still be releasing at the slowest tempo.
+        plan.performance.bpm = limits::BPM.0;
         let release = std::array::from_fn(|midi| {
             let life = plan.voice_life(0.0, midi as i32);
             if life.is_finite() {
@@ -377,6 +394,7 @@ impl Live {
                 }
             }
         });
+        plan.performance.bpm = perf.bpm;
         let knobs: Vec<_> = plan
             .instrument
             .macros
@@ -418,6 +436,8 @@ impl Live {
             over,
             latency: (BLOCK + delay + filter.len() / 2) / over,
             beat,
+            origin: 0.0,
+            next_beat: beat,
             seed: mix64(u64::from(perf.seed) ^ 0xA570_551D),
             started: false,
             held: Vec::with_capacity(if mode.mode == VoiceMode::Mono { 128 } else { 0 }),
@@ -462,6 +482,7 @@ impl Live {
         self.started = false;
         self.held.clear();
         self.frame = 0;
+        self.apply_tempo();
         self.filled = 0;
         self.rendered = 0;
         self.presses = 0;
@@ -507,6 +528,44 @@ impl Live {
     /// The delay of the output in host frames, including lookahead.
     pub fn latency(&self) -> usize {
         self.latency
+    }
+
+    /// Follow a tempo in the patch format's BPM range. Changes take
+    /// effect at the next internal block boundary without restarting notes.
+    pub fn set_tempo(&mut self, bpm: f64) -> bool {
+        if !(limits::BPM.0..=limits::BPM.1).contains(&bpm) {
+            return false;
+        }
+        let _flush = flush::enter();
+        self.next_beat = 60.0 / bpm;
+        if self.filled == 0 && self.next_beat != self.beat {
+            self.apply_tempo();
+        }
+        true
+    }
+
+    fn apply_tempo(&mut self) {
+        // Keep the beat at this boundary fixed as its duration changes.
+        let frame = self.frame as f64;
+        self.origin = if frame == 0.0 {
+            0.0
+        } else {
+            frame - (frame - self.origin) * (self.next_beat / self.beat)
+        };
+        self.beat = self.next_beat;
+        let period = self.beat * self.rate;
+        let origin = self.origin;
+        let update = |graph: &mut Graph, stride: f64| {
+            for node in &mut graph.nodes {
+                node.module.tempo(period / stride, origin / stride);
+            }
+        };
+        update(&mut self.globals, TICK as f64);
+        update(&mut self.shared, 1.0);
+        for slot in &mut self.slots {
+            update(&mut slot.voice.graph, 1.0);
+            update(&mut slot.tail.graph, 1.0);
+        }
     }
 
     /// Bend all voices by up to two semitones. The normalized wheel is
@@ -647,7 +706,7 @@ impl Live {
         let now = self.frame + self.filled as i64;
         let random = crate::schedule::note_random(
             self.seed,
-            now as f64 / (self.rate * self.beat),
+            (now as f64 - self.origin) / (self.rate * self.beat),
             i32::from(key),
             u64::from(self.twins[k]),
         );
@@ -854,6 +913,9 @@ impl Live {
         self.filled = 0;
         self.rendered = 0;
         self.frame += TICK;
+        if self.next_beat != self.beat {
+            self.apply_tempo();
+        }
         self.tick(self.frame + TICK);
     }
 

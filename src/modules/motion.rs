@@ -182,6 +182,14 @@ pub(super) fn adsr() -> ModuleDef {
 }
 
 struct Points {
+    // Points stay in their prepared units. Advance through them at the
+    // new speed, while preserving the progress of a held note.
+    base_beat: f64,
+    in_beats: bool,
+    repeat_beats: f64,
+    until: f64,
+    speed: f64,
+    origin: f64,
     /// Points in samples.
     p: Vec<EnvPoint>,
     /// Length of a round in samples; 0 plays once.
@@ -212,26 +220,48 @@ impl Points {
 }
 
 impl Module for Points {
+    fn tempo(&mut self, beat: f64, origin: f64) {
+        if self.in_beats {
+            self.speed = self.base_beat / beat;
+            self.origin = origin;
+        } else if self.repeat_beats > 0.0 {
+            let every = self.repeat_beats * beat;
+            self.until *= every / self.every;
+            self.every = every;
+        }
+    }
+
     fn restart(&mut self, _: u64, _: f64) -> bool {
         self.at = 0;
         self.t = 0.0;
+        self.until = 0.0;
         true
     }
 
     fn run(&mut self, io: &mut Io) {
         if io.note.on.is_some() {
             self.t = 0.0;
+            self.until = 0.0;
         }
-        if self.global {
-            self.t = io.frame as f64;
+        if self.global && self.repeat_beats == 0.0 {
+            self.t = (io.frame as f64 - self.origin) * self.speed;
         }
         for i in 0..io.n {
             let mut t = self.t;
-            if self.every > 0.0 {
+            if self.repeat_beats > 0.0 {
+                // A millisecond envelope runs at its own speed. Only its
+                // next start follows a change of tempo.
+                if self.until <= 0.0 {
+                    t = (-self.until).rem_euclid(self.every);
+                    self.t = t;
+                    self.until = self.every - t;
+                }
+                self.until -= 1.0;
+            } else if self.every > 0.0 {
                 t = t.rem_euclid(self.every);
             }
             io.out.l[i] = self.value(t) * io.params[self.scale].at(i);
-            self.t += 1.0;
+            self.t += self.speed;
         }
     }
 }
@@ -272,6 +302,12 @@ pub(super) fn points() -> ModuleDef {
         make: |s| {
             let unit = s.rate * if s.choice("unit") == 0 { s.beat } else { 0.001 };
             Box::new(Points {
+                base_beat: s.beat * s.rate,
+                repeat_beats: if s.live && s.choice("unit") == 1 {s.number("every")} else {0.0},
+                until: 0.0,
+                in_beats: s.choice("unit") == 0,
+                speed: 1.0,
+                origin: 0.0,
                 p: s.points("points")
                     .iter()
                     .map(|p| EnvPoint { at: p.at * unit, ..*p })
@@ -301,6 +337,9 @@ const SHAPES: &[&str] = &[
 const FALL_SECONDS: f64 = 0.01;
 
 struct Lfo {
+    next_edge: Option<f64>,
+    every: f64,
+    origin: f64,
     shape: usize,
     rate_hz: usize,
     depth: usize,
@@ -374,10 +413,27 @@ impl Lfo {
 }
 
 impl Module for Lfo {
+    fn tempo(&mut self, beat: f64, origin: f64) {
+        if self.every > 0.0 {
+            self.origin = origin;
+            let cycle = self.every * beat;
+            self.step = Some(1.0 / cycle);
+            // Keep the current edge until the next discontinuity.
+            let width = edge(self.edge_frames, cycle);
+            if self.since == 0 {
+                self.edge = width;
+            }
+            self.next_edge = Some(width);
+        }
+    }
+
     fn restart(&mut self, key: u64, phase: f64) -> bool {
         self.since = 0;
         self.left = 0.0;
         self.phase = phase;
+        if let Some(width) = self.next_edge.take() {
+            self.edge = width;
+        }
         if !self.song {
             self.key = key;
         }
@@ -386,7 +442,7 @@ impl Module for Lfo {
 
     fn run(&mut self, io: &mut Io) {
         if let (true, Some(s)) = (self.song, self.step) {
-            self.phase = io.frame as f64 * s;
+            self.phase = (io.frame as f64 - self.origin) * s;
         }
         if let Some(p) = self.fade_param.filter(|_| io.note.starts) {
             self.fade = io.params[p].at(0) * 0.001 * self.rate;
@@ -404,6 +460,14 @@ impl Module for Lfo {
                 self.edge = edge(self.edge_frames, 1.0 / step);
                 step
             });
+            if let Some(width) = self.next_edge {
+                let p = (self.phase + self.start).fract();
+                let elapsed = if self.shape == 4 { p % 0.5 } else { p };
+                if elapsed < step || elapsed >= width.max(self.edge) {
+                    self.edge = width;
+                    self.next_edge = None;
+                }
+            }
             let mut x = self.shape(self.phase + self.start);
             if self.positive {
                 x = 0.5 * (x + 1.0);
@@ -491,6 +555,9 @@ pub(super) fn lfo() -> ModuleDef {
             }
             let edge_frames = s.number("edge_ms") * 0.001 * s.rate;
             Box::new(Lfo {
+                next_edge: None,
+                every,
+                origin: 0.0,
                 shape: s.choice("shape"),
                 rate_hz: s.param("rate_hz"),
                 depth: s.param("depth"),

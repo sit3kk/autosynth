@@ -10,6 +10,7 @@ use std::time::Duration;
 struct Instrument {
     index: usize,
     live: Live,
+    bpm: f64,
     knobs: Vec<(String, f64)>,
     output: Output,
 }
@@ -41,6 +42,7 @@ impl Instrument {
         Ok(Box::new(Self {
             index,
             live,
+            bpm: patch.performance.bpm,
             knobs,
             output,
         }))
@@ -73,6 +75,7 @@ impl Wheels {
 }
 
 pub struct Loader {
+    tempo: Option<f64>,
     wheels: Wheels,
     offsets: [f64; MACROS],
     active: Box<Instrument>,
@@ -131,6 +134,7 @@ impl Loader {
         })?;
         Ok(Self {
             active,
+            tempo: None,
             wheels: Wheels::default(),
             offsets: [0.; MACROS],
             old: None,
@@ -152,7 +156,18 @@ impl Loader {
         })
     }
 
+    pub fn tempo(&mut self, bpm: Option<f64>) {
+        if let Some(bpm) = bpm
+            && Some(bpm) != self.tempo
+            && self.active.live.set_tempo(bpm)
+        {
+            self.tempo = Some(bpm);
+        }
+    }
+
     pub fn reset(&mut self) {
+        self.tempo = None;
+        self.active.live.set_tempo(self.active.bpm);
         self.wheels = Wheels::default();
         self.clear_audio();
     }
@@ -210,6 +225,9 @@ impl Loader {
                     Ok(mut next) if next.index == index => {
                         self.offsets = knobs;
                         self.wheels.apply(&mut next, knobs);
+                        if let Some(bpm) = self.tempo {
+                            next.live.set_tempo(bpm);
+                        }
                         held.replay(&mut next.live);
                         self.switch(next, held);
                         return;
