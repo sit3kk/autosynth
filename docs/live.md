@@ -1,8 +1,8 @@
 # Live input (prototype)
 
 A host calls `Live::prepare` off the audio thread, then owns the instrument
-and calls it from one audio thread. No sound device, keyboard driver or
-plugin is included.
+and calls it from one audio thread. The [VST3 and CLAP instrument](../plugin/README.md)
+is a separate crate. Its host supplies MIDI and the sound device.
 
 ## Try a preset
 
@@ -51,7 +51,10 @@ fn main() -> Result<(), autosynth::Rejected> {
 - Live events replace the phrase, its automation and looping. The patch
   supplies the tempo, gain, seed and starting knob positions. Each call
   affects the next input frame. Keep calling `process` during silence for
-  releases and effects. Report `latency()` in frames to the host.
+  releases and effects. In poly mode, when one envelope gates the only
+  voice output, its release can stop the work of that voice early. This
+  preserves stealing order and leaves clocks and effects running.
+  Report `latency()` in frames to the host.
 - Host buffers can change length on every call, down to one frame.
   Unequal channels return false and silence without advancing time.
 - MIDI keys 12 through 119, velocity above zero through 1.
@@ -64,6 +67,9 @@ fn main() -> Result<(), autosynth::Rejected> {
   key returns to the most recently pressed key still held, with its last
   velocity and accent. The same legato and glide rules apply as on an
   overlapping press. Slides, strings and bends have no live events yet.
+- `reset()` clears voices, effects and buffered audio in place. It rewinds
+  the clock and keeps the last requested knob positions. The next note
+  can start immediately. Use `all_notes_off()` for a normal release.
 - Before the first valid note, `process` returns silence and the instrument
   clock waits. A knob set then acts like a starting value in
   `performance.macros`, including for LFO speeds. After that first note,

@@ -457,6 +457,42 @@ fn long_room_matches_offline_across_large_stage_boundaries() {
 }
 
 #[test]
+fn reset_rewinds_voices_and_clocks_with_the_last_knob_targets() {
+    for preset in presets::PRESETS {
+        let mut p = preset.patch().unwrap();
+        p.instrument.voice.polyphony = 1;
+        let mut live = Live::prepare(&Registry::standard(), &p, 48000).unwrap();
+        let play = |s: &mut Live| {
+            let (mut l, mut r) = ([0.0; 3019], [0.0; 3019]);
+            assert!(s.note_on(48, 0.8));
+            s.process(&mut l[..513], &mut r[..513]);
+            assert!(s.note_on(64, 0.6));
+            s.process(&mut l[513..], &mut r[513..]);
+            [l, r]
+        };
+        for m in &p.instrument.macros {
+            assert!(live.set_macro(&m.name, 1.0));
+        }
+        let fresh = play(&mut live);
+        for m in &p.instrument.macros {
+            assert!(live.set_macro(&m.name, 0.0));
+        }
+        let _ = play(&mut live);
+        for m in &p.instrument.macros {
+            assert!(live.set_macro(&m.name, 1.0));
+        }
+        CALLS.with(|c| c.set(0));
+        live.reset();
+        live.reset();
+        let mut l = [1.0; 123];
+        live.process(&mut l, &mut [1.0; 123]);
+        assert_eq!(l, [0.0; 123]);
+        assert!(fresh == play(&mut live), "{}", preset.id);
+        assert_eq!(CALLS.with(Cell::get), 0);
+    }
+}
+
+#[test]
 fn own_waves_move_and_restart_without_heap_calls() {
     use serde_json::json;
     let frames: Vec<_> = (0..32).map(|i| json!({"level_db":[0, -i]})).collect();

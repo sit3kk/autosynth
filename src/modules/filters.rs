@@ -113,7 +113,13 @@ impl Module for Filter {
             &io.params[self.resonance],
             io.params[self.track].at(0),
         );
-        let hold = if c.audio() { 1 } else { HOLD };
+        let hold = if !c.varies() && !q.varies() && t == 0.0 {
+            io.n
+        } else if c.audio() {
+            1
+        } else {
+            HOLD
+        };
         let mut i = 0;
         while i < io.n {
             let end = (i + hold).min(io.n);

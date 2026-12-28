@@ -107,9 +107,14 @@ impl ParamPlan {
     /// Whether nothing but the note moves it, so that it stands still while
     /// the note does.
     pub fn follows_note(&self) -> bool {
+        matches!(self.base, Base::Still(_)) && self.note_sources_only()
+    }
+
+    pub fn note_sources_only(&self) -> bool {
         let note = |s: Src| matches!(s, Src::Note(_));
-        let mut mods = self.mods.iter();
-        matches!(self.base, Base::Still(_)) && mods.all(|m| note(m.from) && m.via.is_none_or(note))
+        self.mods
+            .iter()
+            .all(|m| note(m.from) && m.via.is_none_or(note))
     }
 
     /// Whether the pitch of the note is among its sources.

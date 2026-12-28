@@ -358,6 +358,7 @@ struct Limiter {
     /// Frames from the newest sample back to the middle of that filter.
     half: usize,
     x: [Recent; 2],
+    zeros: [usize; 2],
     /// Frames a peak holds the gain down for.
     span: u64,
     /// The lowest gains asked for in that time: frames and gains, both rising.
@@ -373,6 +374,7 @@ impl Module for Limiter {
             x.x.fill(0.0);
             x.at = 0;
         }
+        self.zeros = [0; 2];
         self.low.clear();
         self.now = 0;
         self.held = 1.0;
@@ -392,7 +394,16 @@ impl Module for Limiter {
             let gain = db(io.params[self.gain].at(i));
             let mut peak = 0.0f64;
             for c in 0..self.channels {
-                self.x[c].push(io.ports[0].ch(c)[i] * gain);
+                let sample = io.ports[0].ch(c)[i] * gain;
+                self.x[c].push(sample);
+                if sample == 0.0 {
+                    self.zeros[c] = self.zeros[c].saturating_add(1);
+                    if self.zeros[c] >= window {
+                        continue;
+                    }
+                } else {
+                    self.zeros[c] = 0;
+                }
                 let x = self.x[c].all();
                 let x = &x[x.len() - window..];
                 if self.plain {
@@ -469,6 +480,7 @@ pub(super) fn limiter() -> ModuleDef {
                 points,
                 half,
                 x: [(); 2].map(|()| Recent::new((s.latency + 1).max(2 * half + 1), 0.0)),
+                zeros: [0; 2],
                 span: span as u64,
                 low: VecDeque::with_capacity(span + 1),
                 now: 0,

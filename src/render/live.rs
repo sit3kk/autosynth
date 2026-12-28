@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::patch::{Glide, Voice, VoiceMode};
+use crate::registry::Ends;
 use crate::schedule::{GATE_FADE_SECONDS, LONGEST_RELEASE, STEAL_SECONDS};
 use crate::variant::Patch;
 use crate::Registry;
@@ -26,6 +27,8 @@ struct Clock {
 
 struct Player {
     graph: Graph,
+    envelope: Option<usize>,
+    steady: u8,
     note: NoteNow,
     random: f64,
     age: i64,
@@ -40,9 +43,11 @@ struct Player {
 }
 
 impl Player {
-    fn new(graph: Graph, taps: usize) -> Self {
+    fn new(graph: Graph, taps: usize, envelope: Option<usize>) -> Self {
         Self {
             graph,
+            envelope,
+            steady: 0,
             note: held(),
             random: 0.0,
             age: 0,
@@ -74,7 +79,19 @@ impl Player {
         if n == 0 {
             return;
         }
-        if self.since >= self.glide {
+        // Keep counting down so stealing picks the same slot.
+        if !self.note.gate
+            && self
+                .envelope
+                .is_some_and(|j| self.graph.nodes[j].module.silent_until_note())
+        {
+            self.last.fill([0.0; 2]);
+            self.age += n as i64;
+            self.left -= n as i64;
+            return;
+        }
+        let fixed = self.since >= self.glide;
+        if fixed {
             self.note.hz.fill(midi_hz(f64::from(self.note.midi)));
         } else {
             for i in 0..n {
@@ -92,8 +109,15 @@ impl Player {
             env,
             &[],
             self.note.starts,
-            [false; 2],
+            // After a knob moves, allow its last ramp, the step from its
+            // last sample and a whole block with the final value.
+            [self.steady >= 3; 2],
         );
+        self.steady = if fixed && n == BLOCK {
+            self.steady.saturating_add(1)
+        } else {
+            0
+        };
         self.note.starts = false;
         self.note.on = None;
         for ((&tap, (b, _)), last) in taps.iter().zip(bus).zip(&mut self.last) {
@@ -110,6 +134,17 @@ impl Player {
         self.recover = (self.recover - n as i64).max(0);
         self.age += n as i64;
         self.left -= n as i64;
+    }
+}
+
+fn final_envelope(node: &NodePlan) -> Option<usize> {
+    let Ends::With(port) = node.def.ends else {
+        return None;
+    };
+    let i = node.def.inputs.iter().position(|p| p.id == port)?;
+    match node.inputs[i].as_slice() {
+        &[(Src::Node(j), _)] => Some(j),
+        _ => None,
     }
 }
 
@@ -177,6 +212,7 @@ pub struct Live {
     knobs: Vec<Knob>,
     globals: Graph,
     shared: Graph,
+    restart_keys: Vec<u64>,
     out: Src,
     filter: Vec<f64>,
     history: Vec<[f32; 2]>,
@@ -253,6 +289,14 @@ impl Live {
         let prepare_graph = |nodes: &[NodePlan], rate, voice| {
             let mut graph = plan.graph(nodes, &f, rate, key, voice, &[]);
             for (n, node) in nodes.iter().zip(&mut graph.nodes) {
+                if voice {
+                    // A knob also stands still between moves.
+                    for p in node.params.iter_mut().flatten() {
+                        if matches!(p.plan.base, Base::Macro(..)) {
+                            p.follows_note = p.plan.note_sources_only();
+                        }
+                    }
+                }
                 if !node.module.restart(key(&n.id), 0.0) {
                     return Err(Rejected::one(
                         &n.id,
@@ -265,6 +309,12 @@ impl Live {
         let mut shared = prepare_graph(&plan.shared, rate, false)?;
         shared.align(&late);
         let globals = prepare_graph(&plan.globals, rate / TICK as f64, false)?;
+        let restart_keys = plan
+            .globals
+            .iter()
+            .chain(&plan.shared)
+            .map(|n| key(&n.id))
+            .collect();
         let clocks = plan
             .voice
             .iter()
@@ -283,8 +333,14 @@ impl Live {
             })
             .collect();
         crate::dsp::classic();
+        // A mono retrigger can still need the old oscillator and filter state.
+        let envelope = match (mode.mode, plan.taps.as_slice()) {
+            (VoiceMode::Poly, &[tap]) => final_envelope(&plan.voice[tap]),
+            _ => None,
+        };
         let player = || {
-            prepare_graph(&plan.voice, rate, true).map(|graph| Player::new(graph, plan.taps.len()))
+            prepare_graph(&plan.voice, rate, true)
+                .map(|graph| Player::new(graph, plan.taps.len(), envelope))
         };
         let mut slots = Vec::with_capacity(count);
         for _ in 0..count {
@@ -373,6 +429,7 @@ impl Live {
             knobs,
             globals,
             shared,
+            restart_keys,
             out: plan.out,
             filter,
             history,
@@ -385,6 +442,58 @@ impl Live {
             twins: [0; 128],
             counts: [0; 128],
         })
+    }
+
+    /// Clear notes, effects and buffered output, and rewind the clock.
+    /// Knobs start at their last requested positions. Uses prepared storage.
+    pub fn reset(&mut self) {
+        let _flush = flush::enter();
+        if !self.started {
+            return;
+        }
+        self.started = false;
+        self.held.clear();
+        self.frame = 0;
+        self.filled = 0;
+        self.rendered = 0;
+        self.presses = 0;
+        self.twins.fill(0);
+        self.counts.fill(0);
+        self.output.fill([0.0; 2]);
+        self.history.fill([0.0; 2]);
+        for (b, _) in &mut self.bus {
+            *b = Buf::ZERO;
+        }
+        for slot in &mut self.slots {
+            // Voice modules restart on the next press.
+            slot.voice.left = 0;
+            slot.voice.age = 0;
+            slot.tail.left = 0;
+            slot.released = 0;
+            slot.order = 0;
+            slot.left = 0;
+        }
+        for c in &mut self.clocks {
+            c.phase = 0.0;
+            c.step = 0.0;
+        }
+        for (k, lane) in self.knobs.iter_mut().zip(&mut self.env.lanes) {
+            k.now = k.target;
+            k.left = 0;
+            lane.fill(k.now as f32);
+        }
+        for lane in &mut self.env.globals {
+            lane.fill(0.0);
+        }
+        let nodes = self.globals.nodes.iter_mut().chain(&mut self.shared.nodes);
+        for (node, &key) in nodes.zip(&self.restart_keys) {
+            let restarted = node.module.restart(key, 0.0);
+            debug_assert!(restarted);
+            for wait in node.waits.iter_mut().flatten().flatten() {
+                wait.line.fill([0.0; 2]);
+                wait.at = 0;
+            }
+        }
     }
 
     /// The delay of the output in host frames, including lookahead.
@@ -425,6 +534,12 @@ impl Live {
                 t[end] = x;
             }
         };
+        if self.knobs.iter().any(|k| k.left > 0) {
+            for s in &mut self.slots {
+                s.voice.steady = 0;
+                s.tail.steady = 0;
+            }
+        }
         for (k, t) in self.knobs.iter_mut().zip(&mut self.env.lanes) {
             if k.left > 0 {
                 k.now += (k.target - k.now) / k.left as f64;
@@ -560,6 +675,7 @@ impl Live {
             ..held()
         };
         self.counts[k] = self.counts[k].wrapping_add(1);
+        v.steady = 0;
         v.left = i64::MAX;
         slot.released = i64::MAX;
         true
@@ -598,6 +714,7 @@ impl Live {
             if v.left > 0 && v.note.gate && key.is_none_or(|k| i32::from(k) == v.note.midi) {
                 s.released = self.frame + self.filled as i64;
                 v.note.gate = false;
+                v.steady = 0;
                 let release = &self.release[v.note.midi as usize];
                 if release.gate_only && v.recover > 0 {
                     v.left = v.fade - v.recover;
