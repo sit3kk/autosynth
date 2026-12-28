@@ -718,3 +718,88 @@ fn transport_sets_the_tempo_before_the_first_note_and_after_switching() {
     assert!(faster == switched);
     assert!(restored == original);
 }
+
+const USER: &[u8] = br#"{"about":"web","instrument":{"name":"Pure","voice_nodes":[{"id":"osc","type":"osc","params":{"wave":"sine"}}],"voice_out":"osc","macros":[{"name":"Octave","default":0,"maps":[{"to":"osc.ratio","min":1,"max":2}]}]},"example":{"beats":1,"bpm":120}}"#;
+
+#[test]
+fn web_state_survives_reload_and_invalid_edits() {
+    let a = TestHost::<AutoSynth>::new();
+    let b = TestHost::<AutoSynth>::new();
+    let on = [Event::new(0, Message::NoteOn(KEY))];
+    a.activate(48000., 8192, ProcessMode::Offline).unwrap();
+    let factory = play(&a, 4096, &on);
+    a.reset();
+    a.restore(USER, StateKind::Preset).unwrap();
+    let user = play(&a, 4096, &on);
+    assert!(user != factory);
+    assert!(user[0].iter().any(|x| x.abs() > 0.01));
+    assert_eq!(
+        a.plugin().parameter_name(1, a.parameters()).unwrap(),
+        "1 · Octave"
+    );
+    let saved = a.save(StateKind::Project);
+    for broken in [b"{}".as_slice(), &USER[..100], &vec![b' '; (1 << 20) + 1]] {
+        assert!(a.restore(broken, StateKind::Preset).is_err());
+        assert_eq!(a.save(StateKind::Project), saved);
+    }
+    b.restore(&saved, StateKind::Project).unwrap();
+    b.activate(48000., 8192, ProcessMode::Realtime).unwrap();
+    assert!(user == play(&b, 4096, &on));
+    assert_eq!(b.save(StateKind::Project), saved);
+    a.reset();
+    assert!(a.apply_preset(0));
+    assert!(play(&a, 4096, &on) == factory);
+}
+
+#[test]
+fn replacement_json_reaches_an_active_processor() {
+    let h = TestHost::<AutoSynth>::new();
+    let on = [Event::new(0, Message::NoteOn(KEY))];
+    h.restore(USER, StateKind::Preset).unwrap();
+    h.activate(48000., 8192, ProcessMode::Offline).unwrap();
+    let before = play(&h, 4096, &on);
+    h.reset();
+    let replacement = std::str::from_utf8(USER)
+        .unwrap()
+        .replace("sine", "triangle")
+        .replace("\"about\":\"web\",", "")
+        .replace("example", "performance");
+    h.restore(replacement.as_bytes(), StateKind::Preset)
+        .unwrap();
+    let after = play(&h, 4096, &on);
+    assert!(before != after);
+    h.reset();
+    assert!(after == play(&h, 4096, &on));
+}
+
+#[test]
+fn refuse_a_chain_that_would_fail_at_another_host_rate() {
+    // At 48 kHz the three lookaheads round to 480 frames. At 44.1 kHz
+    // they still need 480 and no longer fit our reported latency.
+    let chain=br#"{"instrument":{"oversample":1,"voice_nodes":[{"id":"osc","type":"osc"}],"voice_out":"osc","shared_nodes":[
+        {"id":"a","type":"limiter","inputs":{"in":"voices"},"params":{"lookahead_ms":3.3}},
+        {"id":"b","type":"limiter","inputs":{"in":"a"},"params":{"lookahead_ms":3.3}},
+        {"id":"c","type":"limiter","inputs":{"in":"b"},"params":{"lookahead_ms":3.3}}],"out":"c"},
+        "performance":{"beats":1,"bpm":120}}"#;
+    let h = TestHost::<AutoSynth>::new();
+    h.restore(USER, StateKind::Preset).unwrap();
+    let before = h.save(StateKind::Project);
+    assert!(h.restore(chain, StateKind::Preset).is_err());
+    assert_eq!(h.save(StateKind::Project), before);
+    h.activate(44100., 1024, ProcessMode::Realtime).unwrap();
+    let audio = play(&h, 1024, &[Event::new(0, Message::NoteOn(KEY))]);
+    assert!(audio[0].iter().all(|v| v.is_finite()));
+    assert!(audio[0].iter().any(|v| v.abs() > 0.001));
+}
+
+#[test]
+fn imported_json_keeps_the_output_guard() {
+    let h = TestHost::<AutoSynth>::new();
+    let loud=br#"{"instrument":{"guard":"off","voice_nodes":[{"id":"osc","type":"osc"},{"id":"boost","type":"amp","params":{"level_db":12},"inputs":{"in":"osc"}}],"voice_out":"boost"},"performance":{"beats":1,"bpm":120}}"#;
+    h.restore(loud, StateKind::Preset).unwrap();
+    h.parameters().set_plain(MACROS + 1, 1.);
+    h.activate(48000., 4096, ProcessMode::Realtime).unwrap();
+    let audio = play(&h, 4096, &[Event::new(0, Message::NoteOn(KEY))]);
+    assert!(audio[0].iter().all(|v| v.abs() < 1.));
+    assert!(audio[0].iter().any(|v| v.abs() > 0.5));
+}

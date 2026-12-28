@@ -138,6 +138,24 @@ fn places(p: &Performance) -> Value {
 }
 
 impl Patch {
+    /// Read either the patch JSON or a downloaded web preset with an
+    /// example phrase. This only decodes data. Compile before using it.
+    pub fn from_document(bytes: &[u8]) -> Result<Patch, Rejected> {
+        let mut v: Value =
+            serde_json::from_slice(bytes).map_err(|e| Rejected::one("JSON", e.to_string()))?;
+        if let Some(file) = v.as_object_mut() {
+            if !file.contains_key("performance") {
+                if let Some(example) = file.remove("example") {
+                    if file.remove("about").is_some_and(|s| !s.is_string()) {
+                        return Err(Rejected::one("about", "expected text"));
+                    }
+                    file.insert("performance".into(), example);
+                }
+            }
+        }
+        Self::from_json(&v)
+    }
+
     /// Reads `{instrument, performance}`.
     pub fn from_json(v: &Value) -> Result<Patch, Rejected> {
         if v.get("performance").is_none() && v.get("example").is_some() {
