@@ -64,7 +64,8 @@ cargo run --release -- render acid out.wav
 |---|---|
 | A module | A test in `tests/dsp.rs`, the table in `README.md` for a new one |
 | A patch field | `docs/format.md`, a case in `tests/refusals.rs`, `plugins/autosynth/skills/write-patch/SKILL.md` if it mentions it |
-| A preset | Its kind and id in the list of `src/presets.rs` for a new one; the index, written by `cargo test --test presets -- --ignored`; `autosynth audit` on it, without a fault |
+| A preset | Update the index with `cargo test --test presets -- --ignored` and run `autosynth audit` on it without a fault |
+| A new preset | List its kind and id in `src/presets.rs`, append it to `plugin/src/bank.rs` and update the count there and in `plugin/README.md` |
 | A known issue | Remove it from `docs/known-issues.md` |
 | Anything a user notices | One line in `CHANGELOG.md` |
 
