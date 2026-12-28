@@ -122,7 +122,7 @@ const EXAMPLE: f64 = 20.0;
 const RATE: u32 = 48_000;
 const LOW_RATE: u32 = 22_050;
 /// The most estimated seconds of work of all probes together.
-const MOST_WORK: f64 = 15.0;
+pub(crate) const MOST_WORK: f64 = 15.0;
 /// How long a note is held to see whether its pitch follows the key.
 const LONG: f64 = 4.0;
 
