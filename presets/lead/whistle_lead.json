@@ -1,60 +1,38 @@
 {
-  "about": "a whistled mono lead: almost one plain sine with a thread of air tuned to it; overlapping notes glide, vibrato comes in late, `accent` starts a note from below",
+  "about": "a whistled mono lead with a faint octave above a steady sine. Overlapping notes glide, vibrato comes in late and `accent` starts a note from below",
   "instrument": {
     "format": 1,
     "name": "Whistle lead",
-    "voice": {"mode": "mono", "legato": true, "glide_ms": 95},
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 70},
     "voice_nodes": [
-      {"id": "tone", "type": "osc", "params": {"wave": "sine", "drift_cents": 5}},
-      {"id": "octave", "type": "osc", "params": {"wave": "sine", "ratio": 2, "drift_cents": 5}},
+      {"id": "tone", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "octave", "type": "osc", "params": {"wave": "sine", "ratio": 2}},
+      {"id": "octave_level", "type": "amp", "inputs": {"in": "octave"}, "params": {"velocity": 0}},
       {
         "id": "wob",
         "type": "lfo",
         "params": {"rate_hz": 5.4, "start": "note", "fade_in_ms": 650, "fade_from": "note"}
       },
-      {"id": "stray", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 2.2}},
       {
         "id": "scoop",
         "type": "points",
         "params": {
           "unit": "ms",
-          "points": [{"at": 0, "value": 1, "curve": "linear"}, {"at": 140, "value": 0}]
+          "points": [{"at": 0, "value": 1, "curve": "ease_out"}, {"at": 110, "value": 0}]
         }
       },
-      {
-        "id": "env",
-        "type": "adsr",
-        "params": {"decay_ms": 300, "sustain": 0.85, "release_ms": 110}
-      },
-      {"id": "breath", "type": "noise", "params": {"color": "white"}},
-      {
-        "id": "lips",
-        "type": "filter",
-        "inputs": {"in": "breath"},
-        "params": {"mode": "bandpass", "cutoff_hz": 261.6, "key_track": 1, "resonance": 0.45}
-      },
-      {
-        "id": "chiff",
-        "type": "adsr",
-        "params": {"attack_ms": 12, "decay_ms": 90, "release_ms": 140}
-      },
-      {
-        "id": "air",
-        "type": "amp",
-        "inputs": {"in": "lips", "gain": "chiff"},
-        "params": {"velocity": 0.3}
-      },
+      {"id": "env", "type": "adsr", "params": {"decay_ms": 300, "sustain": 0.85, "release_ms": 110}},
       {
         "id": "mouth",
         "type": "amp",
-        "inputs": {"in": ["tone", {"from": "octave", "gain_db": -30}], "gain": "env"},
+        "inputs": {"in": ["tone", "octave_level"], "gain": "env"},
         "params": {"velocity": 0.6}
       },
       {
         "id": "vca",
         "type": "amp",
-        "inputs": {"in": ["mouth", "air"]},
-        "params": {"velocity": 0, "level_db": -10}
+        "inputs": {"in": "mouth"},
+        "params": {"velocity": 0, "level_db": -8}
       }
     ],
     "voice_out": "vca",
@@ -84,45 +62,34 @@
     "modulation": [
       {"from": "wob", "to": "tone.tune_st", "amount": 0.42},
       {"from": "wob", "to": "octave.tune_st", "amount": 0.42},
-      {"from": "wob", "to": "lips.cutoff_hz", "amount": 0.035},
       {"from": "wob", "to": "mouth.level_db", "amount": 1.2},
-      {"from": "stray", "to": "tone.tune_st", "amount": 0.05},
-      {"from": "stray", "to": "octave.tune_st", "amount": 0.05},
-      {"from": "stray", "to": "mouth.level_db", "amount": 0.8},
-      {"from": "scoop", "to": "tone.tune_st", "amount": -3, "via": "note.accent"},
-      {"from": "scoop", "to": "octave.tune_st", "amount": -3, "via": "note.accent"},
-      {"from": "note.velocity", "to": "air.level_db", "amount": 3}
+      {"from": "scoop", "to": "tone.tune_st", "amount": -2, "via": "note.accent"},
+      {"from": "scoop", "to": "octave.tune_st", "amount": -2, "via": "note.accent"}
     ],
     "macros": [
       {
-        "name": "Air",
-        "help": "a clean tone to a breathy one",
-        "default": 0.5,
-        "maps": [{"to": "air.level_db", "min": -14, "max": 16}]
+        "name": "Octave",
+        "help": "a pure whistle to a thread of the octave above",
+        "default": 0.67,
+        "maps": [{"to": "octave_level.level_db", "min": -60, "max": -10}]
       },
       {
         "name": "Vibrato",
         "help": "still to a wide swing",
-        "default": 0.5,
+        "default": 0.18,
         "maps": [{"to": "wob.depth", "min": 0, "max": 1}]
       },
       {
         "name": "Onset",
-        "help": "a tongued start to a breathed one",
-        "default": 0.35,
-        "maps": [
-          {"to": "env.attack_ms", "min": 8, "max": 160, "curve": 1.4},
-          {"to": "chiff.sustain", "min": 0.15, "max": 0.8}
-        ]
+        "help": "from a quick to a slow start",
+        "default": 0.23495667118350572,
+        "maps": [{"to": "env.attack_ms", "min": 8, "max": 1500, "curve": 1.4}]
       },
       {
         "name": "Space",
         "help": "dry to a far hall",
-        "default": 0.35,
-        "maps": [
-          {"to": "echo.mix", "min": 0, "max": 0.35},
-          {"to": "hall.mix", "min": 0, "max": 0.4}
-        ]
+        "default": 0.17,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.35}, {"to": "hall.mix", "min": 0, "max": 0.4}]
       }
     ]
   },
