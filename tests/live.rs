@@ -35,6 +35,7 @@ fn no_heap_from_first_note_through_reuse() {
         let (mut l, mut r) = ([0.0; 257], [0.0; 257]);
         CALLS.with(|c| c.set(0));
         for key in [48, 61, 72, 50] {
+            assert!(live.set_pitch_bend(f64::from(key) / 64.0 - 1.0));
             assert!(live.note_on(key, 0.8));
             live.process(&mut l[..57], &mut r[..57]);
             for m in &p.instrument.macros {
@@ -714,5 +715,81 @@ fn prepare_refuses_shared_and_global_modules_without_restart() {
             .expect("cannot restart");
         assert_eq!(err.issues[0].path, id);
         assert!(err.issues[0].problem.contains("cannot restart"));
+    }
+}
+
+#[test]
+fn bend_changes_frequency_at_the_event_and_keeps_key_identity() {
+    for over in [1, 2] {
+        let patch = autosynth::variant::Patch::from_json(&serde_json::json!({
+        "instrument":{"oversample":over,"voice_nodes":[{"id":"osc","type":"osc","params":{"wave":"sine"}}],"voice_out":"osc"},
+        "performance":{"beats":1,"bpm":120}
+    })).unwrap();
+        let mut synth = Live::prepare(&Registry::standard(), &patch, 48000).unwrap();
+        let latency = synth.latency();
+        let mut render = |bend| {
+            synth.reset();
+            assert!(synth.note_on(69, 1.));
+            let (mut l, mut r) = (vec![0.; 32000], vec![0.; 32000]);
+            synth.process(&mut l[..2011], &mut r[..2011]);
+            assert!(synth.set_pitch_bend(bend));
+            assert!(!synth.set_pitch_bend(f64::NAN));
+            assert!(!synth.set_pitch_bend(1.1));
+            synth.process(&mut l[2011..28000], &mut r[2011..28000]);
+            synth.note_off(69);
+            synth.process(&mut l[28000..], &mut r[28000..]);
+            assert!(l[31000..].iter().all(|x| *x == 0.));
+            l
+        };
+        let reference = render(0.);
+        for bend in [-1., 1.] {
+            let l = render(bend);
+            // The symmetric downsampling filter starts responding before its
+            // centre. Without it, latency is exactly one internal block.
+            let first = l.iter().zip(&reference).position(|(a, b)| a != b).unwrap();
+            let start = 2011 + if over == 1 { latency } else { latency - 32 };
+            assert!((start..=start + 3).contains(&first), "{over}: {first}");
+            let hz = l[3000..27000]
+                .windows(2)
+                .filter(|p| p[0] <= 0. && p[1] > 0.)
+                .count() as f64
+                * 2.;
+            println!("bend {bend}: {hz} Hz");
+            assert!((hz - 440. * 2f64.powf(bend / 6.)).abs() <= 2.);
+        }
+    }
+}
+
+#[test]
+fn bend_retunes_a_ringing_string() {
+    let patch = autosynth::variant::Patch::from_json(&serde_json::json!({
+        "instrument":{"voice_nodes":[{"id":"string","type":"pluck"}],"voice_out":"string"},
+        "performance":{"beats":1,"bpm":120}
+    }))
+    .unwrap();
+    let mut synth = Live::prepare(&Registry::standard(), &patch, 48000).unwrap();
+    let mut period = |bend| {
+        synth.reset();
+        synth.note_on(69, 1.);
+        let (mut l, mut r) = (vec![0.; 12000], vec![0.; 12000]);
+        synth.process(&mut l, &mut r);
+        synth.set_pitch_bend(bend);
+        synth.process(&mut l, &mut r);
+        // Best waveform match within the pitch wheel's range.
+        (94..126)
+            .min_by(|&a, &b| {
+                let error = |lag: usize| {
+                    (2000..11000)
+                        .map(|i| (l[i] - l[i - lag]).powi(2))
+                        .sum::<f32>()
+                };
+                error(a).total_cmp(&error(b))
+            })
+            .unwrap()
+    };
+    for (bend, expected) in [(-1., 122usize), (0., 109), (1., 97)] {
+        let n = period(bend);
+        println!("pluck {bend}: {n} samples");
+        assert!(n.abs_diff(expected) <= 2);
     }
 }

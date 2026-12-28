@@ -112,6 +112,8 @@ fn switching_instruments_keeps_sustained_keys_without_heap_traffic() {
         value,
     };
     events.push(Event::new(0, Message::NoteOn(KEY)));
+    events.push(Event::new(1, bend(-0.25)));
+    events.push(Event::new(2, cc(1, 0.5)));
     events.push(Event::new(3, pedal(1.)));
     events.push(Event::new(6, Message::NoteOff(KEY)));
     let (mut l, mut r) = ([0.; 128], [0.; 128]);
@@ -614,4 +616,56 @@ fn silent_frames_still_advance_the_next_notes_beat() {
         play(&host, 4096, &hit)
     };
     assert!(play_after(4096) != play_after(8192));
+}
+
+fn bend(value: f32) -> Message<'static> {
+    Message::PitchBend { channel: 1, value }
+}
+
+#[test]
+fn wheels_follow_events_without_writing_automation() {
+    let run = |events: &[Event<'_>], knob| {
+        let (h, _) = host("acid", 48000.);
+        h.parameters().set_plain(1usize, knob);
+        let audio = play(&h, 4096, events);
+        assert_eq!(h.parameters().plain(1usize), knob);
+        audio
+    };
+    let on = Event::new(0, Message::NoteOn(KEY));
+    let plain = run(&[on], 0.);
+    for change in [bend(1.), cc(1, 1.)] {
+        let late = run(&[on, Event::new(1213, change)], 0.);
+        assert_ne!(late, plain);
+        assert_eq!(&late[0][..1213], &plain[0][..1213]);
+    }
+    let full = run(&[on], 1.);
+    assert_ne!(plain, full);
+    assert_eq!(run(&[Event::new(0, cc(1, 1.)), on], -0.5), full);
+    assert_eq!(
+        run(
+            &[Event::new(0, cc(1, 1.)), Event::new(0, cc(1, 0.)), on],
+            -0.5
+        ),
+        run(&[on], -0.5)
+    );
+}
+
+#[test]
+fn wheels_survive_a_switch_and_reset_with_transport() {
+    let on = Event::new(0, Message::NoteOn(KEY));
+    let wheels = [Event::new(0, bend(-1.)), Event::new(0, cc(1, 1.))];
+    let h = TestHost::<AutoSynth>::new();
+    h.activate(48000., 8192, ProcessMode::Offline).unwrap();
+    play(&h, 128, &wheels);
+    select(&h, "pulse_bass");
+    let switched = play(&h, 4096, &[on]);
+    h.reset();
+    let plain = play(&h, 4096, &[on]);
+    assert_ne!(switched, plain);
+    h.reset();
+    assert_eq!(switched, play(&h, 4096, &[wheels[0], wheels[1], on]));
+    h.reset();
+    play(&h, 1, &wheels);
+    h.reset();
+    assert_eq!(plain, play(&h, 4096, &[on]));
 }

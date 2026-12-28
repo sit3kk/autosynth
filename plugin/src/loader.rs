@@ -58,7 +58,23 @@ impl Instrument {
     }
 }
 
+#[derive(Default)]
+struct Wheels {
+    bend: f64,
+    modulation: f64,
+}
+
+impl Wheels {
+    fn apply(&self, instrument: &mut Instrument, mut knobs: [f64; MACROS]) {
+        knobs[0] += (1.0 - knobs[0]) * self.modulation;
+        instrument.set(knobs);
+        instrument.live.set_pitch_bend(self.bend);
+    }
+}
+
 pub struct Loader {
+    wheels: Wheels,
+    offsets: [f64; MACROS],
     active: Box<Instrument>,
     old: Option<Box<Instrument>>,
     buffered: [Vec<f32>; 2],
@@ -115,6 +131,8 @@ impl Loader {
         })?;
         Ok(Self {
             active,
+            wheels: Wheels::default(),
+            offsets: [0.; MACROS],
             old: None,
             buffered: Default::default(),
             fade: (rate.host * 0.005).ceil() as usize,
@@ -135,7 +153,13 @@ impl Loader {
     }
 
     pub fn reset(&mut self) {
+        self.wheels = Wheels::default();
+        self.clear_audio();
+    }
+
+    fn clear_audio(&mut self) {
         self.active.live.reset();
+        self.wheels.apply(&mut self.active, self.offsets);
         self.active.output.reset();
         self.started = false;
         self.left = 0;
@@ -167,7 +191,8 @@ impl Loader {
                 self.retire(old);
             }
             if self.active.index == index {
-                self.active.set(knobs);
+                self.offsets = knobs;
+                self.wheels.apply(&mut self.active, knobs);
                 return;
             }
             // A failed change must not consume this block's MIDI or advance
@@ -183,7 +208,8 @@ impl Loader {
                 self.worker.wake();
                 match next {
                     Ok(mut next) if next.index == index => {
-                        next.set(knobs);
+                        self.offsets = knobs;
+                        self.wheels.apply(&mut next, knobs);
                         held.replay(&mut next.live);
                         self.switch(next, held);
                         return;
@@ -232,6 +258,23 @@ impl Loader {
     }
 
     pub fn event(&mut self, held: &mut Keys, message: Message<'_>) {
+        match message {
+            Message::PitchBend { value, .. } if (-1.0..=1.0).contains(&value) => {
+                self.wheels.bend = value.into();
+                self.active.live.set_pitch_bend(self.wheels.bend);
+                return;
+            }
+            Message::ControlChange {
+                controller: 1,
+                value,
+                ..
+            } if (0.0..=1.0).contains(&value) => {
+                self.wheels.modulation = value.into();
+                self.wheels.apply(&mut self.active, self.offsets);
+                return;
+            }
+            _ => {}
+        }
         if matches!(
             message,
             Message::ControlChange {
@@ -244,7 +287,8 @@ impl Loader {
             // separately so even a simultaneous new note gets a clean start.
             if self.started || self.left > 0 {
                 self.carry = self.last;
-                self.reset();
+                // All Sound Off stops the sound, but leaves controllers alone.
+                self.clear_audio();
                 self.remaining = self.fade;
             }
         } else {

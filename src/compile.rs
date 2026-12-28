@@ -347,7 +347,7 @@ impl<'r> Plan<'r> {
             bends,
             notices: Vec::new(),
         };
-        plan.place(&mut is, nodes, &order);
+        plan.place(&mut is, nodes, &order, live);
         std::mem::take(&mut is).finish()?;
         let overridden = plan.overridden();
         plan.notices.extend(overridden);
@@ -358,15 +358,19 @@ impl<'r> Plan<'r> {
 
     /// Puts the nodes in their graphs in running order and works out the
     /// channels.
-    fn place(&mut self, is: &mut Issues, nodes: Vec<Named<'_, 'r>>, order: &[usize]) {
+    fn place(&mut self, is: &mut Issues, nodes: Vec<Named<'_, 'r>>, order: &[usize], live: bool) {
         let beat = self.beat();
-        let bends = !self.bends.is_empty() || self.notes.iter().any(|n| n.string.is_some());
+        let bends = live || !self.bends.is_empty() || self.notes.iter().any(|n| n.string.is_some());
         let keys = if self.notes.is_empty() {
             (12.0, 119.0)
         } else {
             span(self.notes.iter().map(|n| f64::from(n.midi)))
         };
-        let bent = span(self.bends.iter().flatten().map(|p| p.value).chain([0.0]));
+        let bent = if live {
+            (-2.0, 2.0)
+        } else {
+            span(self.bends.iter().flatten().map(|p| p.value).chain([0.0]))
+        };
         let bent = ((bent.0 / 12.0).exp2(), (bent.1 / 12.0).exp2());
         let hz = (midi_hz(keys.0) * bent.0, midi_hz(keys.1) * bent.1);
         let wanders = self.instrument.voice.glide_ms > 0.0 || self.ties();
@@ -2217,4 +2221,17 @@ fn order(nodes: &[Named]) -> Result<Vec<usize>, Vec<usize>> {
         }
     }
     Ok(out)
+}
+
+#[test]
+fn live_pitch_bounds_allow_a_wheel_at_either_end() {
+    let patch = crate::presets::get("acid").unwrap().patch().unwrap();
+    let mut perf = patch.performance;
+    perf.notes.clear();
+    let registry = crate::Registry::standard();
+    let plan = Plan::compile(&registry, &patch.instrument, &perf, true).unwrap();
+    let reach = plan.voice[0].reach(plan.beat());
+    assert!(reach.bends);
+    assert!((reach.hz.0 - midi_hz(10.)).abs() < 1e-8);
+    assert!((reach.hz.1 - midi_hz(121.)).abs() < 1e-8);
 }
