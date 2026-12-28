@@ -41,11 +41,12 @@ Nothing here caps arrivals from many addresses. Even a 404, a rate refusal, a sl
 
 ## How the limits work
 
-- Cloudflare counts 300 requests per minute and 30 checks, audits or renders per minute per address, approximately and separately in each location. An IPv6 /64 counts as one. Many Claude users can share a few outbound IPs and the same allowance. Only Cloudflare's connecting address is used. There is no client-supplied user ID.
+- Start with 300 requests per minute per address, including **120 checks, audits or renders combined**. For example, 20 sessions sharing a Claude or ChatGPT outbound address could each make six tool calls per minute. At 30 only five such sessions would fit. This is a starting point for fairness. Cloudflare counts approximately and separately in each location, treating an IPv6 /64 as one address. We use only Cloudflare's connecting address and ignore client claims about identity. The whole-server caps still apply across all addresses and locations.
 - A POST body gets 10 seconds, 64 KiB and at most 3,000 opening braces or brackets. Each MCP routing header gets 1 KiB. One call at a time in each instance can hold output buffers, with eight waiters for up to a minute. A lost turn can be replaced after 45 seconds. Disconnects can stop waiting, but cannot interrupt synchronous Wasm. A cut-off request can leave its full hold charged.
 - Before patch compilation, the object reserves the entire 30-second invocation CPU allowance regardless of the estimate. Settlement measures elapsed wall time at the object, rounded up to seconds and clamped to 1–30. Waiting on the network can overcharge work. CPU before admission and after settlement is outside that measurement. The work ledger limits admissions, not billed processor time.
 - A render also holds two files and 13 MB. Admission requires room for a full pair even for a short clip. After rendering, the server checks both sizes and settles once for the exact bytes **before** starting either PUT. A refusal with no files releases only its own file hold. A crash can keep the whole hold. Both uploads count even if one fails. A hold from a previous UTC hour cannot authorize an upload. A refusal gives a retry time. File caps leave checks and audits available, and exhaustion of work leaves discovery, listing and descriptions available. Missing or invalid settings fail closed.
-- The [engine](src/lib.rs) accepts at most 8 estimated seconds of render work, 60 MB of estimated working buffers and 30 seconds of audio at 22.05, 24, 32, 44.1 or 48 kHz. Estimates exclude some allocations. Wasm is capped at 76 MiB. Copies, concurrent requests and replacement of a failed instance can still exceed the Worker's 128 MB.
+- The [engine](src/lib.rs) accepts at most 8 estimated seconds of render work, 60 MB of estimated working buffers and 30 seconds of audio at 22.05, 24, 32, 44.1 or 48 kHz. Checks, renders and individual audit probes count both delay lines and the other long effect buffers. An audit can skip probes that do not fit. The estimate excludes some allocations.
+- [build.sh](build.sh) sets a 76 MiB linker ceiling. A Wasm build without that flag fails. On first input [room.rs](src/room.rs) reserves 60 MiB for allocations above 64 KiB. Smaller lines such as those in a reverb compete for the remaining 16 MiB. We conservatively limit the extra effect buffers to 8 MiB in total, even if some go into the large pool. Review all three sizes and `LIMITS` together if changing one. Audio copies, concurrent requests and a trapped instance awaiting collection alongside its replacement can still exceed the Worker's 128 MB.
 
 ## Test locally
 
@@ -56,12 +57,16 @@ remote/build.sh
 cargo test --release --locked --manifest-path remote/Cargo.toml
 node --test remote/tests/worker.test.mjs
 node remote/tests/measure.mjs
+node remote/tests/measure.mjs --audit
+node --test --test-name-pattern='long delay' remote/tests/worker.test.mjs
 cd remote && npx wrangler@4.177.0 dev --local
 ```
 
-The measurement uses one Node process and one reused Wasm engine. It prints each preset's result, processor time, linear memory high-water mark and JS audio copies, then exercises custom waves with FM. These are local measurements, not Cloudflare timings or total isolate memory.
+The measurement uses one Node process and one reused Wasm engine. It prints each preset's result, processor time, linear memory high-water mark and JS audio copies, then exercises custom waves with FM. The audit run measures each call with `process.cpuUsage()` against the 30 s invocation setting. Node peak RSS includes the runtime and garbage awaiting collection. Neither RSS nor Wasm linear memory measures total isolate usage. Local workerd does not enforce the production memory limit.
 
-With the release bundle built using Rust 1.99.1 and Node 25.5.0, `node remote/tests/measure.mjs` rendered all 115 example phrases at 48 kHz without refusal. The largest working estimate was 50,969,328 bytes (`fold_drone`). Wasm peaked at 74,186,752 bytes. The largest pair of JS copies was 9,327,282 bytes (`aurora`). The longest call used 5.156 s of CPU (`rising_skyline`). A 32-frame custom wavetable with FM rendered at two seconds. At 30 and 31 seconds the memory check refused it at 77 and 78 MB respectively, before rendering.
+With the release bundle built using Rust 1.99.1 and Node 25.5.0, `node remote/tests/measure.mjs` rendered all 115 example phrases at 48 kHz without refusal. The largest working estimate was 52,995,732 bytes (`fold_drone`). Wasm peaked at 74,186,752 bytes. Peak RSS for the whole Node run was 214,512 KiB. The largest pair of JS copies was 9,327,282 bytes (`aurora`). The longest call used 4.126 s of CPU (`rising_skyline`). A 32-frame custom wavetable with FM rendered at two seconds. At 30 and 31 seconds the memory check refused it at 77 and 78 MB respectively, before rendering.
+
+In an isolated run of `node --test --test-name-pattern='long delay' remote/tests/worker.test.mjs`, we sent ten requests each for 16 delays, three delays with 13 reverbs, and 16 reverbs. The first two exceeded 60 MB at 275 MB and 97 MB estimated. The last exceeded the smaller buffer allowance. All were refused before rendering. Wasm stayed at 65,273,856 bytes after the first request. Peak Node RSS was 110,064 KiB.
 
 ## Before the first deploy
 

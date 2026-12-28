@@ -8,7 +8,8 @@ import { engine } from "../worker/engine.js";
 import { turns } from "../worker/turn.js";
 import { address, handle, read } from "../worker/server.js";
 
-const one = engine(new WebAssembly.Module(readFileSync(new URL("../dist/autosynth.wasm", import.meta.url))));
+const wasm = new WebAssembly.Module(readFileSync(new URL("../dist/autosynth.wasm", import.meta.url)));
+const one = engine(wasm);
 const HOUR = 3_600_000;
 
 function storage() {
@@ -138,7 +139,13 @@ test("an engine that broke down is replaced", async () => {
   assert.equal((await ask(post(render()), world())).status, 200);
 });
 
-test("the estimate now includes long delay lines", async () => {
+test("the built Wasm cannot grow past 76 MiB", () => {
+  const { memory } = new WebAssembly.Instance(wasm, {}).exports;
+  memory.grow(((76 << 20) - memory.buffer.byteLength) / 65536);
+  assert.throws(() => memory.grow(1), RangeError);
+});
+
+test("long delay and reverb lines are refused before allocation", async (t) => {
   const env = world();
   const lines = Array.from({ length: 16 }, (_, i) => ({
     id: `d${i}`,
@@ -156,9 +163,31 @@ test("the estimate now includes long delay lines", async () => {
     },
     performance: { beats: 4, bpm: 120, notes: [{ bar: 0, beat: 0, length_beats: 1, note: "C4" }] },
   };
-  const heavy = render({ preset: undefined, patch });
-  const refused = await result(await ask(post(heavy), env));
-  assert.match(refused.structuredContent.issues[0].problem, /over the 60 MB of this server/);
+  let first;
+  for (let i = 0; i < 30; i++) {
+    // Three delays alone fit. The reverb lines put the patch over the cap.
+    if (i === 10) {
+      for (const line of lines.slice(3)) {
+        line.type = "reverb";
+        line.params = { size: 2, predelay_ms: 250, decay_s: 0.1 };
+      }
+    }
+    // Short reverb lines compete for space outside the large allocation area.
+    if (i === 20) {
+      for (const line of lines) {
+        line.type = "reverb";
+        line.params = { size: 2, predelay_ms: 0, decay_s: 1 };
+      }
+    }
+    const heavy = render({ preset: undefined, patch });
+    const refused = await result(await ask(post(heavy), env));
+    const problem = refused.structuredContent.issues[0].problem;
+    assert.match(problem, i < 20 ? /over the 60 MB of this server/ : /effect buffers/);
+    first ??= one.memory();
+    assert.equal(one.memory(), first);
+    if (i % 10 === 0) t.diagnostic(problem);
+  }
+  t.diagnostic(`Wasm ${first} bytes, Node peak RSS ${process.resourceUsage().maxRSS} KiB`);
   assert.equal(env.files.size, 0);
 });
 

@@ -81,7 +81,7 @@ fn every_preset_can_be_rendered() {
     let r = Registry::standard();
     for p in presets::PRESETS {
         let cost = p.patch().unwrap().plan(&r).unwrap();
-        let cost = cost.cost(&Options::default()).unwrap();
+        let cost = LIMITS.allow(&cost, &Options::default()).unwrap();
         assert!(cost.estimated_seconds <= LIMITS.work, "{}", p.id);
         assert!(cost.memory_bytes <= LIMITS.memory_bytes, "{}", p.id);
         assert!(cost.frames as f64 / 48_000.0 <= LIMITS.seconds, "{}", p.id);

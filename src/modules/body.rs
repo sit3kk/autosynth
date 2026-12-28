@@ -537,6 +537,16 @@ fn ring(r: &Reach) -> f64 {
     }
 }
 
+pub(super) fn buffers(r: &Reach) -> f64 {
+    if r.bounds("strings").1 <= 0.0 {
+        return 0.0;
+    }
+    TUNINGS[r.choice("tuning")]
+        .iter()
+        .map(|n| Delay::memory((r.rate / midi_hz(*n)) as usize + 2))
+        .sum()
+}
+
 pub(super) fn body() -> ModuleDef {
     ModuleDef {
         id: "body",

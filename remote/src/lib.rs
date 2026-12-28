@@ -20,13 +20,21 @@ pub const MOST_BYTES: usize = 64 << 10;
 /// The most objects and lists in it. Each takes some 600 bytes once it is read,
 /// however short it was; a patch of the longest message has half as many notes.
 const MOST_PARTS: usize = 3000;
-/// What a render may take. The estimate leaves out delay lines and the like:
-/// what it misses ends at the most memory of `build.sh`.
+/// Working buffers must fit in the large allocation area. The remaining
+/// linear memory is for the stack, permanent tables and small allocations.
 pub const LIMITS: Limits = Limits {
     work: 8.0,
     memory_bytes: 60_000_000,
+    // Many reverb lines are too small to go into the 60 MiB room. Leave
+    // half of the remaining 16 MiB for non-effect allocations.
+    effect_bytes: 8 << 20,
     seconds: 30.0,
 };
+// Keep the large allocation area inside the linker ceiling, with space
+// for the stack, small allocations and permanent tables.
+const _: () = assert!(LIMITS.memory_bytes <= room::ROOM as u64);
+const _: () = assert!(room::ROOM as u64 + LIMITS.effect_bytes + (8 << 20) <= 76 << 20);
+
 /// The sample rates MP3 has, from the lowest of the engine.
 const RATES: [u32; 5] = [22_050, 24_000, 32_000, 44_100, 48_000];
 const KBPS: u32 = 192;

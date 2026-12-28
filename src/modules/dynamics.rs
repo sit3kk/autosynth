@@ -435,6 +435,15 @@ impl Module for Limiter {
     }
 }
 
+pub(super) fn limiter_buffers(latency: usize, over: usize) -> f64 {
+    let half = HALF * over;
+    let span = latency - half + 1;
+    // Two doubled histories, two moving means, the deque and the filter taps.
+    let history = 4 * (latency + 1).max(2 * half + 1);
+    let taps = (FINE / over - usize::from(over == 1)) * (2 * half + 1);
+    (8 * (history + 4 * (span + 1) + taps)) as f64
+}
+
 pub(super) fn limiter() -> ModuleDef {
     ModuleDef {
         id: "limiter",

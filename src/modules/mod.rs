@@ -61,6 +61,25 @@ pub(crate) fn all() -> Vec<ModuleDef> {
     ]
 }
 
+/// Shorter lines and temporary buffers that matter at a host's lower ceiling.
+/// The engine already counts delay, convolution, warp and custom banks.
+pub(crate) fn buffers(n: &crate::compile::NodePlan, beat: f64, rate: f64, over: usize) -> u64 {
+    use crate::dsp::Delay;
+    let mut r = n.reach(beat);
+    r.rate = rate;
+    let bytes = match n.def.id {
+        "chorus" => 2.0 * Delay::memory((0.06 * rate) as usize),
+        "reverb" => space::reverb_buffers(&r),
+        "room" => room::buffers(&r),
+        "comb" => analogue::comb_buffers(&r),
+        "pluck" => struck::pluck_buffers(&r),
+        "body" => body::buffers(&r),
+        "limiter" => dynamics::limiter_buffers(n.latency(beat, rate) as usize, over),
+        _ => 0.0,
+    };
+    bytes as u64
+}
+
 /// As many channels as the first input has.
 pub(crate) fn like_input(r: &crate::registry::Reach) -> usize {
     r.inputs.first().copied().unwrap_or(1).max(1)

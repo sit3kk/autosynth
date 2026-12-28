@@ -6,7 +6,7 @@
 //! Nothing here reads a clock, starts a thread or makes a file. A [`Host`]
 //! says how a server differs, an [`Output`] takes what is rendered.
 
-use crate::audit::{audit_until, MOST_WORK as AUDIT_WORK};
+use crate::audit::{audit_limited, MOST_WORK as AUDIT_WORK};
 use crate::measure::{measure, Sound};
 use crate::patch::from_value;
 use crate::sample::names_in;
@@ -62,6 +62,8 @@ pub struct Limits {
     pub work: f64,
     /// Estimated bytes of working buffers.
     pub memory_bytes: u64,
+    /// Secondary ceiling for effects made of many smaller buffers.
+    pub effect_bytes: u64,
     /// Seconds of sound of a render.
     pub seconds: f64,
 }
@@ -71,16 +73,17 @@ impl Limits {
     pub const ENGINE: Limits = Limits {
         work: MOST_WORK,
         memory_bytes: u64::MAX,
+        effect_bytes: u64::MAX,
         seconds: f64::INFINITY,
     };
 
     /// An error when a render is over them.
-    fn allow(&self, plan: &Plan, o: &Options) -> Result<crate::Cost, Rejected> {
+    pub fn allow(&self, plan: &Plan, o: &Options) -> Result<crate::Cost, Rejected> {
         let cost = plan.cost(&Options {
             most_work: self.work,
             ..*o
         })?;
-        self.holds(cost.memory_bytes)?;
+        let cost = self.buffers(plan, o, cost)?;
         let seconds = cost.frames as f64 / f64::from(o.rate);
         if seconds > self.seconds {
             return Err(issue(
@@ -92,9 +95,26 @@ impl Limits {
         Ok(cost)
     }
 
-    fn holds(&self, bytes: u64) -> Result<(), Rejected> {
+    fn buffers(
+        &self,
+        plan: &Plan,
+        o: &Options,
+        mut cost: crate::Cost,
+    ) -> Result<crate::Cost, Rejected> {
+        if self.memory_bytes == u64::MAX && self.effect_bytes == u64::MAX {
+            return Ok(cost);
+        }
+        let effects = plan.extra_buffers(o);
+        cost.memory_bytes += effects;
+        let bytes = cost.memory_bytes;
         if bytes <= self.memory_bytes {
-            return Ok(());
+            if effects > self.effect_bytes {
+                return Err(Rejected::one(
+                    "instrument",
+                    "the effect buffers exceed this server's smaller allocation area; lower oversample or use fewer effects",
+                ));
+            }
+            return Ok(cost);
         }
         Err(Rejected::one(
             "instrument",
@@ -677,10 +697,14 @@ impl Call {
         let p = given.read()?;
         let limits = &t.host.limits;
         let r = t.registry(&p)?;
-        if limits.memory_bytes != u64::MAX {
-            limits.holds(p.plan(r)?.estimate(&Options::default())?.memory_bytes)?;
+        if limits.memory_bytes != u64::MAX || limits.effect_bytes != u64::MAX {
+            let plan = p.plan(r)?;
+            let o = Options::default();
+            limits.buffers(&plan, &o, plan.estimate(&o)?)?;
         }
-        let done = audit_until(&p, r, stop)?;
+        let done = audit_limited(&p, r, stop, &|plan, o, cost| {
+            limits.buffers(plan, o, cost).is_ok()
+        })?;
         Ok(done.map(|a| json!(a)))
     }
 
@@ -712,13 +736,17 @@ impl Call {
         let (p, o) = self.asked(t)?;
         let limits = &t.host.limits;
         let plan = p.plan(t.registry(&p)?)?;
-        if limits.work < MOST_WORK || limits.memory_bytes != u64::MAX || limits.seconds.is_finite()
-        {
-            limits.allow(&plan, &o)?;
-        }
-        let Some(x) = plan.render_until(&o, stop)? else {
+        let limited = limits.work < MOST_WORK
+            || limits.memory_bytes != u64::MAX
+            || limits.effect_bytes != u64::MAX
+            || limits.seconds.is_finite();
+        let cost = limited.then(|| limits.allow(&plan, &o)).transpose()?;
+        let Some(mut x) = plan.render_until(&o, stop)? else {
             return Ok(None);
         };
+        if let Some(cost) = cost {
+            x.report.cost = cost;
+        }
         if stop() {
             return Ok(None);
         }

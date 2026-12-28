@@ -245,6 +245,14 @@ impl Module for Pluck {
     }
 }
 
+pub(super) fn pluck_buffers(r: &Reach) -> f64 {
+    if still(r.bends, |p| r.bounds(p)) {
+        Delay::memory((r.rate / 10.0) as usize)
+    } else {
+        2.0 * Delay::memory((r.rate / (0.9 * LOWEST_HZ)) as usize)
+    }
+}
+
 pub(super) fn pluck() -> ModuleDef {
     ModuleDef {
         id: "pluck",

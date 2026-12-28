@@ -40,7 +40,7 @@ simple = { limit = 300, period = 60 }
 [[ratelimits]]
 name = "RENDERS"
 namespace_id = "1002"
-simple = { limit = 30, period = 60 }
+simple = { limit = 120, period = 60 }
 
 [observability]
 enabled = false
