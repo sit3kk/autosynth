@@ -1,0 +1,144 @@
+{
+  "about": "tuned aluminium bars under yarn mallets: a motor opens and shuts the tubes below them, so the note itself swells and sinks while its overtones die at once",
+  "instrument": {
+    "format": 1,
+    "name": "Vibraphone",
+    "voice": {"mode": "poly", "polyphony": 20},
+    "voice_nodes": [
+      {
+        "id": "bar",
+        "type": "additive",
+        "params": {"partials": [{"ratio": 1, "level_db": 0}], "damping": 0}
+      },
+      {
+        "id": "over",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 3.99, "level_db": -11},
+            {"ratio": 10.05, "level_db": -20},
+            {"ratio": 17.6, "level_db": -35}
+          ],
+          "damping": 0.12
+        }
+      },
+      {"id": "motor", "type": "lfo", "params": {"positive": true}},
+      {"id": "tube", "type": "amp", "inputs": {"in": "bar"}, "params": {"velocity": 0}},
+      {"id": "yarn", "type": "noise", "params": {"color": "brown"}},
+      {
+        "id": "tap",
+        "type": "adsr",
+        "params": {"attack_ms": 0.8, "decay_ms": 26, "sustain": 0, "release_ms": 20}
+      },
+      {"id": "thud", "type": "amp", "inputs": {"in": "yarn", "gain": "tap"}},
+      {
+        "id": "mallet",
+        "type": "filter",
+        "inputs": {"in": "thud"},
+        "params": {"mode": "bandpass", "cutoff_hz": 520, "key_track": 0.3, "resonance": 0.2}
+      },
+      {
+        "id": "pedal",
+        "type": "adsr",
+        "params": {"attack_ms": 1.2, "decay_ms": 1, "sustain": 1, "release_ms": 280}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["tube", "over", {"from": "mallet", "gain_db": 4}], "gain": "pedal"},
+        "params": {"velocity": 0.7, "pan": -0.08}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {
+          "mix": 0.15,
+          "character": "plate",
+          "decay_s": 1.7,
+          "size": 0.9,
+          "predelay_ms": 12,
+          "lowcut_hz": 220
+        }
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "room"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "motor", "to": "tube.level_db", "amount": -9},
+      {"from": "note.key", "to": "bar.decay_s", "amount": -0.45},
+      {"from": "note.key", "to": "over.decay_s", "amount": -0.45},
+      {"from": "note.velocity", "to": "over.tilt_db", "amount": 5},
+      {"from": "note.key", "to": "vca.pan", "amount": 0.22},
+      {"from": "note.velocity", "to": "thud.level_db", "amount": 5}
+    ],
+    "macros": [
+      {
+        "name": "Motor",
+        "help": "the discs in the tubes stand still to a fast turn",
+        "default": 0.7,
+        "maps": [{"to": "motor.rate_hz", "min": 1.2, "max": 8.5}]
+      },
+      {
+        "name": "Tremolo",
+        "help": "how far the discs shut the tubes; 0 is none",
+        "default": 0.65,
+        "maps": [{"to": "motor.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Mallet",
+        "help": "soft yarn to hard cord",
+        "default": 0.4,
+        "maps": [
+          {"to": "over.tilt_db", "min": -9, "max": 2.5},
+          {"to": "thud.level_db", "min": -10, "max": 2}
+        ]
+      },
+      {
+        "name": "Ring",
+        "help": "how long the bars ring",
+        "default": 0.65,
+        "maps": [
+          {"to": "bar.decay_s", "min": 2.2, "max": 16},
+          {"to": "over.decay_s", "min": 0.4, "max": 3.2},
+          {"to": "vca.level_db", "min": -11, "max": -14.5}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "beats": 14,
+    "bpm": 92,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 3.9, "note": "F3", "velocity": 0.5},
+      {"bar": 0, "beat": 0.012, "length_beats": 3.9, "note": "A3", "velocity": 0.5},
+      {"bar": 0, "beat": 0.024, "length_beats": 3.9, "note": "C4", "velocity": 0.5},
+      {"bar": 0, "beat": 0.036, "length_beats": 3.9, "note": "E4", "velocity": 0.5},
+      {"bar": 0, "beat": 0.5, "length_beats": 3.4, "note": "G4", "velocity": 0.55},
+      {"bar": 0, "beat": 1, "length_beats": 2.9, "note": "A4", "velocity": 0.65},
+      {"bar": 0, "beat": 1.667, "length_beats": 2.2, "note": "C5", "velocity": 0.72},
+      {"bar": 0, "beat": 2, "length_beats": 1.9, "note": "E5", "velocity": 0.85},
+      {"bar": 0, "beat": 3, "length_beats": 0.9, "note": "D5", "velocity": 0.62},
+      {"bar": 0, "beat": 3.667, "length_beats": 0.33, "note": "B4", "velocity": 0.5},
+      {"bar": 1, "beat": 0.0, "length_beats": 3.9, "note": "F3", "velocity": 0.5},
+      {"bar": 1, "beat": 0.012, "length_beats": 3.9, "note": "A3", "velocity": 0.5},
+      {"bar": 1, "beat": 0.024, "length_beats": 3.9, "note": "B3", "velocity": 0.5},
+      {"bar": 1, "beat": 0.036, "length_beats": 3.9, "note": "E4", "velocity": 0.5},
+      {"bar": 1, "beat": 0.0, "length_beats": 2.5, "note": "C5", "velocity": 0.75},
+      {"bar": 1, "beat": 1.667, "length_beats": 2.2, "note": "A4", "velocity": 0.55},
+      {"bar": 1, "beat": 2, "length_beats": 1.9, "note": "B4", "velocity": 0.68},
+      {"bar": 1, "beat": 2.667, "length_beats": 1.2, "note": "D5", "velocity": 0.7},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "note": "F5", "velocity": 0.8},
+      {"bar": 1, "beat": 3.667, "length_beats": 0.33, "note": "E5", "velocity": 0.6},
+      {"bar": 2, "beat": 0.0, "length_beats": 4.6, "note": "E3", "velocity": 0.55},
+      {"bar": 2, "beat": 0.012, "length_beats": 4.6, "note": "B3", "velocity": 0.55},
+      {"bar": 2, "beat": 0.024, "length_beats": 4.6, "note": "D4", "velocity": 0.55},
+      {"bar": 2, "beat": 0.036, "length_beats": 4.6, "note": "G4", "velocity": 0.55},
+      {"bar": 2, "beat": 0.04, "length_beats": 4.6, "note": "E5", "velocity": 0.8},
+      {"bar": 2, "beat": 1.667, "length_beats": 2.9, "note": "B5", "velocity": 0.5}
+    ]
+  }
+}

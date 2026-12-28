@@ -393,8 +393,8 @@ fn tools(host: &Host) -> Value {
         tool(
             Tool::List,
             "List modules and presets",
-            "Every module type and every preset, a line each.",
-            json!({}),
+            "Every module type and every preset, a line each. With `kind`, only the presets of that kind.",
+            json!({"kind": {"type": "string", "enum": presets::KINDS}}),
             json!([])
         ),
         tool(
@@ -455,7 +455,9 @@ pub fn issue(path: &str, problem: impl Into<String>, allowed: impl Into<String>)
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Nothing {}
+struct Kind {
+    kind: Option<String>,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -613,7 +615,15 @@ impl Call {
     }
 
     fn list(&self, t: &Tools) -> Result<Value, Rejected> {
-        let Nothing {} = from_value("", &self.args)?;
+        let Kind { kind } = from_value("", &self.args)?;
+        if let Some(kind) = kind {
+            let of: Vec<Value> = presets::of_kind(&kind).map(presets::Preset::line).collect();
+            if of.is_empty() {
+                let problem = format!("there is no kind `{kind}`");
+                return Err(issue("kind", problem, presets::KINDS.join(", ")));
+            }
+            return Ok(json!({"presets": of}));
+        }
         let presets: Vec<Value> = presets::PRESETS.iter().map(presets::Preset::line).collect();
         let mut all = json!({"modules": t.registry.catalog(), "presets": presets});
         if let Some(dir) = &t.samples {
@@ -667,7 +677,9 @@ impl Call {
         let p = given.read()?;
         let limits = &t.host.limits;
         let r = t.registry(&p)?;
-        limits.holds(p.plan(r)?.estimate(&Options::default())?.memory_bytes)?;
+        if limits.memory_bytes != u64::MAX {
+            limits.holds(p.plan(r)?.estimate(&Options::default())?.memory_bytes)?;
+        }
         let done = audit_until(&p, r, stop)?;
         Ok(done.map(|a| json!(a)))
     }
@@ -700,7 +712,10 @@ impl Call {
         let (p, o) = self.asked(t)?;
         let limits = &t.host.limits;
         let plan = p.plan(t.registry(&p)?)?;
-        limits.allow(&plan, &o)?;
+        if limits.work < MOST_WORK || limits.memory_bytes != u64::MAX || limits.seconds.is_finite()
+        {
+            limits.allow(&plan, &o)?;
+        }
         let Some(x) = plan.render_until(&o, stop)? else {
             return Ok(None);
         };

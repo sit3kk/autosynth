@@ -11,13 +11,15 @@
 //!    its own unit on a linear one, each scaled by its `via`;
 //! 5. the sum is held inside the parameter's range.
 
+use crate::bank::Bank;
 use crate::issue::{closest, Issues, Rejected};
 use crate::patch::{
-    limits, midi_hz, pitch, EnvPoint, Instrument, Node, NoteName, Partial, Performance, Zone,
+    limits, midi_hz, pitch, EnvPoint, Frame, Instrument, Node, NoteName, Partial, PartialTable,
+    Performance, Zone,
 };
 use crate::registry::{
-    valid_id, Ends, Holds, ModuleDef, Moves, Placed, Reach, Registry, Scale, Scope, Setting,
-    Signal, BLOCK,
+    valid_id, Ends, Holds, Lives, ModuleDef, Moves, Placed, Reach, Registry, Scale, Scope, Setting,
+    Signal, Sung, BLOCK,
 };
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -93,9 +95,33 @@ pub(crate) struct ParamPlan {
     pub audio: bool,
 }
 
+/// Blocks of a note in which what follows it moves: two where it starts and
+/// two where it ends.
+const STEPS: f64 = 4.0;
+
 impl ParamPlan {
     pub fn moves(&self) -> bool {
         !self.mods.is_empty() || !matches!(self.base, Base::Still(_))
+    }
+
+    /// Whether nothing but the note moves it, so that it stands still while
+    /// the note does.
+    pub fn follows_note(&self) -> bool {
+        matches!(self.base, Base::Still(_)) && self.note_sources_only()
+    }
+
+    pub fn note_sources_only(&self) -> bool {
+        let note = |s: Src| matches!(s, Src::Note(_));
+        self.mods
+            .iter()
+            .all(|m| note(m.from) && m.via.is_none_or(note))
+    }
+
+    /// Whether the pitch of the note is among its sources.
+    pub fn reads_key(&self) -> bool {
+        let key = Src::Note(2);
+        let mut mods = self.mods.iter();
+        mods.any(|m| m.from == key || m.via == Some(key))
     }
 }
 
@@ -120,6 +146,8 @@ pub(crate) struct NodePlan<'r> {
     pub bent: (f64, f64),
     /// Whether a voice can go from one note to another.
     pub wanders: bool,
+    /// See [`Reach::lives`].
+    pub lives: Lives,
 }
 
 impl NodePlan<'_> {
@@ -129,6 +157,7 @@ impl NodePlan<'_> {
             settings: &self.settings,
             bounds: &self.bounds,
             audio: &self.audio,
+            params: &self.params,
             bends: self.bends,
             beat,
             inputs: &self.in_channels,
@@ -136,8 +165,11 @@ impl NodePlan<'_> {
             hz: self.hz,
             bent: self.bent,
             wanders: self.wanders,
+            lives: &self.lives,
             key: None,
             rate: 48_000.0,
+            sung: None,
+            settled: false,
         }
     }
 
@@ -158,12 +190,23 @@ impl NodePlan<'_> {
     }
 
     /// Nanoseconds a sample, moving parameters included.
-    pub fn cost(&self, beat: f64, rate: f64) -> f64 {
+    pub fn cost(&self, beat: f64, rate: f64, sung: Option<Sung>) -> f64 {
         let mut reach = self.reach(beat);
+        reach.sung = sung;
         reach.rate = rate;
-        let moving = self.moving.iter().filter(|m| **m).count();
+        let of = |reach: &Reach| {
+            let moving = (0..self.params.len()).filter(|k| reach.moves_at(*k));
+            (self.def.cost)(reach) + 4.0 * moving.count() as f64
+        };
         let ports: usize = self.inputs.iter().map(Vec::len).sum();
-        (self.def.cost)(&reach) + 4.0 * moving as f64 + 1.0 * ports as f64
+        let mut ns = of(&reach);
+        if let Some(sung) = sung.filter(|_| !self.wanders) {
+            // What only follows the note moves for a moment in each.
+            let short = (STEPS * BLOCK as f64 / (sung.seconds * rate)).min(1.0);
+            reach.settled = true;
+            ns = ns * short + of(&reach) * (1.0 - short);
+        }
+        ns + ports as f64
     }
 
     /// Nanoseconds to make one and the bytes it holds.
@@ -232,16 +275,30 @@ const NOTE: usize = 20_000;
 
 impl<'r> Plan<'r> {
     /// Checks a patch against a registry. Every problem found is listed,
-    /// with paths under `instrument` and `performance`.
+    /// with paths under `instrument` and `performance`; with over twice the
+    /// nodes, routes, buses or macros allowed, only what is seen before them.
     pub fn new(
         reg: &'r Registry,
         instrument: &Instrument,
         performance: &Performance,
     ) -> Result<Plan<'r>, Rejected> {
+        Self::compile(reg, instrument, performance, false)
+    }
+
+    pub(crate) fn compile(
+        reg: &'r Registry,
+        instrument: &Instrument,
+        performance: &Performance,
+        live: bool,
+    ) -> Result<Plan<'r>, Rejected> {
         let mut is = Issues::default();
         let (ins, perf) = (instrument, performance);
         check_head(&mut is, ins);
-        let (notes, bends) = check_performance(&mut is, ins, perf);
+        let (notes, bends) = check_performance(&mut is, ins, perf, live);
+        // Connecting far too many would take long, only to refuse them.
+        if ins.lists().iter().any(|&(_, n, most)| n > 2 * most) {
+            std::mem::take(&mut is).finish()?;
+        }
 
         let mut nodes = Vec::new();
         for (list, name, shared) in [
@@ -263,7 +320,7 @@ impl<'r> Plan<'r> {
         }
 
         connect(&mut is, &ins.voice_buses, &mut nodes);
-        let lanes = targets(&mut is, reg, ins, perf, &mut nodes);
+        let lanes = targets(&mut is, reg, ins, perf, &mut nodes, live);
         std::mem::take(&mut is).finish()?;
 
         let order = order(&nodes).map_err(|at| {
@@ -304,7 +361,11 @@ impl<'r> Plan<'r> {
     fn place(&mut self, is: &mut Issues, nodes: Vec<Named<'_, 'r>>, order: &[usize]) {
         let beat = self.beat();
         let bends = !self.bends.is_empty() || self.notes.iter().any(|n| n.string.is_some());
-        let keys = span(self.notes.iter().map(|n| f64::from(n.midi)));
+        let keys = if self.notes.is_empty() {
+            (12.0, 119.0)
+        } else {
+            span(self.notes.iter().map(|n| f64::from(n.midi)))
+        };
         let bent = span(self.bends.iter().flatten().map(|p| p.value).chain([0.0]));
         let bent = ((bent.0 / 12.0).exp2(), (bent.1 / 12.0).exp2());
         let hz = (midi_hz(keys.0) * bent.0, midi_hz(keys.1) * bent.1);
@@ -538,6 +599,7 @@ impl<'r> Plan<'r> {
                 hz,
                 bent,
                 wanders,
+                lives: Lives::default(),
             };
             if n.def.output == Signal::Audio {
                 plan.channels = (n.def.channels)(&plan.reach(beat)).clamp(1, 2);
@@ -758,7 +820,7 @@ fn default_of(h: &Holds) -> Value {
             .iter()
             .map(|(a, v)| json!({"at": a, "value": v}))
             .collect(),
-        Holds::Partials | Holds::Zones => json!([]),
+        Holds::Partials | Holds::Tables | Holds::Frames | Holds::Zones => json!([]),
     }
 }
 
@@ -788,13 +850,7 @@ fn check_head(is: &mut Issues, ins: &Instrument) {
             "1, 2, 4",
         );
     }
-    for (n, most, path) in [
-        (ins.voice_nodes.len(), limits::VOICE_NODES, "voice_nodes"),
-        (ins.shared_nodes.len(), limits::SHARED_NODES, "shared_nodes"),
-        (ins.voice_buses.len(), limits::VOICE_BUSES, "voice_buses"),
-        (ins.modulation.len(), limits::MODULATIONS, "modulation"),
-        (ins.macros.len(), limits::MACROS, "macros"),
-    ] {
+    for (path, n, most) in ins.lists() {
         too_many(is, &format!("instrument.{path}"), n, most);
     }
     for name in ins.voice_buses.keys().filter(|n| !valid_id(n)) {
@@ -809,6 +865,23 @@ fn check_head(is: &mut Issues, ins: &Instrument) {
     }
 }
 
+impl Instrument {
+    /// Its lists: the name, how many are in it and the most there may be.
+    fn lists(&self) -> [(&'static str, usize, usize); 5] {
+        [
+            ("voice_nodes", self.voice_nodes.len(), limits::VOICE_NODES),
+            (
+                "shared_nodes",
+                self.shared_nodes.len(),
+                limits::SHARED_NODES,
+            ),
+            ("voice_buses", self.voice_buses.len(), limits::VOICE_BUSES),
+            ("modulation", self.modulation.len(), limits::MODULATIONS),
+            ("macros", self.macros.len(), limits::MACROS),
+        ]
+    }
+}
+
 fn too_many(is: &mut Issues, path: &str, n: usize, most: usize) {
     if n > most {
         is.allowed(path, format!("{n} is too many"), format!("at most {most}"));
@@ -819,6 +892,7 @@ fn check_performance(
     is: &mut Issues,
     ins: &Instrument,
     p: &Performance,
+    live: bool,
 ) -> (Vec<NotePlan>, Vec<Vec<EnvPoint>>) {
     let poly = ins.voice.mode == crate::patch::VoiceMode::Poly;
     match (p.bars, p.beats) {
@@ -1006,7 +1080,7 @@ fn check_performance(
             Err((f, m)) => is.add(at(f), m),
         }
     }
-    if p.notes.is_empty() {
+    if p.notes.is_empty() && !live {
         is.add("performance.notes", "there is no note to play");
     }
     // The order of the list does not change the sound.
@@ -1209,6 +1283,33 @@ fn read_param(
             }
             (Setting::Partials(x), None)
         }
+        Holds::Tables => {
+            let mut x = Vec::new();
+            if let Some(v) = given {
+                match crate::patch::from_value::<Vec<PartialTable>>(&at, v) {
+                    Ok(t) => {
+                        check_tables(is, &at, &t);
+                        x = t;
+                    }
+                    Err(e) => is.0.extend(e.issues),
+                }
+            }
+            x.sort_by(|a, b| (a.key.cmp(&b.key)).then(a.velocity.total_cmp(&b.velocity)));
+            (Setting::Tables(x.into()), None)
+        }
+        Holds::Frames => {
+            let mut x = Vec::new();
+            if let Some(v) = given {
+                match crate::patch::from_value::<Vec<Frame>>(&at, v) {
+                    Ok(f) => {
+                        check_frames(is, &at, &f);
+                        x = f;
+                    }
+                    Err(e) => is.0.extend(e.issues),
+                }
+            }
+            (Setting::Frames(Bank::new(x).into()), None)
+        }
         Holds::Zones => {
             let mut x = Vec::new();
             match crate::patch::from_value::<Vec<Zone>>(&at, given.unwrap_or(&json!([]))) {
@@ -1313,16 +1414,198 @@ fn check_partials(is: &mut Issues, at: &str, p: &[Partial]) {
         return;
     }
     for (i, x) in p.iter().enumerate() {
-        let decay = x.decay_s.map(|t| ("decay_s", t, Partial::DECAY_S));
+        let decays = [
+            x.decay_s.map(|t| ("decay_s", t, Partial::DECAY_S)),
+            x.slow_s.map(|t| ("slow_s", t, Partial::DECAY_S)),
+            x.slow_db.map(|db| ("slow_db", db, Partial::SLOW_DB)),
+        ];
         for (field, v, (min, max)) in [
             ("ratio", x.ratio, Partial::RATIO),
             ("level_db", x.level_db, Partial::LEVEL_DB),
         ]
         .into_iter()
-        .chain(decay)
+        .chain(decays.into_iter().flatten())
         {
             is.range(format!("{at}[{i}].{field}"), v, min, max);
         }
+        let (missing, given) = match (x.slow_s, x.slow_db) {
+            (None, Some(_)) => ("slow_s", "slow_db"),
+            (Some(_), None) => ("slow_db", "slow_s"),
+            _ => continue,
+        };
+        is.allowed(
+            format!("{at}[{i}].{missing}"),
+            format!("`{given}` is given without it"),
+            "both, or neither",
+        );
+    }
+}
+
+fn check_tables(is: &mut Issues, at: &str, tables: &[PartialTable]) {
+    if tables.len() > limits::TABLES {
+        is.allowed(
+            at,
+            format!("{} tables", tables.len()),
+            format!("up to {}", limits::TABLES),
+        );
+        return;
+    }
+    let mut taken = BTreeMap::new();
+    for (i, t) in tables.iter().enumerate() {
+        let at = |field: &str| format!("{at}[{i}].{field}");
+        is.range(at("velocity"), t.velocity, 0.0, 1.0);
+        // -0 is 0.
+        let place = (t.key, (t.velocity + 0.0).to_bits());
+        if let Some(first) = taken.insert(place, i) {
+            is.allowed(
+                at("key"),
+                format!("tables[{first}] has this key and velocity too"),
+                "one table for each key and velocity",
+            );
+        }
+        let n = t.level_db.len();
+        if n == 0 || n > limits::PARTIALS {
+            is.allowed(
+                at("level_db"),
+                format!("{n} partials"),
+                format!("1 to {}", limits::PARTIALS),
+            );
+            continue;
+        }
+        for ((field, x, (min, max)), (_, first, _)) in
+            t.columns().into_iter().zip(tables[0].columns())
+        {
+            if x.is_empty() != first.is_empty() {
+                is.allowed(
+                    at(field),
+                    "some tables have it and some have not",
+                    "in every table, or in none",
+                );
+            } else if !x.is_empty() && x.len() != n {
+                is.allowed(
+                    at(field),
+                    format!("{} numbers for {n} partials", x.len()),
+                    "as many as in `level_db`",
+                );
+            } else {
+                for (k, v) in x.iter().enumerate() {
+                    is.range(at(&format!("{field}[{k}]")), *v, min, max);
+                }
+            }
+        }
+        let (missing, given) = match (t.slow_s.is_empty(), t.slow_db.is_empty()) {
+            (true, false) => ("slow_s", "slow_db"),
+            (false, true) => ("slow_db", "slow_s"),
+            _ => continue,
+        };
+        is.allowed(
+            at(missing),
+            format!("`{given}` is given without it"),
+            "both, or neither",
+        );
+    }
+}
+
+fn check_frames(is: &mut Issues, at: &str, frames: &[Frame]) {
+    if frames.len() > limits::FRAMES {
+        is.allowed(
+            at,
+            format!("{} frames", frames.len()),
+            format!("up to {}", limits::FRAMES),
+        );
+        return;
+    }
+    let mut last = None;
+    for (i, f) in frames.iter().enumerate() {
+        let at = |field: &str| format!("{at}[{i}].{field}");
+        if f.position.is_some() != frames[0].position.is_some() {
+            is.allowed(
+                at("position"),
+                "some frames have it and some have not",
+                "in every frame, or in none",
+            );
+        } else if let Some(x) = f.position {
+            let (min, max) = Frame::POSITION;
+            if is.range(at("position"), x, min, max) && last.is_some_and(|last| x <= last) {
+                is.allowed(
+                    at("position"),
+                    format!("{x} is not above that of the frame before"),
+                    "frames in the order of their positions",
+                );
+            }
+            last = Some(x);
+        }
+        let most = limits::FRAME_LIST;
+        let (levels, points) = (f.level_db.len(), f.points.len());
+        for (field, count) in [("level_db", levels), ("points", points)] {
+            if count > most {
+                is.allowed(
+                    at(field),
+                    format!("{count} of them"),
+                    format!("up to {most}"),
+                );
+            }
+        }
+        if levels > most || points > most {
+            continue;
+        }
+        let (min, max) = Frame::LEVEL_DB;
+        for (k, x) in f.level_db.iter().enumerate() {
+            is.range(at(&format!("level_db[{k}]")), *x, min, max);
+        }
+        if !f.partial.is_empty() && f.partial.len() != levels {
+            is.allowed(
+                at("partial"),
+                format!("{} numbers for {levels} levels", f.partial.len()),
+                "as many as in `level_db`",
+            );
+        }
+        let mut taken = BTreeSet::new();
+        for (k, n) in f.partial.iter().enumerate().take(most) {
+            let at = at(&format!("partial[{k}]"));
+            let (min, max) = Frame::PARTIAL;
+            if is.range(&at, f64::from(*n), min.into(), max.into()) && !taken.insert(n) {
+                is.allowed(at, format!("{n} is listed twice"), "each partial once");
+            }
+        }
+        if let Some(x) = f.tilt_db {
+            let (min, max) = Frame::TILT_DB;
+            is.range(at("tilt_db"), x, min, max);
+        }
+        check_cycle(is, &at("points"), &f.points);
+        let whole = f.tilt_db.is_some() || points > 0;
+        if !whole && f.level_db.iter().all(|x| *x <= Frame::LEVEL_DB.0) {
+            is.allowed(
+                at("").trim_end_matches('.'),
+                "the frame has no partial that sounds",
+                "a level in `level_db` over -96, `tilt_db`, or `points`",
+            );
+        }
+    }
+}
+
+/// Checks the points of one cycle.
+fn check_cycle(is: &mut Issues, at: &str, points: &[[f64; 2]]) {
+    let mut last = 0.0;
+    for (k, [x, y]) in points.iter().enumerate() {
+        let (min, max) = Frame::VALUE;
+        if !is.range(format!("{at}[{k}][0]"), *x, 0.0, 1.0)
+            || !is.range(format!("{at}[{k}][1]"), *y, min, max)
+        {
+            return;
+        }
+        if *x < last {
+            is.allowed(
+                format!("{at}[{k}][0]"),
+                format!("{x} comes after {last}"),
+                "points in the order of their places",
+            );
+            return;
+        }
+        last = *x;
+    }
+    if !points.is_empty() && crate::bank::flat(points) {
+        is.allowed(at, "a flat line is silent", "a line that goes up and down");
     }
 }
 
@@ -1558,6 +1841,7 @@ fn targets(
     ins: &Instrument,
     perf: &Performance,
     nodes: &mut [Named],
+    live: bool,
 ) -> Vec<LanePlan> {
     let mut lanes: Vec<LanePlan> = Vec::new();
     let total = f64::from(perf.total_beats());
@@ -1667,11 +1951,26 @@ fn targets(
         if m.maps.is_empty() {
             is.add(format!("{at}.maps"), "a macro needs a parameter to set");
         }
+        if live {
+            macro_lane.insert(&m.name, lanes.len());
+            lanes.push(LanePlan {
+                points: [0.0, 1.0]
+                    .map(|value| EnvPoint {
+                        at: value,
+                        value,
+                        curve: Default::default(),
+                    })
+                    .to_vec(),
+                smooth_ms: 5.0,
+            });
+        }
         let stands = perf.macros.get(&m.name).copied().unwrap_or(m.default);
         for (k, map) in m.maps.iter().enumerate().take(limits::MACRO_MAPS) {
             let at = format!("{at}.maps[{k}]");
             let auto = macro_lane.get(m.name.as_str()).copied();
-            let needs = auto.map(|_| "automation, which this macro has");
+            let needs = auto
+                .filter(|_| !live)
+                .map(|_| "automation, which this macro has");
             let Some((n, p)) = target(is, &format!("{at}.to"), &map.to, nodes, needs) else {
                 continue;
             };
@@ -1681,9 +1980,25 @@ fn targets(
                     format!("{} is set by the macro \"{other}\" already", map.to),
                 );
             }
+            let def = nodes[n].def;
+            let fixed = live && def.params[p].moves == Moves::Fixed;
+            if fixed
+                && (nodes[n].shared
+                    || !matches!(
+                        (def.id, def.params[p].id),
+                        ("osc", "spread") | ("lfo", "fade_in_ms")
+                    ))
+            {
+                is.add(
+                    format!("{at}.to"),
+                    format!("{} is fixed and cannot follow a live macro", map.to),
+                );
+                continue;
+            }
             let Some(plan) = nodes[n].params[p].as_mut() else {
                 continue;
             };
+            plan.per_note |= fixed;
             let ok = is.range(format!("{at}.min"), map.min, plan.min, plan.max)
                 & is.range(format!("{at}.max"), map.max, plan.min, plan.max)
                 & is.range(format!("{at}.curve"), map.curve, 0.1, 10.0);

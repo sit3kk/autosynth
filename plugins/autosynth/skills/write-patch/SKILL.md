@@ -7,12 +7,28 @@ description: Write and adjust patches for autosynth, a synthesizer controlled by
 
 A patch is JSON: an `instrument` (a graph of modules) and a `performance` (notes, tempo, key). The server's tools are named below; the command in brackets does the same.
 
-1. **List.** `list_modules` (`autosynth modules`, `autosynth presets`). Read `describe` with `format` once (`autosynth format`), then `describe` each module you use (`autosynth modules ladder`): parameter names, ranges and units are there, do not guess them.
+1. **List.** `list_modules` (`autosynth modules`, `autosynth presets`); with `kind` only the presets of that kind (`autosynth presets bass`). Read `describe` with `format` once (`autosynth format`), then `describe` each module you use (`autosynth modules ladder`): parameter names, ranges and units are there, do not guess them.
 2. **Write.** Start from the closest preset or from a patch below, and change that. Give only what differs from the defaults.
 3. **Check.** `check_patch` (`autosynth check patch.json`) until `issues` is empty. Each issue has the path of the field, the problem and what is allowed. Read `notices` too: they are not errors, but often mean the patch does not do what you meant.
 4. **Render.** `render_patch` with a new file name each time (`autosynth render patch.json out.wav`). To try a setting, pass `set` instead of sending the patch again with an edit: `{"macro.Brightness": 0.7, "vca.level_db": -12}`.
 5. **Read the measurements**, compare them with the last render, change one or two things, and go back to 3.
 6. **Audit** when it is nearly done: `audit_patch` (`autosynth audit patch.json`). Repair each `fault` with its `path` and `hint`; keep a `warning` that is meant.
+
+## Waves of your own
+
+For a growl, a vowel or a hollow lead that no `bank` has, give a `wavetable` its own `frames`, 2 to 5 that differ clearly, and move `position` with an `lfo`, an `adsr` or the automation:
+
+```json
+"frames": [
+  {"tilt_db": -6},
+  {"tilt_db": -9, "partial": [2, 3, 7, 8, 9], "level_db": [-20, 6, 14, 16, 12]},
+  {"points": [[0, 1], [0.3, 1], [0.3, -1], [1, -1]]}
+]
+```
+
+`tilt_db` is every partial at a slope, -6 a saw; `level_db` raises or lowers single ones, and alone it is all that sounds; `points` draw a cycle. Loudness is made equal, so the levels set the colour only.
+
+For more bite, bend it: an `osc` with a `sine` and a whole `ratio` in the `pm` of the `wavetable`, `pm_depth` 1 to 4, and an `lfo` or `adsr` on that depth. The same `lfo` on `position` and `pm_depth` makes one growl of both.
 
 ## Read the measurements
 

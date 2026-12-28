@@ -225,6 +225,13 @@ struct Formant {
 }
 
 impl Module for Formant {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.now = None;
+        self.bank = Bank::default();
+        self.s.fill(Throat::default());
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let mut i = 0;
         while i < io.n {
@@ -301,10 +308,7 @@ pub(super) fn formant() -> ModuleDef {
         ends: Ends::After(ring),
         settles: |r| ring(r).max(0.3),
         cost: |r| {
-            let moves = ["vowel", "shift", "sharpness"].iter().any(|p| {
-                let (low, high) = r.bounds(p);
-                low < high
-            });
+            let moves = ["vowel", "shift", "sharpness"].iter().any(|p| r.moves(p));
             8.0 + 10.0 * like_input(r) as f64 + if moves { 25.0 } else { 0.0 }
         },
         make: |s| {

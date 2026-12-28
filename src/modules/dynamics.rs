@@ -30,6 +30,11 @@ struct Compressor {
 }
 
 impl Module for Compressor {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.down = 0.0;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [threshold, ratio, attack, release, makeup, mix] =
             self.p.map(|p| io.params[p].at(io.n - 1));
@@ -170,6 +175,12 @@ struct Multiband {
 }
 
 impl Module for Multiband {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.bands = Default::default();
+        self.followers = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [amount, level, up, down, limit, time] = self.p.map(|p| &io.params[p]);
         let time = time.at(io.n - 1);
@@ -205,6 +216,10 @@ impl Module for Multiband {
 struct Pass(usize);
 
 impl Module for Pass {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         for c in 0..self.0 {
             *io.out.ch_mut(c) = *io.ports[0].ch(c);
@@ -343,6 +358,7 @@ struct Limiter {
     /// Frames from the newest sample back to the middle of that filter.
     half: usize,
     x: [Recent; 2],
+    zeros: [usize; 2],
     /// Frames a peak holds the gain down for.
     span: u64,
     /// The lowest gains asked for in that time: frames and gains, both rising.
@@ -353,6 +369,23 @@ struct Limiter {
 }
 
 impl Module for Limiter {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        for x in &mut self.x {
+            x.x.fill(0.0);
+            x.at = 0;
+        }
+        self.zeros = [0; 2];
+        self.low.clear();
+        self.now = 0;
+        self.held = 1.0;
+        for m in &mut self.means {
+            m.last.x.fill(1.0);
+            m.last.at = 0;
+            m.sum = m.last.len as f64;
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let release = io.params[self.release].at(io.n - 1);
         let back = 1.0 - (-1.0 / (release * 0.001 * self.rate)).exp();
@@ -361,7 +394,16 @@ impl Module for Limiter {
             let gain = db(io.params[self.gain].at(i));
             let mut peak = 0.0f64;
             for c in 0..self.channels {
-                self.x[c].push(io.ports[0].ch(c)[i] * gain);
+                let sample = io.ports[0].ch(c)[i] * gain;
+                self.x[c].push(sample);
+                if sample == 0.0 {
+                    self.zeros[c] = self.zeros[c].saturating_add(1);
+                    if self.zeros[c] >= window {
+                        continue;
+                    }
+                } else {
+                    self.zeros[c] = 0;
+                }
                 let x = self.x[c].all();
                 let x = &x[x.len() - window..];
                 if self.plain {
@@ -438,8 +480,9 @@ pub(super) fn limiter() -> ModuleDef {
                 points,
                 half,
                 x: [(); 2].map(|()| Recent::new((s.latency + 1).max(2 * half + 1), 0.0)),
+                zeros: [0; 2],
                 span: span as u64,
-                low: VecDeque::new(),
+                low: VecDeque::with_capacity(span + 1),
                 now: 0,
                 held: 1.0,
                 means: [Mean::new(a), Mean::new(span + 1 - a)],
@@ -452,6 +495,7 @@ pub(super) fn limiter() -> ModuleDef {
 struct Duck {
     /// Event times in frames, in order.
     events: Vec<f64>,
+    periodic: Option<(f64, f64)>,
     round: Option<f64>,
     p: [usize; 4],
     rate: f64,
@@ -459,6 +503,10 @@ struct Duck {
 }
 
 impl Module for Duck {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [depth, attack, hold, release] = self.p;
         let ms = 0.001 * self.rate;
@@ -496,7 +544,15 @@ impl Module for Duck {
                     }
                 }
             };
-            let s = if n == 0 {
+            let s = if let Some((first, every)) = self.periodic {
+                let t = f - first;
+                if t < 0.0 {
+                    0.0
+                } else {
+                    let ago = t.rem_euclid(every);
+                    shape(ago).max(if t >= every { shape(ago + every) } else { 0.0 })
+                }
+            } else if n == 0 {
                 0.0
             } else {
                 shape(since(1)).max(shape(since(2)))
@@ -542,6 +598,10 @@ pub(super) fn duck() -> ModuleDef {
                     .collect()
             };
             Box::new(Duck {
+                periodic: s.live.then(|| {
+                    let frames = s.beat * s.rate;
+                    (s.number("offset_beats") * frames, s.number("every_beats") * frames)
+                }),
                 events,
                 round: s.loop_frames,
                 p: ["depth_db", "attack_ms", "hold_ms", "release_ms"].map(|p| s.param(p)),
@@ -573,6 +633,7 @@ mod tests {
             let params = [1.0, -24.0, 0.5, 0.5, 18.0, 10.0, 0.0].map(|x| Track {
                 v: [x; BLOCK],
                 moving: false,
+                rests: false,
                 audio: false,
             });
             let note = NoteNow {

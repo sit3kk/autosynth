@@ -14,9 +14,13 @@ What is wrong today, by module, and what to do about it. "Aliases" are false ton
 - `osc`: a high `fm_depth` together with `sync_st` aliases, more at low sample rates. Lower `fm_depth`.
 - `osc`: with `fm`, or with `clean` and a `pm` input, it comes out a few samples late, so it partly cancels a plain `osc` mixed with it. Set `clean` on both, and give the one without a modulator a `pm` input too, with a `pm_depth` near 0.
 - `wavetable`: with `warp` `sync` high notes go quiet, then silent, as `warp_amount` nears 1. Keep it under about 0.75, on the highest octave of a piano under 0.5.
+- `wavetable`: a bright wave in `pm` or `fm`, such as a saw, aliases on high notes, most with bright frames or `sync`. Use a `sine`, or less depth; `oversample` at 1 helps too.
+- `wavetable`: with `pm` or `fm` it comes out late, at 48 kHz by 5.5 samples at `oversample` 1, 4 at 2 and 3.5 at 4, so it partly cancels a plain `wavetable` mixed with it. Give the plain one a `pm` input too, with a `pm_depth` near 0.
+- `wavetable`: with `warp` `sync` a deep `pm` makes the highest notes much quieter, in the end silent (C7 at a `pm_depth` of 12, C8 at 4, from an `osc` with a `ratio` of 3). Let `pm_depth` fall with the key, or leave out the warp.
 - `additive`: a partial that glides quickly up out of hearing leaves a faint false tone. Glide slower.
 - `pluck` in `mono`: a tied note can click. Set `mute` to 0.01, or play it in `poly` with both notes on one `string`.
 - `pluck`: at 22.05 kHz a bend on a high note changes its level. Keep `oversample` at 2, or render at 44.1 kHz.
+- `sampler`: a recording whose first frame is already loud clicks at the start, and it stands out more when played below its `root`. Set `start_ms` to 0.1, and it fades in over 1 ms.
 
 ## Filters
 

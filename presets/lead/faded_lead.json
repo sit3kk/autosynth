@@ -1,0 +1,170 @@
+{
+  "about": "a lonely mono lead from a worn tape: a hollow tone over its own octave below, never quite steady in pitch; overlapping notes glide, vibrato comes in late and a dark echo answers",
+  "instrument": {
+    "format": 1,
+    "name": "Faded lead",
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 120},
+    "voice_nodes": [
+      {
+        "id": "reed",
+        "type": "osc",
+        "params": {"wave": "pulse", "width": 0.44, "phase_mode": "free"}
+      },
+      {
+        "id": "deep",
+        "type": "osc",
+        "params": {"wave": "triangle", "tune_st": -12, "phase_mode": "free"}
+      },
+      {"id": "wow", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 1.1}},
+      {
+        "id": "flutter",
+        "type": "lfo",
+        "params": {"shape": "smooth_random", "rate_hz": 9}
+      },
+      {
+        "id": "hand",
+        "type": "lfo",
+        "params": {
+          "rate_hz": 4.9,
+          "start": "note",
+          "fade_in_ms": 1100,
+          "fade_from": "note"
+        }
+      },
+      {
+        "id": "touch",
+        "type": "adsr",
+        "params": {"attack_ms": 45, "decay_ms": 900, "sustain": 0.5, "release_ms": 300}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {
+          "attack_ms": 28,
+          "decay_ms": 1200,
+          "sustain": 0.82,
+          "release_ms": 240,
+          "curve": 0.5
+        }
+      },
+      {
+        "id": "ladder",
+        "type": "ladder",
+        "inputs": {"in": ["reed", {"from": "deep", "gain_db": -3}]},
+        "params": {"resonance": 0.3, "drive_db": 6, "bass_keep": 0.7, "key_track": 0.6}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": "ladder", "gain": "env"},
+        "params": {"velocity": 0.6, "level_db": -11}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "tape",
+        "type": "drive",
+        "inputs": {"in": "voices"},
+        "params": {"shape": "tape"}
+      },
+      {
+        "id": "head",
+        "type": "eq",
+        "inputs": {"in": "tape"},
+        "params": {"lowcut_hz": 90, "low_db": 1.5, "low_hz": 220, "high_hz": 3200}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "head"}},
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "trim"},
+        "params": {
+          "time_beats": 1,
+          "right_beats": 0.75,
+          "cross": 0.5,
+          "highcut_hz": 3200,
+          "lowcut_hz": 250
+        }
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {"decay_s": 2.8, "damping_hz": 4500, "lowcut_hz": 300, "mix": 0.16}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "hall"},
+        "params": {"ceiling_db": -3.5, "release_ms": 180}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "touch", "to": "ladder.cutoff_hz", "amount": 0.9},
+      {"from": "note.velocity", "to": "ladder.cutoff_hz", "amount": 1.1},
+      {"from": "wow", "to": "reed.fine_cents", "amount": 22},
+      {"from": "wow", "to": "deep.fine_cents", "amount": 22},
+      {"from": "flutter", "to": "reed.fine_cents", "amount": 7},
+      {"from": "flutter", "to": "deep.fine_cents", "amount": 7},
+      {"from": "hand", "to": "reed.fine_cents", "amount": 34},
+      {"from": "hand", "to": "deep.fine_cents", "amount": 34},
+      {"from": "wow", "to": "out.level_db", "amount": 1.2}
+    ],
+    "macros": [
+      {
+        "name": "Light",
+        "help": "muffled to clear",
+        "default": 0.75,
+        "maps": [{"to": "ladder.cutoff_hz", "min": 480, "max": 3000}]
+      },
+      {
+        "name": "Wear",
+        "help": "a new tape to a worn one: the pitch swims, the top goes, the sound thickens",
+        "default": 0.35,
+        "maps": [
+          {"to": "wow.depth", "min": 0, "max": 1},
+          {"to": "flutter.depth", "min": 0, "max": 1},
+          {"to": "tape.drive_db", "min": 0, "max": 20},
+          {"to": "head.high_db", "min": 2, "max": -14},
+          {"to": "trim.level_db", "min": 1.5, "max": -4.5, "curve": 1.6}
+        ]
+      },
+      {
+        "name": "Vibrato",
+        "help": "a still hand to a restless one",
+        "default": 0.5,
+        "maps": [{"to": "hand.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Echo",
+        "help": "alone to a long dark answer",
+        "default": 0.4,
+        "maps": [
+          {"to": "echo.mix", "min": 0, "max": 0.5},
+          {"to": "echo.feedback", "min": 0.25, "max": 0.72}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "beats": 18,
+    "bpm": 80,
+    "seed": 9,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.55, "note": "D4", "velocity": 0.7},
+      {"bar": 0, "beat": 1.5, "length_beats": 2.4, "note": "A4", "velocity": 0.85},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.55, "note": "G4", "velocity": 0.65},
+      {"bar": 1, "beat": 1, "length_beats": 0.55, "note": "F4", "velocity": 0.7},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.3, "note": "E4", "velocity": 0.8},
+      {"bar": 2, "beat": 0, "length_beats": 1.05, "note": "F4", "velocity": 0.7},
+      {"bar": 2, "beat": 1, "length_beats": 0.55, "note": "G4", "velocity": 0.75},
+      {"bar": 2, "beat": 1.5, "length_beats": 1.55, "note": "C5", "velocity": 0.95},
+      {"bar": 2, "beat": 3, "length_beats": 0.9, "note": "A4", "velocity": 0.75},
+      {"bar": 3, "beat": 0.5, "length_beats": 1.05, "note": "A#4", "velocity": 0.8},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.55, "note": "A4", "velocity": 0.65},
+      {"bar": 3, "beat": 2, "length_beats": 3.2, "note": "D4", "velocity": 0.85}
+    ]
+  }
+}

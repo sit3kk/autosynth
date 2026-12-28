@@ -13,6 +13,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web_only: ${{ steps.paths.outputs.web_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR merge commit and its parents include the exact base of this run.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          web_only=false
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && -n "$BASE" ]]; then
+            # Check both sides of renames. A path can contain whitespace or newlines.
+            git diff --no-renames --name-only -z "$BASE" HEAD -- > "$RUNNER_TEMP/paths"
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                # The CLI and MCP server embed the patch format.
+                docs/format.md) web_only=false; break ;;
+                README.md|CHANGELOG.md|CONTRIBUTING.md|docs/*.md|docs/img/*|\
+                web/README.md|web/page/*|web/tests/*.mjs|web/tests/fixtures/*.js)
+                  web_only=true ;;
+                *) web_only=false; break ;;
+              esac
+            done < "$RUNNER_TEMP/paths"
+          fi
+          echo "web_only=$web_only" >> "$GITHUB_OUTPUT"
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -23,11 +56,15 @@ jobs:
           options: --component rustfmt,clippy
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo fmt --manifest-path plugin/Cargo.toml --check
+      - run: cargo clippy --manifest-path plugin/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo doc --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
 
   tests:
+    needs: scope
+    if: needs.scope.outputs.web_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -40,21 +77,117 @@ jobs:
       - run: cargo test --release --locked
         env:
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
+      - run: cargo test --release --locked --manifest-path plugin/Cargo.toml
+        env:
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
+      - run: cargo build --release --locked --manifest-path plugin/Cargo.toml
 
-  # The oldest Rust that Cargo.toml promises.
+  plugin-validation:
+    needs: scope
+    if: needs.scope.outputs.web_only != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, archive: AutoSynth-linux-x86_64.tar.gz}
+          - {os: macos-latest, archive: AutoSynth-macos-arm64.tar.gz}
+          - {os: windows-latest, archive: AutoSynth-windows-x64.zip}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rust
+      - run: cargo install --locked cargo-plugframe --version '=0.3.9'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Bundle VST3 and CLAP
+        working-directory: plugin
+        run: |
+          cargo plugframe bundle --release --locked
+          python notices.py
+          test -s target/bundles/NOTICES.txt
+      - name: Check Apple silicon binaries and ad hoc signatures
+        if: runner.os == 'macOS'
+        working-directory: plugin/target/bundles
+        run: |
+          for bundle in AutoSynth.vst3 AutoSynth.clap; do
+            test "$(lipo -archs "$bundle/Contents/MacOS/AutoSynth")" = arm64
+            # cargo plugframe signs both bundles ad hoc.
+            codesign --verify --deep --strict "$bundle"
+            codesign -dv "$bundle" 2>&1 | grep -Fx 'Signature=adhoc'
+          done
+      - name: Check out the Steinberg SDK
+        if: runner.os != 'Windows'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: steinbergmedia/vst3sdk
+          ref: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96 # 3.8.1
+          submodules: recursive
+          path: vst3sdk
+          persist-credentials: false
+      - name: Install validators
+        if: runner.os != 'Windows'
+        run: |
+          build="$RUNNER_TEMP/vst3-build"
+          cmake -S vst3sdk -B "$build" -DCMAKE_BUILD_TYPE=Release \
+            -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF \
+            -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF
+          cmake --build "$build" --target validator --parallel 4
+          validator=$(find "$build" -type f -name validator -print)
+          test -x "$validator"
+          dirname "$validator" >> "$GITHUB_PATH"
+          cargo install --locked --git https://github.com/free-audio/clap-validator --rev 1ca4c22f3214089d8c422a8df096d977adfe7ce7 clap-validator
+      - name: Validate both bundles
+        if: runner.os != 'Windows'
+        working-directory: plugin
+        run: |
+          validator "$PWD/target/bundles/AutoSynth.vst3"
+          clap-validator validate --jobs 2 "$PWD/target/bundles/AutoSynth.clap"
+
+      - name: Archive the bundles and licences
+        working-directory: plugin/target/bundles
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          cp ../../../LICENSE-MIT ../../../LICENSE-APACHE ../../CLAP-MIT.txt ../../Steinberg-MIT.txt ../../README.md .
+          files=(AutoSynth.vst3 AutoSynth.clap NOTICES.txt LICENSE-MIT LICENSE-APACHE CLAP-MIT.txt Steinberg-MIT.txt README.md)
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "$ARCHIVE" "${files[@]}"
+          else
+            tar -czf "$ARCHIVE" "${files[@]}"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: plugin/target/bundles/${{ matrix.archive }}
+          archive: false
+          if-no-files-found: error
+
+  # Check each crate with the oldest Rust its own manifest promises.
   msrv:
+    strategy:
+      matrix:
+        manifest: [Cargo.toml, plugin/Cargo.toml]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: msrv
-        run: sed -n 's/^rust-version = "\(.*\)"$/version=\1/p' Cargo.toml >> "$GITHUB_OUTPUT"
+        env:
+          MANIFEST: ${{ matrix.manifest }}
+        run: sed -n 's/^rust-version = "\(.*\)"$/version=\1/p' "$MANIFEST" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/rust
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
-      - run: cargo check --locked
+      - run: cargo check --locked --manifest-path ${{ matrix.manifest }}
 
   web:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -62,7 +195,11 @@ jobs:
       - uses: ./.github/actions/rust
         with:
           options: --target wasm32-unknown-unknown
+      # The full Rust suite normally checks the README example.
+      - if: needs.scope.outputs.web_only == 'true'
+        run: cargo test --doc --locked
       - run: web/build.sh
+      - run: node --test web/tests/*.mjs
       - run: cargo test --locked --manifest-path web/Cargo.toml
 
   remote:
@@ -92,6 +229,8 @@ jobs:
   # `audit` refuses what `check` refuses. It ends with 3 when it finds no fault
   # but leaves out probes, as the patch is too heavy.
   presets:
+    needs: scope
+    if: needs.scope.outputs.web_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -104,21 +243,30 @@ jobs:
             code=0
             target/release/autosynth audit "$1" > "$RUNNER_TEMP/$1.json" || code=$?
             if [ $code != 0 ] && [ $code != 3 ]; then
-              echo "::error file=presets/$1.json::audit ends with $code"
+              echo "::error file=$2::audit ends with $code"
               cat "$RUNNER_TEMP/$1.json"
               return 1
             fi
           }
           export -f audit
-          basename -s .json presets/*.json | xargs -P "$(nproc)" -I{} bash -c 'audit {}'
+          find presets -name '*.json' | xargs -P "$(nproc)" -I{} bash -c 'audit "$(basename {} .json)" {}'
 
   # The one check the branch rules ask for.
   test:
     if: always()
-    needs: [lint, tests, msrv, web, remote, dependencies, package, presets]
+    needs: [scope, lint, tests, plugin-validation, msrv, web, remote, dependencies, package, presets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           NEEDS: ${{ toJSON(needs) }}
-        run: jq -e 'map_values(.result) | ., all(. == "success")' <<< "$NEEDS"
+        run: |
+          jq -e '
+            (.scope.outputs.web_only == "true") as $web_only
+            | map_values(.result)
+            | ., all(to_entries[];
+                if $web_only and (.key == "tests" or .key == "plugin-validation" or .key == "presets")
+                then .value == "skipped"
+                else .value == "success"
+                end)
+          ' <<< "$NEEDS"

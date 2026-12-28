@@ -1,0 +1,131 @@
+{
+  "about": "a chord played backwards: it grows out of nothing, its high partials arriving last, and stops dead at its loudest; it cuts itself off at the end of the swell, or when the note ends",
+  "instrument": {
+    "format": 1,
+    "name": "Reverse swell",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {
+        "id": "mid",
+        "type": "osc",
+        "params": {"wave": "saw", "phase_mode": "random", "drift_cents": 4}
+      },
+      {
+        "id": "wide",
+        "type": "osc",
+        "params": {
+          "wave": "saw",
+          "unison": 4,
+          "detune_cents": 13,
+          "spread": 1,
+          "phase_mode": "random"
+        }
+      },
+      {"id": "low", "type": "osc", "params": {"wave": "sine", "phase_mode": "random"}},
+      {
+        "id": "rise",
+        "type": "adsr",
+        "params": {"hold_ms": 20, "decay_ms": 35, "sustain": 0, "release_ms": 35, "curve": 0}
+      },
+      {
+        "id": "lid",
+        "type": "filter",
+        "inputs": {
+          "in": [
+            {"from": "mid", "gain_db": -3},
+            {"from": "wide", "gain_db": -1},
+            {"from": "low", "gain_db": -8}
+          ]
+        },
+        "params": {"slope": "24", "key_track": 0.4, "resonance": 0.08}
+      },
+      {
+        "id": "grow",
+        "type": "amp",
+        "inputs": {"in": "lid", "gain": "rise"},
+        "params": {"velocity": 0}
+      },
+      {
+        "id": "swell",
+        "type": "amp",
+        "inputs": {"in": "grow", "gain": "rise"},
+        "params": {"velocity": 0}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": "swell", "gain": "rise"},
+        "params": {"velocity": 0.5, "level_db": -14, "pan": 0.08}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "cho",
+        "type": "chorus",
+        "inputs": {"in": "voices"},
+        "params": {"rate_hz": 0.3, "depth_ms": 2.5, "mix": 0.25}
+      },
+      {
+        "id": "room",
+        "type": "reverb",
+        "inputs": {"in": "cho"},
+        "params": {"character": "plate", "decay_s": 0.7, "damping_hz": 5000, "predelay_ms": 0}
+      },
+      {
+        "id": "wd",
+        "type": "width",
+        "inputs": {"in": "room"},
+        "params": {"width": 1.2, "mono_below_hz": 160}
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "wd"}, "params": {"lowcut_hz": 60}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -4, "release_ms": 200}
+      }
+    ],
+    "out": "lim",
+    "modulation": [{"from": "rise", "to": "lid.cutoff_hz", "amount": 4}],
+    "macros": [
+      {
+        "name": "Length",
+        "help": "how long the swell takes, 0.3 to 2.7 seconds; hold the note at least as long",
+        "default": 0.946,
+        "maps": [{"to": "rise.attack_ms", "min": 300, "max": 2700}]
+      },
+      {
+        "name": "Light",
+        "help": "how bright it is when it is cut",
+        "default": 0.5,
+        "maps": [{"to": "lid.cutoff_hz", "min": 140, "max": 640}]
+      },
+      {
+        "name": "Tail",
+        "help": "a dead stop, or a short room after it",
+        "default": 0.3,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.4}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 12,
+    "bpm": 87.5,
+    "seed": 2,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 3.6, "note": "A2", "velocity": 0.75},
+      {"bar": 0, "beat": 0, "length_beats": 3.6, "note": "E3", "velocity": 0.75},
+      {"bar": 0, "beat": 0, "length_beats": 3.6, "note": "C4", "velocity": 0.75},
+      {"bar": 0, "beat": 0, "length_beats": 3.6, "note": "G4", "velocity": 0.75},
+      {"bar": 1, "beat": 0, "length_beats": 3.6, "note": "F2", "velocity": 0.75},
+      {"bar": 1, "beat": 0, "length_beats": 3.6, "note": "C3", "velocity": 0.75},
+      {"bar": 1, "beat": 0, "length_beats": 3.6, "note": "A3", "velocity": 0.75},
+      {"bar": 1, "beat": 0, "length_beats": 3.6, "note": "E4", "velocity": 0.75},
+      {"bar": 2, "beat": 0, "length_beats": 3.6, "note": "D3", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 3.6, "note": "A3", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 3.6, "note": "F4", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 3.6, "note": "C5", "velocity": 0.9}
+    ]
+  }
+}

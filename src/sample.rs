@@ -451,15 +451,19 @@ impl Registry {
     }
 }
 
-/// Bytes of the distinct recordings among the settings of some nodes.
+/// Bytes of the distinct recordings and lists of partials among the settings
+/// of some nodes.
 pub(crate) fn bytes<'a>(settings: impl Iterator<Item = &'a Setting>) -> usize {
-    let mut seen = BTreeMap::new();
+    let (mut seen, mut lists) = (BTreeMap::new(), 0);
     for s in settings {
         if let Setting::Zones(z) = s {
             seen.extend(z.iter().map(|z| (Arc::as_ptr(&z.sample), z.sample.bytes())));
         }
+        if let Setting::Tables(t) = s {
+            lists += t.iter().map(|t| t.bytes()).sum::<usize>();
+        }
     }
-    seen.values().sum()
+    lists + seen.values().sum::<usize>()
 }
 
 #[cfg(all(test, unix))]

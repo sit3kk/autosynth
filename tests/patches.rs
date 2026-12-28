@@ -95,15 +95,19 @@ fn a_macro_of_a_preset_is_heard_or_says_why_not() {
         [
             "acid Brightness",
             "pulse_bass Brightness",
-            "rotor_organ Rotor",
+            "rolling_bass Brightness",
             "vowel_lead Vowel",
-            "riser Rise"
+            "rotor_organ Rotor",
+            "bleep Overtone",
+            "riser Rise",
+            "siren Horn"
         ]
     );
 }
 
-/// The macros of a preset that change nothing as it plays its example; each
-/// must have its notice, and no other.
+/// The macros of a preset that change nothing as it plays its example, looked
+/// for in the first beat, then in all of it; each must have its notice, and no
+/// other.
 fn masked(r: &Registry, p: &autosynth::presets::Preset) -> Vec<String> {
     let w = Options {
         window: Some((0.0, 1.0)),
@@ -119,7 +123,15 @@ fn masked(r: &Registry, p: &autosynth::presets::Preset) -> Vec<String> {
         let set = json!({format!("macro.{}", m.name): to});
         let v = patch.with(set.as_object().unwrap(), &[]).unwrap().0;
         let o = v.plan(r).unwrap().render(&w).unwrap();
-        let same = o.left == base.left && o.right == base.right;
+        let mut same = o.left == base.left && o.right == base.right;
+        // A later note, or a slow lfo, may be the first to show it.
+        if same {
+            let [a, b] = [&patch, &v].map(|x| {
+                let plan = x.plan(r).unwrap();
+                plan.render(&Options::default()).unwrap()
+            });
+            same = a.left == b.left && a.right == b.right;
+        }
         let at = format!("performance.macros.{}: {to} is not heard", m.name);
         let told = o.report.notices.iter().any(|n| n.starts_with(&at));
         assert_eq!(same, told, "{} {}: {:?}", p.id, m.name, o.report.notices);
@@ -357,6 +369,15 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
             ("performance.automation[0]: ", "`fm`"),
         ],
     );
+    let mut table = tone(json!({"pm_depth": 2, "fm_depth": 3}), a4());
+    table["instrument"]["voice_nodes"][0]["type"] = json!("wavetable");
+    says(
+        unheard(&table, &[&own[0], &own[2]]),
+        &[
+            ("instrument.voice_nodes[0].params.fm_depth: 3 ", "`fm`"),
+            ("instrument.voice_nodes[0].params.pm_depth: 2 ", "`pm`"),
+        ],
+    );
     // Off is what they are without the input.
     let off = json!({"pm_depth": 0, "clean": false, "fm_depth": 0});
     says(unheard(&tone(off, a4()), &without[..3]), &[]);
@@ -406,6 +427,26 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
             "`partials` lists them",
         ),
         (
+            json!({"count": 8, "tables": [{"key": "C4", "level_db": [0, -6]}]}),
+            "count: 8 ",
+            "`tables` lists the partials",
+        ),
+        (
+            json!({"partials": [{"ratio": 1}], "tables": [{"key": "C4", "level_db": [0]}]}),
+            "partials: ",
+            "`tables` lists the partials",
+        ),
+        (
+            json!({"decay_s": 2, "tables": [{"key": "C4", "level_db": [0], "decay_s": [3]}]}),
+            "decay_s: 2 ",
+            "`decay_s` of its own",
+        ),
+        (
+            json!({"detune_cents": 9, "tables": [{"key": "C4", "level_db": [0]}]}),
+            "detune_cents: 9 ",
+            "there is one partial",
+        ),
+        (
             json!({"damping": 0.5}),
             "damping: 0.5 ",
             "`decay_s` is at its top",
@@ -446,6 +487,14 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         let full = json!({"instrument": instrument, "performance": performance});
         assert!(render(&full).left == render(&p).left, "{param}");
     }
+    for kind in ["wavetable", "grains"] {
+        let mut p = tone(json!({}), a4());
+        let params = json!({"bank": "vowel", "frames": [{"tilt_db": -6}]});
+        p["instrument"]["voice_nodes"][0] = json!({"id": "osc", "type": kind, "params": params});
+        let path = "instrument.voice_nodes[0].params.bank: \"vowel\"";
+        let own = "/instrument/voice_nodes/0/params/bank";
+        says(unheard(&p, &[own]), &[(path, "`frames` gives the waves")]);
+    }
     // Heard once each has what it needs.
     let mut p = tone(json!({}), a4());
     p["instrument"]["voice_nodes"][0]["type"] = json!("additive");
@@ -458,6 +507,7 @@ fn a_setting_that_something_else_replaces_gives_a_notice() {
         // One that is off the pitch is tilted and stretched.
         json!({"partials": [{"ratio": 2}], "tilt_db": -6, "stretch": 1.1}),
         json!({"partials": [{"ratio": 1}, {"ratio": 2}], "tilt_db": -6, "stretch": 1.1}),
+        json!({"tables": [{"key": "C4", "level_db": [0, -6]}], "tilt_db": -6, "decay_s": 2}),
     ] {
         p["instrument"]["voice_nodes"][0]["params"] = params;
         says(unheard(&p, &[]), &[]);

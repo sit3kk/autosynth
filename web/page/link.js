@@ -1,8 +1,8 @@
 // A patch in a link: compact JSON, deflated, in base64 for addresses. It stands
 // after the #, which a browser does not send to the server.
 // The page writes the patch out with indents, which can make it many times as
-// long. The largest preset has under 6 KB and a depth of 7.
-const MOST_TEXT = 1 << 16;
+// long. The largest preset has about 110 KB and a depth of 8.
+const MOST_TEXT = 1 << 18;
 const MOST_DEPTH = 16;
 
 const through = (bytes, stream) => new Blob([bytes]).stream().pipeThrough(stream);
@@ -11,7 +11,7 @@ const deeper = (v, than) =>
   v !== null && typeof v === "object" && (than === 0 || Object.values(v).some((x) => deeper(x, than - 1)));
 
 /** Throws when it is no patch, or one that the page could choke on. */
-function check(patch) {
+export function check(patch) {
   if (patch === null || typeof patch !== "object" || Array.isArray(patch)) throw new Error("it is not a patch");
   if (deeper(patch, MOST_DEPTH)) throw new Error("it is nested too deep");
   return patch;

@@ -49,6 +49,12 @@ impl Chorus {
 }
 
 impl Module for Chorus {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.lines.iter_mut().for_each(Delay::clear);
+        self.phase = 0.0;
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [hz, depth, delay, mix] = self.p;
         if let Some(s) = self.step {
@@ -188,6 +194,12 @@ struct Echo {
 }
 
 impl Module for Echo {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.lines.iter_mut().for_each(Delay::clear);
+        self.filters = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [feedback, low, high, mix, cross] = self.p;
         let lo = OnePole::coef(io.params[low].at(0), self.rate);
@@ -218,6 +230,20 @@ impl Module for Echo {
     }
 }
 
+/// The times of both sides, from the settings.
+fn echo_seconds(p: impl Fn(&str) -> f64, beat: f64) -> [f64; 2] {
+    let left = delay_seconds(p("time_beats"), p("time_ms"), beat);
+    [
+        left,
+        right_seconds(p("right_beats"), p("right_ms"), beat, left),
+    ]
+}
+
+/// How far back the line of a side is read.
+fn echo_samples(late: f64) -> usize {
+    late as usize + 4
+}
+
 pub(super) fn delay() -> ModuleDef {
     ModuleDef {
         id: "delay",
@@ -240,21 +266,22 @@ pub(super) fn delay() -> ModuleDef {
         channels: |_| 2,
         ends: Ends::After(|_| LONGEST),
         settles: |r| {
-            let t = delay_seconds(r.bounds("time_beats").1, r.bounds("time_ms").1, r.beat);
+            let [left, right] = echo_seconds(|p| r.bounds(p).1, r.beat);
             let fb = r.bounds("feedback").1;
-            let right = right_seconds(r.bounds("right_beats").1, r.bounds("right_ms").1, r.beat, t);
-            let lap = if r.switch("ping_pong") { t + right } else { t.max(right) };
+            let lap = if r.switch("ping_pong") { left + right } else { left.max(right) };
             // Until the echoes are 70 dB down.
             let n = if fb > 0.0 { (3.2e-4f64).ln() / fb.ln() } else { 0.0 };
             lap * (n + 1.0)
         },
         cost: |_| 30.0,
+        memory: |r| {
+            let late = echo_seconds(|p| r.bounds(p).1, r.beat);
+            late.map(|t| Delay::memory(echo_samples(t * r.rate))).iter().sum()
+        },
         make: |s| {
-            let left = delay_seconds(s.number("time_beats"), s.number("time_ms"), s.beat);
-            let right = right_seconds(s.number("right_beats"), s.number("right_ms"), s.beat, left);
-            let late = [left, right].map(|t| t * s.rate);
+            let late = echo_seconds(|p| s.number(p), s.beat).map(|t| t * s.rate);
             Box::new(Echo {
-                lines: late.map(|t| Delay::new(t as usize + 4)),
+                lines: late.map(|t| Delay::new(echo_samples(t))),
                 filters: Default::default(),
                 p: ["feedback", "lowcut_hz", "highcut_hz", "mix", "cross"].map(|p| s.param(p)),
                 late,
@@ -597,6 +624,24 @@ impl Reverb {
 }
 
 impl Module for Reverb {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.before.iter_mut().for_each(Delay::clear);
+        let early = self
+            .spread
+            .iter_mut()
+            .flat_map(|d| d.lines.iter_mut().map(|(line, _)| line));
+        for line in self.lines.iter_mut().chain(early) {
+            line.buf.fill(0.0);
+            line.at = 0;
+        }
+        self.high.s = Default::default();
+        if let Some(low) = &mut self.low {
+            low.s = Default::default();
+        }
+        self.cut = Default::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [damping, lowcut, mix] = self.p;
         let n = io.n;
@@ -704,6 +749,7 @@ const BASS: f64 = 250.0;
 const BEND: f64 = 0.004;
 
 fn make_reverb(s: &Setup) -> Reverb {
+    readings();
     let kind = &KIND[s.choice("character")];
     let (size, decay) = (s.number("size"), s.number("decay_s"));
     let ms = 0.001 * s.rate;

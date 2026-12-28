@@ -16,7 +16,7 @@ const HELP: &str = "autosynth: an offline modular synthesizer controlled by JSON
 
 autosynth format               how a patch is written
 autosynth modules [ID...]      the module types; with ids, their ports and parameters
-autosynth presets [ID]         the instruments that come with it; with an id, its patch
+autosynth presets [KIND | ID]  the instruments that come with it, all or of a kind such as bass; with an id, its patch
 autosynth check PATCH          checks a patch and prints it with the defaults that are heard filled in
 autosynth audit PATCH          plays short probes and lists what is likely wrong with the sound; exits with 2 on a fault, 3 when too heavy to play them all
 autosynth render PATCH OUT.wav [--rate HZ] [--part FROM_BEAT,BEATS] [--set PATH=VALUE]...
@@ -88,15 +88,26 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "presets" => match rest.first() {
-            None => show(&json!(presets::PRESETS
-                .iter()
-                .map(presets::Preset::line)
-                .collect::<Vec<_>>())),
-            Some(id) => {
-                let v = presets::get(id)
-                    .ok_or(format!("there is no preset {id}"))?
-                    .value();
-                show(&json!({"instrument": v["instrument"], "performance": v["example"]}))
+            None => list(presets::PRESETS.iter()),
+            Some(word) => {
+                // `lead` is a preset and a kind: the preset, and `lead/` the kind.
+                if let Some(p) = presets::get(word) {
+                    if presets::KINDS.contains(&p.id) {
+                        eprintln!("{word} is a kind too: `autosynth presets {word}/` lists it");
+                    }
+                    let v = p.value();
+                    return show(
+                        &json!({"instrument": v["instrument"], "performance": v["example"]}),
+                    );
+                }
+                let kind = word.strip_suffix('/').unwrap_or(word);
+                if !presets::KINDS.contains(&kind) {
+                    let kinds = presets::KINDS.join(", ");
+                    return Err(format!(
+                        "there is no preset and no kind {word}; the kinds are {kinds}"
+                    ));
+                }
+                list(presets::of_kind(kind))
             }
         },
         "check" => {
@@ -252,6 +263,10 @@ fn split<'a>(args: &'a [String], known: &[&str]) -> Result<Split<'a>, String> {
 
 fn one<'a>(free: &[&'a str], k: usize, what: &str) -> Result<&'a str, String> {
     free.get(k).copied().ok_or(format!("give {what}\n\n{HELP}"))
+}
+
+fn list(all: impl Iterator<Item = &'static presets::Preset>) -> Result<(), String> {
+    show(&all.map(presets::Preset::line).collect())
 }
 
 fn number<T: std::str::FromStr>(s: &str) -> Result<T, String> {

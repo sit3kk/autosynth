@@ -196,6 +196,15 @@ impl Pluck {
 }
 
 impl Module for Pluck {
+    fn restart(&mut self, key: u64, _: f64) -> bool {
+        self.key = key;
+        self.line.clear();
+        self.lp = 0.0;
+        self.burst = OnePole::default();
+        self.dc = OnePole::default();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         if let Some(mut string) = self.played.take() {
             self.played(io, &mut string);
@@ -317,8 +326,7 @@ pub(super) fn pluck() -> ModuleDef {
                 return 30.0;
             }
             let hand = if r.bounds("mute").1 > 0.0 { 60.0 } else { 0.0 };
-            let (low, high) = r.bounds("bend_st");
-            let bends = if low < high { 20.0 } else { 0.0 };
+            let bends = if r.moves("bend_st") { 20.0 } else { 0.0 };
             58.0 + hand + bends
         },
         make: |s| {
@@ -442,6 +450,15 @@ impl Resonator {
 }
 
 impl Module for Resonator {
+    fn restart(&mut self, key: u64, _: f64) -> bool {
+        self.key = key;
+        for mode in &mut self.modes {
+            mode.re = 0.0;
+            mode.im = 0.0;
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [_, _, _, _, hard, noise, _, _] = self.p.map(|p| io.params[p].at(0));
         if io.note.on.is_some() {

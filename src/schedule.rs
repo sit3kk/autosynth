@@ -54,6 +54,30 @@ pub(crate) struct VoicePlan {
     pub skip: i64,
 }
 
+impl VoicePlan {
+    /// The notes that start the envelopes within its first `frames`, each
+    /// with the frames until the next.
+    pub fn strikes(&self, frames: i64) -> Vec<(NoteOn, i64)> {
+        let mut out: Vec<(NoteOn, i64)> = Vec::new();
+        let mut from = 0;
+        for (at, what) in self.events.iter().take_while(|(at, _)| *at < frames) {
+            if let What::On(on) = what {
+                if let Some(last) = out.last_mut().filter(|_| on.retrigger) {
+                    last.1 = at - from;
+                }
+                if out.is_empty() || on.retrigger {
+                    out.push((*on, 0));
+                    from = *at;
+                }
+            }
+        }
+        if let Some(last) = out.last_mut() {
+            last.1 = frames - from;
+        }
+        out
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Schedule {
     pub voices: Vec<VoicePlan>,
@@ -104,6 +128,11 @@ pub(crate) fn held(plan: &Plan) -> Vec<f64> {
     held.collect()
 }
 
+pub(crate) fn note_random(seed: u64, beat: f64, midi: i32, twin: u64) -> u64 {
+    let when = mix64((beat * 65536.0).round() as u64);
+    mix64(seed ^ when ^ mix64((midi as u64) << 32 | twin))
+}
+
 fn timed(plan: &Plan, rate: f64, frames: i64) -> Vec<Timed> {
     let per_beat = plan.beat() * rate;
     let seed = mix64(u64::from(plan.performance.seed) ^ 0xA570_551D);
@@ -120,8 +149,7 @@ fn timed(plan: &Plan, rate: f64, frames: i64) -> Vec<Timed> {
             .take_while(|o| o.start == start)
             .filter(|o| o.n.midi == n.midi)
             .count() as u64;
-        let when = mix64((n.start * 65536.0).round() as u64);
-        let random = mix64(seed ^ when ^ mix64((n.midi as u64) << 32 | twin));
+        let random = note_random(seed, n.start, n.midi, twin);
         let count = struck.entry(n.midi).or_default();
         let nth = *count;
         *count += 1;

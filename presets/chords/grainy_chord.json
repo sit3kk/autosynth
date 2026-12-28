@@ -1,0 +1,180 @@
+{
+  "about": "one key plays a whole minor chord that snaps shut at once, with a grainy top and uneven echoes; for short syncopated lines",
+  "instrument": {
+    "format": 1,
+    "name": "Grainy chord",
+    "voice": {"mode": "poly", "polyphony": 8},
+    "voice_nodes": [
+      {"id": "root", "type": "osc", "params": {"wave": "saw", "phase_mode": "random"}},
+      {
+        "id": "third",
+        "type": "osc",
+        "params": {"wave": "saw", "tune_st": 3, "phase_mode": "random"}
+      },
+      {
+        "id": "fifth",
+        "type": "osc",
+        "params": {"wave": "saw", "tune_st": 7, "phase_mode": "random"}
+      },
+      {
+        "id": "snap",
+        "type": "adsr",
+        "params": {"attack_ms": 0.5, "sustain": 0, "release_ms": 60, "curve": 1}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 0.61, "sustain": 0, "release_ms": 45.0, "curve": 0.499}
+      },
+      {
+        "id": "filt",
+        "type": "filter",
+        "inputs": {"in": ["root", "third", "fifth"]},
+        "params": {"resonance": 0.153, "key_track": 0.31, "slope": "12"}
+      },
+      {
+        "id": "push",
+        "type": "drive",
+        "inputs": {"in": "filt"},
+        "params": {"shape": "tanh"}
+      },
+      {
+        "id": "thin",
+        "type": "filter",
+        "inputs": {"in": "push"},
+        "params": {
+          "mode": "highpass",
+          "cutoff_hz": 182,
+          "resonance": 0,
+          "key_track": 0.0917
+        }
+      },
+      {
+        "id": "grain_osc",
+        "type": "osc",
+        "params": {"wave": "saw", "fixed_hz": 10890, "phase_mode": "random"}
+      },
+      {
+        "id": "grain",
+        "type": "ring",
+        "inputs": {"in": "thin", "by": "grain_osc"},
+        "params": {}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": "grain", "gain": "env"},
+        "params": {"velocity": 0.939}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "shade",
+        "type": "eq",
+        "inputs": {"in": "voices"},
+        "params": {"high_db": -7.72, "high_hz": 4000}
+      },
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "shade"},
+        "params": {
+          "time_beats": 0.5,
+          "right_beats": 0.75,
+          "feedback": 0.462,
+          "lowcut_hz": 263.0,
+          "highcut_hz": 2333
+        }
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {
+          "decay_s": 3.08,
+          "damping_hz": 8821,
+          "lowcut_hz": 165.0,
+          "predelay_ms": 144.0,
+          "size": 1.03
+        }
+      },
+      {
+        "id": "glue",
+        "type": "compressor",
+        "inputs": {"in": "hall"},
+        "params": {"threshold_db": -18, "ratio": 4, "attack_ms": 1, "release_ms": 90}
+      },
+      {
+        "id": "trim",
+        "type": "amp",
+        "inputs": {"in": "glue"},
+        "params": {"level_db": 9.3}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "trim"},
+        "params": {"ceiling_db": -3.5, "release_ms": 120}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "snap", "to": "filt.cutoff_hz", "amount": 8.24},
+      {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": 4.21},
+      {"from": "note.key", "to": "grain_osc.fixed_hz", "amount": 1461},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 3}
+    ],
+    "macros": [
+      {
+        "name": "Bite",
+        "help": "how far the filter stays open: dull and soft to hard and bright",
+        "default": 0.4,
+        "maps": [{"to": "filt.cutoff_hz", "min": 55, "max": 1100, "curve": 1.172}]
+      },
+      {
+        "name": "Length",
+        "help": "how long a held chord rings: a tick to a long fall",
+        "default": 0.5,
+        "maps": [
+          {"to": "env.decay_ms", "min": 230, "max": 2500},
+          {"to": "snap.decay_ms", "min": 30, "max": 320, "curve": 1.023},
+          {"to": "lim.gain_db", "min": 4, "max": 0, "curve": 0.29}
+        ]
+      },
+      {
+        "name": "Grit",
+        "help": "clean to grainy: false high tones and overdrive",
+        "default": 0.4,
+        "maps": [
+          {"to": "grain.mix", "min": 0, "max": 0.85, "curve": 0.764},
+          {"to": "push.drive_db", "min": 0, "max": 20, "curve": 2.563},
+          {"to": "vca.level_db", "min": -20, "max": -8, "curve": 1.046}
+        ]
+      },
+      {
+        "name": "Space",
+        "help": "dry to loud echoes in a hall",
+        "default": 0.27,
+        "maps": [
+          {"to": "echo.mix", "min": 0, "max": 0.36, "curve": 1.035},
+          {"to": "hall.mix", "min": 0, "max": 0.26, "curve": 1.134}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 2,
+    "bpm": 132,
+    "notes": [
+      {"bar": 0, "beat": 0.5, "length_beats": 0.6, "note": "F2", "velocity": 0.95},
+      {"bar": 0, "beat": 1.25, "length_beats": 0.5, "note": "F2", "velocity": 0.6},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.6, "note": "Ab2", "velocity": 0.85},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.45, "note": "F2", "velocity": 0.7},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.6, "note": "F2", "velocity": 0.95},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.5, "note": "Eb2", "velocity": 0.65},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.9, "note": "Db2", "velocity": 0.9},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.45, "note": "Eb2", "velocity": 0.75}
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 //! The command line as a program: what it prints, and to whom.
 
+use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -74,6 +75,34 @@ fn a_printed_preset_is_a_patch_that_renders_the_same() {
     let read = |f| std::fs::read(at.join(f)).unwrap();
     assert!(read("mine.wav") == read("acid.wav"));
     assert!(read("checked.wav") == read("acid.wav"));
+}
+
+#[test]
+fn the_presets_of_a_kind_are_listed() {
+    let at = folder("kinds");
+    let read = |args: &[&str]| -> Value {
+        let o = run(&at, args);
+        assert!(o.status.success(), "{args:?}");
+        serde_json::from_slice(&o.stdout).unwrap()
+    };
+    let all = read(&["presets"]);
+    for word in ["bass", "bass/", "lead/"] {
+        let kind = word.trim_end_matches('/');
+        let mut of = all.as_array().unwrap().clone();
+        of.retain(|p| p["kind"] == kind);
+        assert!(!of.is_empty());
+        assert_eq!(read(&["presets", word]), Value::from(of));
+    }
+    // A preset has the name of its kind here, and comes first.
+    let o = run(&at, &["presets", "lead"]);
+    let patch: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(patch["instrument"]["name"], "Lead");
+    assert!(String::from_utf8(o.stderr).unwrap().contains("lead/"));
+
+    let o = run(&at, &["presets", "brass"]);
+    assert_eq!(o.status.code(), Some(1));
+    let said = String::from_utf8(o.stderr).unwrap();
+    assert!(said.contains("bass, lead, keys"), "{said}");
 }
 
 #[test]

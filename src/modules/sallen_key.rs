@@ -105,6 +105,18 @@ struct SallenKey {
 }
 
 impl Module for SallenKey {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.sweep.clear(self.rate);
+        for (over, state) in &mut self.s {
+            over.clear();
+            *state = Default::default();
+        }
+        self.up = 1.0;
+        self.k = 0.0;
+        self.dc.fill(OnePole::default());
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [cutoff, resonance, drive, track] = self.p;
         let track = io.params[track].at(0);

@@ -27,3 +27,4 @@ jobs:
       - run: $RUNNER_TEMP/cargo-deny --locked check
       - run: $RUNNER_TEMP/cargo-deny --locked --manifest-path web/Cargo.toml --config deny.toml check
       - run: $RUNNER_TEMP/cargo-deny --locked --manifest-path remote/Cargo.toml --config deny.toml check
+      - run: $RUNNER_TEMP/cargo-deny --locked --manifest-path plugin/Cargo.toml --config deny.toml check
