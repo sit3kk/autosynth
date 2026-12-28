@@ -33,7 +33,8 @@ test("only the proxy can supply the browser address and public origin", async (t
   assert.equal(await proxy.fetch(request, env), reply);
 });
 
-test("reject direct traffic, absent secrets, forged keys and incorrect hosts", async () => {
+test("reject direct traffic, absent secrets, forged keys and incorrect hosts", async (t) => {
+  t.mock.method(globalThis, "fetch", () => assert.fail("refused requests must not reach the origin"));
   const valid = { "x-autosynth-address": ip, "x-autosynth-proxy": env.PROXY_SECRET };
   const without = { ...env, PROXY_SECRET: "" };
   const blocked = (data, config = env, url = env.UPSTREAM) =>
