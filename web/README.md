@@ -10,6 +10,10 @@ python3 -m http.server -d web/dist
 
 `web/dist` can be served from any static host. The workflow `pages` puts it on GitHub Pages; it is started by hand, after Settings > Pages > Source is set to GitHub Actions. Opened as a file it does not run: a browser loads modules and workers only over http.
 
+Use **Download VST3 preset** next to **Download JSON** to load the
+current sound in a compatible [AutoSynth instrument](../plugin/README.md#bring-a-web-sound-into-the-plugin).
+The host supplies the notes. Keep the JSON for further editing.
+
 ## Synth
 
 1. Choose a kind and a preset, make one with **New synth**, or use **Open file** for a local file.

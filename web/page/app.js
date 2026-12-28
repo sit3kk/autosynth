@@ -2,7 +2,7 @@ import { agent } from "./agent.js";
 import { builder, targetName } from "./builder.js";
 import { creator } from "./create.js";
 import { edits, matches } from "./draft.js";
-import { presetFile, unpack } from "./preset.js";
+import { presetFile, unpack, vstPreset } from "./preset.js";
 import { MOST_TEXT, Replaced, modules, presets, render, save, showIssues } from "./engine.js";
 import { open, pack } from "./link.js";
 import { Player } from "./player.js";
@@ -306,7 +306,7 @@ let clock;
 let soon; // A render that waits for the sliders to rest.
 
 function validated(ready) {
-  for (const id of ["keep", "export", "wav", "link"]) $(id).disabled = !ready;
+  for (const id of ["keep", "export", "vst", "wav", "link"]) $(id).disabled = !ready;
   showPlaying();
 }
 
@@ -483,7 +483,7 @@ function choose(wrong, rendered, draft) {
   const check = Boolean(source.original || draft) || chosen === SHARED;
   showBuilder(check ? null : patch, true);
   lock(check);
-  $("keep").disabled = $("export").disabled = true;
+  $("keep").disabled = $("export").disabled = $("vst").disabled = true;
   if (!draft) checkpoint();
   const loadedPatch = read();
   adopt(loadedPatch, true);
@@ -807,7 +807,7 @@ $("description").oninput = () => {
   identify();
   changed();
 };
-$("export").onclick = () => {
+function download(vst) {
   const file = presetFile(read(), $("description").value);
   const text = pretty(file) + "\n";
   if (new TextEncoder().encode(text).length > MOST_TEXT) {
@@ -815,12 +815,27 @@ $("export").onclick = () => {
     return;
   }
   $("json-error").replaceChildren();
+  if (vst) {
+    if (file.instrument.macros?.length > 6 || file.example.triggers?.length) {
+      showIssues($("json-error"), "The plugin accepts up to six macros and no trigger list.");
+      return;
+    }
+    if (file.instrument.shared_nodes?.filter((n) => n.type === "limiter").length > 1) {
+      showIssues($("json-error"), "Use at most one limiter for the plugin.");
+      return;
+    }
+    save(`${filename()}.vstpreset`, vstPreset(text), "application/octet-stream");
+    $("downloaded").textContent = `Downloaded ${filename()}.vstpreset · The plugin checks live limits on import.`;
+    return;
+  }
   save(`${filename()}.json`, text, "application/json");
   if (chosen === CUSTOM) all.find((p) => p.id === CUSTOM).loose = false;
   checkpoint();
   identify();
   $("downloaded").textContent = `Downloaded ${filename()}.json`;
-};
+}
+$("export").onclick = () => download(false);
+$("vst").onclick = () => download(true);
 
 const MINE = "mine-";
 

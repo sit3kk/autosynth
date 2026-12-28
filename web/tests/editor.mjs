@@ -284,10 +284,25 @@ test("choosing a preset fills the builder immediately and exports just the wavef
   t.mock.timers.tick(200);
   await settled();
   assert.equal(get("export").disabled, false);
+  get("vst").click();
+  assert.ok(warned());
+  const buffer = Buffer.from(await resolveObjectURL(document.download.href).arrayBuffer());
+  assert.equal(buffer.toString("ascii", 0, 4), "VST3");
+  assert.equal(buffer.readUInt32LE(4), 1);
+  assert.equal(buffer.toString("ascii", 8, 40), "C2B0300293604645B783195EE361E8A8");
+  const list = Number(buffer.readBigUInt64LE(40));
+  assert.equal(list, buffer.length - 28);
+  assert.equal(buffer.toString("ascii", list, list + 4), "List");
+  assert.equal(buffer.readUInt32LE(list + 4), 1);
+  assert.equal(buffer.toString("ascii", list + 8, list + 12), "Comp");
+  assert.equal(buffer.readBigUInt64LE(list + 12), 48n);
+  assert.equal(buffer.readBigUInt64LE(list + 20), BigInt(list - 48));
   get("export").click();
   const expected = structuredClone(bass.file);
+  const vst = JSON.parse(buffer.toString("utf8", 48, list));
   expected.instrument.voice_nodes[0].params.wave = "triangle";
   assert.deepEqual(JSON.parse(await resolveObjectURL(document.download.href).text()), expected);
+  assert.deepEqual(vst, expected);
   assert.equal(warned(), false);
   assert.ok(get("edited").hidden); // The download holds it.
   get("reset").click();
@@ -1352,7 +1367,7 @@ test("all downloads use the name at click time", async () => {
   const { get, input } = await page();
   await get("create-open").onclick();
   input("instrument-name", "Mine");
-  for (const [id, file] of [["export", "mine.json"], ["wav", "mine.wav"]]) {
+  for (const [id, file] of [["vst", "mine.vstpreset"], ["export", "mine.json"], ["wav", "mine.wav"]]) {
     assert.equal(get(id).disabled, false);
     get(id).click();
     assert.equal(document.download.download, file);

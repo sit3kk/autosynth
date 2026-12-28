@@ -113,6 +113,31 @@ on another channel may be filtered. Per-note tuning is unsupported. They do
 not overwrite saved knobs. A sound that samples pitch or a macro at
 note start may respond only on the next press.
 
+## Bring a web sound into the plugin
+
+In Synth, open a JSON file or edit a sound, then choose **Download
+VST3 preset** beside **Download JSON**. In a VST3 host with preset
+file support, load this `.vstpreset` into AutoSynth. Older builds
+cannot open it. This file is for VST3 only. Both plugin formats
+understand JSON in their component state.
+
+The plugin copies the JSON into its saved state. Keep a separate
+JSON export for editing. **Source** switches between the imported
+sound and the factory bank. With no import, both play the bank.
+Choosing a full factory program clears the import. The **Preset**
+parameter changes which factory sound will play when **Source** is
+**Factory**. Changing **Preset** leaves the JSON and source intact.
+A web sound uses the host's notes and automation. Its example phrase
+does not play. Keep the macro order stable in later edits.
+
+Use at most 1 MiB of UTF-8 JSON, six macros, no external samples or
+trigger lists and at most one limiter. The plugin checks memory at
+192 kHz before accepting an import and always plays imported sounds
+with the soft output guard, even when the file turns it off.
+The file must contain `instrument` with `performance`, or a downloaded
+preset with `instrument`, `example` and optional `about`. A file the
+plugin cannot prepare is refused before replacing the current sound.
+
 ## Timing and limits
 
 - The plugin reports one latency for the bank at a given rate, including

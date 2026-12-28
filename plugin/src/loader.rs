@@ -1,4 +1,4 @@
-use super::{Keys, MACROS, Rate, bank};
+use super::{Document, Keys, MACROS, Rate, bank};
 use crate::rate::Output;
 use autosynth::Live;
 use plugframe::{Message, PluginError, ProcessMode, Worker};
@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-struct Instrument {
+pub(super) struct Instrument {
     index: usize,
     live: Live,
     bpm: f64,
@@ -17,7 +17,18 @@ struct Instrument {
 
 impl Instrument {
     fn new(index: usize, rate: Rate) -> Result<Box<Self>, PluginError> {
-        let patch = bank::preset(index).patch()?;
+        Self::from_patch(index, rate, bank::preset(index).patch()?)
+    }
+
+    pub(super) fn from_patch(
+        index: usize,
+        rate: Rate,
+        mut patch: autosynth::variant::Patch,
+    ) -> Result<Box<Self>, PluginError> {
+        // A live host has no offline peak report for unguarded files.
+        if index > bank::COUNT {
+            patch.instrument.guard = autosynth::patch::Guard::Soft;
+        }
         let live = Live::prepare(&autosynth::Registry::standard(), &patch, rate.engine)?;
         let output = rate
             .output(live.latency())
@@ -75,6 +86,7 @@ impl Wheels {
 }
 
 pub struct Loader {
+    pub document: Arc<Document>,
     tempo: Option<f64>,
     wheels: Wheels,
     offsets: [f64; MACROS],
@@ -98,13 +110,30 @@ pub struct Loader {
 }
 
 impl Loader {
+    pub fn with_document(
+        index: usize,
+        rate: Rate,
+        document: Arc<Document>,
+    ) -> Result<Self, PluginError> {
+        let shared = document.clone();
+        Self::with_builder(index, rate, document, move |i| {
+            if i < bank::COUNT {
+                Instrument::new(i, rate)
+            } else {
+                Instrument::from_patch(i, rate, shared.patch(i)?)
+            }
+        })
+    }
+
+    #[cfg(test)]
     pub fn new(index: usize, rate: Rate) -> Result<Self, PluginError> {
-        Self::with_builder(index, rate, move |i| Instrument::new(i, rate))
+        Self::with_document(index, rate, Arc::default())
     }
 
     fn with_builder(
         index: usize,
         rate: Rate,
+        document: Arc<Document>,
         make: impl Fn(usize) -> Result<Box<Instrument>, PluginError> + Send + 'static,
     ) -> Result<Self, PluginError> {
         let active = make(index)?;
@@ -134,6 +163,7 @@ impl Loader {
         })?;
         Ok(Self {
             active,
+            document,
             tempo: None,
             wheels: Wheels::default(),
             offsets: [0.; MACROS],
@@ -371,7 +401,7 @@ impl Loader {
 impl Loader {
     pub fn failing(panic: bool) -> Self {
         let rate = Rate::new(48000.);
-        Self::with_builder(0, rate, move |i| {
+        Self::with_builder(0, rate, Arc::default(), move |i| {
             if i == 2 {
                 assert!(!panic, "worker panic");
                 return Err("build failed".into());
@@ -384,7 +414,7 @@ impl Loader {
     /// Building program 2 calls `wait` first.
     pub fn waiting(wait: impl Fn() + Send + 'static) -> Self {
         let rate = Rate::new(48000.);
-        Self::with_builder(0, rate, move |i| {
+        Self::with_builder(0, rate, Arc::default(), move |i| {
             if i == 2 {
                 wait();
             }
