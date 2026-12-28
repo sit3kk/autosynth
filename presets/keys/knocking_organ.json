@@ -1,0 +1,182 @@
+{
+  "about": "a short organ whose top stop is four slightly parted copies that start as one, so each note opens with a knock; a stop two octaves down carries the bass, and quick echoes cross from side to side",
+  "instrument": {
+    "format": 1,
+    "name": "Knocking organ",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {
+        "id": "low",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.25, "level_db": -4.7},
+            {"ratio": 0.25, "level_db": -0.4, "decay_s": 0.4},
+            {"ratio": 0.75, "level_db": -11.4, "decay_s": 0.4}
+          ]
+        }
+      },
+      {"id": "low_level", "type": "amp", "inputs": {"in": "low"}, "params": {"velocity": 0}},
+      {
+        "id": "stops",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 1, "level_db": -4.7},
+            {"ratio": 0.5, "level_db": -22.8},
+            {"ratio": 1.5, "level_db": -31.1},
+            {"ratio": 0.244, "level_db": -17.2},
+            {"ratio": 3, "level_db": -31.3, "decay_s": 0.53}
+          ]
+        }
+      },
+      {"id": "high_a", "type": "osc", "params": {"wave": "triangle", "ratio": 2}},
+      {"id": "side_a", "type": "amp", "inputs": {"in": "high_a"}, "params": {"pan": 1, "velocity": 0}},
+      {"id": "high_b", "type": "osc", "params": {"wave": "triangle", "ratio": 2}},
+      {"id": "side_b", "type": "amp", "inputs": {"in": "high_b"}, "params": {"pan": -0.404, "velocity": 0}},
+      {"id": "high_c", "type": "osc", "params": {"wave": "triangle", "ratio": 2}},
+      {"id": "side_c", "type": "amp", "inputs": {"in": "high_c"}, "params": {"pan": 0.404, "velocity": 0}},
+      {"id": "high_d", "type": "osc", "params": {"wave": "triangle", "ratio": 2}},
+      {"id": "side_d", "type": "amp", "inputs": {"in": "high_d"}, "params": {"pan": -1, "velocity": 0}},
+      {
+        "id": "knock",
+        "type": "adsr",
+        "params": {"attack_ms": 0.3, "hold_ms": 12, "decay_ms": 199, "sustain": 0, "release_ms": 100, "curve": 0.886}
+      },
+      {
+        "id": "filt",
+        "type": "filter",
+        "inputs": {"in": ["side_a", "side_b", "side_c", "side_d"]},
+        "params": {"slope": "24", "resonance": 0, "key_track": 0.987}
+      },
+      {"id": "high_level", "type": "amp", "inputs": {"in": "filt"}, "params": {"velocity": 0}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1.49, "sustain": 1, "release_ms": 222, "curve": 0.6}},
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["low_level", "stops", "high_level"], "gain": "env"},
+        "params": {"velocity": 0}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "eq",
+        "type": "eq",
+        "inputs": {"in": "voices"},
+        "params": {
+          "bell_db": 13.5,
+          "bell_hz": 65.6,
+          "bell_q": 1.9,
+          "high_db": 6.4,
+          "high_hz": 545,
+          "low_db": -7,
+          "low_hz": 20
+        }
+      },
+      {
+        "id": "dip",
+        "type": "eq",
+        "inputs": {"in": "eq"},
+        "params": {"bell_db": -6.35, "bell_hz": 672, "bell_q": 0.91, "high_db": -2, "high_hz": 5000}
+      },
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "dip"},
+        "params": {"time_beats": 0, "time_ms": 95, "right_ms": 92.7, "lowcut_hz": 277, "highcut_hz": 3660, "cross": 1}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "echo"}, "params": {"level_db": -2}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "knock", "to": "filt.cutoff_hz", "amount": 4.0},
+      {"from": "note.velocity", "to": "filt.cutoff_hz", "amount": 2.5},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 10}
+    ],
+    "macros": [
+      {
+        "name": "Light",
+        "help": "dull, only the low stops, to a bright and hollow knock",
+        "default": 0.45,
+        "maps": [
+          {"to": "filt.cutoff_hz", "min": 21.16, "max": 952.3, "curve": 1.0781},
+          {"to": "lim.gain_db", "min": 4.0, "max": 0.0}
+        ]
+      },
+      {
+        "name": "Drift",
+        "help": "how far the four copies of the top stop part: standing still to a fast shimmer",
+        "default": 0.4,
+        "maps": [
+          {"to": "high_a.fine_cents", "min": 0, "max": -80, "curve": 1.513},
+          {"to": "high_b.fine_cents", "min": 0, "max": -26.68, "curve": 1.513},
+          {"to": "high_c.fine_cents", "min": 0, "max": 26.68, "curve": 1.513},
+          {"to": "high_d.fine_cents", "min": 0, "max": 80, "curve": 1.513},
+          {"to": "high_level.level_db", "min": -2.512, "max": 2.988, "curve": 0.104}
+        ]
+      },
+      {
+        "name": "Depth",
+        "help": "the stop two octaves down: gone to heavy",
+        "default": 0.65,
+        "maps": [
+          {"to": "low_level.level_db", "min": -30, "max": 9, "curve": 0.609},
+          {"to": "vca.level_db", "min": -31.0, "max": -41.0, "curve": 2.7948}
+        ]
+      },
+      {
+        "name": "Echo",
+        "help": "dry to a long run of quick repeats that cross from side to side",
+        "default": 0.3,
+        "maps": [
+          {"to": "echo.mix", "min": 0, "max": 0.4, "curve": 1.383},
+          {"to": "echo.feedback", "min": 0.3, "max": 0.85, "curve": 0.4656}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 122,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.4, "note": "D3", "velocity": 0.95},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.3, "note": "D3", "velocity": 0.5},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.3, "note": "F3", "velocity": 0.8},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.3, "note": "A3", "velocity": 0.8},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.3, "note": "C4", "velocity": 0.8},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.3, "note": "F3", "velocity": 0.55},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.3, "note": "A3", "velocity": 0.55},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.3, "note": "C4", "velocity": 0.55},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.35, "note": "C3", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 0.4, "note": "Bb2", "velocity": 0.95},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.3, "note": "Bb2", "velocity": 0.5},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.3, "note": "D3", "velocity": 0.8},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.3, "note": "F3", "velocity": 0.8},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.3, "note": "A3", "velocity": 0.8},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.3, "note": "D3", "velocity": 0.5},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.3, "note": "F3", "velocity": 0.5},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.3, "note": "A3", "velocity": 0.5},
+      {"bar": 1, "beat": 3, "length_beats": 0.6, "note": "E3", "velocity": 0.9},
+      {"bar": 1, "beat": 3, "length_beats": 0.6, "note": "G3", "velocity": 0.9},
+      {"bar": 1, "beat": 3, "length_beats": 0.6, "note": "C4", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "D3", "velocity": 0.95},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.3, "note": "D3", "velocity": 0.5},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.3, "note": "F3", "velocity": 0.8},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.3, "note": "A3", "velocity": 0.8},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.3, "note": "C4", "velocity": 0.8},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.3, "note": "G3", "velocity": 0.7},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.3, "note": "Bb3", "velocity": 0.7},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.3, "note": "D4", "velocity": 0.7},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.35, "note": "F2", "velocity": 0.8},
+      {"bar": 3, "beat": 0, "length_beats": 0.4, "note": "G2", "velocity": 0.95},
+      {"bar": 3, "beat": 1, "length_beats": 0.3, "note": "D3", "velocity": 0.7},
+      {"bar": 3, "beat": 1, "length_beats": 0.3, "note": "G3", "velocity": 0.7},
+      {"bar": 3, "beat": 1, "length_beats": 0.3, "note": "Bb3", "velocity": 0.7},
+      {"bar": 3, "beat": 1.75, "length_beats": 1.6, "note": "E3", "velocity": 0.95},
+      {"bar": 3, "beat": 1.75, "length_beats": 1.6, "note": "A3", "velocity": 0.95},
+      {"bar": 3, "beat": 1.75, "length_beats": 1.6, "note": "C4", "velocity": 0.95}
+    ]
+  }
+}

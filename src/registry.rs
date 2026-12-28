@@ -1,11 +1,14 @@
 //! The registry of module types: the one definition that validation, the
 //! description an agent reads, the defaults and the DSP all come from.
 
-use crate::patch::{limits, Curve, EnvPoint, Partial, Zone};
+use crate::bank::Bank;
+use crate::compile::ParamPlan;
+use crate::patch::{limits, Curve, EnvPoint, Frame, Partial, PartialTable, Zone};
 use crate::sample::{Sample, Samples};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 /// Samples of a block at the engine's rate.
 pub const BLOCK: usize = 32;
@@ -55,6 +58,8 @@ impl Buf {
 pub struct Track {
     pub(crate) v: [f64; BLOCK],
     pub(crate) moving: bool,
+    /// Whether it is one value through this block, though it can move.
+    pub(crate) rests: bool,
     pub(crate) audio: bool,
 }
 
@@ -69,6 +74,12 @@ impl Track {
     /// computed once stays right.
     pub fn moving(&self) -> bool {
         self.moving
+    }
+
+    /// Whether it may differ from sample to sample in this block. One that
+    /// only the note moves does so where a note starts, ends, bends or glides.
+    pub fn varies(&self) -> bool {
+        self.moving && !self.rests
     }
 
     /// Whether audio moves it, so that every sample has to be read. Only on a
@@ -155,6 +166,17 @@ impl Turns {
 
 /// A running module. It keeps its own state and shares none.
 pub trait Module: Send {
+    /// Restore a prepared module for a new random stream and song phase.
+    /// False if the module cannot be reused without allocating.
+    fn restart(&mut self, _key: u64, _phase: f64) -> bool {
+        false
+    }
+
+    /// True if every output stays zero until the next note or restart.
+    fn silent_until_note(&self) -> bool {
+        false
+    }
+
     /// Computes one block.
     fn run(&mut self, io: &mut Io);
 }
@@ -172,6 +194,11 @@ pub enum Setting {
     Points(Vec<EnvPoint>),
     /// A list of partials.
     Partials(Vec<Partial>),
+    /// Lists of partials, in the order of their keys, then of their
+    /// velocities.
+    Tables(Arc<[PartialTable]>),
+    /// Frames of a wavetable; none leaves the module its own waves.
+    Frames(Arc<Bank>),
     /// Zones with their recordings.
     Zones(Arc<[Placed]>),
 }
@@ -187,6 +214,7 @@ pub struct Placed {
 
 /// What a module is made from.
 pub struct Setup<'a> {
+    pub(crate) live: bool,
     /// The engine's rate (the output rate times the oversampling).
     pub rate: f64,
     /// Seconds of one beat.
@@ -298,6 +326,22 @@ impl Setup<'_> {
         }
     }
 
+    /// The lists of partials.
+    pub fn tables(&self, id: &str) -> Arc<[PartialTable]> {
+        match &self.settings[self.param(id)] {
+            Setting::Tables(x) => x.clone(),
+            _ => panic!("{id} is not tables"),
+        }
+    }
+
+    /// The frames of a wavetable.
+    pub fn bank(&self, id: &str) -> Arc<Bank> {
+        match &self.settings[self.param(id)] {
+            Setting::Frames(x) => x.clone(),
+            _ => panic!("{id} is not frames"),
+        }
+    }
+
     /// The zones.
     pub fn zones(&self, id: &str) -> Arc<[Placed]> {
         match &self.settings[self.param(id)] {
@@ -314,6 +358,7 @@ pub struct Reach<'a> {
     pub(crate) settings: &'a [Setting],
     pub(crate) bounds: &'a [(f64, f64)],
     pub(crate) audio: &'a [bool],
+    pub(crate) params: &'a [Option<ParamPlan>],
     /// Whether a note of the performance has a `bend` or a `string`.
     pub bends: bool,
     /// Seconds of one beat.
@@ -337,6 +382,34 @@ pub struct Reach<'a> {
     /// The engine's rate, where the cost or the latency is asked for; else
     /// 48 kHz.
     pub rate: f64,
+    /// What has been worked out for the tables of this node, as every note
+    /// asks again.
+    pub(crate) lives: &'a Lives,
+    /// What a voice plays, where its cost is asked for.
+    pub sung: Option<Sung>,
+    /// Whether that is asked for the time between the start and the end of the
+    /// note.
+    pub(crate) settled: bool,
+}
+
+/// The longest a note is heard that lies among some tables, by the first of
+/// them and the one after the last.
+pub(crate) type Lives = Mutex<BTreeMap<(usize, usize), f64>>;
+
+/// What a voice plays from one attack to the next or to its end.
+#[derive(Debug, Clone, Copy)]
+pub struct Sung {
+    /// The key that is struck. When [`Reach::wanders`], the pitch may leave
+    /// it.
+    pub key: i32,
+    /// Its velocity.
+    pub velocity: f64,
+    /// Whether it bends.
+    pub bends: bool,
+    /// For how long it is rendered.
+    pub seconds: f64,
+    /// The oversampling factor.
+    pub oversample: f64,
 }
 
 impl Reach<'_> {
@@ -352,6 +425,22 @@ impl Reach<'_> {
     /// that moves it.
     pub fn bounds(&self, id: &str) -> (f64, f64) {
         self.bounds[self.at(id)]
+    }
+
+    /// Whether a number moves, where the cost is asked for. That is asked
+    /// twice for a voice: for the moments in which a note starts or ends, and
+    /// for the rest, in which a route from the note alone stands still.
+    pub fn moves(&self, id: &str) -> bool {
+        let k = self.at(id);
+        self.bounds[k].0 < self.bounds[k].1 && self.moves_at(k)
+    }
+
+    pub(crate) fn moves_at(&self, k: usize) -> bool {
+        self.params[k].as_ref().is_some_and(|p| {
+            let bends = self.sung.is_some_and(|s| s.bends) && p.reads_key();
+            let stands = p.per_note || p.follows_note() && !bends;
+            p.moves() && !(self.settled && stands)
+        })
     }
 
     /// Whether audio moves a number.
@@ -385,6 +474,22 @@ impl Reach<'_> {
         match &self.settings[self.at(id)] {
             Setting::Partials(x) => x,
             _ => &[],
+        }
+    }
+
+    /// The lists of partials.
+    pub fn tables(&self, id: &str) -> &[PartialTable] {
+        match &self.settings[self.at(id)] {
+            Setting::Tables(x) => x,
+            _ => &[],
+        }
+    }
+
+    /// How many frames of its own a wavetable has; 0 leaves it a bank.
+    pub(crate) fn frames(&self, id: &str) -> usize {
+        match &self.settings[self.at(id)] {
+            Setting::Frames(x) => x.frames().len(),
+            _ => 0,
         }
     }
 
@@ -532,8 +637,14 @@ pub enum Holds {
         /// The `at` and `value` of the default points.
         default: &'static [(f64, f64)],
     },
-    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`.
+    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`,
+    /// `slow_s`, `slow_db`.
     Partials,
+    /// Lists of partials at some keys and velocities, empty by default: see
+    /// [`PartialTable`].
+    Tables,
+    /// Frames of a wavetable, empty by default: see [`Frame`].
+    Frames,
     /// A list of zones, each a recording and the notes that play it; at least
     /// one.
     Zones,
@@ -646,6 +757,17 @@ impl ParamDef {
         ParamDef {
             id,
             holds: Holds::Switch { default },
+            moves: Moves::Fixed,
+            audio_rate: false,
+            help,
+        }
+    }
+
+    /// Frames of a wavetable; fixed.
+    pub const fn frames(id: &'static str, help: &'static str) -> Self {
+        ParamDef {
+            id,
+            holds: Holds::Frames,
             moves: Moves::Fixed,
             audio_rate: false,
             help,
@@ -838,8 +960,38 @@ impl ModuleDef {
                     Holds::Partials => {
                         o.insert(
                             "partials".into(),
-                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "most": limits::PARTIALS}),
+                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "slow_s": Partial::DECAY_S, "slow_db": Partial::SLOW_DB, "most": limits::PARTIALS}),
                         );
+                        o.insert("default".into(), json!([]));
+                    }
+                    Holds::Tables => {
+                        let list = |(a, b): (f64, f64)| json!({"list_of": [a, b]});
+                        o.insert("tables".into(), json!({
+                            "key": "required: a note name",
+                            "velocity": "0 to 1; 1",
+                            "level_db": list(Partial::LEVEL_DB),
+                            "ratio": list(Partial::RATIO),
+                            "decay_s": list(Partial::DECAY_S),
+                            "slow_s": list(Partial::DECAY_S),
+                            "slow_db": list(Partial::SLOW_DB),
+                            "columns": "`level_db` is required; the others are as long as it, in every table or in none",
+                            "most": limits::TABLES,
+                            "most_partials": limits::PARTIALS,
+                        }));
+                        o.insert("default".into(), json!([]));
+                    }
+                    Holds::Frames => {
+                        o.insert("frames".into(), json!({
+                            "level_db": {"list_of": Frame::LEVEL_DB, "is": "the levels of partials 1, 2, 3 and on; -96 is silent"},
+                            "partial": {"list_of": Frame::PARTIAL, "is": "the partials that `level_db` is of, when not 1, 2, 3 and on"},
+                            "tilt_db": {"range": Frame::TILT_DB, "is": "every partial, falling so many dB an octave, -6 a saw; `level_db` is then added to it"},
+                            "points": {"list_of": ["place in the cycle, 0 to 1, rising", "value, -1 to 1"], "is": "one cycle drawn in straight lines; two points at one place are a jump; `level_db` and `tilt_db` are added to its partials"},
+                            "position": {"range": Frame::POSITION, "is": "where the frame lies, rising, in every frame or in none; equally far apart when left out"},
+                            "needs": "`level_db`, `tilt_db` or `points`",
+                            "most": limits::FRAMES,
+                            "most_partials": limits::FRAME_LIST,
+                            "most_points": limits::FRAME_LIST,
+                        }));
                         o.insert("default".into(), json!([]));
                     }
                     Holds::Zones => {
@@ -928,7 +1080,11 @@ impl Registry {
                         && (*scale == Scale::Linear || *min > 0.0)
                 }
                 Holds::Choice { options, default } => options.contains(default),
-                Holds::Switch { .. } | Holds::Partials | Holds::Zones => true,
+                Holds::Switch { .. }
+                | Holds::Partials
+                | Holds::Tables
+                | Holds::Frames
+                | Holds::Zones => true,
                 Holds::Points { min, max, default } => {
                     !default.is_empty() && default.iter().all(|(_, v)| (min..=max).contains(&v))
                 }

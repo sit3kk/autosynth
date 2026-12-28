@@ -7,11 +7,14 @@
 //! preview renders part of the same thing: the same voices at the same times
 //! with the same automation.
 
+mod live;
+pub use live::Live;
+
 use crate::compile::{Base, NodePlan, ParamPlan, Plan, Src};
 use crate::dsp::{db, decimator, mix64, name_key, random_at};
 use crate::issue::Rejected;
 use crate::patch::{limits, midi_hz, EnvPoint, Guard, Tail};
-use crate::registry::{Buf, Io, Module, NoteNow, Setup, Track, Turns, BLOCK, TICK};
+use crate::registry::{Buf, Io, Module, NoteNow, Setup, Sung, Track, Turns, BLOCK, TICK};
 use crate::schedule::{schedule, NoteOn, Schedule, VoicePlan, What};
 use serde::Serialize;
 
@@ -95,7 +98,7 @@ struct Frames {
     /// Engine rate.
     rate: f64,
     over: i64,
-    /// The whole performance at the output rate.
+    /// The whole performance at the output rate, or zero for live input.
     total: i64,
     /// The part to give, at the output rate.
     from: i64,
@@ -194,27 +197,41 @@ impl Plan<'_> {
         // The first output is in the 12.
         let more = 5.0 * self.taps.len().saturating_sub(1) as f64;
         let bend = if self.bends.is_empty() { 0.0 } else { 13.0 };
-        let voice: f64 =
-            bend + self.voice.iter().map(|n| n.cost(beat, f.rate)).sum::<f64>() + 12.0 + more;
+        let voice = |sung: Sung| -> f64 {
+            let nodes = self.voice.iter().map(|n| n.cost(beat, f.rate, Some(sung)));
+            bend + nodes.sum::<f64>() + 12.0 + more
+        };
         let shared: f64 = self
             .shared
             .iter()
-            .map(|n| n.cost(beat, f.rate))
+            .map(|n| n.cost(beat, f.rate, None))
             .sum::<f64>()
             + 4.0;
         let global: f64 = self
             .globals
             .iter()
-            .map(|n| n.cost(beat, f.rate) + 2.0)
+            .map(|n| n.cost(beat, f.rate, None) + 2.0)
             .sum();
         let fixed = self.fixed(f, s);
         let turns = self.voice.iter().chain(&self.shared);
         let turns = turns.filter(|n| n.turns(beat).is_some()).count();
         let lanes = (self.lanes.len() * 20 + turns * 80) as f64;
-        let sung: i64 = s.voices.iter().map(|v| bus.needed(v)).sum();
+        let strikes = |v: &VoicePlan| v.strikes(bus.needed(v));
+        let sung: f64 = (s.voices.iter().flat_map(strikes))
+            .map(|(on, frames)| {
+                frames as f64
+                    * voice(Sung {
+                        key: on.midi,
+                        velocity: on.velocity,
+                        bends: on.bend.is_some(),
+                        seconds: frames as f64 / f.rate,
+                        oversample: f.over as f64,
+                    })
+            })
+            .sum();
         let ticks = (f.total * f.over / TICK) as f64;
         let ns = fixed[0]
-            + voice * sung as f64
+            + sung
             + shared * bus.shared_frames as f64
             + (global + lanes) * ticks
             + 60.0 * ((f.to - f.from) * f.over) as f64;
@@ -242,9 +259,13 @@ impl Plan<'_> {
                 }
             }
         }
-        // Every voice reads the same recordings.
+        // Every voice reads the same recordings, lists of partials and frames.
         let nodes = self.voice.iter().chain(&self.shared);
-        fixed[1] += crate::sample::bytes(nodes.flat_map(|n| &n.settings)) as f64;
+        let settings = nodes.flat_map(|n| &n.settings);
+        fixed[1] += crate::sample::bytes(settings.clone()) as f64;
+        let [ns, bytes] = crate::bank::weight(settings);
+        fixed[0] += ns;
+        fixed[1] += bytes;
         fixed
     }
 
@@ -275,7 +296,7 @@ impl Plan<'_> {
             return Err(Rejected::one(
                 "instrument",
                 format!(
-                    "the modules would hold about {:.0} MB, over {:.0} MB; lower oversample or the rate, take out a room, make one smaller or its absorb higher, or use fewer samples",
+                    "the modules would hold about {:.0} MB, over {:.0} MB; lower oversample or the rate, take out a room or a long delay, make a room smaller or its absorb higher, or use fewer samples",
                     held * 1e-6,
                     MOST_HELD * 1e-6
                 ),
@@ -331,6 +352,7 @@ impl Plan<'_> {
         let mut env = Env {
             lanes: Vec::new(),
             globals: Vec::new(),
+            live: false,
             whole,
             round: self.performance.is_loop(),
         };
@@ -558,6 +580,7 @@ impl Plan<'_> {
                 .is_loop()
                 .then(|| (f.total * f.over) as f64 * rate / f.rate),
             beats: f64::from(self.performance.total_beats()),
+            live: f.total == 0,
             random,
             song_random: mix64(mix64(u64::from(self.performance.seed)) ^ name_key(&n.id)),
             oversample: f.over as f64,
@@ -646,7 +669,18 @@ impl Plan<'_> {
         let mut at = 0;
         while at < ticks {
             let n = BLOCK.min(ticks - at);
-            g.run(n, at as i64, at as u64, TICK, &note, 0.0, env, &[], at == 0);
+            g.run(
+                n,
+                at as i64,
+                at as u64,
+                TICK,
+                &note,
+                0.0,
+                env,
+                &[],
+                at == 0,
+                [false; 2],
+            );
             for (o, b) in out.iter_mut().zip(&g.outs) {
                 for (o, x) in o[at..at + n].iter_mut().zip(&b.l) {
                     *o = *x as f32;
@@ -699,7 +733,13 @@ impl Plan<'_> {
         let per_beat = self.beat() * f.rate;
         let mut next = 0;
         let mut at = 0i64;
+        // Whether the last block was a whole one in which nothing of the note
+        // moved, but for its pitch, and whether its pitch stood still too.
+        let mut stood = [false; 2];
+        // The last sample of the last block.
+        let mut ended = 0;
         while at < last {
+            let events = next;
             note.on = None;
             note.starts = false;
             while next < v.events.len() && v.events[next].0 <= at {
@@ -740,6 +780,8 @@ impl Plan<'_> {
                 n = n.min(e.0 - at);
             }
             let n = n as usize;
+            let same = next == events;
+            let before = note.hz[ended];
             if !bend.points.is_empty() {
                 let begun = at - bend.start;
                 for (i, hz) in note.hz.iter_mut().enumerate().take(n) {
@@ -756,9 +798,23 @@ impl Plan<'_> {
                 }
                 since -= (BLOCK - n) as f64;
             }
+            let still = [same, same && note.hz[..n].iter().all(|hz| *hz == before)];
+            ended = n - 1;
             let random = random_at(now.random, 7);
             let frame = v.start + at;
-            g.run(n, frame, at as u64, 1, &note, random, env, &[], note.starts);
+            g.run(
+                n,
+                frame,
+                at as u64,
+                1,
+                &note,
+                random,
+                env,
+                &[],
+                note.starts,
+                [still[0] && stood[0], still[1] && stood[1]],
+            );
+            stood = still.map(|s| s && n == BLOCK);
             for (k, &tap) in self.taps.iter().enumerate() {
                 let out = &g.outs[tap];
                 let stereo = self.stereo(k);
@@ -806,12 +862,7 @@ impl Plan<'_> {
             turns,
         );
         let late = self.late(f.rate);
-        for (n, l) in g.nodes.iter_mut().zip(&late) {
-            n.late = l.into;
-            for (w, (s, _)) in n.waits.iter_mut().flatten().zip(n.inputs.iter().flatten()) {
-                *w = Wait::new(l.into - late_by(*s, &late));
-            }
-        }
+        g.align(&late);
         let late = late[out].out;
         let note = held();
         let start = bus.shared_from;
@@ -844,6 +895,7 @@ impl Plan<'_> {
                 env,
                 &voices,
                 at == start,
+                [false; 2],
             );
             let o = &g.outs[out];
             let stereo = self.shared[out].channels == 2;
@@ -1042,6 +1094,7 @@ impl Bus {
 struct Env {
     lanes: Vec<Vec<f32>>,
     globals: Vec<Vec<f32>>,
+    live: bool,
     whole: i64,
     round: bool,
 }
@@ -1089,6 +1142,8 @@ impl ParamPlan {
 
 struct ParamRun {
     plan: ParamPlan,
+    follows_note: bool,
+    reads_key: bool,
     last: f64,
 }
 
@@ -1097,6 +1152,8 @@ impl ParamRun {
         let p = p.as_ref()?;
         p.moves().then(|| ParamRun {
             plan: p.clone(),
+            follows_note: p.follows_note(),
+            reads_key: p.reads_key(),
             last: 0.0,
         })
     }
@@ -1121,6 +1178,7 @@ fn first_track(p: &Option<ParamPlan>) -> Track {
     Track {
         v: [v; BLOCK],
         moving,
+        rests: false,
         audio: p.as_ref().is_some_and(|p| p.audio),
     }
 }
@@ -1171,9 +1229,19 @@ struct Graph {
 }
 
 impl Graph {
+    fn align(&mut self, late: &[Late]) {
+        for (n, l) in self.nodes.iter_mut().zip(late) {
+            n.late = l.into;
+            for (w, (s, _)) in n.waits.iter_mut().flatten().zip(n.inputs.iter().flatten()) {
+                *w = Wait::new(l.into - late_by(*s, late));
+            }
+        }
+    }
+
     /// One block. `scale` is engine frames a sample (a tick in the graph of
     /// the shared controls); `fresh` is true when a note starts or the graph
-    /// does.
+    /// does; `still` when the note is as it was all through the last
+    /// block, but for its pitch, and when its pitch is too.
     #[allow(clippy::too_many_arguments)]
     fn run(
         &mut self,
@@ -1186,6 +1254,7 @@ impl Graph {
         env: &Env,
         voices: &[(Buf, bool)],
         fresh: bool,
+        still: [bool; 2],
     ) {
         for k in 0..self.nodes.len() {
             let (done, rest) = self.outs.split_at_mut(k);
@@ -1208,8 +1277,16 @@ impl Graph {
                 if p.plan.per_note && !fresh {
                     continue;
                 }
+                t.rests = p.follows_note && still[usize::from(p.reads_key)];
+                if t.rests {
+                    continue;
+                }
                 let value = |i: usize| -> f64 {
-                    let at = frame + i as i64 * scale;
+                    let at = if scale == TICK && env.live {
+                        (frame + i as i64) * scale
+                    } else {
+                        frame + i as i64 * scale
+                    };
                     p.plan.value(env, at, |s| control(s, i))
                 };
                 if p.plan.per_note {

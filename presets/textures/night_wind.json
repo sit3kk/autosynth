@@ -1,0 +1,157 @@
+{
+  "about": "wind at night, tuned: air that whistles at the notes, swells in gusts and rises a little in pitch with each one, as wind does round a wire; no oscillator in it",
+  "instrument": {
+    "format": 1,
+    "name": "Night wind",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {"id": "air", "type": "noise", "params": {"color": "white", "stereo": true}},
+      {
+        "id": "gust",
+        "type": "lfo",
+        "params": {"shape": "smooth_random", "rate_hz": 0.55, "start": "note"}
+      },
+      {
+        "id": "eddy",
+        "type": "lfo",
+        "params": {"shape": "smooth_random", "rate_hz": 2.6, "start": "note"}
+      },
+      {
+        "id": "wire",
+        "type": "filter",
+        "inputs": {"in": "air"},
+        "params": {
+          "mode": "bandpass",
+          "slope": "24",
+          "cutoff_hz": 261.63,
+          "key_track": 1,
+          "resonance": 0.97
+        }
+      },
+      {
+        "id": "edge",
+        "type": "filter",
+        "inputs": {"in": "air"},
+        "params": {
+          "mode": "bandpass",
+          "slope": "24",
+          "cutoff_hz": 523.25,
+          "key_track": 1,
+          "resonance": 0.95
+        }
+      },
+      {"id": "puff", "type": "amp", "inputs": {"in": "air"}, "params": {"velocity": 0}},
+      {
+        "id": "dark",
+        "type": "filter",
+        "inputs": {"in": "puff"},
+        "params": {"mode": "bandpass", "slope": "24", "key_track": 0.3, "resonance": 0.3}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {
+          "attack_ms": 900,
+          "decay_ms": 2000,
+          "sustain": 0.9,
+          "release_ms": 1200,
+          "curve": 0.3
+        }
+      },
+      {
+        "id": "howl",
+        "type": "amp",
+        "inputs": {"in": ["wire", {"from": "edge", "gain_db": -8}]},
+        "params": {"velocity": 0}
+      },
+      {"id": "rush", "type": "amp", "inputs": {"in": "dark"}, "params": {"velocity": 0}},
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": ["howl", "rush"], "gain": "env"},
+        "params": {"velocity": 0.5, "level_db": 3}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {"decay_s": 3.2, "size": 1.8, "damping_hz": 3500, "lowcut_hz": 150}
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "hall"}, "params": {"lowcut_hz": 70}},
+      {
+        "id": "wd",
+        "type": "width",
+        "inputs": {"in": "eq"},
+        "params": {"width": 0.75, "mono_below_hz": 150}
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "wd"},
+        "params": {"ceiling_db": -4, "release_ms": 250}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "gust", "to": "wire.cutoff_hz", "amount": 0.045},
+      {"from": "gust", "to": "edge.cutoff_hz", "amount": 0.045},
+      {"from": "eddy", "to": "wire.cutoff_hz", "amount": 0.012},
+      {"from": "eddy", "to": "edge.cutoff_hz", "amount": 0.012},
+      {"from": "gust", "to": "howl.level_db", "amount": 7},
+      {"from": "gust", "to": "dark.cutoff_hz", "amount": 0.9},
+      {"from": "gust", "to": "rush.level_db", "amount": 4},
+      {"from": "eddy", "to": "rush.level_db", "amount": 2}
+    ],
+    "macros": [
+      {
+        "name": "Whistle",
+        "help": "open air to a clear tone",
+        "default": 0.55,
+        "maps": [
+          {"to": "howl.level_db", "min": 9, "max": 21},
+          {"to": "rush.level_db", "min": 3, "max": -6}
+        ]
+      },
+      {
+        "name": "Gusts",
+        "help": "still to stormy",
+        "default": 0.5,
+        "maps": [
+          {"to": "gust.depth", "min": 0, "max": 1},
+          {"to": "eddy.depth", "min": 0.3, "max": 1}
+        ]
+      },
+      {
+        "name": "Dark",
+        "help": "how far the rush of the air is shut",
+        "default": 0.5,
+        "maps": [
+          {"to": "dark.cutoff_hz", "min": 1000, "max": 250},
+          {"to": "puff.level_db", "min": -3, "max": 3}
+        ]
+      },
+      {
+        "name": "Space",
+        "help": "near to far",
+        "default": 0.4,
+        "maps": [{"to": "hall.mix", "min": 0, "max": 0.7}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 12,
+    "bpm": 72,
+    "seed": 7,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 5.2, "note": "D3", "velocity": 0.8},
+      {"bar": 0, "beat": 0.2, "length_beats": 5.0, "note": "A3", "velocity": 0.8},
+      {"bar": 0, "beat": 0.4, "length_beats": 4.8, "note": "F4", "velocity": 0.8},
+      {"bar": 1, "beat": 1.5, "length_beats": 5.2, "note": "C3", "velocity": 0.8},
+      {"bar": 1, "beat": 1.7, "length_beats": 5.0, "note": "G3", "velocity": 0.8},
+      {"bar": 1, "beat": 1.9, "length_beats": 4.8, "note": "D#4", "velocity": 0.8}
+    ]
+  }
+}

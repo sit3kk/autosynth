@@ -3,121 +3,238 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="dark">
-<title>autosynth: a modular synthesizer in the browser</title>
-<meta name="description" content="Play and change synthesizer patches written as JSON. The sound is rendered in your browser.">
-<meta property="og:title" content="autosynth">
-<meta property="og:description" content="Play and change synthesizer patches written as JSON, in your browser.">
+<title>Synth · autosynth</title>
+<meta name="description" content="Design a sound in your browser with a modular synthesizer. Edit the JSON patch, share a link or export a WAV.">
+<meta property="og:title" content="autosynth · autodeck.studio">
+<meta property="og:description" content="Play a preset, shape it with macros and export a WAV. The synth runs in your browser.">
 <meta property="og:image" content="https://raw.githubusercontent.com/sit3kk/autosynth/main/docs/img/card.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:,">
+<link rel="icon" sizes="16x16 32x32 48x48" href="favicon.ico?v=glass">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <svg hidden>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-prompt" viewBox="0 0 24 24"><path d="M4 5h16v12H9l-5 4zM8 9h8M8 13h5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l11-6.8a.6.6 0 0 0 0-1l-11-6.8a.6.6 0 0 0-.9.5z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5.5h3.500v13H7zM14 5.500h3.500v13H14z" fill="currentColor"/></symbol>
   <symbol id="i-previous" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
-  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
-  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.5l3 3-3 3M20 6.5H8a4 4 0 0 0-4 4v1M7 20.500l-3-3 3-3M4 17.500h12a4 4 0 0 0 4-4v-1"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500 19.500 8 8.500 19zM13.500 7l3.500 3.500"/></symbol>
+  <symbol id="i-delete" viewBox="0 0 24 24"><path d="M4.500 7h15M9 7V4h6v3M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5.500 15H4V4h11v1.500"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9 5H5v15.500h14V5h-4M9 3.500h6v3.500H9zM12 10.500v6.500M9 14l3 3 3-3"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/></symbol>
 </svg>
 <header>
-  <h1>autosynth</h1>
-  <nav aria-label="Links"><a href="https://github.com/sit3kk/autosynth">GitHub</a><a href="https://autodeck.studio">autodeck.studio</a></nav>
+  <h1 class="brand">autosynth</h1>
+  <nav aria-label="Views">
+    <a id="synth-link" href="#synth" aria-current="page">Synth</a>
+    <a id="example-link" href="#track">Example</a>
+  </nav>
+  <nav aria-label="Links"><a href="https://github.com/sit3kk/autosynth">GitHub<svg aria-hidden="true"><use href="#i-arrow"/></svg></a><a class="brand" href="https://autodeck.studio">autodeck<span>.studio</span></a></nav>
 </header>
 <noscript><p class="note">This page renders sound with JavaScript and WebAssembly, and needs both.</p></noscript>
-<main>
-  <section id="top" aria-label="Sound">
-    <div class="title">
-      <div>
-        <p>A modular synthesizer for AI agents. A sound is a JSON patch, rendered here in your browser. <a href="#track">Hear a track an agent wrote</a></p>
-        <button id="preset" type="button" popovertarget="browser" aria-describedby="about" disabled><span id="name"></span><svg><use href="#i-down"/></svg></button>
-        <div id="browser" popover role="group" aria-label="Presets">
-          <div id="groups" role="group" aria-label="Kinds"></div>
-          <div id="presets" role="group" aria-label="Presets of this kind"></div>
+<main id="synth" aria-label="Synth" tabindex="-1">
+  <div class="tools row">
+    <p id="lead">Design a sound and export a WAV. Everything runs in your browser.</p>
+    <button id="new" type="button" aria-haspopup="dialog" disabled><svg><use href="#i-plus"/></svg>New synth</button>
+    <button id="import" type="button" disabled><svg><use href="#i-open"/></svg>Open file</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <button id="ask" type="button" aria-haspopup="dialog" disabled><svg><use href="#i-prompt"/></svg>Prompt template</button>
+  </div>
+  <div id="file-error" role="alert"></div>
+
+  <dialog id="create" aria-labelledby="create-title">
+    <div class="head">
+      <h2 id="create-title">New synth</h2>
+      <button id="close-create" type="button">Close</button>
+    </div>
+    <p class="hint">Choose the basics and listen. You can change everything later.</p>
+    <div id="questions"></div>
+    <label>Name
+      <input id="create-name" type="text" maxlength="64" autocomplete="off" placeholder="New synth">
+    </label>
+    <div class="row">
+      <button id="create-listen" type="button" aria-label="Listen to this synth">Listen</button>
+      <button id="create-open" class="solid" type="button">Create</button>
+      <span id="create-status" role="status"></span>
+    </div>
+  </dialog>
+
+  <dialog id="agent" aria-labelledby="agent-title">
+    <div class="head">
+      <h2 id="agent-title">Prompt template</h2>
+      <button id="close-agent" type="button">Close</button>
+    </div>
+    <p class="hint">Fill in as much as you like and copy the prompt into any AI chat. Then copy its whole reply and come back to <strong>Paste reply</strong>. This page sends nothing.</p>
+    <div id="wish">
+      <label>Starting point
+        <select id="starting-point">
+          <option value="scratch">A new sound</option>
+          <option id="start-current" value="current">Change the open sound</option>
+        </select>
+      </label>
+      <label id="role-field">Role
+        <select id="role"></select>
+      </label>
+      <label class="wide"><span id="wish-label">What should it sound like?</span>
+        <textarea id="description-wish" maxlength="600" placeholder="A dark pad that opens slowly, like fog over water" autofocus></textarea>
+      </label>
+    </div>
+    <div class="row">
+      <button id="copy-prompt" class="solid" type="button" disabled>Copy prompt</button>
+      <button id="paste-reply" type="button">Paste reply</button>
+    </div>
+    <p id="prompt-status" role="status"></p>
+    <details id="preview">
+      <summary>Full prompt</summary>
+      <textarea id="prompt" aria-label="Prompt" readonly spellcheck="false"></textarea>
+    </details>
+  </dialog>
+
+  <dialog id="paster" aria-labelledby="paster-title">
+    <div class="head">
+      <h2 id="paster-title">Paste sound</h2>
+      <button id="close-paster" type="button">Close</button>
+    </div>
+    <p id="paster-help" class="hint">Copy the whole reply of the chat. The words around the sound do not matter.</p>
+    <textarea id="reply" aria-labelledby="paster-title" aria-describedby="paster-help" placeholder="Paste here" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div class="row">
+      <button id="paste-again" class="solid" type="button">Paste from clipboard</button>
+    </div>
+    <p id="checking" role="status"></p>
+    <ol id="results" aria-label="Sounds in what you pasted"></ol>
+  </dialog>
+
+  <div class="workbench">
+    <div id="save-bar" role="group" aria-label="Player">
+      <div class="open">
+        <h2 id="name"></h2>
+        <span id="edited" hidden>Not saved</span>
+        <div class="progress">
+          <span id="status" role="status">Loading</span> <span id="clock" aria-hidden="true"></span>
+          <span id="last" hidden>Play last render</span>
         </div>
+        <button id="keep" class="solid" type="button" disabled>Save</button>
       </div>
-      <p id="about" class="about"></p>
+      <div class="player">
+        <div class="transport">
+          <button id="previous" class="icon" type="button" aria-label="Previous preset" disabled><svg><use href="#i-previous"/></svg></button>
+          <button id="play" class="play" type="button" aria-label="Play" disabled><svg><use href="#i-play"/></svg></button>
+          <button id="next" class="icon" type="button" aria-label="Next preset" disabled><svg><use href="#i-next"/></svg></button>
+        </div>
+        <div class="wave"><canvas id="wave" aria-hidden="true"></canvas><div class="track"><div id="head" class="playhead" hidden></div></div><div id="seek" class="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"></div></div>
+        <label class="loop"><input id="loop" type="checkbox"><span>Loop</span></label>
+      </div>
     </div>
 
-    <div class="wave"><canvas id="wave" aria-hidden="true"></canvas><div class="track"><div id="head" class="playhead" hidden></div></div><div id="seek" class="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"></div></div>
-
-    <div class="bar">
-      <div class="transport">
-        <button id="previous" class="icon" type="button" aria-label="Previous preset" disabled><svg><use href="#i-previous"/></svg></button>
-        <button id="play" class="play" type="button" aria-label="Play" disabled><svg><use href="#i-play"/></svg></button>
-        <button id="next" class="icon" type="button" aria-label="Next preset" disabled><svg><use href="#i-next"/></svg></button>
-      </div>
-      <label class="loop"><input id="loop" type="checkbox"><svg><use href="#i-loop"/></svg><span>Loop</span></label>
+    <section id="top" aria-label="About this sound">
+      <p id="link-error" role="alert"></p>
+      <div id="opened"><span id="opened-name" role="status"></span> <button id="back" type="button" hidden>Undo</button></div>
+      <p id="about" class="about"></p>
       <dl id="facts" class="facts">
         <div><dt>Length</dt><dd id="length">–</dd></div>
         <div><dt>Loudness</dt><dd id="loudness">–</dd></div>
         <div><dt>Peak</dt><dd id="peak">–</dd></div>
       </dl>
-      <button id="link" type="button" disabled><svg><use href="#i-link"/></svg>Copy link</button>
-      <button id="wav" type="button" disabled><svg><use href="#i-save"/></svg>WAV</button>
-    </div>
-    <div class="says">
-      <p><span id="status" role="status">Loading the engine</span> <span id="clock" aria-hidden="true"></span></p>
-      <p id="copied" role="status"></p>
-    </div>
-  </section>
-
-  <div class="columns">
-    <section class="part" aria-labelledby="macros-title">
-      <div class="head"><h2 id="macros-title">Character</h2></div>
-      <div id="macros" class="sliders"></div>
-    </section>
-    <section class="part" aria-labelledby="shape-title">
-      <div class="head">
-        <h2 id="shape-title">Shape</h2>
-        <button id="reset" type="button" disabled>Start over</button>
+      <div class="row" id="downloads">
+        <button id="rename" type="button" aria-expanded="false" aria-controls="identity" disabled><svg><use href="#i-edit"/></svg>Rename</button>
+        <button id="link" type="button" disabled><svg><use href="#i-link"/></svg>Copy link</button>
+        <button id="wav" type="button" disabled><svg><use href="#i-save"/></svg>Download WAV</button>
+        <button id="delete" type="button" hidden><svg><use href="#i-delete"/></svg>Delete</button>
+        <p id="copied" role="status"></p>
       </div>
-      <div id="shape" class="sliders"></div>
+      <div id="identity" class="identity" inert hidden>
+        <label>Name<input id="instrument-name" maxlength="64" placeholder="Untitled"></label>
+        <label>Description<input id="description" placeholder="Describe this sound"></label>
+      </div>
+    </section>
+
+    <div class="library">
+      <section id="browser" aria-label="Presets">
+        <div class="head">
+          <h2>Presets</h2>
+          <span id="preset-count"></span>
+        </div>
+        <button id="browse" type="button" aria-expanded="false" aria-controls="choices">Presets<span id="kind"></span><svg><use href="#i-next"/></svg></button>
+        <div id="choices">
+          <div id="groups" role="toolbar" aria-label="Kinds"></div>
+          <div id="presets" role="toolbar" aria-label="Presets of this kind"></div>
+        </div>
+      </section>
+    </div>
+
+    <div id="refusal" role="alert"></div>
+    <ul id="notices" aria-label="Notices"></ul>
+
+    <section id="sound" aria-labelledby="macros-title">
+      <div class="head">
+        <h2 id="macros-title">Macros</h2>
+        <div class="row">
+          <button id="undo" type="button" disabled>Undo</button>
+          <button id="reset" type="button" disabled>Reset to original</button>
+        </div>
+      </div>
+      <p class="hint" id="intro" hidden>To add or connect modules or change notes, use <button type="button" id="edit-notes">the JSON below</button>.</p>
+      <div id="macros" class="sliders"></div>
+      <p id="no-macros" class="hint" hidden>This sound has no sliders of its own. Use the ones below, or <button id="show-modules" type="button">Modules</button>.</p>
+      <details id="extra">
+        <summary>Tempo, transpose and extra effects</summary>
+        <p class="hint">Extra effects come after the instrument.</p>
+        <div id="shape" class="sliders"></div>
+      </details>
+    </section>
+
+    <div id="builder" inert>
+      <details id="studio">
+        <summary>Modules</summary>
+        <p class="hint">Follow the numbers to see where the sound goes. Modules with the same number in a group work side by side.</p>
+        <div class="rack">
+          <div id="nodes" role="group" aria-label="Modules"></div>
+          <div class="inspector">
+            <h2 id="module-title"></h2>
+            <p id="module-help" class="hint"></p>
+            <div id="parameters" role="group" aria-labelledby="module-title"></div>
+            <p id="complex" class="hint" hidden>Use the JSON below to change lists, connections and what moves a setting.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <section id="json" aria-labelledby="json-title">
+      <h2 id="json-title">Patch JSON</h2>
+      <p id="patch-help" class="hint">Edit the patch here or use the controls above. Changes sync both ways. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
+      <div id="json-bar">
+        <span id="json-copied" class="hint" role="status"></span>
+        <button id="paste" type="button" disabled><svg><use href="#i-paste"/></svg><span id="paste-label">Paste</span></button>
+        <button id="copy-json" type="button"><svg><use href="#i-copy"/></svg>Copy</button>
+      </div>
+      <div class="code">
+        <div id="changed" aria-hidden="true" hidden></div>
+        <textarea id="patch" aria-labelledby="json-title" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      </div>
+      <div id="json-error" role="alert"></div>
+      <div class="row">
+        <span id="downloaded" class="hint" role="status"></span>
+        <button id="export" type="button" disabled><svg><use href="#i-save"/></svg>Download JSON</button>
+      </div>
     </section>
   </div>
-  <div id="refusal" role="alert"></div>
-  <ul id="notices" aria-label="Notices"></ul>
-
-  <details id="json">
-    <summary>Edit as JSON</summary>
-    <p id="patch-help">This is the whole sound; the sliders write into it. What is wrong is refused, with its place. <a href="https://github.com/sit3kk/autosynth/blob/main/docs/format.md">Patch format</a></p>
-    <textarea id="patch" aria-label="Patch" aria-describedby="patch-help" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
-    <div class="row">
-      <button id="render" class="solid" type="button" disabled>Render</button>
-      <span class="hint">Ctrl or ⌘ + Enter</span>
-      <button id="save" type="button" disabled><svg><use href="#i-save"/></svg>JSON</button>
-    </div>
-  </details>
-
-  <section id="track" aria-labelledby="track-title">
-    <h2 id="track-title">Written by an agent</h2>
-    <p class="about">The request: breathtaking space, with a better ending than the version before. The agent wrote 13 patches and 1831 notes. Nothing is recorded; your browser renders it all.</p>
-
-    <div class="bar">
-      <button id="track-play" class="play" type="button" aria-label="Play the track"><svg><use href="#i-play"/></svg></button>
-      <p id="track-status" class="hint" role="status">116 BPM</p>
-      <p id="track-time" class="time" aria-hidden="true">0:00 / 1:10</p>
-    </div>
-    <div class="lanes">
-      <ul id="layers" aria-label="Layers"></ul>
-      <div class="over"><div id="track-head" class="playhead" hidden></div><div id="track-seek" class="seek" role="slider" tabindex="0" aria-label="Position in the track" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"></div></div>
-    </div>
-
-    <h3>How it went</h3>
-    <dl class="log">
-      <dt>Check</dt><dd>All 13 patches passed at the first try. The render of the stars came with a notice: <code>13 notes are cut short because voice.polyphony is 22</code> The agent gave them 32 voices.</dd>
-      <dt>Measure</dt><dd>An agent cannot hear, but it gets the loudness of each render and can set one layer against another. The track grows by 18 LU, from a pulse in the dark to all 13 layers.</dd>
-      <dt>Audit</dt><dd><code>autosynth audit</code> plays a patch and looks for clicks, wrong pitch, bent peaks and silence. It called four layers silent, as it hears 20 s of a patch and they come in later. Heard from their entry, they passed like the rest.</dd>
-    </dl>
-  </section>
 </main>
-<footer><p>Made by <a href="https://autodeck.studio">autodeck.studio</a>, where your AI assistant mixes your own tracks.</p></footer>
+
+<main id="track" aria-labelledby="track-title" tabindex="-1" hidden>
+  <h2 id="track-title">Example</h2>
+  <ul id="examples" aria-label="Example"></ul>
+  <p id="examples-error" role="alert"></p>
+</main>
+<footer><p>Made by <a class="brand" href="https://autodeck.studio">autodeck<span>.studio</span></a></p><a href="https://github.com/sit3kk/autosynth">GitHub<svg aria-hidden="true"><use href="#i-arrow"/></svg></a></footer>
 </body>
 </html>

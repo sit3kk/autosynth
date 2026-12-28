@@ -1,0 +1,166 @@
+{
+  "about": "a concert harp: the flesh of a finger on long strings that no damper stops, slow to die in the bass and quick at the top; for rolled chords and glissandi",
+  "instrument": {
+    "format": 1,
+    "name": "Harp",
+    "oversample": 1,
+    "voice": {"mode": "poly", "polyphony": 26},
+    "voice_nodes": [
+      {
+        "id": "string",
+        "type": "resonator",
+        "params": {"model": "string", "damping": 0.34, "release_s": 7}
+      },
+      {
+        "id": "flesh",
+        "type": "pluck",
+        "params": {"brightness": 0.42, "release_s": 3, "fine_cents": 1.2}
+      },
+      {"id": "skin", "type": "noise", "params": {"color": "pink"}},
+      {
+        "id": "rub",
+        "type": "adsr",
+        "params": {"attack_ms": 1.5, "decay_ms": 22, "sustain": 0, "release_ms": 20}
+      },
+      {"id": "finger", "type": "amp", "inputs": {"in": "skin", "gain": "rub"}},
+      {
+        "id": "touch",
+        "type": "filter",
+        "inputs": {"in": "finger"},
+        "params": {"mode": "bandpass", "cutoff_hz": 1500, "key_track": 0.4, "resonance": 0.15}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {
+          "in": ["string", {"from": "flesh", "gain_db": -9}, {"from": "touch", "gain_db": -14}]
+        },
+        "params": {"velocity": 0.45}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "board",
+        "type": "body",
+        "inputs": {"in": "voices"},
+        "params": {
+          "model": "classical",
+          "size": 1.5,
+          "resonance": 0.3,
+          "spread": 0.35,
+          "mix": 0.35
+        }
+      },
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "board"},
+        "params": {"decay_s": 2.2, "size": 1.2, "predelay_ms": 16, "lowcut_hz": 200}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "hall"}, "params": {"pan": 0.07}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.key", "to": "string.decay_s", "amount": -0.7},
+      {"from": "note.key", "to": "flesh.decay_s", "amount": -0.7},
+      {"from": "note.velocity", "to": "string.hardness", "amount": 0.3},
+      {"from": "note.velocity", "to": "flesh.hardness", "amount": 0.35},
+      {"from": "note.random", "to": "string.strike", "amount": 0.03},
+      {"from": "note.key", "to": "vca.pan", "amount": 0.14}
+    ],
+    "macros": [
+      {
+        "name": "Nail",
+        "help": "flesh of the finger to the nail",
+        "default": 0.3,
+        "maps": [
+          {"to": "string.hardness", "min": 0.05, "max": 0.6},
+          {"to": "flesh.hardness", "min": 0.05, "max": 0.7},
+          {"to": "finger.level_db", "min": -14, "max": 2}
+        ]
+      },
+      {
+        "name": "Ring",
+        "help": "damped with the palm to a long ring",
+        "default": 0.55,
+        "maps": [
+          {"to": "string.decay_s", "min": 1.1, "max": 8.5},
+          {"to": "flesh.decay_s", "min": 0.7, "max": 4.5},
+          {"to": "vca.level_db", "min": -6.5, "max": -11}
+        ]
+      },
+      {
+        "name": "Table",
+        "help": "plucked in the middle to close to the soundboard",
+        "default": 0.25,
+        "maps": [
+          {"to": "string.strike", "min": 0.46, "max": 0.12},
+          {"to": "flesh.pick", "min": 0.46, "max": 0.08},
+          {"to": "trim.level_db", "min": -1, "max": 4}
+        ]
+      },
+      {
+        "name": "Space",
+        "help": "a hall; 0 is dry",
+        "default": 0.3,
+        "maps": [{"to": "hall.mix", "min": 0, "max": 0.55}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 13,
+    "bpm": 88,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 3.0, "note": "Eb2", "velocity": 0.55},
+      {"bar": 0, "beat": 0.075, "length_beats": 3.0, "note": "Bb2", "velocity": 0.58},
+      {"bar": 0, "beat": 0.15, "length_beats": 3.0, "note": "G3", "velocity": 0.61},
+      {"bar": 0, "beat": 0.225, "length_beats": 3.0, "note": "Bb3", "velocity": 0.64},
+      {"bar": 0, "beat": 0.3, "length_beats": 3.0, "note": "D4", "velocity": 0.67},
+      {"bar": 0, "beat": 0.375, "length_beats": 3.0, "note": "F4", "velocity": 0.7},
+      {"bar": 0, "beat": 0.45, "length_beats": 3.0, "note": "Bb4", "velocity": 0.73},
+      {"bar": 0, "beat": 1.5, "length_beats": 2, "note": "G4", "velocity": 0.6},
+      {"bar": 0, "beat": 2, "length_beats": 2, "note": "F4", "velocity": 0.5},
+      {"bar": 0, "beat": 2.5, "length_beats": 2, "note": "Bb4", "velocity": 0.62},
+      {"bar": 0, "beat": 3, "length_beats": 2, "note": "D5", "velocity": 0.72},
+      {"bar": 0, "beat": 3.5, "length_beats": 2, "note": "C5", "velocity": 0.6},
+      {"bar": 1, "beat": 0.0, "length_beats": 3.0, "note": "C2", "velocity": 0.56},
+      {"bar": 1, "beat": 0.075, "length_beats": 3.0, "note": "G2", "velocity": 0.59},
+      {"bar": 1, "beat": 0.15, "length_beats": 3.0, "note": "Eb3", "velocity": 0.62},
+      {"bar": 1, "beat": 0.225, "length_beats": 3.0, "note": "Bb3", "velocity": 0.65},
+      {"bar": 1, "beat": 0.3, "length_beats": 3.0, "note": "D4", "velocity": 0.68},
+      {"bar": 1, "beat": 0.375, "length_beats": 3.0, "note": "G4", "velocity": 0.71},
+      {"bar": 1, "beat": 1.75, "length_beats": 2, "note": "Ab2", "velocity": 0.36},
+      {"bar": 1, "beat": 1.865, "length_beats": 2, "note": "Bb2", "velocity": 0.38},
+      {"bar": 1, "beat": 1.967, "length_beats": 2, "note": "C3", "velocity": 0.39},
+      {"bar": 1, "beat": 2.065, "length_beats": 2, "note": "D3", "velocity": 0.41},
+      {"bar": 1, "beat": 2.16, "length_beats": 2, "note": "Eb3", "velocity": 0.42},
+      {"bar": 1, "beat": 2.254, "length_beats": 2, "note": "F3", "velocity": 0.44},
+      {"bar": 1, "beat": 2.345, "length_beats": 2, "note": "G3", "velocity": 0.45},
+      {"bar": 1, "beat": 2.436, "length_beats": 2, "note": "Ab3", "velocity": 0.47},
+      {"bar": 1, "beat": 2.526, "length_beats": 2, "note": "Bb3", "velocity": 0.49},
+      {"bar": 1, "beat": 2.615, "length_beats": 2, "note": "C4", "velocity": 0.5},
+      {"bar": 1, "beat": 2.703, "length_beats": 2, "note": "D4", "velocity": 0.52},
+      {"bar": 1, "beat": 2.79, "length_beats": 2, "note": "Eb4", "velocity": 0.53},
+      {"bar": 1, "beat": 2.877, "length_beats": 2, "note": "F4", "velocity": 0.55},
+      {"bar": 1, "beat": 2.963, "length_beats": 2, "note": "G4", "velocity": 0.56},
+      {"bar": 1, "beat": 3.048, "length_beats": 2, "note": "Ab4", "velocity": 0.58},
+      {"bar": 1, "beat": 3.133, "length_beats": 2, "note": "Bb4", "velocity": 0.59},
+      {"bar": 1, "beat": 3.218, "length_beats": 2, "note": "C5", "velocity": 0.61},
+      {"bar": 1, "beat": 3.302, "length_beats": 2, "note": "D5", "velocity": 0.63},
+      {"bar": 1, "beat": 3.386, "length_beats": 2, "note": "Eb5", "velocity": 0.64},
+      {"bar": 1, "beat": 3.47, "length_beats": 2, "note": "F5", "velocity": 0.66},
+      {"bar": 1, "beat": 3.553, "length_beats": 2, "note": "G5", "velocity": 0.67},
+      {"bar": 1, "beat": 3.635, "length_beats": 2, "note": "Ab5", "velocity": 0.69},
+      {"bar": 1, "beat": 3.718, "length_beats": 2, "note": "Bb5", "velocity": 0.7},
+      {"bar": 1, "beat": 3.8, "length_beats": 2, "note": "C6", "velocity": 0.72},
+      {"bar": 2, "beat": 0.0, "length_beats": 3.0, "note": "Eb2", "velocity": 0.62},
+      {"bar": 2, "beat": 0.06, "length_beats": 3.0, "note": "Eb3", "velocity": 0.65},
+      {"bar": 2, "beat": 0.12, "length_beats": 3.0, "note": "Bb3", "velocity": 0.68},
+      {"bar": 2, "beat": 0.18, "length_beats": 3.0, "note": "F4", "velocity": 0.71},
+      {"bar": 2, "beat": 0.24, "length_beats": 3.0, "note": "G4", "velocity": 0.74},
+      {"bar": 2, "beat": 0.3, "length_beats": 3.0, "note": "Eb6", "velocity": 0.77}
+    ]
+  }
+}

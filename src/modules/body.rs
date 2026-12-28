@@ -402,10 +402,10 @@ struct Body {
     rate: f64,
     p: [usize; 5],
     spread: f64,
-    moving: bool,
     tuned: Vec<Tuned>,
     low: f64,
-    ready: bool,
+    /// The size and the resonance that `tuned` is for.
+    tuned_to: Option<[f64; 2]>,
     /// For each channel of the input.
     modes: Vec<(Vec<State>, Svf)>,
     tilt: [OnePole; 2],
@@ -442,6 +442,23 @@ impl Body {
 }
 
 impl Module for Body {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        for (modes, filter) in &mut self.modes {
+            modes.fill(State::default());
+            *filter = Svf::default();
+        }
+        self.tilt = Default::default();
+        if let Some(strings) = &mut self.strings {
+            strings.dc = OnePole::default();
+            strings.still = strings.empty;
+            for s in &mut strings.all {
+                s.line.clear();
+                s.lp = 0.0;
+            }
+        }
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let both = self.modes.len() < self.channels;
         let mut i = 0;
@@ -449,9 +466,9 @@ impl Module for Body {
             let end = (i + HOLD).min(io.n);
             let [size, resonance, brightness, strings, mix] =
                 self.p.map(|p| io.params[p].at(end - 1));
-            if self.moving || !self.ready {
+            if self.tuned_to != Some([size, resonance]) {
                 self.tune(size, resonance);
-                self.ready = true;
+                self.tuned_to = Some([size, resonance]);
             }
             let (gain, alike) = level_at(self.levels, resonance, brightness);
             let (under, over) = tilt(brightness);
@@ -594,12 +611,8 @@ pub(super) fn body() -> ModuleDef {
         ends: Ends::After(ring),
         settles: ring,
         cost: |r| {
-            let moves = |id: &str| {
-                let (lo, hi) = r.bounds(id);
-                lo < hi
-            };
             let mut ns = 75.0 * like_input(r) as f64;
-            if moves("size") || moves("resonance") {
+            if r.moves("size") || r.moves("resonance") {
                 ns += 115.0;
             }
             if r.bounds("strings").1 > 0.0 {
@@ -618,10 +631,9 @@ pub(super) fn body() -> ModuleDef {
                 rate: s.rate,
                 p: p.map(|p| s.param(p)),
                 spread: s.number("spread"),
-                moving: s.moves("size") || s.moves("resonance"),
                 tuned: vec![Tuned::default(); quads],
                 low: 0.0,
-                ready: false,
+                tuned_to: None,
                 modes: vec![(vec![State::default(); quads], Svf::default()); inputs],
                 tilt: Default::default(),
                 tilt_a: OnePole::coef(TILT_HZ, s.rate),

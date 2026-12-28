@@ -1,5 +1,6 @@
-//! Instruments that come with the crate. Each is a JSON file of `presets/`:
-//! a patch a program could have sent, with a phrase to try it on beside it.
+//! Instruments that come with the crate. Each is a JSON file in the folder of
+//! its kind in `presets/`: a patch a program could have sent, with a phrase to
+//! try it on beside it.
 
 use crate::issue::Rejected;
 use crate::variant::Patch;
@@ -10,80 +11,168 @@ use serde_json::{json, Value};
 pub struct Preset {
     /// Its name in lower case, as `acid`.
     pub id: &'static str,
+    /// Its folder in `presets/`, one of [`KINDS`].
+    pub kind: &'static str,
     /// The file: `about`, `instrument`, `example`.
     pub json: &'static str,
 }
 
 macro_rules! presets {
-    ($($id:literal),* $(,)?) => {
-        /// Every instrument.
-        pub const PRESETS: &[Preset] = &[
-            $(Preset { id: $id, json: include_str!(concat!("../presets/", $id, ".json")) }),*
-        ];
+    ($($kind:literal: [$($id:literal),* $(,)?]),* $(,)?) => {
+        /// The kinds, in the order of [`PRESETS`].
+        pub const KINDS: &[&str] = &[$($kind),*];
+
+        /// Every instrument, by kind.
+        pub const PRESETS: &[Preset] = &[$($(Preset {
+            id: $id,
+            kind: $kind,
+            json: include_str!(concat!("../presets/", $kind, "/", $id, ".json")),
+        }),*),*];
     };
 }
 
-presets!(
-    "dry_sub",
-    "acid",
-    "filterless_acid",
-    "pulse_bass",
-    "fm_bass",
-    "singing_bass",
-    "tearing_bass",
-    "growling_bass",
-    "churning_bass",
-    "booming_bass",
-    "dub_stab",
-    "sinking_chord",
-    "unfolding_chord",
-    "blooming_saws",
-    "string_pluck",
-    "steel_guitar",
-    "reopening_pluck",
-    "heavy_pluck",
-    "muted_riff",
-    "sequence",
-    "electric_piano",
-    "waking_keys",
-    "hollow_keys",
-    "rotor_organ",
-    "melting_bell",
-    "settling_metal",
-    "glass",
-    "rubbed_glass",
-    "kalimba",
-    "evolving_pad",
-    "breathing_pad",
-    "tidal_pad",
-    "string_machine",
-    "opening_choir",
-    "fold_drone",
-    "grain_texture",
-    "drifting_tones",
-    "lead",
-    "vowel_lead",
-    "peeling_lead",
-    "skin_percussion",
-    "metal_percussion",
-    "deep_kick",
-    "handclap_snare",
-    "closed_hat",
-    "open_hat",
-    "ride_cymbal",
-    "shaker",
-    "side_stick",
-    "hand_claps",
-    "noise_snare",
-    "round_tom",
-    "talking_drum",
-    "cowbell",
-    "riser",
-);
+presets! {
+    "bass": [
+        "acid",
+        "filterless_acid",
+        "pulse_bass",
+        "singing_bass",
+        "growling_bass",
+        "tearing_bass",
+        "churning_bass",
+        "fm_bass",
+        "booming_bass",
+        "dry_sub",
+        "rolling_bass",
+        "upright_bass",
+        "picked_bass",
+        "grinding_bass",
+        "prowling_bass",
+        "heaving_bass",
+        "smouldering_bass",
+        "gnashing_bass",
+        "babbling_bass",
+    ],
+    "lead": [
+        "lead",
+        "peeling_lead",
+        "vowel_lead",
+        "screech",
+        "whistle_lead",
+        "chip_lead",
+        "diving_saws",
+        "slow_flute",
+        "yowling_lead",
+        "bowed_cello",
+        "gulping_lead",
+        "faded_lead",
+        "hollow_lead",
+    ],
+    "keys": [
+        "electric_piano",
+        "waking_keys",
+        "hollow_keys",
+        "rotor_organ",
+        "melting_bell",
+        "glass",
+        "harpsichord",
+        "vibraphone",
+        "tubular_bell",
+        "knocking_organ",
+        "pulse_horns",
+        "silver_pins",
+        "swaying_keys",
+        "grand_piano",
+    ],
+    "plucked": [
+        "kalimba",
+        "string_pluck",
+        "heavy_pluck",
+        "reopening_pluck",
+        "sequence",
+        "steel_guitar",
+        "muted_riff",
+        "harp",
+        "bleep",
+        "amber_bar",
+        "nylon_guitar",
+        "sunny_bowls",
+        "swarming_pluck",
+        "tossed_pluck",
+        "clean_guitar",
+        "bouzouki",
+        "winding_blip",
+        "tunnel_pulse",
+    ],
+    "chords": [
+        "blooming_saws",
+        "dub_stab",
+        "sinking_chord",
+        "unfolding_chord",
+        "settling_metal",
+        "dusk_chords",
+        "rave_stab",
+        "grainy_chord",
+        "flint_stab",
+        "clashing_stab",
+    ],
+    "pads": [
+        "breathing_pad",
+        "evolving_pad",
+        "tidal_pad",
+        "string_machine",
+        "opening_choir",
+        "rubbed_glass",
+        "warm_brass_pad",
+        "frozen_pad",
+        "warehouse",
+        "trembling_voices",
+        "rising_skyline",
+        "aurora",
+    ],
+    "drums": [
+        "deep_kick",
+        "handclap_snare",
+        "noise_snare",
+        "hand_claps",
+        "side_stick",
+        "closed_hat",
+        "open_hat",
+        "ride_cymbal",
+        "round_tom",
+        "shaker",
+        "cowbell",
+        "skin_percussion",
+        "talking_drum",
+        "metal_percussion",
+        "hard_kick",
+        "rumble_kick",
+        "finger_snap",
+        "crash_cymbal",
+        "tambourine",
+        "clang",
+    ],
+    "textures": [
+        "drifting_tones",
+        "fold_drone",
+        "grain_texture",
+        "riser",
+        "downlifter",
+        "reverse_swell",
+        "siren",
+        "night_wind",
+        "looming_drone",
+    ],
+}
 
 /// The instrument of that name.
 pub fn get(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|p| p.id == id)
+}
+
+/// The instruments of a kind; none for a word that is not in [`KINDS`].
+pub fn of_kind(kind: &str) -> impl Iterator<Item = &'static Preset> + '_ {
+    PRESETS.iter().filter(move |p| p.kind == kind)
 }
 
 impl Preset {
@@ -98,7 +187,7 @@ impl Preset {
         Patch::from_json(&json!({"instrument": v["instrument"], "performance": v["example"]}))
     }
 
-    /// Its name, what it is for, and its macros: a line for a list.
+    /// Its name, its kind, what it is for, and its macros: a line for a list.
     pub fn line(&self) -> Value {
         let v = self.value();
         let macros: Vec<&Value> = v["instrument"]["macros"]
@@ -107,6 +196,6 @@ impl Preset {
             .flatten()
             .map(|m| &m["name"])
             .collect();
-        json!({"id": self.id, "about": v["about"], "macros": macros})
+        json!({"id": self.id, "kind": self.kind, "about": v["about"], "macros": macros})
     }
 }

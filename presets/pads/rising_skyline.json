@@ -1,0 +1,201 @@
+{
+  "about": "a large poly synth for slow chords: every voice sits a little off the pitch in its own way, speaks dark like low brass and keeps opening for about a second",
+  "instrument": {
+    "format": 1,
+    "name": "Rising skyline",
+    "voice": {"mode": "poly", "polyphony": 14},
+    "voice_nodes": [
+      {
+        "id": "saw",
+        "type": "osc",
+        "params": {"wave": "saw", "unison": 2, "spread": 0.85, "phase_mode": "random"}
+      },
+      {
+        "id": "turn",
+        "type": "lfo",
+        "params": {"shape": "triangle", "rate_hz": 0.31, "start": "note"}
+      },
+      {
+        "id": "pulse",
+        "type": "osc",
+        "params": {
+          "wave": "pulse",
+          "width": 0.4,
+          "unison": 2,
+          "spread": 0.85,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "low",
+        "type": "osc",
+        "params": {
+          "wave": "triangle",
+          "tune_st": -12,
+          "drift_cents": 3,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "speak",
+        "type": "adsr",
+        "params": {"attack_ms": 70, "decay_ms": 500, "sustain": 0.35, "release_ms": 700}
+      },
+      {
+        "id": "rise",
+        "type": "adsr",
+        "params": {"sustain": 1, "release_ms": 1400, "curve": 0.15}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {
+          "attack_ms": 60,
+          "decay_ms": 2500,
+          "sustain": 0.85,
+          "release_ms": 900,
+          "curve": 0.5
+        }
+      },
+      {
+        "id": "lean",
+        "type": "adsr",
+        "params": {"attack_ms": 0.1, "decay_ms": 170, "sustain": 0, "release_ms": 50}
+      },
+      {
+        "id": "glow",
+        "type": "svf",
+        "inputs": {
+          "in": [
+            "saw", {"from": "pulse", "gain_db": -5},
+            {"from": "low", "gain_db": -3}
+          ]
+        },
+        "params": {"resonance": 0.24, "drive_db": 5, "key_track": 0.4}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": "glow", "gain": "env"},
+        "params": {"velocity": 0.6}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {
+          "decay_s": 3,
+          "predelay_ms": 25,
+          "damping_hz": 5500,
+          "lowcut_hz": 260,
+          "size": 1.4
+        }
+      },
+      {
+        "id": "wide",
+        "type": "width",
+        "inputs": {"in": "hall"},
+        "params": {"mono_below_hz": 160}
+      },
+      {
+        "id": "eq",
+        "type": "eq",
+        "inputs": {"in": "wide"},
+        "params": {
+          "lowcut_hz": 45,
+          "bell_db": -2,
+          "bell_hz": 300,
+          "bell_q": 0.8,
+          "high_db": 3,
+          "high_hz": 3000
+        }
+      },
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -3.5, "release_ms": 220}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "rise", "to": "glow.cutoff_hz", "amount": 2.6},
+      {"from": "speak", "to": "glow.cutoff_hz", "amount": 1.1},
+      {"from": "note.velocity", "to": "glow.cutoff_hz", "amount": 1.2},
+      {"from": "note.random", "to": "glow.cutoff_hz", "amount": 0.5},
+      {"from": "turn", "to": "pulse.width", "amount": 0.13},
+      {"from": "note.random", "to": "turn.rate_hz", "amount": 0.9},
+      {"from": "lean", "to": "saw.fine_cents", "amount": -30},
+      {"from": "lean", "to": "pulse.fine_cents", "amount": -45},
+      {"from": "note.random", "to": "saw.fine_cents", "amount": 9},
+      {"from": "note.random", "to": "pulse.fine_cents", "amount": -13}
+    ],
+    "macros": [
+      {
+        "name": "Light",
+        "help": "covered to wide open",
+        "default": 0.68,
+        "maps": [
+          {"to": "glow.cutoff_hz", "min": 110, "max": 560},
+          {"to": "out.level_db", "min": -12.5, "max": -15.5}
+        ]
+      },
+      {
+        "name": "Rise",
+        "help": "quick to slow: how long a chord takes to open",
+        "default": 0.35,
+        "maps": [{"to": "rise.attack_ms", "min": 250, "max": 9000}]
+      },
+      {
+        "name": "Unease",
+        "help": "nearly in tune to old and drifting",
+        "default": 0.4,
+        "maps": [
+          {"to": "saw.detune_cents", "min": 2, "max": 26},
+          {"to": "pulse.detune_cents", "min": 3, "max": 38},
+          {"to": "saw.drift_cents", "min": 1, "max": 14},
+          {"to": "pulse.drift_cents", "min": 1, "max": 18}
+        ]
+      },
+      {
+        "name": "Far",
+        "help": "near to the far end of a hall",
+        "default": 0.4,
+        "maps": [{"to": "hall.mix", "min": 0, "max": 0.55}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 18,
+    "bpm": 66,
+    "seed": 6,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 3.85, "note": "D2", "velocity": 0.72},
+      {"bar": 0, "beat": 0.02, "length_beats": 3.83, "note": "A2", "velocity": 0.74},
+      {"bar": 0, "beat": 0.04, "length_beats": 3.81, "note": "F3", "velocity": 0.76},
+      {"bar": 0, "beat": 0.06, "length_beats": 3.79, "note": "C4", "velocity": 0.78},
+      {"bar": 0, "beat": 0.08, "length_beats": 3.77, "note": "E4", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 3.85, "note": "A#1", "velocity": 0.76},
+      {"bar": 1, "beat": 0.02, "length_beats": 3.83, "note": "F2", "velocity": 0.78},
+      {"bar": 1, "beat": 0.04, "length_beats": 3.81, "note": "D3", "velocity": 0.8},
+      {"bar": 1, "beat": 0.06, "length_beats": 3.79, "note": "A3", "velocity": 0.82},
+      {"bar": 1, "beat": 0.08, "length_beats": 3.77, "note": "E4", "velocity": 0.84},
+      {"bar": 2, "beat": 0, "length_beats": 1.9, "note": "G2", "velocity": 0.74},
+      {"bar": 2, "beat": 0.02, "length_beats": 1.88, "note": "D3", "velocity": 0.76},
+      {"bar": 2, "beat": 0.04, "length_beats": 1.86, "note": "A#3", "velocity": 0.78},
+      {"bar": 2, "beat": 0.06, "length_beats": 1.84, "note": "F4", "velocity": 0.8},
+      {"bar": 2, "beat": 2, "length_beats": 1.85, "note": "A2", "velocity": 0.8},
+      {"bar": 2, "beat": 2.02, "length_beats": 1.83, "note": "E3", "velocity": 0.82},
+      {"bar": 2, "beat": 2.04, "length_beats": 1.81, "note": "C4", "velocity": 0.84},
+      {"bar": 2, "beat": 2.06, "length_beats": 1.79, "note": "G4", "velocity": 0.86},
+      {"bar": 3, "beat": 0, "length_beats": 5, "note": "D2", "velocity": 0.88},
+      {"bar": 3, "beat": 0.02, "length_beats": 4.98, "note": "D3", "velocity": 0.9},
+      {"bar": 3, "beat": 0.04, "length_beats": 4.96, "note": "A3", "velocity": 0.92},
+      {"bar": 3, "beat": 0.06, "length_beats": 4.94, "note": "F4", "velocity": 0.94},
+      {"bar": 3, "beat": 0.08, "length_beats": 4.92, "note": "A4", "velocity": 0.96}
+    ]
+  }
+}

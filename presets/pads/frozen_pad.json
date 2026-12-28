@@ -1,0 +1,127 @@
+{
+  "about": "a cold pad of glassy waves over a plain sine: each note comes in shivering, its copies apart and its colour moving, and freezes to one still tone while it is held",
+  "instrument": {
+    "format": 1,
+    "name": "Frozen pad",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {"id": "core", "type": "osc", "params": {"wave": "sine", "phase_mode": "random"}},
+      {
+        "id": "ice",
+        "type": "wavetable",
+        "params": {"bank": "glass", "morph": "even", "position": 0.35, "phase_mode": "random"}
+      },
+      {
+        "id": "side",
+        "type": "wavetable",
+        "params": {"bank": "glass", "unison": 4, "spread": 1, "phase_mode": "random"}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"decay_ms": 2500, "sustain": 0.85, "release_ms": 1300, "curve": 0.4}
+      },
+      {
+        "id": "thaw",
+        "type": "adsr",
+        "params": {"attack_ms": 5, "hold_ms": 300, "sustain": 0, "release_ms": 1300, "curve": 0.5}
+      },
+      {
+        "id": "shiver",
+        "type": "lfo",
+        "params": {"shape": "smooth_random", "rate_hz": 3.2, "start": "note"}
+      },
+      {
+        "id": "sheen",
+        "type": "filter",
+        "inputs": {"in": ["ice", {"from": "side", "gain_db": -1}]},
+        "params": {"mode": "highpass", "key_track": 1}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {
+          "in": [{"from": "core", "gain_db": -5}, {"from": "sheen", "gain_db": -1}],
+          "gain": "env"
+        },
+        "params": {"velocity": 0.5, "level_db": -16, "pan": 0.05}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "voices"},
+        "params": {
+          "character": "plate",
+          "decay_s": 4.5,
+          "size": 1.6,
+          "predelay_ms": 20,
+          "damping_hz": 9000,
+          "treble": 0.6,
+          "motion": 0.1,
+          "lowcut_hz": 350
+        }
+      },
+      {"id": "eq", "type": "eq", "inputs": {"in": "hall"}, "params": {"lowcut_hz": 110}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "eq"},
+        "params": {"ceiling_db": -4, "release_ms": 250}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "thaw", "to": "side.detune_cents", "amount": 30},
+      {"from": "thaw", "to": "side.position", "amount": 0.3},
+      {"from": "shiver", "to": "side.fine_cents", "amount": 14, "via": "thaw"},
+      {"from": "shiver", "to": "ice.position", "amount": 0.25, "via": "thaw"}
+    ],
+    "macros": [
+      {
+        "name": "Frost",
+        "help": "soft to brittle: how much of the glass is heard, and how high it reaches",
+        "default": 0.5,
+        "maps": [
+          {"to": "side.position", "min": 0.15, "max": 0.6},
+          {"to": "sheen.cutoff_hz", "min": 250, "max": 900}
+        ]
+      },
+      {
+        "name": "Freeze",
+        "help": "how long a note shivers before it stands still",
+        "default": 0.65,
+        "maps": [{"to": "thaw.decay_ms", "min": 700, "max": 6000, "curve": 1.5}]
+      },
+      {
+        "name": "Attack",
+        "help": "how slowly it comes in",
+        "default": 0.5,
+        "maps": [{"to": "env.attack_ms", "min": 60, "max": 2200, "curve": 1.5}]
+      },
+      {
+        "name": "Space",
+        "help": "dry to far",
+        "default": 0.5,
+        "maps": [{"to": "hall.mix", "min": 0, "max": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 10,
+    "bpm": 63,
+    "seed": 4,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 4.4, "note": "D4", "velocity": 0.7},
+      {"bar": 0, "beat": 0.06, "length_beats": 4.34, "note": "A4", "velocity": 0.7},
+      {"bar": 0, "beat": 0.12, "length_beats": 4.28, "note": "C5", "velocity": 0.7},
+      {"bar": 0, "beat": 0.18, "length_beats": 4.22, "note": "E5", "velocity": 0.7},
+      {"bar": 1, "beat": 0.5, "length_beats": 4.3, "note": "A#3", "velocity": 0.7},
+      {"bar": 1, "beat": 0.56, "length_beats": 4.24, "note": "F4", "velocity": 0.7},
+      {"bar": 1, "beat": 0.62, "length_beats": 4.18, "note": "A4", "velocity": 0.7},
+      {"bar": 1, "beat": 0.68, "length_beats": 4.12, "note": "D5", "velocity": 0.7}
+    ]
+  }
+}

@@ -266,6 +266,12 @@ fn modules_presets_and_the_format_are_described() {
         let ok = c.good("check_patch", json!({"patch": d["patch"]}));
         assert_eq!(ok["ok"], true, "a preset can be sent back as it is: {ok}");
     }
+    let bass = c.good("list_modules", json!({"kind": "bass"}));
+    let of: Vec<&Value> = presets.iter().filter(|p| p["kind"] == "bass").collect();
+    assert_eq!(bass, json!({"presets": of}));
+    let no = c.bad("list_modules", json!({"kind": "brass"}));
+    assert_eq!(no["path"], "kind");
+    assert!(no["allowed"].as_str().unwrap().starts_with("bass, lead"));
     let f = c.good("describe", json!({"id": "format"}));
     assert_eq!(f["format"], autosynth::FORMAT);
     assert_eq!(c.bad("describe", json!({"id": "laddr"}))["path"], "id");
@@ -296,7 +302,7 @@ fn a_check_names_every_issue_and_its_repair() {
         json!({"patch": "{}"}),
         json!({"patch": {}, "preset": "acid"}),
         json!({"preset": "/etc/passwd"}),
-        json!({"preset": "presets/acid.json"}),
+        json!({"preset": "presets/bass/acid.json"}),
     ] {
         assert_eq!(c.good("check_patch", args.clone())["ok"], false, "{args}");
     }

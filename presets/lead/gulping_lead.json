@@ -1,0 +1,214 @@
+{
+  "about": "a squelching mono line on a saw pair and the octave below, the filter gulping down on each new note under a slow hollow sweep; overlapped notes slide on without a new gulp",
+  "instrument": {
+    "format": 1,
+    "name": "Gulping lead",
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 30},
+    "voice_nodes": [
+      {
+        "id": "saws",
+        "type": "osc",
+        "params": {
+          "wave": "saw",
+          "unison": 2,
+          "detune_cents": 12.5,
+          "spread": 0.43,
+          "drift_cents": 3,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "sub",
+        "type": "osc",
+        "params": {
+          "wave": "pulse",
+          "tune_st": -12,
+          "drift_cents": 2,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "sweep",
+        "type": "adsr",
+        "params": {"attack_ms": 0.5, "sustain": 0, "curve": 0.2}
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {
+          "attack_ms": 1.5,
+          "decay_ms": 100,
+          "sustain": 1,
+          "release_ms": 75,
+          "curve": 0.8
+        }
+      },
+      {
+        "id": "filter",
+        "type": "filter",
+        "inputs": {
+          "in": [
+            {"from": "saws", "gain_db": -9},
+            {"from": "sub", "gain_db": -15}
+          ]
+        },
+        "params": {"mode": "lowpass", "slope": "24", "key_track": 0.29}
+      },
+      {
+        "id": "grit",
+        "type": "drive",
+        "inputs": {"in": "filter"},
+        "params": {"shape": "diode"}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": "grit", "gain": "env"},
+        "params": {"velocity": 0}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "turn_left",
+        "type": "lfo",
+        "params": {"shape": "triangle", "rate_hz": 0.39, "phase": 0.5}
+      },
+      {
+        "id": "turn_right",
+        "type": "lfo",
+        "params": {"shape": "triangle", "rate_hz": 0.39, "phase": 0.87}
+      },
+      {
+        "id": "left",
+        "type": "amp",
+        "inputs": {"in": "voices"},
+        "params": {"pan": -1, "level_db": -3.01}
+      },
+      {
+        "id": "right",
+        "type": "amp",
+        "inputs": {"in": "voices"},
+        "params": {"pan": 1, "level_db": -3.01}
+      },
+      {
+        "id": "high_left",
+        "type": "eq",
+        "inputs": {"in": "left"},
+        "params": {"bell_db": -12, "bell_q": 9, "bell_hz": 1100}
+      },
+      {
+        "id": "high_right",
+        "type": "eq",
+        "inputs": {"in": "right"},
+        "params": {"bell_db": -12, "bell_q": 9, "bell_hz": 1100}
+      },
+      {
+        "id": "low_left",
+        "type": "eq",
+        "inputs": {"in": "high_left"},
+        "params": {"bell_db": -12, "bell_q": 9, "bell_hz": 188}
+      },
+      {
+        "id": "low_right",
+        "type": "eq",
+        "inputs": {"in": "high_right"},
+        "params": {"bell_db": -12, "bell_q": 9, "bell_hz": 188}
+      },
+      {
+        "id": "trim",
+        "type": "amp",
+        "inputs": {"in": ["low_left", "low_right"]},
+        "params": {"level_db": 1}
+      },
+      {
+        "id": "limit",
+        "type": "limiter",
+        "inputs": {"in": "trim"},
+        "params": {"ceiling_db": -3.5, "release_ms": 120}
+      }
+    ],
+    "out": "limit",
+    "modulation": [
+      {"from": "sweep", "to": "filter.cutoff_hz", "amount": 2.9},
+      {"from": "note.velocity", "to": "filter.cutoff_hz", "amount": 5.77},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 15},
+      {"from": "turn_left", "to": "high_left.bell_hz", "amount": 0.86},
+      {"from": "turn_right", "to": "high_right.bell_hz", "amount": 0.86},
+      {"from": "turn_left", "to": "low_left.bell_hz", "amount": 0.86},
+      {"from": "turn_left", "to": "low_right.bell_hz", "amount": 0.86},
+      {"from": "note.velocity", "to": "filter.resonance", "amount": 0.8},
+      {
+        "from": "note.velocity",
+        "to": "filter.resonance",
+        "amount": -0.5,
+        "via": "note.velocity"
+      }
+    ],
+    "macros": [
+      {
+        "name": "Open",
+        "help": "the filter's corner, from closed and dark to bright",
+        "default": 0.5,
+        "maps": [{"to": "filter.cutoff_hz", "min": 30, "max": 196}]
+      },
+      {
+        "name": "Bite",
+        "help": "resonance, from a soft rounded line to a sharp wet whistle over it",
+        "default": 0.6,
+        "maps": [{"to": "filter.resonance", "min": 0, "max": 0.607, "curve": 0.433}]
+      },
+      {
+        "name": "Gulp",
+        "help": "how long the filter takes to fall after a new note, from a blip to a long slow swallow",
+        "default": 0.462,
+        "maps": [
+          {"to": "sweep.decay_ms", "min": 30, "max": 1200},
+          {"to": "sweep.release_ms", "min": 30, "max": 1200}
+        ]
+      },
+      {
+        "name": "Grit",
+        "help": "clean to torn by diodes after the filter",
+        "default": 0,
+        "maps": [
+          {"to": "grit.mix", "min": 0, "max": 1},
+          {"to": "grit.drive_db", "min": 8, "max": 26},
+          {"to": "vca.level_db", "min": -18, "max": -23.8}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 132,
+    "loop": false,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.4, "note": "A2", "velocity": 0.9},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.25, "note": "A2", "velocity": 0.55},
+      {"bar": 0, "beat": 1, "length_beats": 0.35, "note": "A3", "velocity": 1},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.25, "note": "G2", "velocity": 0.7},
+      {"bar": 0, "beat": 2, "length_beats": 0.85, "note": "A2", "velocity": 0.85},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.6, "note": "C3", "velocity": 0.9},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.25, "note": "E3", "velocity": 0.6},
+      {"bar": 1, "beat": 0, "length_beats": 0.5, "note": "F2", "velocity": 0.9},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.25, "note": "F3", "velocity": 0.65},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.8, "note": "E3", "velocity": 1},
+      {"bar": 1, "beat": 2, "length_beats": 0.4, "note": "D3", "velocity": 0.7},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.25, "note": "C3", "velocity": 0.8},
+      {"bar": 1, "beat": 3.25, "length_beats": 0.5, "note": "G2", "velocity": 0.95},
+      {"bar": 2, "beat": 0, "length_beats": 0.4, "note": "A2", "velocity": 0.9},
+      {"bar": 2, "beat": 0.75, "length_beats": 0.25, "note": "A2", "velocity": 0.55},
+      {"bar": 2, "beat": 1, "length_beats": 0.35, "note": "A3", "velocity": 1},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.25, "note": "G2", "velocity": 0.7},
+      {"bar": 2, "beat": 2, "length_beats": 0.85, "note": "A2", "velocity": 0.85},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.6, "note": "C3", "velocity": 0.9},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.25, "note": "E3", "velocity": 0.6},
+      {"bar": 3, "beat": 0, "length_beats": 0.5, "note": "F2", "velocity": 0.9},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.25, "note": "F3", "velocity": 0.65},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.3, "note": "C3", "velocity": 0.8},
+      {"bar": 3, "beat": 1.75, "length_beats": 0.3, "note": "E3", "velocity": 0.9},
+      {"bar": 3, "beat": 2.25, "length_beats": 1.6, "note": "A2", "velocity": 1}
+    ]
+  }
+}

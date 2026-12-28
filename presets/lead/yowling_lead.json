@@ -1,0 +1,125 @@
+{
+  "about": "a mono lead that howls: every note starts high and nasal and yowls down for a second to a hollow tone, then vibrato grows and echoes answer a beat later",
+  "instrument": {
+    "format": 1,
+    "name": "Yowling lead",
+    "voice": {"mode": "mono", "glide": "always", "glide_ms": 10},
+    "voice_nodes": [
+      {
+        "id": "dive",
+        "type": "points",
+        "params": {"unit": "ms", "points": [{"at": 0, "value": 1}, {"at": 1000, "value": 0}]}
+      },
+      {
+        "id": "vib",
+        "type": "lfo",
+        "params": {"rate_hz": 6.04, "fade_in_ms": 1750, "fade_from": "note", "start": "note"}
+      },
+      {"id": "shine", "type": "adsr", "params": {"attack_ms": 0.1, "decay_ms": 1504, "sustain": 0}},
+      {
+        "id": "open",
+        "type": "points",
+        "params": {"unit": "ms", "points": [{"at": 0, "value": 1}, {"at": 12, "value": 0}]}
+      },
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 0.5, "sustain": 1, "release_ms": 30}},
+      {"id": "body", "type": "osc", "params": {"wave": "pulse", "tune_st": -12, "width": 0.404}},
+      {"id": "edge", "type": "osc", "params": {"wave": "pulse", "tune_st": -12, "width": 0.954}},
+      {"id": "nick", "type": "osc", "params": {"wave": "pulse", "tune_st": -12, "width": 0.98}},
+      {"id": "minus", "type": "osc", "params": {"wave": "sine", "ratio": 0, "phase": 0.75}},
+      {"id": "flip", "type": "ring", "inputs": {"in": "edge", "by": "minus"}},
+      {
+        "id": "thin",
+        "type": "filter",
+        "inputs": {"in": ["body", {"from": "flip", "gain_db": -0.1}, {"from": "nick", "gain_db": -3.6}]},
+        "params": {"mode": "highpass", "cutoff_hz": 297, "resonance": 0}
+      },
+      {"id": "lid", "type": "filter", "inputs": {"in": "thin"}, "params": {"resonance": 0, "key_track": 0.17}},
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": "lid", "gain": "env"},
+        "params": {"velocity": 0, "level_db": -22.8}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {"id": "eq", "type": "eq", "inputs": {"in": "voices"}, "params": {"low_db": 3.6, "low_hz": 126}},
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "eq"},
+        "params": {"time_beats": 1.002, "highcut_hz": 20000, "lowcut_hz": 10, "right_beats": 0.9974}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "echo"}, "params": {"level_db": -2}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "dive", "to": "body.sync_st", "amount": 25.0},
+      {"from": "dive", "to": "edge.sync_st", "amount": 25.0},
+      {"from": "dive", "to": "nick.sync_st", "amount": 25.0},
+      {"from": "vib", "to": "body.tune_st", "amount": 0.16},
+      {"from": "vib", "to": "edge.tune_st", "amount": 0.16},
+      {"from": "vib", "to": "nick.tune_st", "amount": 0.16},
+      {"from": "shine", "to": "lid.cutoff_hz", "amount": 1.12},
+      {"from": "open", "to": "lid.cutoff_hz", "amount": -2.95},
+      {"from": "note.velocity", "to": "lid.cutoff_hz", "amount": 1.2},
+      {"from": "note.velocity", "to": "vca.level_db", "amount": 11.0}
+    ],
+    "macros": [
+      {
+        "name": "Dive",
+        "help": "how far the howl falls in the first second of a note: it stays put to a plunge of two octaves",
+        "default": 0.5,
+        "maps": [{"to": "dive.scale", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Throat",
+        "help": "where the howl comes to rest: low and hollow to high and nasal",
+        "default": 0.4,
+        "maps": [
+          {"to": "body.sync_st", "min": 5, "max": 32, "curve": 1.0917},
+          {"to": "edge.sync_st", "min": 5, "max": 32, "curve": 1.0917},
+          {"to": "nick.sync_st", "min": 5, "max": 32, "curve": 1.0917}
+        ]
+      },
+      {
+        "name": "Light",
+        "help": "dull to biting",
+        "default": 0.6,
+        "maps": [
+          {"to": "lid.cutoff_hz", "min": 320, "max": 5200, "curve": 1.9622},
+          {"to": "lim.gain_db", "min": 2.5, "max": 0}
+        ]
+      },
+      {
+        "name": "Echo",
+        "help": "dry to loud repeats that go on for seconds",
+        "default": 0.3,
+        "maps": [
+          {"to": "echo.mix", "min": 0, "max": 0.38, "curve": 1.2667},
+          {"to": "echo.feedback", "min": 0.2, "max": 0.65, "curve": 1.0719}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 120,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "D4", "velocity": 0.9},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.4, "note": "A4", "velocity": 0.6},
+      {"bar": 0, "beat": 2, "length_beats": 0.4, "note": "G4", "velocity": 0.7},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.2, "note": "C5", "velocity": 1},
+      {"bar": 1, "beat": 0, "length_beats": 0.4, "note": "Bb4", "velocity": 0.8},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.4, "note": "G4", "velocity": 0.5},
+      {"bar": 1, "beat": 1, "length_beats": 2.6, "note": "A4", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 0.9, "note": "F4", "velocity": 0.8},
+      {"bar": 2, "beat": 1, "length_beats": 0.4, "note": "D4", "velocity": 0.6},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.9, "note": "Eb4", "velocity": 0.8},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.4, "note": "Bb3", "velocity": 0.6},
+      {"bar": 2, "beat": 3, "length_beats": 0.9, "note": "C4", "velocity": 0.7},
+      {"bar": 3, "beat": 0, "length_beats": 3.2, "note": "D4", "velocity": 1}
+    ]
+  }
+}

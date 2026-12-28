@@ -28,7 +28,9 @@ pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
         ("delay", "right_ms") => Some("right_beats"),
         ("delay", "cross") => Some("ping_pong"),
         ("osc" | "wavetable" | "grains" | "additive", "ratio") => Some("fixed_hz"),
+        ("wavetable" | "grains", "bank") => Some("frames"),
         ("additive", "count") => Some("partials"),
+        ("additive", "partials") => Some("tables"),
         ("duck", "every_beats" | "offset_beats") => Some("on"),
         _ => None,
     }
@@ -37,8 +39,8 @@ pub(crate) fn replaced_by(kind: &str, param: &str) -> Option<&'static str> {
 /// The input without which a parameter does nothing.
 fn needs_input(kind: &str, param: &str) -> Option<&'static str> {
     match (kind, param) {
-        ("osc", "pm_depth" | "clean") => Some("pm"),
-        ("osc", "fm_depth") => Some("fm"),
+        ("osc", "pm_depth" | "clean") | ("wavetable", "pm_depth") => Some("pm"),
+        ("osc" | "wavetable", "fm_depth") => Some("fm"),
         _ => None,
     }
 }
@@ -68,6 +70,8 @@ impl NodePlan<'_> {
             Setting::Choice(i) => i as f64,
             Setting::Switch(on) => f64::from(u8::from(on)),
             Setting::Partials(ref x) => x.len() as f64,
+            Setting::Tables(ref x) => x.len() as f64,
+            Setting::Frames(ref x) => x.frames().len() as f64,
             _ => 0.0,
         })
     }
@@ -79,14 +83,26 @@ impl NodePlan<'_> {
 
     /// Why no partial of an `additive` follows this parameter.
     fn no_partial_reads(&self, param: &str) -> Option<Over> {
-        let listed = self.def.params.iter().zip(&self.settings);
-        let own = listed.into_iter().any(|(_, s)| match s {
-            Setting::Partials(x) => !x.is_empty() && x.iter().all(|p| p.decay_s.is_some()),
+        let tables = self.lowest("tables") > 0.0;
+        let own = self.settings.iter().any(|s| match s {
+            Setting::Partials(x) => {
+                !tables && !x.is_empty() && x.iter().all(|p| p.decay_s.is_some())
+            }
+            Setting::Tables(x) => x.iter().any(|t| !t.decay_s.is_empty()),
             _ => false,
         });
         let row = self.highest("count") > 1.0;
         let (mut lone, mut on_pitch) = (!row, !row);
         for s in &self.settings {
+            if let Setting::Tables(x) = s {
+                if tables {
+                    let most = x.iter().map(|t| t.level_db.len()).max();
+                    lone = most == Some(1);
+                    let mut all = x.iter().flat_map(|t| (0..).map_while(|k| t.partial(k)));
+                    on_pitch = all.all(|p| p.ratio == 1.0);
+                    break;
+                }
+            }
             if let Setting::Partials(x) = s {
                 if !x.is_empty() {
                     (lone, on_pitch) = (x.len() == 1, x.iter().all(|p| p.ratio == 1.0));
@@ -94,16 +110,20 @@ impl NodePlan<'_> {
             }
         }
         match param {
-            "tilt_db" | "stretch" if on_pitch => over(
+            "count" | "partials" if tables => over(
+                "`tables` lists the partials",
+                "change `tables`, or take it out",
+            ),
+            "tilt_db" | "stretch" | "inharmonicity" if on_pitch => over(
                 "no partial is above or below the pitch",
-                "raise `count`, or give `partials` another `ratio`",
+                "raise `count`, or give the partials another `ratio`",
             ),
             "detune_cents" if lone => over(
                 "there is one partial, and the first stays in its place",
-                "raise `count`, or add to `partials`",
+                "raise `count`, or list more",
             ),
             "decay_s" | "damping" if own => over(
-                "every one of `partials` has a `decay_s` of its own",
+                "every partial has a `decay_s` of its own",
                 "change those, or take one out",
             ),
             "damping" if Partial::holds(self.lowest("decay_s")) => over(
@@ -148,6 +168,11 @@ impl NodePlan<'_> {
             None
         } else if by == "partials" {
             over("`partials` lists them", "change `partials`, or take it out")
+        } else if by == "frames" {
+            over(
+                "`frames` gives the waves",
+                "change `frames`, or take it out",
+            )
         } else if by == "ping_pong" {
             over(
                 "`ping_pong` sends every echo across",
@@ -304,8 +329,10 @@ impl Plan<'_> {
                             )
                             || matches!(
                                 (p.def.id, param.as_str()),
-                                ("additive", "tilt_db" | "stretch" | "detune_cents")
-                                    | ("wavetable", "warp" | "warp_amount")
+                                (
+                                    "additive",
+                                    "tilt_db" | "stretch" | "inharmonicity" | "detune_cents"
+                                ) | ("wavetable", "warp" | "warp_amount")
                             ) && p.unread(param).is_some())
                             && all.any(|d| d.id == param && is_default(d, v))
                     });

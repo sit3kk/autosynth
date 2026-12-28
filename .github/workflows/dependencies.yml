@@ -26,3 +26,4 @@ jobs:
           tar -xzf deny.tar.gz -C "$RUNNER_TEMP" --strip-components 1 "$name/cargo-deny"
       - run: $RUNNER_TEMP/cargo-deny --locked check
       - run: $RUNNER_TEMP/cargo-deny --locked --manifest-path web/Cargo.toml --config deny.toml check
+      - run: $RUNNER_TEMP/cargo-deny --locked --manifest-path plugin/Cargo.toml --config deny.toml check

@@ -1,6 +1,6 @@
 # Agent guide
 
-Offline modular synthesizer, one Rust crate with a library and a command line. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Modular synthesizer, one Rust crate with a library and a command line. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Layout
 
@@ -10,18 +10,21 @@ Offline modular synthesizer, one Rust crate with a library and a command line. R
 | `src/modules/` | The modules, listed in `mod.rs` |
 | `src/patch.rs`, `src/compile.rs` | Patch data, and the checks that turn it into a plan |
 | `src/overridden.rs` | Notices for settings that something else replaces or that lack their input |
+| `src/bank.rs` | The waves of `wavetable` and `grains` that a patch lists |
 | `src/convolve.rs` | Convolution with a long response, without delay |
 | `src/sample.rs` | Recordings: names, limits, the WAV reader |
 | `src/schedule.rs`, `src/render.rs` | Notes to voices, voices to samples |
+| `src/render/live.rs` | Live input, voice reuse and host buffers (prototype) |
 | `src/variant.rs`, `src/measure.rs` | Variants of a patch, measures of a sound |
 | `src/audit.rs` | What is likely wrong with a sound; limits in `docs/audit.md` |
 | `src/mcp.rs` | The MCP tools and messages, whatever carries them |
 | `src/bin/autosynth/` | Command line, and the MCP server on stdin and stdout |
 | `plugins/`, `.claude-plugin/` | Plugin: the server, and a skill on writing patches |
-| `presets/` | Instruments, JSON only |
+| `presets/` | Instruments, JSON only, a folder for each kind; `presets/README.md` is the index: read it first, then one file |
 | `pyproject.toml` | The command as a Python wheel; releasing is in `docs/releasing.md` |
 | `.github/workflows/` | CI; a new job goes into the `needs` of `test` |
 | `deny.toml` | Licences allowed for dependencies |
+| `plugin/` | VST3 and CLAP instrument, a separate crate over `Live` (prototype) |
 | `web/` | A page that renders in the browser; a crate of its own, with its limits in `web/src/lib.rs` |
 
 ## Tests
@@ -34,8 +37,10 @@ Named after what they cover: a file for each module or part in `tests/`. Those w
 - Outputs of a voice beside `voice_out`: `tests/buses.rs`
 - Error messages and limits: `tests/refusals.rs`
 - The MCP server on stdio: `tests/mcp.rs`; what another server can set: `tests/hosts.rs`
-- Presets, repeatability, variants, measures: `tests/patches.rs`
+- The list and the index of the presets: `tests/presets.rs`
+- What the presets do, repeatability, variants, measures: `tests/patches.rs`
 - Defects found by measuring, one test each: `tests/regressions.rs`
+- The instrument in a test host and the factory bank: `cargo test --release --locked --manifest-path plugin/Cargo.toml`
 - The page and its limits: `web/tests/`, run with `--manifest-path web/Cargo.toml`
 
 ## Commands
@@ -61,7 +66,7 @@ cargo run --release -- render acid out.wav
 |---|---|
 | A module | A test in `tests/dsp.rs`, the table in `README.md` for a new one |
 | A patch field | `docs/format.md`, a case in `tests/refusals.rs`, `plugins/autosynth/skills/write-patch/SKILL.md` if it mentions it |
-| A preset | The list in `src/presets.rs` and a kind in `web/page/groups.js` for a new one; `autosynth audit` on it, without a fault |
+| A preset | Its kind and id in the list of `src/presets.rs` for a new one; the index, written by `cargo test --test presets -- --ignored`; `autosynth audit` on it, without a fault |
 | A known issue | Remove it from `docs/known-issues.md` |
 | Anything a user notices | One line in `CHANGELOG.md` |
 

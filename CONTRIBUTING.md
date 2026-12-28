@@ -3,17 +3,24 @@
 ```bash
 git config core.hooksPath .githooks
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
+cargo clippy --all-targets --all-features -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 cargo test --release
 ```
 
 - Changes go through a pull request, one topic each. Open an issue first for a large one.
 - A bug fix needs a test that fails without it.
 - A new module needs a test of what it does to the signal.
-- A new instrument is a JSON file in `presets/`, no code; `autosynth audit` finds no fault in it.
+- A new instrument is a JSON file in the folder of its kind in `presets/` and a line in `src/presets.rs`; `autosynth audit` finds no fault in it.
 - A change of sound needs the numbers before and after.
 - Do not commit audio or code under a copyleft licence.
 - A change a user notices adds a line to `CHANGELOG.md`.
+
+## CI for browser and documentation changes
+
+Pull requests limited to the browser UI, its JavaScript tests and documentation run the web tests, Rust documentation examples, lint, dependency, packaging and minimum Rust version checks. Native test matrices, plugin bundles and preset audits run for all other pull requests and every push to `main`.
+
+The [CI workflow](.github/workflows/ci.yml) lists the eligible paths. Changes to `docs/format.md` run the full suite because the CLI and MCP server embed it.
 
 ## Commit messages
 

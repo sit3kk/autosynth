@@ -1,0 +1,460 @@
+{
+  "about": "a heavy, held bass an octave under its key: a wide stack of slightly detuned tones over a deeper one, whose ringing peak climbs at the start of each note",
+  "instrument": {
+    "format": 1,
+    "name": "Prowling bass",
+    "voice": {"mode": "poly", "polyphony": 6},
+    "voice_nodes": [
+      {
+        "id": "left1",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -10.4}, {"ratio": 1, "level_db": -9.4}, {"ratio": 1.5, "level_db": -8.7},
+            {"ratio": 2, "level_db": -9.5}, {"ratio": 2.5, "level_db": -10.5}, {"ratio": 3, "level_db": -9.6},
+            {"ratio": 3.5, "level_db": -8.3}, {"ratio": 4, "level_db": -9.5}, {"ratio": 4.5, "level_db": -7.1},
+            {"ratio": 5, "level_db": -13.8}, {"ratio": 5.5, "level_db": -10.4}, {"ratio": 6, "level_db": -13.9},
+            {"ratio": 6.5, "level_db": -34.5}, {"ratio": 7, "level_db": -19.6}, {"ratio": 7.5, "level_db": -41.9},
+            {"ratio": 8, "level_db": -16.5}, {"ratio": 8.5, "level_db": -31.3}, {"ratio": 9, "level_db": -24.1},
+            {"ratio": 9.5, "level_db": -31.1}, {"ratio": 10, "level_db": -22}, {"ratio": 11, "level_db": -29.1},
+            {"ratio": 11.5, "level_db": -19.1}, {"ratio": 12, "level_db": -20.7}, {"ratio": 12.5, "level_db": -24.3},
+            {"ratio": 13, "level_db": -37.2}, {"ratio": 15, "level_db": -25.6}, {"ratio": 15.5, "level_db": -22.4},
+            {"ratio": 16, "level_db": -24.1}, {"ratio": 16.5, "level_db": -20.6}, {"ratio": 17, "level_db": -25.7},
+            {"ratio": 17.5, "level_db": -27.6}, {"ratio": 18, "level_db": -26.2}, {"ratio": 18.5, "level_db": -24.9},
+            {"ratio": 19, "level_db": -25.2}, {"ratio": 19.5, "level_db": -30.3}, {"ratio": 20, "level_db": -31.7},
+            {"ratio": 20.5, "level_db": -27.1}, {"ratio": 21, "level_db": -24}, {"ratio": 21.5, "level_db": -37.8},
+            {"ratio": 22.5, "level_db": -37.1}, {"ratio": 23, "level_db": -32.5}, {"ratio": 23.5, "level_db": -26.7},
+            {"ratio": 24, "level_db": -22.1}, {"ratio": 24.5, "level_db": -23.5}, {"ratio": 25, "level_db": -23.5},
+            {"ratio": 25.5, "level_db": -27.7}, {"ratio": 26, "level_db": -30.4}, {"ratio": 26.5, "level_db": -28.9},
+            {"ratio": 27, "level_db": -32.4}, {"ratio": 27.5, "level_db": -29.3}, {"ratio": 28, "level_db": -26.3},
+            {"ratio": 28.5, "level_db": -37.3}, {"ratio": 29, "level_db": -27}, {"ratio": 29.5, "level_db": -29.8},
+            {"ratio": 30, "level_db": -36}, {"ratio": 30.5, "level_db": -33.3}, {"ratio": 31, "level_db": -32.2},
+            {"ratio": 31.5, "level_db": -33.7}, {"ratio": 32, "level_db": -35.7}
+          ],
+          "fine_cents": -9,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "left2",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -10.4}, {"ratio": 1, "level_db": -9.4}, {"ratio": 1.5, "level_db": -8.7},
+            {"ratio": 2, "level_db": -9.5}, {"ratio": 2.5, "level_db": -10.5}, {"ratio": 3, "level_db": -9.6},
+            {"ratio": 3.5, "level_db": -8.3}, {"ratio": 4, "level_db": -9.5}, {"ratio": 4.5, "level_db": -7.1},
+            {"ratio": 5, "level_db": -13.8}, {"ratio": 5.5, "level_db": -10.4}, {"ratio": 6, "level_db": -13.9},
+            {"ratio": 6.5, "level_db": -34.5}, {"ratio": 7, "level_db": -19.6}, {"ratio": 7.5, "level_db": -41.9},
+            {"ratio": 8, "level_db": -16.5}, {"ratio": 8.5, "level_db": -31.3}, {"ratio": 9, "level_db": -24.1},
+            {"ratio": 9.5, "level_db": -31.1}, {"ratio": 10, "level_db": -22}, {"ratio": 11, "level_db": -29.1},
+            {"ratio": 11.5, "level_db": -19.1}, {"ratio": 12, "level_db": -20.7}, {"ratio": 12.5, "level_db": -24.3},
+            {"ratio": 13, "level_db": -37.2}, {"ratio": 15, "level_db": -25.6}, {"ratio": 15.5, "level_db": -22.4},
+            {"ratio": 16, "level_db": -24.1}, {"ratio": 16.5, "level_db": -20.6}, {"ratio": 17, "level_db": -25.7},
+            {"ratio": 17.5, "level_db": -27.6}, {"ratio": 18, "level_db": -26.2}, {"ratio": 18.5, "level_db": -24.9},
+            {"ratio": 19, "level_db": -25.2}, {"ratio": 19.5, "level_db": -30.3}, {"ratio": 20, "level_db": -31.7},
+            {"ratio": 20.5, "level_db": -27.1}, {"ratio": 21, "level_db": -24}, {"ratio": 21.5, "level_db": -37.8},
+            {"ratio": 22.5, "level_db": -37.1}, {"ratio": 23, "level_db": -32.5}, {"ratio": 23.5, "level_db": -26.7},
+            {"ratio": 24, "level_db": -22.1}, {"ratio": 24.5, "level_db": -23.5}, {"ratio": 25, "level_db": -23.5},
+            {"ratio": 25.5, "level_db": -27.7}, {"ratio": 26, "level_db": -30.4}, {"ratio": 26.5, "level_db": -28.9},
+            {"ratio": 27, "level_db": -32.4}, {"ratio": 27.5, "level_db": -29.3}, {"ratio": 28, "level_db": -26.3},
+            {"ratio": 28.5, "level_db": -37.3}, {"ratio": 29, "level_db": -27}, {"ratio": 29.5, "level_db": -29.8},
+            {"ratio": 30, "level_db": -36}, {"ratio": 30.5, "level_db": -33.3}, {"ratio": 31, "level_db": -32.2},
+            {"ratio": 31.5, "level_db": -33.7}, {"ratio": 32, "level_db": -35.7}
+          ],
+          "fine_cents": -6.5,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "left3",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -10.4}, {"ratio": 1, "level_db": -9.4}, {"ratio": 1.5, "level_db": -8.7},
+            {"ratio": 2, "level_db": -9.5}, {"ratio": 2.5, "level_db": -10.5}, {"ratio": 3, "level_db": -9.6},
+            {"ratio": 3.5, "level_db": -8.3}, {"ratio": 4, "level_db": -9.5}, {"ratio": 4.5, "level_db": -7.1},
+            {"ratio": 5, "level_db": -13.8}, {"ratio": 5.5, "level_db": -10.4}, {"ratio": 6, "level_db": -13.9},
+            {"ratio": 6.5, "level_db": -34.5}, {"ratio": 7, "level_db": -19.6}, {"ratio": 7.5, "level_db": -41.9},
+            {"ratio": 8, "level_db": -16.5}, {"ratio": 8.5, "level_db": -31.3}, {"ratio": 9, "level_db": -24.1},
+            {"ratio": 9.5, "level_db": -31.1}, {"ratio": 10, "level_db": -22}, {"ratio": 11, "level_db": -29.1},
+            {"ratio": 11.5, "level_db": -19.1}, {"ratio": 12, "level_db": -20.7}, {"ratio": 12.5, "level_db": -24.3},
+            {"ratio": 13, "level_db": -37.2}, {"ratio": 15, "level_db": -25.6}, {"ratio": 15.5, "level_db": -22.4},
+            {"ratio": 16, "level_db": -24.1}, {"ratio": 16.5, "level_db": -20.6}, {"ratio": 17, "level_db": -25.7},
+            {"ratio": 17.5, "level_db": -27.6}, {"ratio": 18, "level_db": -26.2}, {"ratio": 18.5, "level_db": -24.9},
+            {"ratio": 19, "level_db": -25.2}, {"ratio": 19.5, "level_db": -30.3}, {"ratio": 20, "level_db": -31.7},
+            {"ratio": 20.5, "level_db": -27.1}, {"ratio": 21, "level_db": -24}, {"ratio": 21.5, "level_db": -37.8},
+            {"ratio": 22.5, "level_db": -37.1}, {"ratio": 23, "level_db": -32.5}, {"ratio": 23.5, "level_db": -26.7},
+            {"ratio": 24, "level_db": -22.1}, {"ratio": 24.5, "level_db": -23.5}, {"ratio": 25, "level_db": -23.5},
+            {"ratio": 25.5, "level_db": -27.7}, {"ratio": 26, "level_db": -30.4}, {"ratio": 26.5, "level_db": -28.9},
+            {"ratio": 27, "level_db": -32.4}, {"ratio": 27.5, "level_db": -29.3}, {"ratio": 28, "level_db": -26.3},
+            {"ratio": 28.5, "level_db": -37.3}, {"ratio": 29, "level_db": -27}, {"ratio": 29.5, "level_db": -29.8},
+            {"ratio": 30, "level_db": -36}, {"ratio": 30.5, "level_db": -33.3}, {"ratio": 31, "level_db": -32.2},
+            {"ratio": 31.5, "level_db": -33.7}, {"ratio": 32, "level_db": -35.7}
+          ],
+          "fine_cents": -1.8,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "right1",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -10.4}, {"ratio": 1, "level_db": -9.4}, {"ratio": 1.5, "level_db": -8.7},
+            {"ratio": 2, "level_db": -9.5}, {"ratio": 2.5, "level_db": -10.5}, {"ratio": 3, "level_db": -9.6},
+            {"ratio": 3.5, "level_db": -8.3}, {"ratio": 4, "level_db": -9.5}, {"ratio": 4.5, "level_db": -7.1},
+            {"ratio": 5, "level_db": -13.8}, {"ratio": 5.5, "level_db": -10.4}, {"ratio": 6, "level_db": -13.9},
+            {"ratio": 6.5, "level_db": -34.5}, {"ratio": 7, "level_db": -19.6}, {"ratio": 7.5, "level_db": -41.9},
+            {"ratio": 8, "level_db": -16.5}, {"ratio": 8.5, "level_db": -31.3}, {"ratio": 9, "level_db": -24.1},
+            {"ratio": 9.5, "level_db": -31.1}, {"ratio": 10, "level_db": -22}, {"ratio": 11, "level_db": -29.1},
+            {"ratio": 11.5, "level_db": -19.1}, {"ratio": 12, "level_db": -20.7}, {"ratio": 12.5, "level_db": -24.3},
+            {"ratio": 13, "level_db": -37.2}, {"ratio": 15, "level_db": -25.6}, {"ratio": 15.5, "level_db": -22.4},
+            {"ratio": 16, "level_db": -24.1}, {"ratio": 16.5, "level_db": -20.6}, {"ratio": 17, "level_db": -25.7},
+            {"ratio": 17.5, "level_db": -27.6}, {"ratio": 18, "level_db": -26.2}, {"ratio": 18.5, "level_db": -24.9},
+            {"ratio": 19, "level_db": -25.2}, {"ratio": 19.5, "level_db": -30.3}, {"ratio": 20, "level_db": -31.7},
+            {"ratio": 20.5, "level_db": -27.1}, {"ratio": 21, "level_db": -24}, {"ratio": 21.5, "level_db": -37.8},
+            {"ratio": 22.5, "level_db": -37.1}, {"ratio": 23, "level_db": -32.5}, {"ratio": 23.5, "level_db": -26.7},
+            {"ratio": 24, "level_db": -22.1}, {"ratio": 24.5, "level_db": -23.5}, {"ratio": 25, "level_db": -23.5},
+            {"ratio": 25.5, "level_db": -27.7}, {"ratio": 26, "level_db": -30.4}, {"ratio": 26.5, "level_db": -28.9},
+            {"ratio": 27, "level_db": -32.4}, {"ratio": 27.5, "level_db": -29.3}, {"ratio": 28, "level_db": -26.3},
+            {"ratio": 28.5, "level_db": -37.3}, {"ratio": 29, "level_db": -27}, {"ratio": 29.5, "level_db": -29.8},
+            {"ratio": 30, "level_db": -36}, {"ratio": 30.5, "level_db": -33.3}, {"ratio": 31, "level_db": -32.2},
+            {"ratio": 31.5, "level_db": -33.7}, {"ratio": 32, "level_db": -35.7}
+          ],
+          "fine_cents": 3.2,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "right2",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -10.4}, {"ratio": 1, "level_db": -9.4}, {"ratio": 1.5, "level_db": -8.7},
+            {"ratio": 2, "level_db": -9.5}, {"ratio": 2.5, "level_db": -10.5}, {"ratio": 3, "level_db": -9.6},
+            {"ratio": 3.5, "level_db": -8.3}, {"ratio": 4, "level_db": -9.5}, {"ratio": 4.5, "level_db": -7.1},
+            {"ratio": 5, "level_db": -13.8}, {"ratio": 5.5, "level_db": -10.4}, {"ratio": 6, "level_db": -13.9},
+            {"ratio": 6.5, "level_db": -34.5}, {"ratio": 7, "level_db": -19.6}, {"ratio": 7.5, "level_db": -41.9},
+            {"ratio": 8, "level_db": -16.5}, {"ratio": 8.5, "level_db": -31.3}, {"ratio": 9, "level_db": -24.1},
+            {"ratio": 9.5, "level_db": -31.1}, {"ratio": 10, "level_db": -22}, {"ratio": 11, "level_db": -29.1},
+            {"ratio": 11.5, "level_db": -19.1}, {"ratio": 12, "level_db": -20.7}, {"ratio": 12.5, "level_db": -24.3},
+            {"ratio": 13, "level_db": -37.2}, {"ratio": 15, "level_db": -25.6}, {"ratio": 15.5, "level_db": -22.4},
+            {"ratio": 16, "level_db": -24.1}, {"ratio": 16.5, "level_db": -20.6}, {"ratio": 17, "level_db": -25.7},
+            {"ratio": 17.5, "level_db": -27.6}, {"ratio": 18, "level_db": -26.2}, {"ratio": 18.5, "level_db": -24.9},
+            {"ratio": 19, "level_db": -25.2}, {"ratio": 19.5, "level_db": -30.3}, {"ratio": 20, "level_db": -31.7},
+            {"ratio": 20.5, "level_db": -27.1}, {"ratio": 21, "level_db": -24}, {"ratio": 21.5, "level_db": -37.8},
+            {"ratio": 22.5, "level_db": -37.1}, {"ratio": 23, "level_db": -32.5}, {"ratio": 23.5, "level_db": -26.7},
+            {"ratio": 24, "level_db": -22.1}, {"ratio": 24.5, "level_db": -23.5}, {"ratio": 25, "level_db": -23.5},
+            {"ratio": 25.5, "level_db": -27.7}, {"ratio": 26, "level_db": -30.4}, {"ratio": 26.5, "level_db": -28.9},
+            {"ratio": 27, "level_db": -32.4}, {"ratio": 27.5, "level_db": -29.3}, {"ratio": 28, "level_db": -26.3},
+            {"ratio": 28.5, "level_db": -37.3}, {"ratio": 29, "level_db": -27}, {"ratio": 29.5, "level_db": -29.8},
+            {"ratio": 30, "level_db": -36}, {"ratio": 30.5, "level_db": -33.3}, {"ratio": 31, "level_db": -32.2},
+            {"ratio": 31.5, "level_db": -33.7}, {"ratio": 32, "level_db": -35.7}
+          ],
+          "fine_cents": 4.8,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "right3",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -10.4}, {"ratio": 1, "level_db": -9.4}, {"ratio": 1.5, "level_db": -8.7},
+            {"ratio": 2, "level_db": -9.5}, {"ratio": 2.5, "level_db": -10.5}, {"ratio": 3, "level_db": -9.6},
+            {"ratio": 3.5, "level_db": -8.3}, {"ratio": 4, "level_db": -9.5}, {"ratio": 4.5, "level_db": -7.1},
+            {"ratio": 5, "level_db": -13.8}, {"ratio": 5.5, "level_db": -10.4}, {"ratio": 6, "level_db": -13.9},
+            {"ratio": 6.5, "level_db": -34.5}, {"ratio": 7, "level_db": -19.6}, {"ratio": 7.5, "level_db": -41.9},
+            {"ratio": 8, "level_db": -16.5}, {"ratio": 8.5, "level_db": -31.3}, {"ratio": 9, "level_db": -24.1},
+            {"ratio": 9.5, "level_db": -31.1}, {"ratio": 10, "level_db": -22}, {"ratio": 11, "level_db": -29.1},
+            {"ratio": 11.5, "level_db": -19.1}, {"ratio": 12, "level_db": -20.7}, {"ratio": 12.5, "level_db": -24.3},
+            {"ratio": 13, "level_db": -37.2}, {"ratio": 15, "level_db": -25.6}, {"ratio": 15.5, "level_db": -22.4},
+            {"ratio": 16, "level_db": -24.1}, {"ratio": 16.5, "level_db": -20.6}, {"ratio": 17, "level_db": -25.7},
+            {"ratio": 17.5, "level_db": -27.6}, {"ratio": 18, "level_db": -26.2}, {"ratio": 18.5, "level_db": -24.9},
+            {"ratio": 19, "level_db": -25.2}, {"ratio": 19.5, "level_db": -30.3}, {"ratio": 20, "level_db": -31.7},
+            {"ratio": 20.5, "level_db": -27.1}, {"ratio": 21, "level_db": -24}, {"ratio": 21.5, "level_db": -37.8},
+            {"ratio": 22.5, "level_db": -37.1}, {"ratio": 23, "level_db": -32.5}, {"ratio": 23.5, "level_db": -26.7},
+            {"ratio": 24, "level_db": -22.1}, {"ratio": 24.5, "level_db": -23.5}, {"ratio": 25, "level_db": -23.5},
+            {"ratio": 25.5, "level_db": -27.7}, {"ratio": 26, "level_db": -30.4}, {"ratio": 26.5, "level_db": -28.9},
+            {"ratio": 27, "level_db": -32.4}, {"ratio": 27.5, "level_db": -29.3}, {"ratio": 28, "level_db": -26.3},
+            {"ratio": 28.5, "level_db": -37.3}, {"ratio": 29, "level_db": -27}, {"ratio": 29.5, "level_db": -29.8},
+            {"ratio": 30, "level_db": -36}, {"ratio": 30.5, "level_db": -33.3}, {"ratio": 31, "level_db": -32.2},
+            {"ratio": 31.5, "level_db": -33.7}, {"ratio": 32, "level_db": -35.7}
+          ],
+          "fine_cents": 9,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "deep_mid",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -30.6}, {"ratio": 0.75, "level_db": -14.4}, {"ratio": 1, "level_db": -15.7},
+            {"ratio": 1.25, "level_db": -17}, {"ratio": 1.5, "level_db": -19.2}, {"ratio": 1.75, "level_db": -21.4},
+            {"ratio": 2, "level_db": -23.4}, {"ratio": 2.25, "level_db": -25.3}, {"ratio": 2.5, "level_db": -24},
+            {"ratio": 2.75, "level_db": -22.8}, {"ratio": 3, "level_db": -22.6}, {"ratio": 3.25, "level_db": -22.4},
+            {"ratio": 3.5, "level_db": -21.5}, {"ratio": 3.75, "level_db": -20.7}, {"ratio": 4, "level_db": -21.2},
+            {"ratio": 4.25, "level_db": -22}, {"ratio": 4.5, "level_db": -22.4}, {"ratio": 4.75, "level_db": -22.8},
+            {"ratio": 5, "level_db": -22}, {"ratio": 5.25, "level_db": -21.2}, {"ratio": 5.5, "level_db": -20.2},
+            {"ratio": 5.75, "level_db": -21.3}, {"ratio": 6, "level_db": -21.4}, {"ratio": 6.25, "level_db": -21.4},
+            {"ratio": 6.5, "level_db": -24.4}, {"ratio": 6.75, "level_db": -27.4}, {"ratio": 7, "level_db": -25.1},
+            {"ratio": 7.25, "level_db": -22.8}, {"ratio": 7.5, "level_db": -20.9}, {"ratio": 7.75, "level_db": -19},
+            {"ratio": 8, "level_db": -21.1}, {"ratio": 8.25, "level_db": -23.2}, {"ratio": 8.5, "level_db": -29.6},
+            {"ratio": 8.75, "level_db": -36}, {"ratio": 9.75, "level_db": -38.6}, {"ratio": 10, "level_db": -28.9},
+            {"ratio": 10.2, "level_db": -19.3}, {"ratio": 10.5, "level_db": -17.3},
+            {"ratio": 10.8, "level_db": -15.4}, {"ratio": 11, "level_db": -17.8}, {"ratio": 11.2, "level_db": -20.2},
+            {"ratio": 11.5, "level_db": -21.2}, {"ratio": 11.8, "level_db": -22.3}, {"ratio": 12, "level_db": -24.8},
+            {"ratio": 12.2, "level_db": -27.4}, {"ratio": 12.5, "level_db": -34.5},
+            {"ratio": 12.8, "level_db": -41.6}, {"ratio": 14.8, "level_db": -41.4}, {"ratio": 15, "level_db": -35.1},
+            {"ratio": 15.2, "level_db": -28.8}, {"ratio": 15.5, "level_db": -24.7},
+            {"ratio": 15.8, "level_db": -20.7}, {"ratio": 16, "level_db": -20.6}
+          ],
+          "detune_cents": 30,
+          "fine_cents": 12,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "deep_left",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -30.6}, {"ratio": 0.75, "level_db": -14.4}, {"ratio": 1, "level_db": -15.7},
+            {"ratio": 1.25, "level_db": -17}, {"ratio": 1.5, "level_db": -19.2}, {"ratio": 1.75, "level_db": -21.4},
+            {"ratio": 2, "level_db": -23.4}, {"ratio": 2.25, "level_db": -25.3}, {"ratio": 2.5, "level_db": -24},
+            {"ratio": 2.75, "level_db": -22.8}, {"ratio": 3, "level_db": -22.6}, {"ratio": 3.25, "level_db": -22.4},
+            {"ratio": 3.5, "level_db": -21.5}, {"ratio": 3.75, "level_db": -20.7}, {"ratio": 4, "level_db": -21.2},
+            {"ratio": 4.25, "level_db": -22}, {"ratio": 4.5, "level_db": -22.4}, {"ratio": 4.75, "level_db": -22.8},
+            {"ratio": 5, "level_db": -22}, {"ratio": 5.25, "level_db": -21.2}, {"ratio": 5.5, "level_db": -20.2},
+            {"ratio": 5.75, "level_db": -21.3}, {"ratio": 6, "level_db": -21.4}, {"ratio": 6.25, "level_db": -21.4},
+            {"ratio": 6.5, "level_db": -24.4}, {"ratio": 6.75, "level_db": -27.4}, {"ratio": 7, "level_db": -25.1},
+            {"ratio": 7.25, "level_db": -22.8}, {"ratio": 7.5, "level_db": -20.9}, {"ratio": 7.75, "level_db": -19},
+            {"ratio": 8, "level_db": -21.1}, {"ratio": 8.25, "level_db": -23.2}, {"ratio": 8.5, "level_db": -29.6},
+            {"ratio": 8.75, "level_db": -36}, {"ratio": 9.75, "level_db": -38.6}, {"ratio": 10, "level_db": -28.9},
+            {"ratio": 10.2, "level_db": -19.3}, {"ratio": 10.5, "level_db": -17.3},
+            {"ratio": 10.8, "level_db": -15.4}, {"ratio": 11, "level_db": -17.8}, {"ratio": 11.2, "level_db": -20.2},
+            {"ratio": 11.5, "level_db": -21.2}, {"ratio": 11.8, "level_db": -22.3}, {"ratio": 12, "level_db": -24.8},
+            {"ratio": 12.2, "level_db": -27.4}, {"ratio": 12.5, "level_db": -34.5},
+            {"ratio": 12.8, "level_db": -41.6}, {"ratio": 14.8, "level_db": -41.4}, {"ratio": 15, "level_db": -35.1},
+            {"ratio": 15.2, "level_db": -28.8}, {"ratio": 15.5, "level_db": -24.7},
+            {"ratio": 15.8, "level_db": -20.7}, {"ratio": 16, "level_db": -20.6}
+          ],
+          "detune_cents": 30,
+          "fine_cents": -14,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "deep_right",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.5, "level_db": -30.6}, {"ratio": 0.75, "level_db": -14.4}, {"ratio": 1, "level_db": -15.7},
+            {"ratio": 1.25, "level_db": -17}, {"ratio": 1.5, "level_db": -19.2}, {"ratio": 1.75, "level_db": -21.4},
+            {"ratio": 2, "level_db": -23.4}, {"ratio": 2.25, "level_db": -25.3}, {"ratio": 2.5, "level_db": -24},
+            {"ratio": 2.75, "level_db": -22.8}, {"ratio": 3, "level_db": -22.6}, {"ratio": 3.25, "level_db": -22.4},
+            {"ratio": 3.5, "level_db": -21.5}, {"ratio": 3.75, "level_db": -20.7}, {"ratio": 4, "level_db": -21.2},
+            {"ratio": 4.25, "level_db": -22}, {"ratio": 4.5, "level_db": -22.4}, {"ratio": 4.75, "level_db": -22.8},
+            {"ratio": 5, "level_db": -22}, {"ratio": 5.25, "level_db": -21.2}, {"ratio": 5.5, "level_db": -20.2},
+            {"ratio": 5.75, "level_db": -21.3}, {"ratio": 6, "level_db": -21.4}, {"ratio": 6.25, "level_db": -21.4},
+            {"ratio": 6.5, "level_db": -24.4}, {"ratio": 6.75, "level_db": -27.4}, {"ratio": 7, "level_db": -25.1},
+            {"ratio": 7.25, "level_db": -22.8}, {"ratio": 7.5, "level_db": -20.9}, {"ratio": 7.75, "level_db": -19},
+            {"ratio": 8, "level_db": -21.1}, {"ratio": 8.25, "level_db": -23.2}, {"ratio": 8.5, "level_db": -29.6},
+            {"ratio": 8.75, "level_db": -36}, {"ratio": 9.75, "level_db": -38.6}, {"ratio": 10, "level_db": -28.9},
+            {"ratio": 10.2, "level_db": -19.3}, {"ratio": 10.5, "level_db": -17.3},
+            {"ratio": 10.8, "level_db": -15.4}, {"ratio": 11, "level_db": -17.8}, {"ratio": 11.2, "level_db": -20.2},
+            {"ratio": 11.5, "level_db": -21.2}, {"ratio": 11.8, "level_db": -22.3}, {"ratio": 12, "level_db": -24.8},
+            {"ratio": 12.2, "level_db": -27.4}, {"ratio": 12.5, "level_db": -34.5},
+            {"ratio": 12.8, "level_db": -41.6}, {"ratio": 14.8, "level_db": -41.4}, {"ratio": 15, "level_db": -35.1},
+            {"ratio": 15.2, "level_db": -28.8}, {"ratio": 15.5, "level_db": -24.7},
+            {"ratio": 15.8, "level_db": -20.7}, {"ratio": 16, "level_db": -20.6}
+          ],
+          "detune_cents": 30,
+          "fine_cents": 4,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "deep_top",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 16.2, "level_db": -24.3}, {"ratio": 16.5, "level_db": -21.9},
+            {"ratio": 16.8, "level_db": -19.6}, {"ratio": 17, "level_db": -20}, {"ratio": 17.2, "level_db": -20.5},
+            {"ratio": 17.5, "level_db": -20.9}, {"ratio": 17.8, "level_db": -21.3}, {"ratio": 18, "level_db": -21.9},
+            {"ratio": 18.2, "level_db": -22.5}, {"ratio": 18.5, "level_db": -24.7},
+            {"ratio": 18.8, "level_db": -26.9}, {"ratio": 19, "level_db": -27.3}, {"ratio": 19.2, "level_db": -27.7},
+            {"ratio": 19.5, "level_db": -29.5}, {"ratio": 19.8, "level_db": -31.2}, {"ratio": 20, "level_db": -30.3},
+            {"ratio": 20.2, "level_db": -29.3}, {"ratio": 20.5, "level_db": -29.6},
+            {"ratio": 20.8, "level_db": -29.8}, {"ratio": 21, "level_db": -27.2}, {"ratio": 21.2, "level_db": -24.6},
+            {"ratio": 21.5, "level_db": -22.3}, {"ratio": 21.8, "level_db": -24}, {"ratio": 22, "level_db": -22.1},
+            {"ratio": 22.2, "level_db": -20.2}, {"ratio": 22.5, "level_db": -21.2},
+            {"ratio": 22.8, "level_db": -22.2}, {"ratio": 23, "level_db": -23.1}, {"ratio": 23.2, "level_db": -23.9},
+            {"ratio": 23.5, "level_db": -24.7}, {"ratio": 23.8, "level_db": -25.6}, {"ratio": 24, "level_db": -30.4},
+            {"ratio": 24.2, "level_db": -35.3}, {"ratio": 24.5, "level_db": -32.8},
+            {"ratio": 24.8, "level_db": -30.3}, {"ratio": 25, "level_db": -29.8}, {"ratio": 25.2, "level_db": -29.2},
+            {"ratio": 25.5, "level_db": -30.3}, {"ratio": 25.8, "level_db": -31.5}, {"ratio": 26, "level_db": -31.3},
+            {"ratio": 26.2, "level_db": -31.2}, {"ratio": 26.5, "level_db": -31.8},
+            {"ratio": 26.8, "level_db": -32.5}, {"ratio": 27, "level_db": -31}, {"ratio": 27.2, "level_db": -33.3},
+            {"ratio": 27.5, "level_db": -33}, {"ratio": 27.8, "level_db": -32.7}, {"ratio": 28, "level_db": -34.8},
+            {"ratio": 28.2, "level_db": -36.9}, {"ratio": 28.5, "level_db": -31.1},
+            {"ratio": 28.8, "level_db": -25.4}, {"ratio": 29, "level_db": -33.6}, {"ratio": 29.2, "level_db": -41.9},
+            {"ratio": 30.2, "level_db": -42.3}, {"ratio": 30.5, "level_db": -41.7},
+            {"ratio": 30.8, "level_db": -41.2}, {"ratio": 31, "level_db": -39.8}, {"ratio": 31.2, "level_db": -38.5},
+            {"ratio": 31.5, "level_db": -41.2}, {"ratio": 31.8, "level_db": -44}, {"ratio": 32, "level_db": -38}
+          ],
+          "detune_cents": 12,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "left",
+        "type": "amp",
+        "params": {"pan": -0.903, "velocity": 1, "level_db": -8.41},
+        "inputs": {"in": ["left1", "left2", "left3"]}
+      },
+      {
+        "id": "right",
+        "type": "amp",
+        "params": {"pan": 0.903, "velocity": 1, "level_db": -8.41},
+        "inputs": {"in": ["right1", "right2", "right3"]}
+      },
+      {
+        "id": "deep_left_out",
+        "type": "amp",
+        "params": {"pan": -1, "velocity": 1, "level_db": -2.34},
+        "inputs": {"in": [{"from": "deep_mid", "gain_db": -3}, {"from": "deep_left", "gain_db": -3}, "deep_top"]}
+      },
+      {
+        "id": "deep_right_out",
+        "type": "amp",
+        "params": {"pan": 1, "velocity": 1, "level_db": -2.34},
+        "inputs": {"in": [{"from": "deep_mid", "gain_db": -3}, {"from": "deep_right", "gain_db": -3}, "deep_top"]}
+      },
+      {
+        "id": "ring",
+        "type": "filter",
+        "params": {"mode": "bandpass", "slope": "12", "cutoff_hz": 915.0, "resonance": 0.75, "key_track": 0.493},
+        "inputs": {"in": ["left", "right"]}
+      },
+      {
+        "id": "peak",
+        "type": "filter",
+        "params": {"mode": "bandpass", "slope": "12", "cutoff_hz": 431.0, "key_track": 0.573},
+        "inputs": {"in": ["deep_left_out", "deep_right_out"]}
+      },
+      {
+        "id": "lid",
+        "type": "filter",
+        "params": {"slope": "12", "resonance": 0.0521},
+        "inputs": {"in": ["left", "right", "deep_left_out", "deep_right_out", "ring", {"from": "peak", "gain_db": 15.1}]}
+      },
+      {"id": "grit", "type": "drive", "params": {"shape": "tanh"}, "inputs": {"in": "lid"}},
+      {"id": "climb", "type": "adsr", "params": {"decay_ms": 1000, "sustain": 1, "release_ms": 600, "curve": 0}},
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 5.5, "decay_ms": 300, "sustain": 1, "release_ms": 47, "curve": 0.45}
+      },
+      {"id": "vca", "type": "amp", "params": {"velocity": 0}, "inputs": {"in": ["grit", "sub_level"], "gain": "env"}},
+      {
+        "id": "sub",
+        "type": "osc",
+        "params": {
+          "wave": "sine",
+          "ratio": 0.25,
+          "unison": 5,
+          "detune_cents": 22,
+          "spread": 0.5,
+          "phase_mode": "random"
+        }
+      },
+      {
+        "id": "sub_cut",
+        "type": "filter",
+        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 48, "resonance": 0.1},
+        "inputs": {"in": "sub"}
+      },
+      {"id": "sub_level", "type": "amp", "params": {"velocity": 1, "level_db": 1}, "inputs": {"in": "sub_cut"}}
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "tone",
+        "type": "eq",
+        "inputs": {"in": "voices"},
+        "params": {"high_db": -9, "high_hz": 7000, "bell_hz": 2400, "bell_q": 0.5}
+      },
+      {"id": "wide", "type": "width", "inputs": {"in": "tone"}, "params": {"mono_below_hz": 60}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "wide"}, "params": {"level_db": -6.0}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "trim"},
+        "params": {"ceiling_db": -3.5, "lookahead_ms": 10, "release_ms": 200}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.velocity", "to": "lid.cutoff_hz", "amount": 3.32},
+      {"from": "climb", "to": "peak.cutoff_hz", "amount": 1.15},
+      {"from": "note.key", "to": "env.release_ms", "amount": -0.95},
+      {"from": "note.key", "to": "env.attack_ms", "amount": -0.15},
+      {"from": "note.velocity", "to": "left.pan", "amount": 0.389},
+      {"from": "note.velocity", "to": "right.pan", "amount": -0.389}
+    ],
+    "macros": [
+      {
+        "name": "Light",
+        "help": "dark and round to bright and buzzing",
+        "default": 0.5,
+        "maps": [
+          {"to": "lid.cutoff_hz", "min": 110, "max": 2600, "curve": 1.068},
+          {"to": "tone.bell_db", "min": -9, "max": 9},
+          {"to": "lim.gain_db", "min": 5.8, "max": 0.2}
+        ]
+      },
+      {
+        "name": "Grit",
+        "help": "smooth to torn by distortion",
+        "default": 0,
+        "maps": [{"to": "grit.drive_db", "min": 0.95, "max": 30}, {"to": "vca.level_db", "min": -9.28, "max": -7.5}]
+      },
+      {
+        "name": "Climb",
+        "help": "how slowly a ringing peak rises through each note, and how loud it rings",
+        "default": 0.35,
+        "maps": [
+          {"to": "climb.attack_ms", "min": 20, "max": 2500, "curve": 0.775},
+          {"to": "peak.resonance", "min": 0.5, "max": 0.96, "curve": 0.42}
+        ]
+      },
+      {
+        "name": "Width",
+        "help": "mono to wide; the lowest tones stay in the middle",
+        "default": 0.6,
+        "maps": [{"to": "wide.width", "min": 0, "max": 1.8, "curve": 1.151}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "bpm": 142,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.4, "note": "F1", "velocity": 0.95},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.2, "note": "F1", "velocity": 0.5},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.4, "note": "C2", "velocity": 0.75},
+      {"bar": 0, "beat": 3.25, "length_beats": 0.6, "note": "Ab1", "velocity": 0.9},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.4, "note": "F1", "velocity": 0.7},
+      {"bar": 1, "beat": 1.5, "length_beats": 2.2, "note": "Eb1", "velocity": 1.0},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "F1", "velocity": 0.95},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.2, "note": "F1", "velocity": 0.5},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.4, "note": "Db2", "velocity": 0.8},
+      {"bar": 2, "beat": 3.25, "length_beats": 0.6, "note": "C2", "velocity": 0.85},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.4, "note": "Ab1", "velocity": 0.6},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.4, "note": "Bb1", "velocity": 0.8},
+      {"bar": 3, "beat": 2, "length_beats": 1.8, "note": "F1", "velocity": 1.0}
+    ]
+  }
+}

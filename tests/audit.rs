@@ -524,7 +524,7 @@ fn the_file_of_a_preset_is_refused_with_what_to_give() {
     let out = Command::new(env!("CARGO_BIN_EXE_autosynth"))
         .args([
             "audit",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/presets/acid.json"),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/presets/bass/acid.json"),
         ])
         .output()
         .unwrap();

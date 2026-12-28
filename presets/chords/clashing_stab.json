@@ -1,0 +1,184 @@
+{
+  "about": "one key plays a root and the flat ninth over it, both torn by hard sync and folded together: a hard front, a snarl that falls shut, and a short black room behind it",
+  "instrument": {
+    "format": 1,
+    "name": "Clashing stab",
+    "voice": {"polyphony": 6},
+    "voice_nodes": [
+      {
+        "id": "tear",
+        "type": "adsr",
+        "params": {"attack_ms": 0.1, "sustain": 0, "release_ms": 120, "curve": 0.7}
+      },
+      {
+        "id": "slam",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 1, "curve": "ease_out"},
+            {"at": 22, "value": 0}
+          ]
+        }
+      },
+      {
+        "id": "env",
+        "type": "adsr",
+        "params": {"attack_ms": 0.6, "hold_ms": 20, "sustain": 0, "curve": 0.6}
+      },
+      {"id": "root", "type": "osc", "params": {"wave": "saw", "sync_st": 7}},
+      {
+        "id": "ninth",
+        "type": "osc",
+        "params": {"wave": "saw", "tune_st": 13, "sync_st": 5}
+      },
+      {"id": "floor", "type": "osc", "params": {"wave": "triangle", "tune_st": -12}},
+      {
+        "id": "pile",
+        "type": "amp",
+        "inputs": {
+          "in": [
+            {"from": "root", "gain_db": -8}, "rub",
+            {"from": "floor", "gain_db": -6}
+          ]
+        },
+        "params": {"velocity": 0}
+      },
+      {"id": "rub", "type": "amp", "inputs": {"in": "ninth"}, "params": {"velocity": 0}},
+      {
+        "id": "fold",
+        "type": "drive",
+        "inputs": {"in": "pile"},
+        "params": {"shape": "fold"}
+      },
+      {
+        "id": "shut",
+        "type": "svf",
+        "inputs": {"in": "fold"},
+        "params": {
+          "slope": "24",
+          "cutoff_hz": 1100,
+          "resonance": 0.35,
+          "drive_db": 8,
+          "key_track": 0.3
+        }
+      },
+      {
+        "id": "hit",
+        "type": "amp",
+        "inputs": {"in": "shut", "gain": "env"},
+        "params": {"velocity": 0.8}
+      }
+    ],
+    "voice_out": "hit",
+    "shared_nodes": [
+      {
+        "id": "crush",
+        "type": "drive",
+        "inputs": {"in": "voices"},
+        "params": {"shape": "hard", "drive_db": 6, "tone_db": 1}
+      },
+      {
+        "id": "clear",
+        "type": "eq",
+        "inputs": {"in": "crush"},
+        "params": {
+          "lowcut_hz": 42,
+          "bell_hz": 2600,
+          "bell_db": 4,
+          "bell_q": 0.7,
+          "high_db": 2,
+          "high_hz": 7000,
+          "low_hz": 130,
+          "low_db": 3.5
+        }
+      },
+      {
+        "id": "hole",
+        "type": "reverb",
+        "inputs": {"in": "clear"},
+        "params": {
+          "character": "room",
+          "decay_s": 1.7,
+          "size": 2,
+          "predelay_ms": 20,
+          "damping_hz": 2200,
+          "treble": 0.35,
+          "lowcut_hz": 85
+        }
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "hole"}},
+      {
+        "id": "lim",
+        "type": "limiter",
+        "inputs": {"in": "trim"},
+        "params": {"ceiling_db": -3.5}
+      }
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "tear", "to": "root.sync_st", "amount": 22},
+      {"from": "tear", "to": "ninth.sync_st", "amount": 17},
+      {"from": "slam", "to": "root.tune_st", "amount": 7},
+      {"from": "slam", "to": "ninth.tune_st", "amount": 7},
+      {"from": "slam", "to": "floor.tune_st", "amount": 12},
+      {"from": "env", "to": "shut.cutoff_hz", "amount": 3.4},
+      {"from": "note.velocity", "to": "shut.cutoff_hz", "amount": 1}
+    ],
+    "macros": [
+      {
+        "name": "Clash",
+        "help": "the root alone to a bitter ninth over it",
+        "default": 0.65,
+        "maps": [{"to": "rub.level_db", "min": -40, "max": -6, "curve": 0.4}]
+      },
+      {
+        "name": "Tear",
+        "help": "a plain saw to a torn one",
+        "default": 0.5,
+        "maps": [
+          {"to": "fold.drive_db", "min": 2, "max": 20},
+          {"to": "tear.decay_ms", "min": 40, "max": 420},
+          {"to": "trim.level_db", "min": 0.7, "max": -4.8}
+        ]
+      },
+      {
+        "name": "Length",
+        "help": "a slap to a held snarl",
+        "default": 0.4,
+        "maps": [
+          {"to": "env.decay_ms", "min": 110, "max": 620},
+          {"to": "env.release_ms", "min": 70, "max": 300}
+        ]
+      },
+      {
+        "name": "Hole",
+        "help": "dry to a black room behind",
+        "default": 0.5,
+        "maps": [{"to": "hole.mix", "min": 0, "max": 0.5}]
+      }
+    ]
+  },
+  "example": {
+    "bars": 4,
+    "loop": false,
+    "bpm": 147,
+    "seed": 1,
+    "notes": [
+      {"bar": 0, "beat": 0.5, "length_beats": 0.3, "note": "F2", "velocity": 1},
+      {"bar": 0, "beat": 1.25, "length_beats": 0.2, "note": "F2", "velocity": 0.6},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.35, "note": "F2", "velocity": 0.95},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.3, "note": "F2", "velocity": 1},
+      {"bar": 1, "beat": 1.25, "length_beats": 0.2, "note": "F2", "velocity": 0.6},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.35, "note": "F2", "velocity": 0.95},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.2, "note": "G#2", "velocity": 0.75},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.3, "note": "F2", "velocity": 1},
+      {"bar": 2, "beat": 1.25, "length_beats": 0.2, "note": "F2", "velocity": 0.6},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.35, "note": "F2", "velocity": 0.95},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.3, "note": "F2", "velocity": 1},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.2, "note": "F2", "velocity": 0.6},
+      {"bar": 3, "beat": 2.75, "length_beats": 0.35, "note": "D#2", "velocity": 0.95},
+      {"bar": 3, "beat": 3.5, "length_beats": 0.2, "note": "G#2", "velocity": 0.75}
+    ]
+  }
+}

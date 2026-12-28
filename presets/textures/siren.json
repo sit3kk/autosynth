@@ -1,0 +1,121 @@
+{
+  "about": "a slow alarm: one held note that slides between two pitches every two beats, and opens as it goes up; hold a note for as long as the alarm should last",
+  "instrument": {
+    "format": 1,
+    "name": "Siren",
+    "voice": {"mode": "mono", "glide_ms": 120},
+    "voice_nodes": [
+      {
+        "id": "two",
+        "type": "lfo",
+        "params": {
+          "shape": "square",
+          "every": 4,
+          "positive": true,
+          "edge_ms": 260,
+          "start": "note",
+          "phase": 0.66
+        }
+      },
+      {"id": "reed", "type": "osc", "params": {"wave": "pulse", "width": 0.42}},
+      {"id": "core", "type": "osc", "params": {"wave": "triangle"}},
+      {
+        "id": "swell",
+        "type": "adsr",
+        "params": {"attack_ms": 120, "sustain": 1, "release_ms": 220}
+      },
+      {
+        "id": "horn",
+        "type": "svf",
+        "inputs": {"in": ["reed", {"from": "core", "gain_db": -2}]},
+        "params": {"slope": "12", "key_track": 1, "drive_db": 6}
+      },
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": "horn", "gain": "swell"},
+        "params": {"velocity": 0.4}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {"id": "clear", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 150}},
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "clear"},
+        "params": {
+          "time_beats": 0.75,
+          "feedback": 0.5,
+          "ping_pong": true,
+          "lowcut_hz": 300,
+          "highcut_hz": 2600
+        }
+      },
+      {
+        "id": "yard",
+        "type": "reverb",
+        "inputs": {"in": "echo"},
+        "params": {"character": "hall", "decay_s": 2.6, "lowcut_hz": 250, "damping_hz": 3500}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": "yard"},
+        "params": {"level_db": -9, "pan": 0.04}
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "out"}, "params": {"ceiling_db": -4}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "two", "to": "reed.tune_st", "amount": 7},
+      {"from": "two", "to": "core.tune_st", "amount": 7},
+      {"from": "two", "to": "horn.cutoff_hz", "amount": 0.9}
+    ],
+    "macros": [
+      {
+        "name": "Interval",
+        "help": "a minor third to a fifth between the two pitches",
+        "default": 0.5,
+        "maps": [{"to": "two.depth", "min": 0.4286, "max": 1}]
+      },
+      {
+        "name": "Horn",
+        "help": "a distant call to one in the room",
+        "default": 0.4,
+        "maps": [{"to": "horn.cutoff_hz", "min": 480, "max": 2600, "curve": 1.4}]
+      },
+      {
+        "name": "Alarm",
+        "help": "round to insistent",
+        "default": 0.4,
+        "maps": [{"to": "horn.resonance", "min": 0.1, "max": 0.8}]
+      },
+      {
+        "name": "Space",
+        "help": "echoes and hall; 0 is dry",
+        "default": 0.45,
+        "maps": [
+          {"to": "echo.mix", "min": 0, "max": 0.4},
+          {"to": "yard.mix", "min": 0, "max": 0.45}
+        ]
+      }
+    ]
+  },
+  "example": {
+    "beats": 17,
+    "bpm": 132,
+    "seed": 1,
+    "notes": [{"bar": 0, "beat": 0, "length_beats": 12, "note": "F4", "velocity": 0.95}],
+    "automation": [
+      {
+        "target": "macro.Horn",
+        "points": [
+          {"beat": 0, "value": 0.1},
+          {"beat": 10, "value": 0.8},
+          {"beat": 12, "value": 0.6}
+        ]
+      }
+    ]
+  }
+}

@@ -53,14 +53,30 @@ pub extern "C" fn sound_len() -> usize {
     SOUND.with_borrow(Vec::len)
 }
 
-/// Answers with `[{"id", "file"}]`, the presets as they are in `presets/`.
+/// Answers with `[{"id", "kind", "file"}]`, the presets as they are in `presets/`.
 #[no_mangle]
 pub extern "C" fn list_presets() {
     let all: Vec<String> = presets::PRESETS
         .iter()
-        .map(|p| format!(r#"{{"id":"{}","file":{}}}"#, p.id, p.json))
+        .map(|p| {
+            format!(
+                r#"{{"id":"{}","kind":"{}","file":{}}}"#,
+                p.id, p.kind, p.json
+            )
+        })
         .collect();
     TEXT.set(format!("[{}]", all.join(",")).into_bytes());
+}
+
+/// The same module descriptions as `autosynth modules ID`.
+#[no_mangle]
+pub extern "C" fn list_modules() {
+    let modules: Vec<_> = Registry::standard()
+        .all()
+        .iter()
+        .map(|module| module.describe())
+        .collect();
+    TEXT.set(Value::Array(modules).to_string().into_bytes());
 }
 
 /// Renders the patch in the input. Answers with `{"seconds", "loop",
@@ -101,7 +117,7 @@ pub fn rendered(request: &[u8]) -> Result<(Value, Vec<u8>), Rejected> {
         return Err(Rejected::one(
             "instrument",
             format!(
-                "the render would hold about {:.0} MB, over the {:.0} MB of this page; lower oversample or the length, or take out buses or rooms",
+                "the render would hold about {:.0} MB, over the {:.0} MB of this page; lower oversample or the length, or take out buses, rooms or long delays",
                 bytes as f64 * 1e-6,
                 MOST_MEMORY as f64 * 1e-6
             ),

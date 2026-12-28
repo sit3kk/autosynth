@@ -394,6 +394,12 @@ struct Room {
 }
 
 impl Module for Room {
+    fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.before.clear();
+        self.room.clear();
+        true
+    }
+
     fn run(&mut self, io: &mut Io) {
         let [wait, level, mix] = self.p;
         let mut x = [0.0; BLOCK];
@@ -476,7 +482,11 @@ pub(super) fn room() -> ModuleDef {
             let still = !s.moves("predelay_ms");
             Box::new(Room {
                 before: Delay::new(most as usize + 4),
-                room: Convolver::new([&l, &r]),
+                room: if s.live {
+                    Convolver::live([&l, &r])
+                } else {
+                    Convolver::new([&l, &r])
+                },
                 wait: still.then(|| (0.001 * s.number("predelay_ms") * s.rate).round() as usize),
                 p: ["predelay_ms", "level_db", "mix"].map(|p| s.param(p)),
                 rate: s.rate,
