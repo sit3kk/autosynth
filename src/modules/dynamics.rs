@@ -493,6 +493,9 @@ pub(super) fn limiter() -> ModuleDef {
 }
 
 struct Duck {
+    beats: (f64, f64),
+    count: f64,
+    recent: [f64; 2],
     /// Event times in frames, in order.
     events: Vec<f64>,
     periodic: Option<(f64, f64)>,
@@ -503,7 +506,13 @@ struct Duck {
 }
 
 impl Module for Duck {
+    fn tempo(&mut self, beat: f64, origin: f64) {
+        self.periodic = Some((origin + self.beats.0 * beat, self.beats.1 * beat));
+    }
+
     fn restart(&mut self, _: u64, _: f64) -> bool {
+        self.count = 0.0;
+        self.recent = [f64::NEG_INFINITY; 2];
         true
     }
 
@@ -545,13 +554,14 @@ impl Module for Duck {
                 }
             };
             let s = if let Some((first, every)) = self.periodic {
-                let t = f - first;
-                if t < 0.0 {
-                    0.0
-                } else {
-                    let ago = t.rem_euclid(every);
-                    shape(ago).max(if t >= every { shape(ago + every) } else { 0.0 })
+                // Only future hits move with the beat. Attack, hold and
+                // release run in milliseconds from the actual hit.
+                let next = first + self.count * every;
+                if f >= next {
+                    self.recent = [next, self.recent[0]];
+                    self.count += 1.0;
                 }
+                shape(f - self.recent[0]).max(shape(f - self.recent[1]))
             } else if n == 0 {
                 0.0
             } else {
@@ -598,6 +608,9 @@ pub(super) fn duck() -> ModuleDef {
                     .collect()
             };
             Box::new(Duck {
+                count: 0.0,
+                recent: [f64::NEG_INFINITY; 2],
+                beats: (s.number("offset_beats"), s.number("every_beats")),
                 periodic: s.live.then(|| {
                     let frames = s.beat * s.rate;
                     (s.number("offset_beats") * frames, s.number("every_beats") * frames)

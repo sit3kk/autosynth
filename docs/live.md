@@ -55,6 +55,11 @@ fn main() -> Result<(), autosynth::Rejected> {
   voice output, its release can stop the work of that voice early. This
   preserves stealing order and leaves clocks and effects running.
   Report `latency()` in frames to the host.
+- `set_tempo` accepts 40 to 300 BPM. It preserves beat phase and takes
+  effect at the next internal block boundary. The clock starts on the
+  first note. Reset rewinds it and retains the requested tempo. Global
+  controls already computed for interpolation finish their current tick.
+  Beat delays reserve room for the slowest tempo during preparation.
 - Host buffers can change length on every call, down to one frame.
   Unequal channels return false and silence without advancing time.
 - MIDI keys 12 through 119, velocity above zero through 1.
@@ -86,7 +91,7 @@ fn main() -> Result<(), autosynth::Rejected> {
   PM and FM. Moving a warp can cost a transform every internal block.
   The [wavetable limits](known-issues.md) also apply live.
 - Sample files and trigger lists need offline rendering. Beat ducking
-  repeats at the patch tempo. Choose a voice count that meets the
+  repeats at the current tempo. Choose a voice count that meets the
   host's deadline.
 - Live `room` limits the size of each transform and spreads the work on
   older input across blocks. This keeps the same latency. The different

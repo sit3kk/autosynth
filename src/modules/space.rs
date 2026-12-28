@@ -184,6 +184,10 @@ fn right_seconds(beats: f64, ms: f64, beat: f64, left: f64) -> f64 {
 }
 
 struct Echo {
+    beats: [f64; 2],
+    target: [f64; 2],
+    remaining: usize,
+    started: bool,
     lines: [Delay; 2],
     filters: [[OnePole; 2]; 2],
     p: [usize; 5],
@@ -194,13 +198,30 @@ struct Echo {
 }
 
 impl Module for Echo {
+    fn tempo(&mut self, beat: f64, _: f64) {
+        for (c, beats) in self.beats.iter().enumerate() {
+            if *beats > 0.0 {
+                self.target[c] = delay_seconds(*beats, 0.0, beat / self.rate) * self.rate;
+            }
+        }
+        if self.started {
+            self.remaining = (self.rate * 0.01).ceil() as usize;
+        } else {
+            self.late = self.target;
+        }
+    }
+
     fn restart(&mut self, _: u64, _: f64) -> bool {
         self.lines.iter_mut().for_each(Delay::clear);
         self.filters = Default::default();
+        self.late = self.target;
+        self.remaining = 0;
+        self.started = false;
         true
     }
 
     fn run(&mut self, io: &mut Io) {
+        self.started = true;
         let [feedback, low, high, mix, cross] = self.p;
         let lo = OnePole::coef(io.params[low].at(0), self.rate);
         let hi = OnePole::coef(io.params[high].at(0), self.rate);
@@ -208,6 +229,12 @@ impl Module for Echo {
             let l = io.ports[0].l[i];
             let r = if self.stereo_in { io.ports[0].r[i] } else { l };
             let fb = io.params[feedback].at(i);
+            if self.remaining > 0 {
+                for (late, target) in self.late.iter_mut().zip(self.target) {
+                    *late += (target - *late) / self.remaining as f64;
+                }
+                self.remaining -= 1;
+            }
             // Read one sample early: this sample is written after.
             let mut w = [0.0; 2];
             for (c, w) in w.iter_mut().enumerate() {
@@ -280,8 +307,23 @@ pub(super) fn delay() -> ModuleDef {
         },
         make: |s| {
             let late = echo_seconds(|p| s.number(p), s.beat).map(|t| t * s.rate);
+            let longest = if s.live {
+                echo_seconds(|p| s.number(p), 60.0 / crate::patch::limits::BPM.0).map(|t| t * s.rate)
+            } else {
+                late
+            };
+            let left = s.number("time_beats");
+            let right = if s.number("right_beats") == 0.0 && s.number("right_ms") == 0.0 {
+                left
+            } else {
+                s.number("right_beats")
+            };
             Box::new(Echo {
-                lines: late.map(|t| Delay::new(echo_samples(t))),
+                beats: [left, right],
+                target: late,
+                remaining: 0,
+                started: false,
+                lines: longest.map(|t| Delay::new(echo_samples(t))),
                 filters: Default::default(),
                 p: ["feedback", "lowcut_hz", "highcut_hz", "mix", "cross"].map(|p| s.param(p)),
                 late,

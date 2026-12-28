@@ -94,8 +94,14 @@ instances. Mono programs return to the last key still held. CC123
 releases all keys and lets effects ring out. CC120 clears voices and
 effects at the event and fades the last output frame to silence. A new
 note can start at the same event offset. MIDI program change, channel
-pressure and polyphonic key pressure are ignored. Beat effects follow
-the preset tempo.
+pressure and polyphonic key pressure are ignored.
+
+Beat-based delays, ducking, LFOs and point envelopes follow the last
+valid tempo the host supplies (40 to 300 BPM). Before that, including
+after a host reset, they use the patch tempo. The beat clock starts at
+the first note. It follows speed changes without aligning to the host's
+bar position or jumping on seeks. Delay times move over 10 ms, which
+can change the pitch of an echo. Millisecond delay times stay fixed.
 
 Pitch bend spans two semitones each way. The modulation wheel (CC1)
 moves the first macro from its current automated position towards its

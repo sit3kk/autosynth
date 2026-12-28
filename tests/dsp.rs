@@ -1649,3 +1649,115 @@ fn resting_controls_follow_the_next_move_and_glide() {
     };
     assert!(play(false) == play(true));
 }
+
+#[test]
+fn live_echo_follows_beats_but_leaves_milliseconds_alone() {
+    for beats in [0., 0.25] {
+        let patch = autosynth::variant::Patch::from_json(&json!({
+            "instrument":{"oversample":1,
+                "voice_nodes":[{"id":"osc","type":"osc","params":{"wave":"sine","phase":0.25,"ratio":0}}],
+                "voice_out":"osc",
+                "shared_nodes":[{"id":"fx","type":"delay","inputs":{"in":"voices"},
+                    "params":{"time_beats":beats,"time_ms":125,"mix":1,"feedback":0}}],"out":"fx"},
+            "performance":{"beats":1,"bpm":120}
+        })).unwrap();
+        let mut s =
+            autosynth::Live::prepare(&autosynth::Registry::standard(), &patch, 48000).unwrap();
+        for tempo in [120., 40., 240.] {
+            s.reset();
+            assert!(s.set_tempo(tempo));
+            assert!(!s.set_tempo(f64::NAN));
+            s.note_on(60, 1.);
+            let (mut l, mut r) = (vec![0.; 20000], vec![0.; 20000]);
+            s.process(&mut l, &mut r);
+            let delay = l.iter().position(|v| v.abs() > 0.0001).unwrap() - s.latency();
+            println!("delay at {tempo} BPM, {beats} beats: {delay} frames");
+            assert_eq!(
+                delay,
+                if beats == 0. {
+                    6000
+                } else {
+                    (720000. / tempo) as usize
+                }
+            );
+            assert_eq!(l, r);
+        }
+    }
+}
+
+#[test]
+fn live_modulators_keep_phase_through_tempo_changes() {
+    for (kind, params) in [("lfo", json!({"every":1})), ("points", json!({"every":1}))] {
+        let patch = autosynth::variant::Patch::from_json(&json!({
+            "instrument":{"oversample":1,
+                "voice_nodes":[{"id":"mod","type":kind,"params":params},
+                  {"id":"src","type":"osc","params":{"wave":"sine","phase":0.25,"ratio":0}},
+                  {"id":"out","type":"amp","params":{"level_db":-24},"inputs":{"in":"src"}}],
+                "modulation":[{"from":"mod","to":"out.level_db","amount":12}],"voice_out":"out"},
+            "performance":{"beats":1,"bpm":120}
+        }))
+        .unwrap();
+        let mut s =
+            autosynth::Live::prepare(&autosynth::Registry::standard(), &patch, 48000).unwrap();
+        let mut play = |tempo| {
+            s.reset();
+            s.set_tempo(120.);
+            s.note_on(60, 1.);
+            let (mut l, mut r) = (vec![0.; 19000], vec![0.; 19000]);
+            s.process(&mut l[..8000], &mut r[..8000]);
+            assert!(s.set_tempo(tempo));
+            s.process(&mut l[8000..], &mut r[8000..]);
+            l[s.latency()..].to_vec()
+        };
+        let slow = play(120.);
+        let fast = play(240.);
+        assert_eq!(&slow[..8000], &fast[..8000]);
+        assert!((slow[8000] - fast[8000]).abs() < 0.0001, "{kind}");
+        assert!((slow[16000] - fast[12000]).abs() < 0.0001, "{kind}");
+        assert!((slow[12000] - fast[12000]).abs() > 0.001, "{kind}");
+    }
+}
+
+#[test]
+fn changing_tempo_only_reschedules_future_triggers() {
+    for kind in ["duck", "points", "square"] {
+        let control = match kind {
+            "points" => json!({"id":"mod","type":"points","params":{"unit":"ms","every":1,
+                "points":[{"at":0,"value":1},{"at":500,"value":0}]}}),
+            _ => {
+                json!({"id":"mod","type":"lfo","params":{"shape":"square","every":1,"edge_ms":200}})
+            }
+        };
+        let mut patch = json!({
+            "instrument":{"oversample":1,
+                "voice_nodes":[{"id":"src","type":"osc","params":{"wave":"sine","phase":0.25,"ratio":0}}],
+                "voice_out":"src","shared_nodes":[{"id":"fx","type":"duck","inputs":{"in":"voices"}}],"out":"fx"},
+            "performance":{"beats":1,"bpm":120}
+        });
+        if kind != "duck" {
+            patch["instrument"]["shared_nodes"] = json!([control,{"id":"fx","type":"amp","params":{"level_db":-24},"inputs":{"in":"voices"}}]);
+            patch["instrument"]["modulation"] =
+                json!([{"from":"mod","to":"fx.level_db","amount":12}]);
+        }
+        let p = autosynth::variant::Patch::from_json(&patch).unwrap();
+        let mut s = autosynth::Live::prepare(&autosynth::Registry::standard(), &p, 48000).unwrap();
+        let mut play = |tempo| {
+            s.reset();
+            s.set_tempo(120.);
+            s.note_on(60, 1.);
+            let (mut l, mut r) = (vec![0.; 19000], vec![0.; 19000]);
+            s.process(&mut l[..4800], &mut r[..4800]);
+            s.set_tempo(tempo);
+            s.process(&mut l[4800..], &mut r[4800..]);
+            l[s.latency()..].to_vec()
+        };
+        let a = play(120.);
+        let b = play(240.);
+        if kind == "square" {
+            assert!((b[4832] - a[4832]).abs() < 0.002);
+        } else {
+            assert!(a[..14000] == b[..14000], "{kind}");
+            assert!(a[15000..] != b[15000..], "{kind}");
+        }
+    }
+}

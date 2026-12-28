@@ -172,6 +172,10 @@ pub trait Module: Send {
         false
     }
 
+    /// Update live timing without allocating. Beat length and the new
+    /// position of beat zero are both in this module's sample frames.
+    fn tempo(&mut self, _beat: f64, _origin: f64) {}
+
     /// True if every output stays zero until the next note or restart.
     fn silent_until_note(&self) -> bool {
         false

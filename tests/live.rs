@@ -35,6 +35,7 @@ fn no_heap_from_first_note_through_reuse() {
         let (mut l, mut r) = ([0.0; 257], [0.0; 257]);
         CALLS.with(|c| c.set(0));
         for key in [48, 61, 72, 50] {
+            assert!(live.set_tempo(f64::from(key) * 2.0));
             assert!(live.set_pitch_bend(f64::from(key) / 64.0 - 1.0));
             assert!(live.note_on(key, 0.8));
             live.process(&mut l[..57], &mut r[..57]);

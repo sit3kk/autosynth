@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Plugin: follow host BPM for beat delays, ducking, LFOs and point envelopes without retriggering notes
 - Plugin: bend pitch by two semitones either way and use the modulation wheel to raise the first macro
 - Live playback skips finished polyphonic voices and reuses controls while notes and knobs stand still. Filters, drive and limiting do less work at the same settings.
 - Plugin: play the factory presets and automate their macros in VST3 and CLAP hosts (prototype)

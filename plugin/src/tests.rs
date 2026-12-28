@@ -669,3 +669,52 @@ fn wheels_survive_a_switch_and_reset_with_transport() {
     h.reset();
     assert_eq!(plain, play(&h, 4096, &[on]));
 }
+
+#[test]
+fn transport_sets_the_tempo_before_the_first_note_and_after_switching() {
+    let run = |tempo, switched: bool| {
+        let h = TestHost::<AutoSynth>::new();
+        if !switched {
+            select(&h, "pulse_bass");
+        }
+        h.activate(48000., 8192, ProcessMode::Offline).unwrap();
+        let clock = Transport::default().with_tempo(tempo);
+        let mut l = vec![0.; 32000];
+        let mut r = vec![0.; 32000];
+        if switched {
+            h.process(&mut [&mut l[..128], &mut r[..128]], clock);
+            select(&h, "pulse_bass");
+        }
+        let on = [Event::new(0, Message::NoteOn(KEY))];
+        for (i, (a, b)) in l.chunks_mut(8000).zip(r.chunks_mut(8000)).enumerate() {
+            h.process_events(
+                8000,
+                &mut [a, b],
+                None,
+                if i == 0 { &on } else { &[] },
+                if switched {
+                    Transport::default().with_tempo((i == 1).then_some(999.))
+                } else {
+                    clock
+                },
+            );
+        }
+        if switched {
+            h.reset();
+            let mut restored = Vec::new();
+            for i in 0..4 {
+                restored.extend_from_slice(&play(&h, 8000, if i == 0 { &on } else { &[] })[0]);
+            }
+            return (l, restored);
+        }
+        (l, Vec::new())
+    };
+    let original = run(None, false).0;
+    assert!(original == run(Some(132.), false).0);
+    assert!(original == run(Some(0.), false).0);
+    let faster = run(Some(180.), false).0;
+    assert!(original != faster);
+    let (switched, restored) = run(Some(180.), true);
+    assert!(faster == switched);
+    assert!(restored == original);
+}
