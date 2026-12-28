@@ -1,4 +1,5 @@
 // HTTP around the engine: MCP at /mcp, and the sounds at /s/.
+import { WAV, MP3 } from "./budget.js";
 import { turns } from "./turn.js";
 
 const MOST_BYTES = 64 * 1024;
@@ -44,23 +45,58 @@ export async function handle(request, env, ctx, engine) {
   return plain(404, "There is nothing here.");
 }
 
-/// The body, or nothing when it is too long.
-async function read(request) {
-  if (Number(request.headers.get("content-length")) > MOST_BYTES) return;
-  const parts = [];
-  let n = 0;
-  for await (const part of request.body ?? []) {
-    n += part.length;
-    if (n > MOST_BYTES) return;
-    parts.push(part);
+// Keep only refusals locally. A fresh isolate must still ask the object.
+const refusals = new WeakMap();
+const ledger = (env) => env.BUDGET.get(env.BUDGET.idFromName("all"));
+function cache(env) {
+  if (!refusals.has(env)) refusals.set(env, {});
+  return refusals.get(env);
+}
+
+export async function read(request, timeout = 10_000) {
+  const large = () => plain(413, `A message is over ${MOST_BYTES} bytes.`);
+  if (Number(request.headers.get("content-length")) > MOST_BYTES) return large();
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    reader.cancel().catch(() => {});
+  };
+  const timer = setTimeout(stop, timeout);
+  request.signal.addEventListener("abort", stop);
+  try {
+    let n = 0;
+    const body = new Uint8Array(MOST_BYTES);
+    while (!stopped) {
+      const { done, value } = await reader.read();
+      if (done && !stopped) return body.subarray(0, n);
+      if (stopped) break;
+      if (n + value.length > MOST_BYTES) {
+        stop();
+        return large();
+      }
+      body.set(value, n);
+      n += value.length;
+    }
+  } catch {
+    // The client went away.
+  } finally {
+    clearTimeout(timer);
+    request.signal.removeEventListener("abort", stop);
   }
-  const body = new Uint8Array(n);
-  n = 0;
-  for (const part of parts) {
-    body.set(part, n);
-    n += part.length;
+  return plain(408, "The request body did not arrive in time.");
+}
+
+async function reserve(env, render) {
+  const c = cache(env);
+  const old = c.work > Date.now() ? c.work : render && c.files;
+  if (old > Date.now()) return { until: old };
+  const held = await ledger(env).hold(render);
+  if (held.until) {
+    c[held.files ? "files" : "work"] = held.pending ? Math.min(Date.now() + 5000, held.until) : held.until;
   }
-  return body;
+  return held;
 }
 
 async function mcp(request, url, env, engine, key) {
@@ -73,8 +109,12 @@ async function mcp(request, url, env, engine, key) {
   if (!/^application\/json\s*(;|$)/i.test(type)) return plain(415, "Send application/json.");
   const from = request.headers.get("origin");
   if (from !== null && !from.startsWith("https://")) return plain(403, "Not from there.");
+  for (const header of ["mcp-protocol-version", "mcp-method", "mcp-name"]) {
+    if (request.headers.get(header)?.length > 1024) return plain(431, "MCP header too long.");
+  }
+  if (request.signal.aborted) return plain(408, "Cancelled.");
   const body = await read(request);
-  if (!body) return plain(413, `A message is over ${MOST_BYTES} bytes.`);
+  if (body instanceof Response) return body;
 
   const id = [...crypto.getRandomValues(new Uint8Array(16))]
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -90,24 +130,28 @@ async function mcp(request, url, env, engine, key) {
   let call;
   let held;
   let end;
-  const budget = env.BUDGET.get(env.BUDGET.idFromName("all"));
+  const gone = () => request.signal.aborted || (end && !end.current());
   try {
+    if (gone()) return plain(408, "Cancelled.");
     call = engine.look(context, body);
     if (call.status === 202) return new Response(null, { status: 202 });
     if (call.status) return json(call.status, call.answer);
     if (call.counts) {
       if (!(await env.RENDERS.limit({ key })).success) {
         context.refuse = "too many calls in a minute from this address; wait a minute";
-      } else if (!(end = await turn.take())) {
+      } else if (!(end = await turn.take(request.signal))) {
         context.refuse = "the server is busy; call again";
       } else {
-        held = await budget.hold(call.work);
+        held = await reserve(env, call.tool === "render_patch");
+        if (gone()) return plain(408, "Cancelled.");
+        if (held.id) context.expires = new Date(held.expires).toISOString();
         if (held.until) {
           const until = new Date(held.until).toISOString();
           context.refuse = `this free server has done its work for now; try again after ${until}, ${LOCAL}`;
         }
       }
     }
+    if (gone()) return plain(408, "Cancelled.");
     let done;
     try {
       done = engine.run(context, body);
@@ -116,47 +160,65 @@ async function mcp(request, url, env, engine, key) {
       context.refuse = `the sound needs more memory than this server has; make it shorter, or take out delays, rooms or oversample, ${LOCAL}`;
       done = engine.run(context, body);
     }
-    const seconds = held?.id ? await budget.settle(held.id) : 0;
-    const { isError, structuredContent } = JSON.parse(done.text).result;
-    if (done.mp3) {
-      const { mp3, wav } = structuredContent;
-      await Promise.all([keep(env, mp3, done.mp3, "audio/mpeg"), keep(env, wav, done.wav, "audio/wav")]);
+    if (done.mp3 && (!held?.id || done.wav.length > WAV || done.mp3.length > MP3)) {
+      throw Error("unreserved output");
     }
-    // No patch, no name and no address goes into the log.
-    const bytes = (done.mp3?.length ?? 0) + (done.wav?.length ?? 0);
-    console.log(JSON.stringify({ tool: call.tool, refused: isError, seconds, bytes }));
+    const bytes = done.mp3 ? done.wav.length + done.mp3.length : 0;
+    const name = bytes && new URL(JSON.parse(done.text).result.structuredContent.wav).pathname.slice(3, -4);
+    const paid = held?.id && await ledger(env).settle(held.id, bytes, name);
+    if (bytes) {
+      if (!paid?.slot || gone() || Date.now() >= held.untilDay) {
+        return json(200, failed(call.id, -32603, "the reservation expired; try again"));
+      }
+      const keep = (kind, data) => env.SOUNDS.put(`${paid.slot}.${kind}`, data, { customMetadata: { name } });
+      const uploads = await Promise.allSettled([keep("mp3", done.mp3), keep("wav", done.wav)]);
+      if (uploads.some((x) => x.status === "rejected")) throw Error("upload failed");
+    }
     return json(200, done.text);
   } catch (error) {
     if (error.short && !call) return json(400, failed(null, -32600, "reading this takes more memory than this server has"));
-    console.error(JSON.stringify({ tool: call?.tool, failed: String(error?.message ?? error) }));
     return json(200, failed(call?.id ?? null, -32603, "the tool failed"));
   } finally {
     end?.();
   }
 }
 
-const keep = (env, link, bytes, contentType) =>
-  env.SOUNDS.put(new URL(link).pathname.slice(3), bytes, { httpMetadata: { contentType } });
-
 async function send(request, env, name, kind) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return plain(405, "Send a GET.", { allow: "GET, HEAD" });
   }
   const ranged = request.headers.has("range") && request.method === "GET";
+  const missing = () => plain(404, "There is no such sound, or its day is over: render it again.");
+  const stem = name.slice(0, -4);
+  const c = cache(env);
+  let link;
+  try {
+    if (!(c.reads > Date.now())) {
+      link = await ledger(env).download(stem);
+      if (!link) return missing();
+      c.reads = link.until;
+    }
+    if (c.reads > Date.now()) {
+      return plain(429, "Download limit reached.", { "retry-after": new Date(c.reads).toUTCString() });
+    }
+  } catch {
+    return plain(503, "Downloads unavailable.");
+  }
+  if (!link?.slot || request.signal.aborted) return missing();
+  const key = `${link.slot}.${kind}`;
   let sound;
   try {
-    sound =
-      request.method === "HEAD"
-        ? await env.SOUNDS.head(name)
-        : await env.SOUNDS.get(name, ranged ? { range: request.headers } : {});
+    sound = request.method === "HEAD"
+      ? await env.SOUNDS.head(key)
+      : await env.SOUNDS.get(key, ranged ? { range: request.headers } : {});
   } catch {
     return plain(416, "There is no such range.");
   }
-  // The bucket removes a file some time after its day, the link ends with it.
-  const left = sound ? sound.uploaded.getTime() + KEPT - Date.now() : 0;
-  if (left <= 0) {
+  // An old PUT or a failed replacement must never expose another sound.
+  const left = sound ? Math.min(link.expires, sound.uploaded.getTime() + KEPT) - Date.now() : 0;
+  if (left <= 0 || sound.customMetadata?.name !== stem) {
     await sound?.body?.cancel();
-    return plain(404, "There is no such sound, or its day is over: render it again.");
+    return missing();
   }
   const headers = new Headers({
     "content-type": kind === "mp3" ? "audio/mpeg" : "audio/wav",

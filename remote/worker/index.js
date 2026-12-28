@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import module from "../dist/autosynth.wasm";
-import { Budget as Ledger } from "./budget.js";
+import { Budget as Ledger, limits } from "./budget.js";
 import { engine } from "./engine.js";
 import { handle } from "./server.js";
 
@@ -11,15 +11,18 @@ export default { fetch: (request, env, ctx) => handle(request, env, ctx, one) };
 export class Budget extends DurableObject {
   constructor(state, env) {
     super(state, env);
-    const limits = { hour: Number(env.HOUR_SECONDS), day: Number(env.DAY_SECONDS) };
-    this.ledger = new Ledger(state.storage, limits);
+    this.ledger = new Ledger(state.storage.kv, limits(env));
   }
 
-  hold(work) {
-    return this.ledger.hold(work);
+  hold(render) {
+    return this.ledger.hold(render);
   }
 
-  settle(id) {
-    return this.ledger.settle(id);
+  download(name) {
+    return this.ledger.download(name);
+  }
+
+  settle(id, bytes, name) {
+    return this.ledger.settle(id, bytes, name);
   }
 }

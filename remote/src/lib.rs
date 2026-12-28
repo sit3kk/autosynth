@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 
 /// The longest message. The time to read a patch grows with the square of its
-/// nodes; the largest preset has 9 KB.
+/// nodes.
 pub const MOST_BYTES: usize = 64 << 10;
 /// The most objects and lists in it. Each takes some 600 bytes once it is read,
 /// however short it was; a patch of the longest message has half as many notes.
@@ -218,8 +218,9 @@ fn status(answer: &Value) -> u16 {
 
 /// `{"status", "answer"}`, `{"status": 202}` for a notification, or `{"id",
 /// "tool", "counts", "work"}` for a call to run: whether it takes from the
-/// budget, and its estimated seconds beside the least of a call.
-pub fn looked(request: &[u8]) -> Value {
+/// budget. Only native diagnostics ask for a work estimate. Compiling a patch
+/// to make one before admission would let refused requests run up CPU time.
+pub fn looked(request: &[u8], estimate: bool) -> Value {
     let (c, body) = split(request);
     match asked(&c, body) {
         Asked::Answer(a) => json!({"status": status(&a), "answer": a}),
@@ -227,7 +228,7 @@ pub fn looked(request: &[u8]) -> Value {
             let tool = call.name();
             // The time to read a patch counts even when it is refused.
             let counts = !["list_modules", "describe"].contains(&tool);
-            let work = with(&c, |t| call.work(t)).0;
+            let work = estimate.then(|| with(&c, |t| call.work(t)).0);
             json!({"id": call.id, "tool": tool, "counts": counts, "work": work})
         }
         Asked::Cancel(_) | Asked::Nothing => json!({"status": 202}),
@@ -270,7 +271,7 @@ pub extern "C" fn input(n: usize) -> *mut u8 {
 /// [`looked`] at the input, to [`text`].
 #[no_mangle]
 pub extern "C" fn look() {
-    TEXT.set(looked(&INPUT.take()).to_string().into_bytes());
+    TEXT.set(looked(&INPUT.take(), false).to_string().into_bytes());
 }
 
 /// [`ran`] with the input, to [`text`], [`mp3_at`] and [`wav_at`].

@@ -1,75 +1,90 @@
 # autosynth over HTTP
 
-The MCP server of `autosynth mcp` for a Cloudflare Worker, for clients that take the address of a server instead of a program. It has the same tools, from [`src/mcp.rs`](../src/mcp.rs). A render gives links to an MP3 and a WAV file, and a client that shows [MCP Apps](https://modelcontextprotocol.io/extensions/apps) gets a player.
+**This server has not been deployed.** A client such as Claude or ChatGPT can use the Worker's `/mcp` endpoint without signing in. The tools come from [the same library](../src/mcp.rs) as `uvx autosynth-audio mcp --out DIR`. Clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps) also get a player.
 
-It is not hosted yet. On your own machine `uvx autosynth-audio mcp --out DIR` has the same tools without the limits of this server.
+A render gives an MP3 and a WAV. Anyone with the link can fetch the sound for up to 24 hours. Treat the URL and the file name as public. The bucket stays private. Patches can supply waves as numbers. There is no recordings folder, filesystem or network available to the Wasm module. Only the Worker can write the two outputs.
 
-## How it works
+## What a month can cost
 
-`src/lib.rs` compiles the tools and an MP3 encoder to WebAssembly. `worker/` is the script around it, without dependencies:
+**There is no exact maximum invoice.** The default caps keep this server's R2 use inside Standard's free amounts even if cleanup stalls. Spam can still cost money before any code runs and on refused requests. Set both account limits before deploying.
 
-| File | |
-|---|---|
-| `server.js` | `POST /mcp`, and the sounds under `/s/` |
-| `engine.js` | One WebAssembly instance, used again for each call; `src/room.rs` keeps its memory whole |
-| `turn.js` | One check, render or audit at a time in an instance of the Worker, as they share its 128 MB |
-| `budget.js` | Seconds of work of the whole server, in a Durable Object |
+USD checked on 2026-12-28. Assume a dedicated Workers Paid account, one Worker, one SQLite-backed Budget object and an initially empty Standard bucket. Calculations use 31 UTC days, decimal GB and the settings in [wrangler.toml](wrangler.toml). A billing window straddling UTC days can touch one more daily allowance. Cloudflare rounds billable usage up where specified.
 
-The files go to an R2 bucket under a random name of 128 bits. Anyone with the link can open it. The link ends after 24 hours; a rule of the bucket removes the file.
+### Enforced by the code
 
-There is no sign-in and no session. A patch reaches no file and no address: the server has no recordings for a `sampler`, and a name is letters, digits, `.`, `_` and `-`.
-
-## Limits
-
-| | Here | Engine |
+| What | Upper bound with these settings | Monthly price |
 |---|---|---|
-| Estimated work of a render | 8 s | 60 s |
-| Working buffers, estimated | 60 MB | the modules, 512 MB |
-| Memory of the WebAssembly | 76 MiB | |
-| Length of a render | 30 s | |
-| Sample rate | 22.05, 24, 32, 44.1 or 48 kHz | 22.05 to 192 kHz |
-| A message | 64 KiB, 3000 objects and lists | 512 KiB |
-| Processor time of a request | 30 s | |
-| Checks, renders and audits of an address | 30 a minute | |
-| Requests of an address | 300 a minute | |
-| Checks, renders and audits of everyone | 30 minutes of work an hour, 2 hours a day | |
+| Work charged for checks, audits and renders | min(24 × 1,800, 7,200) × 31 = 223,200 seconds, at most 223,200 admissions | If CPU equalled that charge, (223.2 − 30) million ms × $0.02 = $3.864. Actual CPU is metered separately. |
+| [R2](https://developers.cloudflare.com/r2/pricing/) Class A | 700 files/day × 31 = 21,700 PUTs from at most 10,850 pairs | $0, then $4.50/million above 1 million |
+| R2 payload written | 2 GB/day × 31 = 62 GB including attempted uploads | No per-byte write charge |
+| R2 storage | 2 sets × 350 pairs × (12 MB WAV + 1 MB MP3) = 9.1 GB maximum live payload, even across months | $0 through 10 GB-month, then $0.015/GB-month today. New subscriptions from 2027-01-01 pay $0.0185, existing ones from 2027-03-15. |
+| R2 Class B | 15,000/day × 31 = 465,000 GETs or HEADs including ranges | $0, then $0.36/million above 10 million. Egress and deletion are free. |
+| [Durable Object](https://developers.cloudflare.com/durable-objects/platform/pricing/) calls for admitted work and downloads | (2 × 7,200 + 15,000) × 31 = 911,400 RPCs before refusals | $0 alone, then $0.15/million above 1 million |
+| SQLite changes | (2 × 7,200 + 3 × 350 + 15,000) × 31 = 943,950 key writes/deletes at most | $0 through 50 million rows, then $1/million |
+| SQLite data | One counter record with at most 1,800 / 30 = 60 simultaneous holds, plus 2 × 700 keys for slots and links | 5 GB-month included, then $0.20/GB-month. Physical database size is platform-managed. |
+| Object duration | One object active continuously for 31 × 86,400 × 0.128 = 342,835.2 GB-s | $0 through 400,000 GB-s, then $12.50/million GB-s |
+| Worker logs | Observability off, no application logs | $0 |
 
-An address of IPv6 is its /64 network. Cloudflare counts the calls of an address in each of its locations, and not exactly.
+R2 averages daily storage peaks. A [one-day lifecycle](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) typically deletes within another day and can take longer. The server alternates two sets of fixed keys on successive UTC days. Each slot can be reused only after the previous link expires. The object checks the random 128-bit link and the name before allowing a read. R2 metadata must match too, so a failed overwrite cannot serve another person's file. Keep the bucket private, without other writers. Raising the limits or replacing the object namespace changes these bounds.
 
-When the work of the hour or the day is done, a check, a render or an audit is refused with the time to come back. The other tools go on.
+### What only Cloudflare can stop
 
-The work of a call is held by its estimate before it starts and settled by the clock when it ends. A call that breaks down keeps what it held.
+| Meter | Monthly calculation after included usage |
+|---|---|
+| [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) | $5 subscription + $0.30 per million requests over 10 million + $0.02 per million CPU ms over 30 million |
+| Additional Durable Object requests | Include refusals and unknown links in the RPC total above. Charge $0.15 per excess million. |
+| SQLite reads | Up to two key lookups per RPC, including misses. First 25 billion rows included, then $0.001/million. |
 
-## What is logged
+At the work cap, if CPU matches the ledger and all other meters stay included, the estimate is **$5 + $3.864 ≈ $8.86**. Traffic outside the ledger can raise that figure without a fixed ceiling. With usage limits W and D dollars, plan for **$5 + W + D plus overshoot** and any excluded charges. The [Workers limit](https://developers.cloudflare.com/workers/platform/spend-management/) covers requests and CPU. The [Durable Objects limit](https://developers.cloudflare.com/durable-objects/platform/spend-management/) covers requests, duration and row operations. Neither stops stored-data charges. R2 has no spending limit.
 
-For each call: the tool, whether it was refused, its seconds and the bytes it made. No patch, no name, no address of a client. The logs of invocations, which Cloudflare would add, are off in `wrangler.toml`.
+Nothing here caps arrivals from many addresses. Even a 404, a rate refusal, a slow upload, protocol parsing, discovery and listing can consume Worker requests and CPU. A plausible random or expired sound name can cost a budget RPC and a read of the index, but no R2 operation. Refusals do not write state. Each warm instance remembers exhausted budgets until reset, briefly when reservations might still return capacity. Other instances, cold starts and simultaneous requests can still reach the object. A single object can become a bottleneck. Metering, enforcement delays and in-flight work can exceed either spending limit.
 
-## Test
+## How the limits work
 
-```bash
-rustup target add wasm32-unknown-unknown
+- Cloudflare counts 300 requests per minute and 30 checks, audits or renders per minute per address, approximately and separately in each location. An IPv6 /64 counts as one. Many Claude users can share a few outbound IPs and the same allowance. Only Cloudflare's connecting address is used. There is no client-supplied user ID.
+- A POST body gets 10 seconds, 64 KiB and at most 3,000 opening braces or brackets. Each MCP routing header gets 1 KiB. One call at a time in each instance can hold output buffers, with eight waiters for up to a minute. A lost turn can be replaced after 45 seconds. Disconnects can stop waiting, but cannot interrupt synchronous Wasm. A cut-off request can leave its full hold charged.
+- Before patch compilation, the object reserves the entire 30-second invocation CPU allowance regardless of the estimate. Settlement measures elapsed wall time at the object, rounded up to seconds and clamped to 1–30. Waiting on the network can overcharge work. CPU before admission and after settlement is outside that measurement. The work ledger limits admissions, not billed processor time.
+- A render also holds two files and 13 MB. Admission requires room for a full pair even for a short clip. After rendering, the server checks both sizes and settles once for the exact bytes **before** starting either PUT. A refusal with no files releases only its own file hold. A crash can keep the whole hold. Both uploads count even if one fails. A hold from a previous UTC hour cannot authorize an upload. A refusal gives a retry time. File caps leave checks and audits available, and exhaustion of work leaves discovery, listing and descriptions available. Missing or invalid settings fail closed.
+- The [engine](src/lib.rs) accepts at most 8 estimated seconds of render work, 60 MB of estimated working buffers and 30 seconds of audio at 22.05, 24, 32, 44.1 or 48 kHz. Estimates exclude some allocations. Wasm is capped at 76 MiB. Copies, concurrent requests and replacement of a failed instance can still exceed the Worker's 128 MB.
+
+## Test locally
+
+From the repository root, with the Wasm target installed, run the following commands.
+
+```sh
 remote/build.sh
-cargo test --release --manifest-path remote/Cargo.toml
+cargo test --release --locked --manifest-path remote/Cargo.toml
 node --test remote/tests/worker.test.mjs
-cd remote && npx wrangler@4.177.0 dev      # http://localhost:8787/mcp, with stand-ins for the bucket and the budget
+node remote/tests/measure.mjs
+cd remote && npx wrangler@4.177.0 dev --local
 ```
 
-## Deploy
+The measurement uses one Node process and one reused Wasm engine. It prints each preset's result, processor time, linear memory high-water mark and JS audio copies, then exercises custom waves with FM. These are local measurements, not Cloudflare timings or total isolate memory.
 
-Needs the plan Workers Paid. In `remote/`:
+With the release bundle built using Rust 1.99.1 and Node 25.5.0, `node remote/tests/measure.mjs` rendered all 115 example phrases at 48 kHz without refusal. The largest working estimate was 50,969,328 bytes (`fold_drone`). Wasm peaked at 74,186,752 bytes. The largest pair of JS copies was 9,327,282 bytes (`aurora`). The longest call used 5.156 s of CPU (`rising_skyline`). A 32-frame custom wavetable with FM rendered at two seconds. At 30 and 31 seconds the memory check refused it at 77 and 78 MB respectively, before rendering.
 
-1. In the dashboard, under Billing, set a spending limit for Workers, one for Durable Objects, and an alert. Each covers the whole account. R2 has none; what goes there is bounded by the budget.
-2. Create the bucket, and the rule that empties it:
+## Before the first deploy
 
-   ```bash
-   npx wrangler@4.177.0 login
+1. Use a **separate Cloudflare account** on Workers Paid. Reaching the Workers limit stops every Worker in that account. In Billing → [Spend Management](https://developers.cloudflare.com/billing/manage/spend-management/), set a Workers usage limit, a separate Durable Objects limit and email alerts below them. Verify the recipients and active policies before deploying. An alert alone stops nothing.
+2. In `remote/`, authenticate with Wrangler, then create the private Standard bucket and the rule for all keys. Verify the rule. Leave public bucket access off.
+
+   ```sh
    npx wrangler@4.177.0 r2 bucket create autosynth-sounds
    npx wrangler@4.177.0 r2 bucket lifecycle add autosynth-sounds day --expire-days 1
+   npx wrangler@4.177.0 r2 bucket lifecycle list autosynth-sounds
    ```
 
-3. Set an address in `wrangler.toml`: `routes = [{ pattern = "autosynth.example.com", custom_domain = true }]`, or `workers_dev = true`.
-4. `npx wrangler@4.177.0 deploy`
+3. Set a custom domain at the top of `wrangler.toml`, for example `routes = [{ pattern = "autosynth.example.com", custom_domain = true }]`. Keep preview URLs and workers.dev off. Run `npx wrangler@4.177.0 deploy`.
+4. Check the real domain before sharing `https://autosynth.example.com/mcp`. The same smoke test works locally with `http://localhost:8787`.
 
-Then look at the metrics of the Worker for a while. "Exceeded memory" there means that a patch the estimates miss, such as many long delays, came more than once in a row: a broken instance and a new one take 128 MB together until the first is collected.
+   ```sh
+   host=https://autosynth.example.com
+   curl -fsS "$host/mcp" -H 'Content-Type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+   curl -fsS "$host/mcp" -H 'Content-Type: application/json' \
+     -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"render_patch","arguments":{"preset":"dry_sub","file":"sub.wav"}}}'
+   ```
 
-To stop it: `npx wrangler@4.177.0 delete`.
+   Expect five tools, then two links and an expiry. Open the MP3 and run `curl -i --range 0-3 'WAV_URL'` with the returned WAV link. Expect 206 and `RIFF`. Check Worker CPU/errors, object requests and rows, and R2 operations and storage. Confirm links return 404 after expiry and lifecycle cleanup follows.
+
+**To stop traffic immediately**, remove the custom domain and any other routes under Workers & Pages → autosynth → Settings → Domains & Routes. Disable workers.dev and preview URLs if enabled. Verify the public endpoint is unreachable. Leave lifecycle cleanup active and check the remaining stored data. Already running requests can finish.

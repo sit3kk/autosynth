@@ -1,8 +1,12 @@
 //! The requests as the Worker passes them on.
 
 use autosynth::{presets, Options, Registry};
-use autosynth_remote::{looked, ran, LIMITS};
+use autosynth_remote::{ran, LIMITS};
 use serde_json::{json, Value};
+
+fn looked(request: &[u8]) -> Value {
+    autosynth_remote::looked(request, true)
+}
 
 fn request(context: Value, message: &Value) -> Vec<u8> {
     let mut c =
@@ -31,6 +35,7 @@ fn a_render_gives_links_and_both_files() {
     let l = looked(&r);
     assert_eq!((&l["id"], &l["tool"]), (&json!(7), &json!("render_patch")));
     assert!(l["work"].as_f64().unwrap() > 0.0);
+    assert!(autosynth_remote::looked(&r, false)["work"].is_null());
     let (a, files) = ran(&r);
     let s = &a["result"]["structuredContent"];
     assert_eq!(s["mp3"], "https://a.test/s/0/sub.wav.mp3");
@@ -88,6 +93,7 @@ fn what_is_refused_takes_no_work_and_makes_no_file() {
     for args in [
         json!({"preset": "dry_sub", "file": "../a.wav"}),
         json!({"preset": "dry_sub", "file": "/etc/passwd"}),
+        json!({"preset": "dry_sub", "file": "https://example.com/a.wav"}),
         json!({"preset": "dry_sub", "file": "a.wav", "rate": 96_000}),
         json!({"preset": "none", "file": "a.wav"}),
         json!({"preset": "dry_sub", "file": "a.wav", "set": {"bars": 40}}),
@@ -104,18 +110,25 @@ fn what_is_refused_takes_no_work_and_makes_no_file() {
 
 #[test]
 fn a_sampler_finds_no_recording_here() {
-    let patch = json!({"instrument": {"voice_nodes": [{"id": "s", "type": "sampler",
-        "params": {"zones": [{"sample": "kick.wav"}]}}], "voice_out": "s"},
+    for sample in [
+        "kick.wav",
+        "../kick.wav",
+        "/tmp/kick.wav",
+        "https://example.com/kick.wav",
+    ] {
+        let patch = json!({"instrument": {"voice_nodes": [{"id": "s", "type": "sampler",
+        "params": {"zones": [{"sample": sample}]}}], "voice_out": "s"},
         "performance": {"beats": 2, "bpm": 120, "notes": [
             {"bar": 0, "beat": 0, "length_beats": 1, "note": "C4"}]}});
-    let args = json!({"patch": patch, "file": "a.wav"});
-    let (a, files) = ran(&call("render_patch", args));
-    let i = &a["result"]["structuredContent"]["issues"][0];
-    assert_eq!(
-        i["path"], "instrument.voice_nodes[0].params.zones[0].sample",
-        "{a}"
-    );
-    assert!(files.wav.is_empty());
+        let args = json!({"patch": patch, "file": "a.wav"});
+        let (a, files) = ran(&call("render_patch", args));
+        let i = &a["result"]["structuredContent"]["issues"][0];
+        assert_eq!(
+            i["path"], "instrument.voice_nodes[0].params.zones[0].sample",
+            "{a}"
+        );
+        assert!(files.wav.is_empty());
+    }
 }
 
 #[test]

@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Budget } from "../worker/budget.js";
+import { Budget, limits, MP3, WAV } from "../worker/budget.js";
 import { engine } from "../worker/engine.js";
 import { turns } from "../worker/turn.js";
-import { address, handle } from "../worker/server.js";
+import { address, handle, read } from "../worker/server.js";
 
 const one = engine(new WebAssembly.Module(readFileSync(new URL("../dist/autosynth.wasm", import.meta.url))));
 const HOUR = 3_600_000;
@@ -14,25 +14,29 @@ const HOUR = 3_600_000;
 function storage() {
   const all = new Map();
   return {
-    get: async (k) => structuredClone(all.get(k)),
-    put: async (k, v) => void all.set(k, structuredClone(v)),
+    get: (k) => structuredClone(all.get(k)),
+    delete: (k) => all.delete(k),
+    put: (k, v) => void all.set(k, structuredClone(v)),
   };
 }
 
-function world({ hour = 1800, day = 7200 } = {}) {
+const defaults = { hour: 1800, day: 7200, files: 700, bytes: 2_000_000_000, reads: 15000 };
+const pair = MP3 + WAV;
+
+function world(options = {}, now) {
   const files = new Map();
   const allow = { limit: async () => ({ success: true }) };
   const env = {
     files,
-    budget: new Budget(storage(), { hour, day }),
+    budget: new Budget(storage(), { ...defaults, ...options }, now),
     REQUESTS: { ...allow },
     RENDERS: { ...allow },
     BUDGET: { idFromName: () => "all", get: () => env.budget },
     SOUNDS: {
-      put: async (name, bytes) => void files.set(name, { bytes, uploaded: new Date() }),
+      put: async (name, bytes, meta) => void files.set(name, { ...meta, bytes, uploaded: new Date() }),
       head: async (name) => {
         const f = files.get(name);
-        return f ? { size: f.bytes.length, uploaded: f.uploaded } : null;
+        return f ? { size: f.bytes.length, customMetadata: f.customMetadata, uploaded: f.uploaded } : null;
       },
       get: async (name, { range } = {}) => {
         const f = files.get(name);
@@ -41,7 +45,7 @@ function world({ hour = 1800, day = 7200 } = {}) {
         const offset = Number(a ?? 0);
         const end = Number(b ?? f.bytes.length - 1) + 1;
         const body = new Blob([f.bytes.subarray(offset, end)]).stream();
-        return { size: f.bytes.length, uploaded: f.uploaded, range: { offset, length: end - offset }, body };
+        return { size: f.bytes.length, customMetadata: f.customMetadata, uploaded: f.uploaded, range: { offset, length: end - offset }, body };
       },
     },
   };
@@ -84,10 +88,12 @@ test("a render gives links that work for a day", async () => {
 });
 
 test("without budget nothing is rendered, and the rest still answers", async () => {
-  const env = world({ hour: 0.001 });
+  const env = world({ hour: 1 });
   const refused = await result(await ask(post(render()), env));
   assert.equal(refused.isError, true);
   assert.match(refused.structuredContent.issues[0].problem, /try again after .*own machine/);
+  env.BUDGET.get = () => { throw Error("cached refusal reached the object"); };
+  assert.equal((await result(await ask(post(render()), env))).isError, true);
   assert.equal(env.files.size, 0);
   const list = { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_modules" } };
   assert.equal((await result(await ask(post(list), env))).isError, false);
@@ -113,6 +119,7 @@ test("what is no request for this server is turned away", async () => {
   assert.equal(await status(post(render(), { origin: "http://evil.test" })), 403);
   assert.equal(await status(post(" ".repeat(64 * 1024 + 1))), 413);
   assert.equal(await status(post("{")), 400);
+  assert.equal(await status(post(render(), { "mcp-name": "a".repeat(1025) })), 431);
   assert.equal(await status(post({ jsonrpc: "2.0", method: "notifications/initialized" })), 202);
   for (const path of ["/s/../a.wav", "/s/abc/a.wav", `/s/${"0".repeat(32)}/a.txt`, "/s/", "/x"]) {
     assert.equal(await status(new Request(`https://a.test${path}`)), 404, path);
@@ -131,7 +138,7 @@ test("an engine that broke down is replaced", async () => {
   assert.equal((await ask(post(render()), world())).status, 200);
 });
 
-test("a patch the estimate misses ends at the memory of the server", async () => {
+test("the estimate now includes long delay lines", async () => {
   const env = world();
   const lines = Array.from({ length: 16 }, (_, i) => ({
     id: `d${i}`,
@@ -151,6 +158,18 @@ test("a patch the estimate misses ends at the memory of the server", async () =>
   };
   const heavy = render({ preset: undefined, patch });
   const refused = await result(await ask(post(heavy), env));
+  assert.match(refused.structuredContent.issues[0].problem, /over the 60 MB of this server/);
+  assert.equal(env.files.size, 0);
+});
+
+test("exhausting Wasm memory refuses the call and replaces the instance", async () => {
+  const env = world();
+  const exhausted = {
+    look: one.look,
+    // Force an allocation larger than the Wasm ceiling in the actual engine.
+    run: (c, body) => one.run(c, c.refuse ? body : new Uint8Array(80 << 20)),
+  };
+  const refused = await result(await handle(post(render()), env, { waitUntil() {} }, exhausted));
   assert.match(refused.structuredContent.issues[0].problem, /more memory than this server has/);
   assert.equal((await ask(post(render()), env)).status, 200, "the next one is not hurt");
   assert.equal(env.files.size, 2);
@@ -212,7 +231,10 @@ test("a turn that never ends is taken over", async () => {
   let now = 0;
   const t = turns(() => now, async (ms) => void (now += ms));
   const first = await t.take();
+  assert.equal(first.current(), true);
   const second = await t.take();
+  assert.equal(first.current(), false);
+  assert.equal(second.current(), true);
   assert.equal(now, 45_000);
   first();
   let third;
@@ -253,7 +275,7 @@ test("a check counts, a list does not, and a client that hangs up is counted", a
   const { budget } = env;
   env.budget = {
     hold: (work) => (calls.push("hold"), budget.hold(work)),
-    settle: (id) => (calls.push("settle"), budget.settle(id)),
+    settle: (...args) => (calls.push("settle"), budget.settle(...args)),
   };
   const tool = (name) => post({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: {} } });
   await ask(tool("list_modules"), env);
@@ -274,19 +296,188 @@ test("a network of IPv6 is one address", () => {
   assert.equal(address(null), "none");
 });
 
-test("the budget holds the estimate, then counts the clock", async () => {
-  assert.throws(() => new Budget(storage(), { hour: NaN, day: 25 }));
+test("even a tiny estimate reserves the CPU ceiling, then counts the clock once", () => {
   let now = Date.UTC(2026, 0, 1, 10, 30);
-  const b = new Budget(storage(), { hour: 20, day: 25 }, () => now);
-  const { id } = await b.hold(5);
+  const b = world({ hour: 34, day: 60 }, () => now).budget;
+  const { id } = b.hold(false);
   assert.ok(id);
-  assert.deepEqual(await b.hold(5), { until: Date.UTC(2026, 0, 1, 11) }, "11 s twice");
+  assert.deepEqual(b.hold(false), { until: Date.UTC(2026, 0, 1, 11), pending: true });
   now += 4000;
-  assert.equal(await b.settle(id), 4);
-  assert.equal(await b.settle(id), null, "once");
-  assert.ok((await b.hold(7.5)).id, "4 + 16 s are the hour");
+  assert.equal(b.settle(id, 0).took, 4);
+  assert.equal(b.settle(id, 0), null, "once");
+  const lost = b.hold(false);
+  assert.ok(lost.id, "4 + 30 s are the hour");
   now += HOUR;
-  assert.deepEqual(await b.hold(3), { until: Date.UTC(2026, 0, 2) }, "never settled, so it counts");
+  assert.equal(b.settle(lost.id, 0), null);
+  assert.deepEqual(b.hold(false), { until: Date.UTC(2026, 0, 2), pending: false }, "lost work stays charged");
   now += 24 * HOUR;
-  assert.ok((await b.hold(9)).id);
+  const next = b.hold(false);
+  assert.ok(next.id);
+  assert.equal(b.settle(next.id, 0).took, 1, "fast calls have a floor");
+});
+
+test("missing and invalid limits fail closed", () => {
+  const vars = { HOUR_SECONDS: "1800", DAY_SECONDS: "7200", DAY_FILES: "700", DAY_BYTES: "2000000000", DAY_READS: "15000" };
+  assert.deepEqual(limits(vars), defaults);
+  for (const key of Object.keys(vars)) {
+    for (const value of [undefined, "", " ", "0", "-1", "1.5", "Infinity", "NaN", "1e9", "9007199254740992"]) {
+      assert.throws(() => new Budget(storage(), limits({ ...vars, [key]: value })), Error, key);
+    }
+  }
+  for (const key of Object.keys(defaults)) {
+    for (const value of [undefined, NaN, 0, Infinity]) assert.throws(() => world({ [key]: value }));
+  }
+});
+
+test("file count refuses another pair, caches the refusal and lets checks and audits through", async () => {
+  const env = world({ files: 3 });
+  assert.equal((await result(await ask(post(render()), env))).isError, false);
+  let holds = 0;
+  const hold = env.budget.hold.bind(env.budget);
+  env.budget.hold = (render) => (holds++, hold(render));
+  for (let i = 0; i < 2; i++) {
+    const denied = await result(await ask(post(render()), env));
+    assert.match(denied.structuredContent.issues[0].problem, /try again after .*T00:00:00/);
+  }
+  assert.equal(holds, 1);
+  assert.equal(env.files.size, 2);
+  for (const name of ["check_patch", "audit_patch"]) {
+    const message = render();
+    message.params = { name, arguments: { preset: "dry_sub" } };
+    assert.equal((await result(await ask(post(message), env))).isError, false);
+  }
+});
+
+test("byte cap keeps actual bytes and refuses one byte over", () => {
+  const b = world({ bytes: pair + 9 }).budget;
+  const { id } = b.hold(true);
+  assert.ok(b.settle(id, 10, "a").slot);
+  assert.equal(b.read().bytes, 10);
+  assert.ok(b.hold(true).until);
+  assert.ok(b.hold(false).id);
+});
+
+test("parallel reservations at either edge cannot spend the same room", async () => {
+  for (const cap of [{ files: 2 }, { bytes: pair }]) {
+    const b = world(cap).budget;
+    const grants = await Promise.all(Array.from({ length: 10 }, async () => b.hold(true)));
+    assert.equal(grants.filter((x) => x.id).length, 1);
+    assert.equal(b.read().bytes, pair);
+    assert.equal(b.read().files, 2);
+  }
+});
+
+test("failed render gives back only its own files, a cut-off render keeps its hold", async () => {
+  const env = world({ files: 4, bytes: 2 * pair });
+  const b = env.budget;
+  const lost = b.hold(true);
+  const failed = await result(await ask(post(render({ file: "../a.wav" })), env));
+  assert.equal(failed.isError, true);
+  assert.equal(env.files.size, 0);
+  assert.equal(b.read().files, 2);
+  assert.equal(b.read().bytes, pair);
+  for (const n of [-1, NaN, Infinity, pair + 1]) assert.equal(b.settle(lost.id, n), null);
+  assert.ok(b.hold(true).id);
+  assert.ok(b.hold(true).until);
+  assert.ok(b.settle(lost.id, 0));
+  assert.equal(b.settle(lost.id, 0), null);
+  assert.equal(b.read().files, 2);
+});
+
+test("upload fails halfway and both files and all bytes stay counted", async () => {
+  const env = world({ files: 2 });
+  const put = env.SOUNDS.put;
+  let bytes = 0;
+  env.SOUNDS.put = async (name, data, meta) => {
+    bytes += data.length;
+    if (name.endsWith(".wav")) throw Error("failed");
+    return put(name, data, meta);
+  };
+  assert.equal((await (await ask(post(render()), env)).json()).error.code, -32603);
+  assert.equal(env.files.size, 1);
+  assert.equal(env.budget.read().bytes, bytes);
+  assert.equal(env.budget.read().files, 2);
+  assert.ok(env.budget.hold(true).until);
+});
+
+test("day change resets caps and an old settlement cannot fund a new render", () => {
+  let now = Date.UTC(2026, 1, 1) - 1;
+  const b = world({ files: 2, bytes: pair }, () => now).budget;
+  const old = b.hold(true);
+  assert.ok(b.hold(true).until);
+  now++;
+  const current = b.hold(true);
+  assert.ok(current.id);
+  assert.equal(b.settle(old.id, 0), null);
+  assert.ok(b.hold(true).until);
+  assert.equal(b.read().bytes, pair);
+});
+
+test("random and expired names never reach R2 and even HEAD spends a read", async () => {
+  let now = Date.now();
+  const env = world({ reads: 1 }, () => now);
+  const { wav } = (await result(await ask(post(render()), env))).structuredContent;
+  let calls = 0;
+  const head = env.SOUNDS.head;
+  env.SOUNDS.head = (key) => (calls++, head(key));
+  const status = async (url) => (await ask(new Request(url, { method: "HEAD" }), env)).status;
+  assert.equal(await status(wav.replace("sub", "other")), 404);
+  assert.equal(await status(wav), 200);
+  assert.equal(await status(wav), 429);
+  assert.equal(calls, 1);
+  now += 24 * HOUR;
+  const fresh = { ...env };
+  assert.equal((await ask(new Request(wav, { method: "HEAD" }), fresh)).status, 404);
+  assert.equal(calls, 1);
+});
+
+test("reusing a slot cannot give an old file to a new link", async () => {
+  let now = Date.now();
+  const env = world({}, () => now);
+  const link = async () => (await result(await ask(post(render()), env))).structuredContent.wav;
+  const old = await link();
+  now += 48 * HOUR;
+  env.SOUNDS.put = async () => {};
+  const next = await link();
+  assert.equal(env.files.size, 2);
+  for (const url of [next, old]) assert.equal((await ask(new Request(url), env)).status, 404);
+});
+
+test("a slow or oversized streamed body is cancelled", async () => {
+  for (const size of [1, 65537]) {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start(c) { c.enqueue(new Uint8Array(size)); },
+      cancel() { cancelled = true; },
+    });
+    const request = new Request("https://a.test/mcp", { method: "POST", body, duplex: "half" });
+    assert.equal((await read(request, 5)).status, size === 1 ? 408 : 413);
+    assert.ok(cancelled);
+  }
+});
+
+test("disconnect after reservation stops the render and leaves the hold charged", async () => {
+  const env = world();
+  const ctl = new AbortController();
+  const request = new Request(post(render()), { signal: ctl.signal });
+  const hold = env.budget.hold.bind(env.budget);
+  env.budget.hold = (render) => {
+    const held = hold(render);
+    ctl.abort();
+    return held;
+  };
+  assert.equal((await ask(request, env)).status, 408);
+  assert.equal(env.files.size, 0);
+  assert.equal(env.budget.read().bytes, pair);
+  assert.equal(env.budget.read().today, 30);
+});
+
+test("a lost settlement never permits a PUT", async () => {
+  const env = world();
+  env.budget.settle = () => null;
+  const body = await (await ask(post(render()), env)).json();
+  assert.equal(body.error.code, -32603);
+  assert.match(body.error.message, /reservation expired/);
+  assert.equal(env.files.size, 0);
+  assert.equal(env.budget.read().files, 2);
 });

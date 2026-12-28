@@ -1,10 +1,11 @@
 //! Where the memory of a call comes from. The engine keeps some tables for
 //! good, and between two long buffers they would cut the memory in pieces: a
-//! render that fitted once would not fit again. So blocks of a megabyte and
-//! more have a room of their own, which is empty again after every call.
+//! render that fitted once would not fit again. So the large buffers have a room
+//! of their own. A custom wave level is just over 64 KiB, while the largest
+//! permanent transform table is exactly 64 KiB.
 
 /// The least block that goes into the room.
-pub const LONG: usize = 1 << 20;
+pub const LONG: usize = 1 << 16;
 /// The size of the room. With what is beside it, it stays under the most memory
 /// of `build.sh`.
 pub const ROOM: usize = 60 << 20;
@@ -27,16 +28,18 @@ impl Room {
 
     /// Where a block of `size` bytes, at least [`LONG`], starts: the first gap
     /// it fits into.
-    pub fn take(&mut self, size: usize) -> Option<usize> {
-        // Whole pages, so that every start is aligned.
-        let size = size.checked_next_multiple_of(1 << 16)?;
+    pub fn take(&mut self, size: usize, align: usize) -> Option<usize> {
+        // Rounding a wave level to whole Wasm pages would almost double it.
+        if size < LONG {
+            return None;
+        }
         let mut start = 0;
         let mut k = 0;
-        while k < self.n && self.blocks[k].0 - start < size {
-            start = self.blocks[k].0 + self.blocks[k].1;
+        while k < self.n && self.blocks[k].0.saturating_sub(start) < size {
+            start = (self.blocks[k].0 + self.blocks[k].1).checked_next_multiple_of(align)?;
             k += 1;
         }
-        if ROOM - start < size {
+        if start.checked_add(size)? > ROOM {
             return None;
         }
         self.blocks.copy_within(k..self.n, k + 1);
@@ -92,13 +95,13 @@ mod global {
 
     // SAFETY: a block is either of `System`, which keeps the contract, or a
     // range of the room that no other block has until it is given back. The room
-    // comes from `memory_grow`, so nothing else uses it. Its blocks start at a
-    // page, which is enough for any alignment that is asked for up to it.
+    // comes from `memory_grow`, so nothing else uses it. Its base is page aligned
+    // and each offset is aligned to the requested layout.
     unsafe impl GlobalAlloc for Split {
         unsafe fn alloc(&self, l: Layout) -> *mut u8 {
             let s = &mut *self.0.get();
-            if s.base != 0 && l.size() >= LONG && l.align() <= PAGE {
-                if let Some(at) = s.room.take(l.size()) {
+            if s.base != 0 && l.size() > LONG && l.align() <= PAGE {
+                if let Some(at) = s.room.take(l.size(), l.align()) {
                     return (s.base + at) as *mut u8;
                 }
             }
@@ -145,6 +148,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn all_levels_of_a_custom_bank_fit() {
+        let mut room = Room::new();
+        for _ in 0..32 * 20 {
+            let at = room.take(65548, 4).unwrap();
+            assert_eq!(at % 4, 0);
+        }
+        let at = room.take(1 << 20, 1 << 16).unwrap();
+        assert_eq!(at % (1 << 16), 0);
+    }
+
+    #[test]
     fn blocks_never_overlap_and_the_room_is_whole_again() {
         let mut room = Room::new();
         let mut held: Vec<(usize, usize)> = Vec::new();
@@ -160,7 +174,7 @@ mod tests {
                 continue;
             }
             let size = LONG + x as usize % (4 * LONG);
-            let Some(at) = room.take(size) else {
+            let Some(at) = room.take(size, 1 << 16) else {
                 full += 1;
                 continue;
             };
@@ -174,13 +188,15 @@ mod tests {
         for (at, _) in held {
             room.give(at);
         }
-        assert_eq!(room.take(ROOM), Some(0));
-        assert_eq!(room.take(LONG), None);
+        assert_eq!(room.take(ROOM, 1 << 16), Some(0));
+        assert_eq!(room.take(LONG, 1 << 16), None);
         room.give(0);
         assert_eq!(
-            (0..).take_while(|_| room.take(LONG).is_some()).count(),
+            (0..)
+                .take_while(|_| room.take(LONG, 1 << 16).is_some())
+                .count(),
             MOST
         );
-        assert_eq!(room.take(usize::MAX), None);
+        assert_eq!(room.take(usize::MAX, 1 << 16), None);
     }
 }

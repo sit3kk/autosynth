@@ -11,10 +11,13 @@ command = "./build.sh"
 [limits]
 cpu_ms = 30_000
 
-# Seconds of processor time of the whole server.
+# Whole-server limits, in UTC. Two files per render.
 [vars]
 HOUR_SECONDS = "1800"
 DAY_SECONDS = "7200"
+DAY_FILES = "700"
+DAY_BYTES = "2000000000"
+DAY_READS = "15000"
 
 [[r2_buckets]]
 binding = "SOUNDS"
@@ -39,10 +42,5 @@ name = "RENDERS"
 namespace_id = "1002"
 simple = { limit = 30, period = 60 }
 
-# Only what the Worker writes: the logs of invocations have addresses in them.
 [observability]
-enabled = true
-
-[observability.logs]
-enabled = true
-invocation_logs = false
+enabled = false

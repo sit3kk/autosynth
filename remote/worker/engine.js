@@ -29,6 +29,7 @@ export function engine(module) {
   }
 
   return {
+    memory: () => e?.memory.buffer.byteLength,
     look: (context, body) => JSON.parse(call("look", context, body).text),
     run: (context, body) => call("run", context, body),
   };
