@@ -77,6 +77,10 @@ A single valid sound opens and plays. **Undo** beside its name restores the prev
 - Click or tap any waveform to move all layers together. With a waveform focused, use the arrow keys, Home or End.
 - Switching views stops playback and preserves the mute settings.
 
+## MCP
+
+Open [MCP](https://sit3kk.github.io/autosynth/#mcp) to copy the server URL and follow the instructions for Claude or ChatGPT. The connector renders on the server. Anyone with an MP3 or WAV link can download the sound for up to 24 hours. Switching to MCP keeps your edits in Synth.
+
 ## Links
 
 | URL fragment | Opens |
@@ -86,6 +90,7 @@ A single valid sound opens and plays. **Undo** beside its name restores the prev
 | `#mine=...` | A sound saved in this browser |
 | `#patch=...` | A patch encoded as compact JSON, compressed with raw DEFLATE and encoded as base64url |
 | `#track` | Example |
+| `#mcp` | Server URL and setup for Claude and ChatGPT |
 
 The browser leaves the fragment out of HTTP requests. A shared patch stays out of the web server’s request logs.
 
