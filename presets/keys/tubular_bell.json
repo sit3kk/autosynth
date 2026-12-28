@@ -1,5 +1,5 @@
 {
-  "about": "a long steel tube struck at its top: no partial of it is the note, which the ear makes from three of them; each is a pair that beats slowly, and the low ones outlast the rest",
+  "about": "a struck steel tube with a steady pitch beneath pairs of beating partials. The high tones fade first, leaving a low hum in the room",
   "instrument": {
     "format": 1,
     "name": "Tubular bell",
@@ -10,14 +10,11 @@
         "type": "additive",
         "params": {
           "partials": [
-            {"ratio": 0.2258, "level_db": -17},
-            {"ratio": 0.226, "level_db": -25},
-            {"ratio": 0.6249, "level_db": -9},
-            {"ratio": 0.6258, "level_db": -17},
-            {"ratio": 1.2183, "level_db": -6},
-            {"ratio": 1.2204, "level_db": -14}
+            {"ratio": 1, "level_db": 0},
+            {"ratio": 0.998, "level_db": -11},
+            {"ratio": 0.625, "level_db": -36}
           ],
-          "damping": 0.1
+          "damping": 0.05
         }
       },
       {"id": "hum_vca", "type": "amp", "inputs": {"in": "hum"}, "params": {"velocity": 0}},
@@ -26,14 +23,12 @@
         "type": "additive",
         "params": {
           "partials": [
-            {"ratio": 2.0, "level_db": 0},
-            {"ratio": 2.0038, "level_db": -8},
-            {"ratio": 2.9619, "level_db": -1.5},
-            {"ratio": 2.9681, "level_db": -9.5},
-            {"ratio": 4.0945, "level_db": -4},
-            {"ratio": 4.104, "level_db": -12}
+            {"ratio": 1.9946, "level_db": 0},
+            {"ratio": 2.0054, "level_db": -2.1},
+            {"ratio": 3.24285, "level_db": 0},
+            {"ratio": 3.25715, "level_db": -2.1}
           ],
-          "damping": 0.12,
+          "damping": 0.055,
           "phase_mode": "random"
         }
       },
@@ -42,16 +37,18 @@
         "type": "additive",
         "params": {
           "partials": [
-            {"ratio": 5.387, "level_db": -9},
-            {"ratio": 5.4005, "level_db": -17},
-            {"ratio": 6.8272, "level_db": -13},
-            {"ratio": 6.8457, "level_db": -21},
-            {"ratio": 8.4024, "level_db": -17},
-            {"ratio": 8.4268, "level_db": -25},
-            {"ratio": 10.0989, "level_db": -22},
-            {"ratio": 10.1302, "level_db": -30}
+            {"ratio": 4.7386, "level_db": -1},
+            {"ratio": 4.7614, "level_db": -3.1},
+            {"ratio": 6.48375, "level_db": 0},
+            {"ratio": 6.51625, "level_db": -2.1},
+            {"ratio": 8.48215, "level_db": -5},
+            {"ratio": 8.51785, "level_db": -7.1},
+            {"ratio": 10.47585, "level_db": -6},
+            {"ratio": 10.52415, "level_db": -8.1},
+            {"ratio": 14.5708, "level_db": -17},
+            {"ratio": 14.6292, "level_db": -19.1}
           ],
-          "damping": 0.08,
+          "damping": 0.049,
           "phase_mode": "random"
         }
       },
@@ -59,48 +56,54 @@
       {
         "id": "hit",
         "type": "adsr",
-        "params": {"attack_ms": 0.3, "decay_ms": 16, "sustain": 0, "release_ms": 14}
+        "params": {"attack_ms": 0.3, "decay_ms": 9, "sustain": 0, "release_ms": 14}
       },
       {"id": "rawhide", "type": "amp", "inputs": {"in": "knock", "gain": "hit"}},
       {
         "id": "skin",
         "type": "filter",
         "inputs": {"in": "rawhide"},
-        "params": {"mode": "bandpass", "cutoff_hz": 1900, "resonance": 0.15}
+        "params": {"mode": "bandpass", "cutoff_hz": 3300, "resonance": 0.15}
       },
       {
         "id": "pedal",
         "type": "adsr",
-        "params": {"attack_ms": 0.6, "decay_ms": 1, "sustain": 1, "release_ms": 700}
+        "params": {"attack_ms": 2.6, "decay_ms": 1, "sustain": 1, "release_ms": 530}
       },
       {
         "id": "vca",
         "type": "amp",
         "inputs": {
-          "in": ["hum_vca", "strike", {"from": "rim", "gain_db": 4}, {"from": "skin", "gain_db": -4}],
+          "in": ["hum_vca", "strike", {"from": "rim", "gain_db": 0.45}, {"from": "skin", "gain_db": -6}],
           "gain": "pedal"
         },
-        "params": {"velocity": 0.6, "pan": -0.05}
+        "params": {"velocity": 0.6, "pan": -0.02}
       }
     ],
     "voice_out": "vca",
     "shared_nodes": [
       {
+        "id": "tone",
+        "type": "eq",
+        "inputs": {"in": "voices"},
+        "params": {"lowcut_hz": 195, "high_hz": 4900, "high_db": -3}
+      },
+      {
         "id": "nave",
         "type": "reverb",
-        "inputs": {"in": "voices"},
-        "params": {"decay_s": 3.2, "size": 1.5, "predelay_ms": 28, "lowcut_hz": 250}
+        "inputs": {"in": "tone"},
+        "params": {"decay_s": 2.1, "size": 1.5, "predelay_ms": 28, "lowcut_hz": 340, "damping_hz": 4300}
       },
-      {"id": "lim", "type": "limiter", "inputs": {"in": "nave"}, "params": {"ceiling_db": -3.5}}
+      {"id": "lim", "type": "limiter", "inputs": {"in": "nave"}, "params": {"ceiling_db": -4}}
     ],
     "out": "lim",
     "modulation": [
-      {"from": "note.key", "to": "hum.decay_s", "amount": -0.35},
-      {"from": "note.key", "to": "strike.decay_s", "amount": -0.35},
-      {"from": "note.key", "to": "rim.decay_s", "amount": -0.35},
-      {"from": "note.velocity", "to": "strike.tilt_db", "amount": 2},
-      {"from": "note.velocity", "to": "rim.tilt_db", "amount": 5},
-      {"from": "note.key", "to": "vca.pan", "amount": 0.12}
+      {"from": "note.key", "to": "hum.decay_s", "amount": -0.19},
+      {"from": "note.key", "to": "strike.decay_s", "amount": -0.18},
+      {"from": "note.key", "to": "rim.decay_s", "amount": -0.11},
+      {"from": "note.velocity", "to": "strike.tilt_db", "amount": 1.4},
+      {"from": "note.velocity", "to": "rim.tilt_db", "amount": 2.5},
+      {"from": "note.key", "to": "vca.pan", "amount": 0.05}
     ],
     "macros": [
       {
@@ -108,32 +111,32 @@
         "help": "wound with felt to bare rawhide",
         "default": 0.61,
         "maps": [
-          {"to": "strike.tilt_db", "min": -3.5, "max": 0.3},
-          {"to": "rim.tilt_db", "min": -8, "max": -1},
-          {"to": "vca.level_db", "min": -13.5, "max": -22},
-          {"to": "rawhide.level_db", "min": -22, "max": -2}
+          {"to": "strike.tilt_db", "min": -3, "max": 1},
+          {"to": "rim.tilt_db", "min": -6, "max": 1},
+          {"to": "vca.level_db", "min": -13, "max": -28},
+          {"to": "rawhide.level_db", "min": -30, "max": -5}
         ]
       },
       {
         "name": "Hum",
         "help": "the slow low modes under the note",
-        "default": 0.54,
-        "maps": [{"to": "hum_vca.level_db", "min": -24, "max": 6}]
+        "default": 0.69,
+        "maps": [{"to": "hum_vca.level_db", "min": -22, "max": 5}]
       },
       {
         "name": "Ring",
         "help": "how long the tube rings",
-        "default": 0.6,
+        "default": 0.55,
         "maps": [
-          {"to": "hum.decay_s", "min": 3.5, "max": 20},
-          {"to": "strike.decay_s", "min": 2.5, "max": 14},
-          {"to": "rim.decay_s", "min": 0.4, "max": 4}
+          {"to": "hum.decay_s", "min": 1.9, "max": 12},
+          {"to": "strike.decay_s", "min": 1.2, "max": 7.6},
+          {"to": "rim.decay_s", "min": 0.98, "max": 6}
         ]
       },
       {
         "name": "Space",
         "help": "a nave; 0 is dry",
-        "default": 0.25,
+        "default": 0.2,
         "maps": [{"to": "nave.mix", "min": 0, "max": 0.6}]
       }
     ]
