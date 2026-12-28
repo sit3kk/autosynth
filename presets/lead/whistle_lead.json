@@ -82,8 +82,8 @@
       {
         "name": "Onset",
         "help": "from a quick to a slow start",
-        "default": 0.35,
-        "maps": [{"to": "env.attack_ms", "min": 8, "max": 160, "curve": 1.4}]
+        "default": 0.23495667118350572,
+        "maps": [{"to": "env.attack_ms", "min": 8, "max": 1500, "curve": 1.4}]
       },
       {
         "name": "Space",
