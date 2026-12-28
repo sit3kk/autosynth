@@ -112,10 +112,10 @@
           "feedback": 0.25,
           "cross": 0.3,
           "lowcut_hz": 250,
-          "highcut_hz": 9000
+          "highcut_hz": 4800
         }
       },
-      {"id": "eq", "type": "eq", "inputs": {"in": "echo"}, "params": {"lowcut_hz": 110}}
+      {"id": "eq", "type": "eq", "inputs": {"in": "echo"}, "params": {"lowcut_hz": 110, "high_hz": 4800, "high_db": -2.5}}
     ],
     "out": "eq",
     "modulation": [
@@ -126,14 +126,14 @@
       {"from": "one", "to": "third.scale", "amount": -1},
       {"from": "chord", "to": "pulse.tune_st", "amount": 7},
       {"from": "third", "to": "pulse.tune_st", "amount": 1},
-      {"from": "duty", "to": "pulse.width", "amount": 0.12},
+      {"from": "duty", "to": "pulse.width", "amount": 0.1},
       {"from": "wob", "to": "pulse.tune_st", "amount": 0.3}
     ],
     "macros": [
       {
         "name": "Width",
         "help": "a thin pulse to a full square",
-        "default": 0.35,
+        "default": 0.52,
         "maps": [{"to": "pulse.width", "min": 0.13, "max": 0.5}]
       },
       {
@@ -155,7 +155,7 @@
       {
         "name": "Echo",
         "help": "dry to a second channel that answers",
-        "default": 0.35,
+        "default": 0.18,
         "maps": [{"to": "echo.mix", "min": 0, "max": 0.45}]
       }
     ]
