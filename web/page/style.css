@@ -405,6 +405,8 @@ dialog::backdrop { background: #000a; backdrop-filter: blur(5px); }
   .about { font-size: 0.9375rem; }
 }
 @media (max-width: 24rem) {
+  header, nav { gap: 0.625rem; }
+  nav { font-size: 0.875rem; }
   .tools svg, #downloads svg { display: none; }
 }
 @media (max-height: 34rem) {
@@ -433,7 +435,22 @@ textarea { display: block; width: 100%; height: 24rem; padding: 0.75rem 0.875rem
 ::placeholder { color: var(--soft); opacity: 1; }
 code { font-family: var(--mono); }
 
-#track-title { margin: 0.5rem 0 0.75rem; font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.1; letter-spacing: -0.04em; }
+#track-title, #mcp-title { margin: 0.5rem 0 0.75rem; font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.1; letter-spacing: -0.04em; }
+#mcp > p { color: var(--soft); font-size: 1rem; }
+#mcp .row { margin-block: 1.25rem 1.5rem; }
+#mcp-url { font-size: 0.875rem; overflow-wrap: anywhere; user-select: all; }
+#mcp .clients { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); column-gap: 4vw; }
+#mcp section { border-top: 1px solid var(--line); padding-block: 1.25rem; }
+#mcp h3 { margin-bottom: 0.75rem; font-size: 1.1875rem; letter-spacing: -0.02em; }
+#mcp ol { margin: 0; padding-left: 1.5rem; color: var(--soft); max-width: 60ch; }
+#mcp li { padding-left: 0.25rem; }
+#mcp li + li, #mcp p + p { margin-top: 0.75rem; }
+#mcp strong, #mcp a { color: var(--text); font-weight: 500; }
+#mcp a { white-space: nowrap; }
+#mcp a svg { vertical-align: middle; }
+#mcp details { max-width: 60ch; overflow-wrap: anywhere; }
+#mcp details code { color: var(--text); user-select: all; }
+
 #examples, .layers { padding: 0; list-style: none; }
 #examples-error, .example .error { color: var(--bad); overflow-wrap: anywhere; }
 .example, .layer { border-top: 1px solid var(--line); }

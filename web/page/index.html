@@ -38,6 +38,7 @@
   <nav aria-label="Views">
     <a id="synth-link" href="#synth" aria-current="page">Synth</a>
     <a id="example-link" href="#track">Example</a>
+    <a id="mcp-link" href="#mcp">MCP</a>
   </nav>
   <nav aria-label="Links"><a href="https://github.com/sit3kk/autosynth">GitHub<svg aria-hidden="true"><use href="#i-arrow"/></svg></a><a class="brand" href="https://autodeck.studio">autodeck<span>.studio</span></a></nav>
 </header>
@@ -234,6 +235,45 @@
   <h2 id="track-title">Example</h2>
   <ul id="examples" aria-label="Example"></ul>
   <p id="examples-error" role="alert"></p>
+</main>
+
+<main id="mcp" aria-labelledby="mcp-title" tabindex="-1" hidden>
+  <h2 id="mcp-title">Connect via MCP</h2>
+  <p>Use autosynth in Claude or ChatGPT to browse presets, change a sound and render it in chat. You don’t need an autosynth account.</p>
+  <div class="row">
+    <code id="mcp-url">https://autosynth.autodeck.studio/mcp</code>
+    <button id="copy-mcp" type="button" class="solid"><svg aria-hidden="true"><use href="#i-copy"/></svg>Copy URL</button>
+    <span id="mcp-copied" class="hint" role="status"></span>
+  </div>
+  <div class="clients">
+    <section>
+      <h3>Claude</h3>
+      <ol>
+        <li>Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Connectors<svg aria-hidden="true"><use href="#i-arrow"/></svg></a> and choose <strong>+ Add → Add custom connector</strong>.</li>
+        <li>Paste the URL above and choose <strong>Continue</strong>.</li>
+        <li>Choose <strong>OAuth</strong> and <strong>Claude’s OAuth client (CIMD)</strong>. Select <strong>Add</strong>, then <strong>Connect</strong>.</li>
+        <li>In a chat, open <strong>+ → Connectors</strong> and enable autosynth.</li>
+      </ol>
+    </section>
+    <section>
+      <h3>ChatGPT</h3>
+      <ol>
+        <li>Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">Plugins<svg aria-hidden="true"><use href="#i-arrow"/></svg></a> and choose <strong>+ → Add custom MCP server</strong>.</li>
+        <li>Name it <strong>autosynth</strong>, add a description and paste the URL under <strong>Connection</strong>.</li>
+        <li>Choose <strong>OAuth</strong> and, if prompted, <strong>CIMD</strong>. Review the permissions, select <strong>Create as a plugin</strong> and install it.</li>
+        <li>In a new chat, type <strong>@</strong> and select autosynth.</li>
+      </ol>
+      <details>
+        <summary>If CIMD fails</summary>
+        <p class="hint">If ChatGPT offers a predefined OAuth client, use it only when the redirect URL matches <code>https://chatgpt.com/connector_platform_oauth_redirect</code> exactly. Enter <code>autosynth-chatgpt</code> as the public client ID and leave the client secret blank.</p>
+      </details>
+    </section>
+  </div>
+  <section>
+    <h3>Try it in chat</h3>
+    <p>“Start with the Acid preset. Set Grit to 0.8 and the tempo to 128 BPM. Render it and give me the MP3 and WAV links.”</p>
+    <p class="hint">When autosynth asks for permission, check the app name and choose <strong>Connect</strong>. Anyone with a link can download the sound for up to 24 hours.</p>
+  </section>
 </main>
 <footer><p>Made by <a class="brand" href="https://autodeck.studio">autodeck<span>.studio</span></a></p><a href="https://github.com/sit3kk/autosynth">GitHub<svg aria-hidden="true"><use href="#i-arrow"/></svg></a></footer>
 </body>

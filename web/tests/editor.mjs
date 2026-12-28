@@ -190,6 +190,7 @@ async function page({ hash = "#preset=acid", store = storage(), accept = false }
   Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => store });
   await import(`../page/app.js?visit=${visit++}`);
   if (hash === "#track") assert.equal(get("track").hidden, false);
+  else if (hash === "#mcp") assert.equal(get("mcp").hidden, false);
   else if (get("refusal").children.length) {
     assert.equal(get("status").textContent, "Error");
     assert.ok(get("play").disabled);
@@ -464,6 +465,37 @@ test("track, shared patch and history entries follow the view without replacing 
   await go("#preset=pulse_bass", latest);
   assert.equal(get("patch").value, "{unfinished");
   assert.ok(warned());
+  assert.deepEqual(prompts, []);
+});
+
+test("MCP opens without rendering and stops both players without dropping a draft", async () => {
+  const before = renders;
+  const { get, go, input, prompts } = await page({ hash: "#mcp" });
+  assert.equal(renders, before);
+  assert.equal(document.activeElement, get("mcp"));
+  assert.equal(document.title, "MCP · autosynth");
+  assert.equal(get("mcp-link").getAttribute("aria-current"), "page");
+  assert.ok(get("synth").hidden && get("track").hidden);
+  await go("#preset=pulse_bass");
+  assert.ok(get("mcp").hidden);
+  assert.equal(get("mcp-link").getAttribute("aria-current"), undefined);
+  get("play").click();
+  assert.equal(playing.size, 1);
+  input("description", "my variation");
+  await go("#mcp");
+  assert.equal(playing.size, 0);
+  assert.equal(get("synth-link").getAttribute("aria-current"), undefined);
+  await go("#track");
+  assert.ok(get("mcp").hidden);
+  trackPlay(get).click();
+  await settled();
+  assert.equal(playing.size, track.length);
+  await go("#mcp");
+  assert.equal(playing.size, 0);
+  assert.equal(get("example-link").getAttribute("aria-current"), undefined);
+  await go(get("synth-link").href);
+  assert.equal(location.hash, "#preset=pulse_bass");
+  assert.equal(get("description").value, "my variation");
   assert.deepEqual(prompts, []);
 });
 
@@ -955,6 +987,35 @@ function clipboard(t) {
   });
   return clipboard;
 }
+
+test("MCP copies the displayed server URL and leaves it selectable without clipboard access", async (t) => {
+  const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="mcp-link" href="#mcp">MCP<\/a>/);
+  const { get, go } = await page({ hash: "#mcp" });
+  const url = html.match(/<code id="mcp-url">([^<]+)<\/code>/)[1];
+  assert.equal(url, "https://autosynth.autodeck.studio/mcp");
+  get("mcp-url").textContent = url;
+  const clip = clipboard(t);
+  await get("copy-mcp").onclick();
+  assert.equal(clip.text, url);
+  assert.equal(get("mcp-copied").textContent, "Copied");
+  await go("#synth");
+  await go("#mcp");
+  assert.equal(get("mcp-copied").textContent, "");
+  clip.writeText = undefined;
+  await get("copy-mcp").onclick();
+  assert.match(get("mcp-copied").textContent, /copy.*manually/i);
+  assert.equal(get("mcp-url").textContent, url);
+});
+
+test("the optional ChatGPT setup shows the public client ID and its exact redirect URL", async () => {
+  const html = await readFile(new URL("../page/index.html", import.meta.url), "utf8");
+  const guide = html.split("<h3>ChatGPT</h3>")[1].split("</section>")[0];
+  assert.match(guide, /<details>\s*<summary>[^<]*CIMD/);
+  assert.match(guide, /<code>autosynth-chatgpt<\/code>/);
+  assert.match(guide, /client secret blank/);
+  assert.match(guide, /<code>https:\/\/chatgpt\.com\/connector_platform_oauth_redirect<\/code>/);
+});
 
 test("Prompt template copies plain text and the live sound, then points to Paste reply", async (t) => {
   const { get, input } = await page();

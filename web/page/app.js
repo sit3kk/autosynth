@@ -1034,29 +1034,47 @@ $("play").onclick = () => {
 $("loop").onchange = () => (player.loop = $("loop").checked);
 $("wav").onclick = () => save(`${filename()}.wav`, sound.wav, "audio/wav");
 $("link").onclick = copyLink;
+$("copy-mcp").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("mcp-url").textContent);
+    $("mcp-copied").textContent = "Copied";
+  } catch {
+    $("mcp-copied").textContent = "Select the URL and copy it manually.";
+  }
+};
 new ResizeObserver(draw).observe($("wave"));
 
+const views = [
+  { id: "synth", link: "synth-link", title: "Synth" },
+  { id: "track", link: "example-link", title: "Example" },
+  { id: "mcp", link: "mcp-link", title: "MCP" },
+];
+let active;
+
 function view() {
-  const example = location.hash === "#track";
-  const active = example ? $("example-link") : $("synth-link");
-  const other = example ? $("synth-link") : $("example-link");
-  active.setAttribute("aria-current", "page");
-  other.removeAttribute("aria-current");
-  document.title = `${example ? "Example" : "Synth"} · autosynth`;
-  if (example) {
+  const next = views.find(({ id }) => location.hash === "#" + id) ?? views[0];
+  if (active === next) return;
+  active = next;
+  if (active.id !== "synth") {
     pause();
-    pasted?.clear(); // What it opens or asks belongs to the other view.
-  } else exampleList?.pause();
-  // An open dialog would keep the other view out of reach.
+    pasted?.clear();
+  }
+  if (active.id !== "track") exampleList?.pause();
+  // An open dialog would keep the new view out of reach.
   for (const id of ["create", "agent", "paster"]) if ($(id).open) $(id).close();
-  $("synth").hidden = example;
-  $("track").hidden = !example;
-  if (example) exampleList?.show();
-  (example ? $("track") : $("synth")).focus({ preventScroll: true });
+  for (const item of views) {
+    $(item.id).hidden = item !== active;
+    if (item === active) $(item.link).setAttribute("aria-current", "page");
+    else $(item.link).removeAttribute("aria-current");
+  }
+  document.title = `${active.title} · autosynth`;
+  if (active.id === "track") exampleList?.show();
+  if (active.id === "mcp") $("mcp-copied").textContent = "";
+  $(active.id).focus({ preventScroll: true });
 }
 
 function navigate() {
-  if ($("synth").hidden !== (location.hash === "#track")) view();
+  view();
   if ($("synth").hidden || !showBuilder) return;
   if (!chosen) {
     const draft = recover();
