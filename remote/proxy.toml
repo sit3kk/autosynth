@@ -1,0 +1,14 @@
+name = "autosynth-proxy"
+main = "worker/proxy.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["global_fetch_strictly_public"]
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "autosynth.autodeck.studio", custom_domain = true }]
+
+[vars]
+ISSUER = "https://autosynth.autodeck.studio"
+UPSTREAM = "https://autosynth.autosynth-audio.workers.dev"
+
+[observability]
+enabled = false

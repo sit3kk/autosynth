@@ -26,7 +26,7 @@ Modular synthesizer, one Rust crate with a library and a command line. Read [CON
 | `deny.toml` | Licences allowed for dependencies |
 | `plugin/` | VST3 and CLAP instrument, a separate crate over `Live` (prototype) |
 | `web/` | A page that renders in the browser; a crate of its own, with its limits in `web/src/lib.rs` |
-| `remote/` | The MCP server over HTTP for a Cloudflare Worker; a crate of its own, with its limits in `remote/src/lib.rs`, `remote/worker/budget.js`, `remote/worker/access.js` and `remote/wrangler.toml` |
+| `remote/` | The MCP server over HTTP for a Cloudflare Worker; a crate of its own, with its limits in `remote/src/lib.rs`, `remote/worker/budget.js`, `remote/worker/access.js` and `remote/wrangler.toml`. The two-account setup uses `remote/proxy.toml` and `remote/worker/origin.js` |
 
 ## Tests
 
