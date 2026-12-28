@@ -2,7 +2,7 @@
 // Cloudflare binds to it: node --test remote/tests/worker.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import { Budget, limits, MP3, WAV } from "../worker/budget.js";
 import { engine } from "../worker/engine.js";
 import { turns } from "../worker/turn.js";
@@ -11,6 +11,12 @@ import { address, handle, read } from "../worker/server.js";
 const wasm = new WebAssembly.Module(readFileSync(new URL("../dist/autosynth.wasm", import.meta.url)));
 const one = engine(wasm);
 const HOUR = 3_600_000;
+
+// An actual UTC hour boundary during a render would expire its hold.
+// Keep wall time fixed unless a test advances it. Leave real I/O timers alone.
+beforeEach((t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1, 10, 30) });
+});
 
 function storage() {
   const all = new Map();
@@ -427,6 +433,27 @@ test("upload fails halfway and both files and all bytes stay counted", async () 
   assert.equal(env.budget.read().bytes, bytes);
   assert.equal(env.budget.read().files, 2);
   assert.ok(env.budget.hold(true).until);
+});
+
+test("a render across the hour loses its hold without a refund or upload", async (t) => {
+  const env = world();
+  t.mock.timers.setTime(Date.UTC(2026, 0, 1, 11) - 1);
+  const crossing = {
+    look: one.look,
+    run(context, body) {
+      const done = one.run(context, body);
+      t.mock.timers.tick(1);
+      return done;
+    },
+  };
+  const answer = await handle(post(render()), env, { waitUntil() {} }, crossing);
+  assert.match((await answer.json()).error.message, /reservation expired/);
+  assert.equal(env.files.size, 0);
+  const used = env.budget.read();
+  assert.equal(used.lately, 0);
+  assert.equal(used.today, 30);
+  assert.equal(used.files, 2);
+  assert.equal(used.bytes, pair);
 });
 
 test("day change resets caps and an old settlement cannot fund a new render", () => {

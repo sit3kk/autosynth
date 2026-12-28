@@ -66,7 +66,9 @@ The measurement uses one Node process and one reused Wasm engine. It prints each
 
 With the release bundle built using Rust 1.99.1 and Node 25.5.0, `node remote/tests/measure.mjs` rendered all 115 example phrases at 48 kHz without refusal. The largest working estimate was 52,995,732 bytes (`fold_drone`). Wasm peaked at 74,186,752 bytes. Peak RSS for the whole Node run was 214,512 KiB. The largest pair of JS copies was 9,327,282 bytes (`aurora`). The longest call used 4.126 s of CPU (`rising_skyline`). A 32-frame custom wavetable with FM rendered at two seconds. At 30 and 31 seconds the memory check refused it at 77 and 78 MB respectively, before rendering.
 
-In an isolated run of `node --test --test-name-pattern='long delay' remote/tests/worker.test.mjs`, we sent ten requests each for 16 delays, three delays with 13 reverbs, and 16 reverbs. The first two exceeded 60 MB at 275 MB and 97 MB estimated. The last exceeded the smaller buffer allowance. All were refused before rendering. Wasm stayed at 65,273,856 bytes after the first request. Peak Node RSS was 110,064 KiB.
+`node remote/tests/measure.mjs --audit` ran all 115 audits with no refusal. 114 passed. As in `autosynth audit trembling_voices`, that preset skipped the `every macro at 1` probe and returned an unknown result. The longest audit used 10.931 s of process CPU (`rising_skyline`) against the 30 s setting. Wasm peaked at 74,252,288 bytes and Node RSS at 145,040 KiB. Custom patches can take longer.
+
+In an isolated run of `node --test --test-name-pattern='long delay' remote/tests/worker.test.mjs`, we sent ten requests each for 16 delays, three delays with 13 reverbs, and 16 reverbs. The first two exceeded 60 MB at 275 MB and 97 MB estimated. The last exceeded the smaller buffer allowance. All were refused before rendering. Wasm stayed at 65,273,856 bytes after the first request. Peak Node RSS was 109,216 KiB.
 
 ## Before the first deploy
 
