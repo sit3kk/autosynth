@@ -151,3 +151,31 @@ and [CLAP](CLAP-MIT.txt) carry MIT notices. The notices script collects
 these and the dependency licences, including ISC for libloading and the
 Unicode data licence. Retain the copyright and permission notices when
 copying the binaries.
+
+## Compare host exports
+
+Test each format separately. Record the build, host version, system,
+sample rate, buffer size and audio device status. Keep the first render
+even if a retry passes.
+
+1. Start an empty project at 130 BPM in 4/4. Use one fresh instance of
+   Acid, no other instruments playing, no mixer effects or automation.
+   Set four consecutive sixteenth notes at the start of bar one, MIDI
+   48, 48, 60 and 60, velocity 100. Leave the rest of the bar empty.
+2. Export exactly one bar twice, with latency compensation, stereo
+   16-bit PCM WAV, no normalisation, dither or extra tail. The check allows up to
+   10 ms of trailing silence for host padding. Use 44.1,
+   48 or 96 kHz. From the plugin directory run
+   `python3 check_bounce.py first.wav second.wav`. It checks for signal
+   in both channels (at least 10 ms worth of samples at magnitude 100
+   or more in the middle half of each step), full scale, silence in the second
+   half and identical samples across exports. This cannot verify pitch
+   or distinguish an individual missing attack from a sustained note.
+3. Save, quit, reopen and repeat against the first file. Mark recall
+   untested if the host edition cannot reopen the project. Separately
+   change a program and automate Output down to zero and back. Check
+   that the program and automation survive reopening.
+4. For realtime playback, note the underrun counter immediately before
+   and after looping. Try stop, restart and sustain through a program
+   change. Check another instance responds independently. Record these
+   separately from offline exports and format validation.
