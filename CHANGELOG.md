@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Web: the browser tab uses the shared autodeck.studio glass loop icon
 - Web: the selected preset stays visible when a longer description moves keyboard focus down or a collapsed list opens as a sidebar
 - Docs: follow the Acid preset from the browser to the command line and see how to save a preset or share a patch
 - Web: the player and presets share the screen on desktop, Presets folds below the player on phones, and the controls and waveforms follow the autodeck.studio design
