@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connect to the hosted MCP server at `https://autosynth.autodeck.studio/mcp` through a dedicated forwarding Worker.
+
 - Hosted MCP uses a one-button OAuth connection without an account. Each connection has its own check, audit and render limits. Audio links remain public until expiry.
 
 - The optional MCP Worker serves expiring WAV and MP3 links with shared work, file, byte and download limits. It checks effect buffers before rendering and before each audit probe.

@@ -1,6 +1,6 @@
 # autosynth over HTTP
 
-**This server has not been deployed.** A client such as Claude or ChatGPT can use the Worker's `/mcp` endpoint by pressing **Connect**. There is no autosynth account, password or email address. The tools come from [the same library](../src/mcp.rs) as `uvx autosynth-audio mcp --out DIR`. Clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps) also get a player.
+The public connector uses `https://autosynth.autodeck.studio/mcp`. A client such as Claude or ChatGPT can use the Worker's `/mcp` endpoint by pressing **Connect**. There is no autosynth account, password or email address. The tools come from [the same library](../src/mcp.rs) as `uvx autosynth-audio mcp --out DIR`. Clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps) also get a player.
 
 A render gives an MP3 and a WAV. Anyone with the link can fetch the sound for up to 24 hours. Treat the URL and the file name as public. The bucket stays private. Patches can supply waves as numbers. There is no recordings folder, filesystem or network available to the Wasm module. Only the Worker can write the two outputs.
 
@@ -14,7 +14,7 @@ Add `https://<your-domain>/mcp` as a remote OAuth connector in [Claude](https://
 | [ChatGPT](https://chatgpt.com/oauth/client.json) | `https://chatgpt.com/connector_platform_oauth_redirect` |
 | `autosynth-chatgpt` (predefined public client, no secret) | `https://chatgpt.com/connector_platform_oauth_redirect` |
 
-Both documents validated from Node. Local workerd received HTTP 403 fetching ChatGPT's document. A rejected document stops that flow. If the builder supports a predefined public client, select it explicitly with the ID above. Check that the callback shown by ChatGPT agrees exactly. The stable URI relies on RFC 9207 `iss`. No wildcard or per-app callback is accepted. Neither real connector UI has been tested.
+Both documents validated from Node and reached the consent page through the public proxy. Local workerd received HTTP 403 fetching ChatGPT's document. A rejected document stops that flow. If the builder supports a predefined public client, select it explicitly with the ID above. Check that the callback shown by ChatGPT agrees exactly. The stable URI relies on RFC 9207 `iss`. No wildcard or per-app callback is accepted. A successful consent test with local Turnstile keys does not verify the full connection in either app.
 
 The consent screen gives the destination and permission in plain text. Close the page to decline. The form requires the same origin, the provider's browser-bound one-use handle and [server-verified Turnstile](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/). Cloudflare processes the browser challenge. We keep a keyed, daily digest of the connecting browser's address (IPv6 /64) in a separate counter until midnight. No raw address, name, email or digest is attached to a grant. A random ID identifies a **connection**. Refresh keeps it. Reconnecting can create another ID, so a person with multiple connections or networks can get several allowances. Request fields and headers such as `openai/subject` never identify a person.
 
@@ -108,7 +108,20 @@ With the release bundle built using Rust 1.99.1 and Node 25.5.0, `node remote/te
 
 In an isolated run of `node --test --test-name-pattern='long delay' remote/tests/worker.test.mjs`, we sent ten requests each for 16 delays, three delays with 13 reverbs, and 16 reverbs. The first two exceeded 60 MB at 275 MB and 97 MB estimated. The last exceeded the smaller buffer allowance. All were refused before rendering. Wasm stayed at 65,273,856 bytes after the first request. Peak Node RSS was 109,216 KiB.
 
-## Before the first deploy
+## Two accounts for the public connector
+
+The domain belongs to the Autodeck account. [The proxy](proxy.toml) there forwards requests to a fixed HTTPS Worker on the Autosynth account. Only the proxy has the custom domain. The origin uses [worker/origin.js](worker/origin.js) instead of the standalone entry point. It refuses direct requests without the matching secret, before OAuth, storage or synthesis. The public domain is the only OAuth issuer. Turnstile must allow that hostname.
+
+[Cross-zone requests](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip) replace the browser address. The proxy overwrites both private headers, supplies the address it received from Cloudflare and never follows redirects. The origin restores the public URL and browser address after checking the secret. The address controls abuse limits only. OAuth identifies the connection.
+
+| Additional cost outside the Autosynth account | Bound |
+|---|---|
+| Autodeck proxy on [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) | One invocation per incoming request, at most one upstream fetch and no storage. The account shares 100,000 requests per UTC day (3.1 million in 31 days) and has 10 ms CPU per HTTP request. Spam can interrupt other Workers on that account. |
+| Direct requests to the Autosynth workers.dev hostname | Each invokes the paid Worker even when refused. The request and CPU spending limit applies with the same delay as other refusals. |
+
+For a two-account deployment, keep separate Wrangler profiles. Start with a copy of `wrangler.toml` in this directory. Set `main` to `worker/origin.js`, enable `workers_dev`, keep previews off and copy `ISSUER` and `UPSTREAM` from the proxy vars. Set the public sitekey. Generate one random 32-byte `PROXY_SECRET` and provide the same value to both Workers as an encrypted secret. Supply `TURNSTILE_SECRET` only to the origin. Use Wrangler's `deploy --secrets-file` with private JSON files outside the repository. Never log the values. Deploy the origin first, then the domain Worker with `--config proxy.toml`. Verify direct access to the origin returns 404, while the public MCP endpoint returns 401 with the public issuer in discovery. For shutdown detach the public custom domain, disable the origin workers.dev URL and stop its cron. Never deploy the standalone entry point on the origin behind the proxy.
+
+## Before the first standalone deploy
 
 1. Use a **separate Cloudflare account** on Workers Paid. Reaching the Workers limit stops every Worker in that account. In Billing → [Spend Management](https://developers.cloudflare.com/billing/manage/spend-management/), set a Workers usage limit, a separate Durable Objects limit and email alerts below them. Verify the recipients and active policies before deploying. An alert alone stops nothing.
 2. In `remote/`, authenticate with Wrangler, then create the private Standard bucket and the rule for all keys. Verify the rule. Leave public bucket access off.
