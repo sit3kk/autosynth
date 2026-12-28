@@ -22,20 +22,29 @@ const failed = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, mess
 export function address(ip) {
   if (!ip?.includes(":")) return ip ?? "none";
   const [head, tail] = ip.split("::");
-  const parts = head.split(":");
-  if (tail !== undefined) while (parts.length < 4) parts.push("0");
+  const parts = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const rest = tail ? tail.split(":") : [];
+    while (parts.length + rest.length < 8) parts.push("0");
+    parts.push(...rest);
+  }
   return parts.slice(0, 4).map((p) => parseInt(p || "0", 16).toString(16)).join(":");
 }
 
-export async function handle(request, env, ctx, engine) {
-  const url = new URL(request.url);
+export async function publicLimit(request, env) {
   const key = address(request.headers.get("cf-connecting-ip"));
   if (!(await env.REQUESTS.limit({ key })).success) {
-    return plain(429, "Too many requests.", { "retry-after": "60" });
+    return plain(429, "Request limit for this address reached. Try again in one minute.", { "retry-after": "60" });
   }
+}
+
+// Only the OAuth entry point supplies a connection id.
+export async function handle(request, env, ctx, engine, person) {
+  const url = new URL(request.url);
   if (url.pathname === "/mcp") {
+    if (!person) return plain(401, "Connect first.");
     // A client that hangs up must not leave its work uncounted.
-    const answer = mcp(request, url, env, engine, key);
+    const answer = mcp(request, url, env, engine, person);
     ctx.waitUntil(answer);
     return answer;
   }
@@ -47,7 +56,7 @@ export async function handle(request, env, ctx, engine) {
 
 // Keep only refusals locally. A fresh isolate must still ask the object.
 const refusals = new WeakMap();
-const ledger = (env) => env.BUDGET.get(env.BUDGET.idFromName("all"));
+export const ledger = (env) => env.BUDGET.get(env.BUDGET.idFromName("all"));
 function cache(env) {
   if (!refusals.has(env)) refusals.set(env, {});
   return refusals.get(env);
@@ -88,18 +97,20 @@ export async function read(request, timeout = 10_000) {
   return plain(408, "The request body did not arrive in time.");
 }
 
-async function reserve(env, render) {
+async function reserve(env, render, person) {
   const c = cache(env);
-  const old = c.work > Date.now() ? c.work : render && c.files;
-  if (old > Date.now()) return { until: old };
-  const held = await ledger(env).hold(render);
+  const old = c.work?.retry > Date.now() ? c.work : render && c.files;
+  if (old?.retry > Date.now()) return old;
+  const held = await ledger(env).hold(render, person);
+  if (held.personal) return held;
   if (held.until) {
-    c[held.files ? "files" : "work"] = held.pending ? Math.min(Date.now() + 5000, held.until) : held.until;
+    const retry = held.pending ? Math.min(Date.now() + 5000, held.until) : held.until;
+    c[held.files ? "files" : "work"] = { ...held, retry };
   }
   return held;
 }
 
-async function mcp(request, url, env, engine, key) {
+async function mcp(request, url, env, engine, person) {
   if (request.method !== "POST") {
     return plain(405, "This is an MCP server: send a POST.", { allow: "POST" });
   }
@@ -137,17 +148,16 @@ async function mcp(request, url, env, engine, key) {
     if (call.status === 202) return new Response(null, { status: 202 });
     if (call.status) return json(call.status, call.answer);
     if (call.counts) {
-      if (!(await env.RENDERS.limit({ key })).success) {
-        context.refuse = "too many calls in a minute from this address; wait a minute";
-      } else if (!(end = await turn.take(request.signal))) {
+      if (!(end = await turn.take(request.signal))) {
         context.refuse = "the server is busy; call again";
       } else {
-        held = await reserve(env, call.tool === "render_patch");
+        held = await reserve(env, call.tool === "render_patch", person);
         if (gone()) return plain(408, "Cancelled.");
         if (held.id) context.expires = new Date(held.expires).toISOString();
         if (held.until) {
           const until = new Date(held.until).toISOString();
-          context.refuse = `this free server has done its work for now; try again after ${until}, ${LOCAL}`;
+          const what = held.personal || held.reason;
+          context.refuse = `${what} limit reached; try again after ${until}, ${LOCAL}`;
         }
       }
     }

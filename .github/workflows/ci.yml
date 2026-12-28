@@ -212,7 +212,8 @@ jobs:
           options: --target wasm32-unknown-unknown
       - run: remote/build.sh
       - run: cargo test --release --locked --manifest-path remote/Cargo.toml
-      - run: node --test remote/tests/worker.test.mjs
+      - run: npm ci --prefix remote --ignore-scripts --no-audit
+      - run: node --test remote/tests/*.test.mjs
 
   dependencies:
     uses: ./.github/workflows/dependencies.yml

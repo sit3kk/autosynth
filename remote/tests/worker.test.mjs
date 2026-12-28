@@ -6,7 +6,7 @@ import { beforeEach, test } from "node:test";
 import { Budget, limits, MP3, WAV } from "../worker/budget.js";
 import { engine } from "../worker/engine.js";
 import { turns } from "../worker/turn.js";
-import { address, handle, read } from "../worker/server.js";
+import { address, handle as serve, publicLimit, read } from "../worker/server.js";
 
 const wasm = new WebAssembly.Module(readFileSync(new URL("../dist/autosynth.wasm", import.meta.url)));
 const one = engine(wasm);
@@ -37,8 +37,11 @@ function world(options = {}, now) {
     files,
     budget: new Budget(storage(), { ...defaults, ...options }, now),
     REQUESTS: { ...allow },
-    RENDERS: { ...allow },
-    BUDGET: { idFromName: () => "all", get: () => env.budget },
+    BUDGET: { idFromName: () => "all", get: () => ({
+      hold: (render) => env.budget.hold(render),
+      settle: (...args) => env.budget.settle(...args),
+      download: (name) => env.budget.download(name),
+    }) },
     SOUNDS: {
       put: async (name, bytes, meta) => void files.set(name, { ...meta, bytes, uploaded: new Date() }),
       head: async (name) => {
@@ -59,6 +62,8 @@ function world(options = {}, now) {
   return env;
 }
 
+// These transport tests start after token validation. oauth.test.mjs exercises the entry point.
+const handle = (request, env, ctx, engine) => serve(request, env, ctx, engine, "test-connection");
 const ask = (request, env, late = []) => handle(request, env, { waitUntil: (p) => late.push(p) }, one);
 const post = (body, headers = {}) =>
   new Request("https://a.test/mcp", {
@@ -109,12 +114,12 @@ test("without budget nothing is rendered, and the rest still answers", async () 
 test("an address is held back", async () => {
   const env = world();
   const seen = [];
-  env.RENDERS.limit = async ({ key }) => ({ success: !seen.push(key) });
-  const answer = await ask(post(render(), { "cf-connecting-ip": "192.0.2.1" }), env);
-  assert.equal((await result(answer)).isError, true);
+  env.REQUESTS.limit = async ({ key }) => ({ success: !seen.push(key) });
+  const denied = await publicLimit(post(render(), { "cf-connecting-ip": "192.0.2.1" }), env);
+  assert.equal(denied.status, 429);
   assert.deepEqual(seen, ["192.0.2.1"]);
-  env.REQUESTS.limit = async () => ({ success: false });
-  assert.equal((await ask(post(render()), env)).status, 429);
+  assert.equal(denied.headers.get("retry-after"), "60");
+  assert.equal((await serve(post(render()), env, {}, one)).status, 401);
   assert.equal(env.files.size, 0);
 });
 
@@ -327,6 +332,7 @@ test("a network of IPv6 is one address", () => {
   assert.equal(address("2001:db8:1:2:3:4:5:6"), "2001:db8:1:2");
   assert.equal(address("2001:db8:1:2::9"), "2001:db8:1:2");
   assert.equal(address("2001:db8::9"), "2001:db8:0:0");
+  assert.equal(address("2001:db8::1:2:3:4:5"), "2001:db8:0:1");
   assert.equal(address("::1"), "0:0:0:0");
   assert.equal(address(null), "none");
 });
@@ -336,7 +342,7 @@ test("even a tiny estimate reserves the CPU ceiling, then counts the clock once"
   const b = world({ hour: 34, day: 60 }, () => now).budget;
   const { id } = b.hold(false);
   assert.ok(id);
-  assert.deepEqual(b.hold(false), { until: Date.UTC(2026, 0, 1, 11), pending: true });
+  assert.deepEqual(b.hold(false), { until: Date.UTC(2026, 0, 1, 11), reason: "hourly server work", pending: true });
   now += 4000;
   assert.equal(b.settle(id, 0).took, 4);
   assert.equal(b.settle(id, 0), null, "once");
@@ -344,7 +350,7 @@ test("even a tiny estimate reserves the CPU ceiling, then counts the clock once"
   assert.ok(lost.id, "4 + 30 s are the hour");
   now += HOUR;
   assert.equal(b.settle(lost.id, 0), null);
-  assert.deepEqual(b.hold(false), { until: Date.UTC(2026, 0, 2), pending: false }, "lost work stays charged");
+  assert.deepEqual(b.hold(false), { until: Date.UTC(2026, 0, 2), reason: "daily server work", pending: false }, "lost work stays charged");
   now += 24 * HOUR;
   const next = b.hold(false);
   assert.ok(next.id);
