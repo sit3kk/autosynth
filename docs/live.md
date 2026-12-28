@@ -66,7 +66,11 @@ fn main() -> Result<(), autosynth::Rejected> {
   `all_notes_off` clears every held key. In mono, releasing the sounding
   key returns to the most recently pressed key still held, with its last
   velocity and accent. The same legato and glide rules apply as on an
-  overlapping press. Slides, strings and bends have no live events yet.
+  overlapping press. Slides and strings have no live events yet.
+- `set_pitch_bend` takes a value from −1 to 1 for two semitones down
+  to two up. It changes continuous pitch on all voices, including
+  glides and releases. Note-off still uses the original key. A reset
+  centres the wheel.
 - `reset()` clears voices, effects and buffered audio in place. It rewinds
   the clock and keeps the last requested knob positions. The next note
   can start immediately. Use `all_notes_off()` for a normal release.

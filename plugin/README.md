@@ -94,8 +94,18 @@ instances. Mono programs return to the last key still held. CC123
 releases all keys and lets effects ring out. CC120 clears voices and
 effects at the event and fades the last output frame to silence. A new
 note can start at the same event offset. MIDI program change, channel
-pressure and polyphonic key pressure are ignored. There is no pitch bend,
-channel expression or tempo sync. Beat effects follow the preset tempo.
+pressure and polyphonic key pressure are ignored. Beat effects follow
+the preset tempo.
+
+Pitch bend spans two semitones each way. The modulation wheel (CC1)
+moves the first macro from its current automated position towards its
+maximum. It has no effect on a program without macros. Lowering the
+wheel restores the automated value. The wheels are shared across
+channels, survive program changes and clear on a host reset. Send
+each wheel and its return on the same channel, since repeated values
+on another channel may be filtered. Per-note tuning is unsupported. They do
+not overwrite saved knobs. A sound that samples pitch or a macro at
+note start may respond only on the next press.
 
 ## Timing and limits
 

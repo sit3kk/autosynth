@@ -1,5 +1,5 @@
 //! Live input to the same graphs as a render. A host hears the previous
-//! block while this one fills. Only a note event can split the voice work.
+//! block while this one fills. Note events and pitch bends can split voice work.
 
 use super::*;
 use crate::patch::{Glide, Voice, VoiceMode};
@@ -37,6 +37,7 @@ struct Player {
     from: f64,
     since: f64,
     glide: f64,
+    bend: f64,
     recover: i64,
     weight: f64,
     last: Vec<[f64; 2]>,
@@ -56,6 +57,7 @@ impl Player {
             from: 0.0,
             since: 1.0,
             glide: 1.0,
+            bend: 0.0,
             recover: 0,
             weight: 1.0,
             last: vec![[0.0; 2]; taps],
@@ -92,10 +94,12 @@ impl Player {
         }
         let fixed = self.since >= self.glide;
         if fixed {
-            self.note.hz.fill(midi_hz(f64::from(self.note.midi)));
+            self.note
+                .hz
+                .fill(midi_hz(f64::from(self.note.midi) + self.bend));
         } else {
             for i in 0..n {
-                self.note.hz[i] = midi_hz(self.pitch());
+                self.note.hz[i] = midi_hz(self.pitch() + self.bend);
                 self.since += 1.0;
             }
         }
@@ -448,6 +452,10 @@ impl Live {
     /// Knobs start at their last requested positions. Uses prepared storage.
     pub fn reset(&mut self) {
         let _flush = flush::enter();
+        for slot in &mut self.slots {
+            slot.voice.bend = 0.0;
+            slot.tail.bend = 0.0;
+        }
         if !self.started {
             return;
         }
@@ -499,6 +507,31 @@ impl Live {
     /// The delay of the output in host frames, including lookahead.
     pub fn latency(&self) -> usize {
         self.latency
+    }
+
+    /// Bend all voices by up to two semitones. The normalized wheel is
+    /// bipolar, with zero at the centre. Does not change key identity.
+    pub fn set_pitch_bend(&mut self, value: f64) -> bool {
+        if !(-1.0..=1.0).contains(&value) {
+            return false;
+        }
+        let _flush = flush::enter();
+        let semitones = value * 2.0;
+        if self
+            .slots
+            .first()
+            .is_some_and(|s| s.voice.bend != semitones)
+        {
+            // Complete the prefix with the old pitch, including partial blocks.
+            self.voices();
+            for s in &mut self.slots {
+                for player in [&mut s.voice, &mut s.tail] {
+                    player.bend = semitones;
+                    player.steady = 0;
+                }
+            }
+        }
+        true
     }
 
     /// Set a knob from 0 to 1. False for an unknown name or invalid value.

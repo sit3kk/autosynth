@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Plugin: bend pitch by two semitones either way and use the modulation wheel to raise the first macro
 - Live playback skips finished polyphonic voices and reuses controls while notes and knobs stand still. Filters, drive and limiting do less work at the same settings.
 - Plugin: play the factory presets and automate their macros in VST3 and CLAP hosts (prototype)
 - The plugin resets in place with `Live::reset`, waits for preset changes during offline renders, applies knobs before replaying held keys and fades out voices and effects on CC120
