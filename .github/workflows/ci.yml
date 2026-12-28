@@ -73,6 +73,7 @@ jobs:
         working-directory: plugin
         run: |
           cargo plugframe bundle --release --locked
+          python -B -m unittest test_bounce
           python notices.py
           test -s target/bundles/NOTICES.txt
       - name: Check Apple silicon binaries and ad hoc signatures
