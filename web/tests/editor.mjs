@@ -790,6 +790,31 @@ test("a switch turns its sound off and on in the mix, which stays through a seek
   assert.equal(playing.size, 0);
 });
 
+test("the focused waveform follows playback of the example, both for the mix and for a layer", async (t) => {
+  const { get } = await page({ hash: "#track" });
+  const context = new AudioContext();
+  t.mock.method(globalThis, "AudioContext", function () { return context; });
+  let frame;
+  t.mock.method(globalThis, "requestAnimationFrame", (fn) => { frame = fn; });
+  const { play, seek, layers } = example(get);
+  play.click();
+  await settled();
+  const lane = layer(layers.children[0]).seek;
+  seek.focus();
+  seek.onfocus();
+  context.currentTime = 1.05;
+  frame();
+  assert.equal(seek.getAttribute("aria-valuetext"), "1.0 s");
+  assert.equal(lane.getAttribute("aria-valuenow"), "0");
+  lane.focus();
+  lane.onfocus();
+  context.currentTime = 2.05;
+  frame();
+  assert.equal(lane.getAttribute("aria-valuetext"), "2.0 s");
+  assert.equal(seek.getAttribute("aria-valuetext"), "1.0 s");
+  play.click();
+});
+
 test("switching off the sound that is waited for starts the rest", async (t) => {
   const { get } = await page({ hash: "#track" });
   const answers = [];
@@ -2278,4 +2303,76 @@ test("an example that stood still plays on to its end", async (t) => {
   assert.equal(playing.size, 2);
   run(1);
   assert.equal(playing.size, 0);
+});
+
+test("editing a saved name or description clears the save confirmation", async () => {
+  const { get, input } = await page();
+  for (const field of ["instrument-name", "description"]) {
+    get("keep").click();
+    assert.equal(get("status").textContent, "Saved in My sounds");
+    input(field, "Changed");
+    assert.equal(get("edited").hidden, false);
+    assert.equal(get("status").textContent, "Ready");
+  }
+});
+
+test("choosing a preset by keyboard keeps focus in view when the description grows", async () => {
+  const { get } = await page();
+  const list = get("presets");
+  for (const keyboard of [true, false]) {
+    const button = list.children[Number(keyboard)];
+    button.matches = (selector) => keyboard && selector === ":focus-visible";
+    button.focus();
+    button.click();
+    const selected = list.querySelector("[aria-current=true]");
+    assert.equal(document.activeElement, selected);
+    assert.equal(Boolean(selected.scrolled), keyboard);
+  }
+});
+
+test("revealing the sidebar finds the current sound without undoing manual scrolling on resize", async (t) => {
+  const observers = new Map();
+  t.mock.method(globalThis, "ResizeObserver", class {
+    constructor(callback) { this.observe = (target) => observers.set(target, callback); }
+  });
+  const { get } = await page();
+  const list = get("presets");
+  const current = list.querySelector("[aria-current=true]");
+  const resize = (height) => {
+    list.clientHeight = height;
+    observers.get(list)?.([{ target: list, contentRect: { height } }]);
+  };
+  resize(0);
+  Object.assign(current, { offsetTop: 300, offsetHeight: 40 });
+  resize(200);
+  assert.equal(list.scrollTop, 220);
+  list.scrollTop = 42;
+  resize(210);
+  assert.equal(list.scrollTop, 42);
+});
+
+test("opening Presets reveals the current sound and leaves the patch alone", async () => {
+  const { get } = await page();
+  const patch = get("patch").value;
+  const list = get("presets");
+  const current = list.querySelector("[aria-current=true]");
+  Object.assign(current, { offsetTop: 300, offsetHeight: 40 });
+  list.clientHeight = 200;
+  get("browse").click();
+  assert.equal(get("browse").getAttribute("aria-expanded"), "true");
+  assert.equal(list.scrollTop, 220);
+  get("browse").click();
+  assert.equal(get("browse").getAttribute("aria-expanded"), "false");
+  assert.equal(get("patch").value, patch);
+});
+
+test("tabbing into the JSON brings the editor into view without moving it on a pointer press", async () => {
+  const { get } = await page();
+  const patch = get("patch");
+  patch.matches = (selector) => selector === ":active";
+  patch.onfocus();
+  assert.ok(!patch.scrolled);
+  patch.matches = () => false;
+  patch.onfocus();
+  assert.ok(patch.scrolled);
 });

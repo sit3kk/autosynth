@@ -1,4 +1,7 @@
 // The picture of a sound, in bars.
+// The AutoSynth banner, from cyan through mint to lime.
+export const spectrum = ["#3fe0f2", "#7cf5c4", "#c6f94a"];
+
 const APART = 6;
 const THICK = 3;
 

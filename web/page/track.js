@@ -3,13 +3,15 @@
 import { RATE, module } from "./engine.js";
 import { Output } from "./player.js";
 import { seek } from "./seek.js";
-import { bars } from "./wave.js";
+import { bars, spectrum } from "./wave.js";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const FADE = 0.02;
 const FIRST = 10; // It plays once the layers of the next seconds are there.
 // From the first lane to the last, along the colours of the banner.
-const [FROM, TO] = [[98, 217, 230], [183, 214, 92]];
+const [FROM, TO] = [spectrum[0], spectrum.at(-1)].map((hex) =>
+  hex.slice(1).match(/../g).map((pair) => parseInt(pair, 16)),
+);
 
 const factor = (db) => 10 ** (db / 20);
 const element = (tag, className, textContent = "") => Object.assign(document.createElement(tag), { className, textContent });
@@ -103,6 +105,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
   error.setAttribute("role", "alert");
   const words = element("div", "words");
   words.append(element("h3", "", name), element("p", "hint", about));
+  const positions = new WeakMap(); // Only the focused waveform reports the time.
   const whole = { name };
   const length = `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, "0")}`;
   bar.append(toggle, words, element("span", "time", length));
@@ -197,7 +200,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
 
   function drawWhole() {
     const wide = whole.canvas.clientWidth;
-    if (wide) bars(whole.canvas, drawn(shape, wide), `rgb(${FROM.join(" ")})`, `rgb(${TO.join(" ")})`);
+    if (wide) bars(whole.canvas, drawn(shape, wide), ...spectrum);
   }
 
   function show() {
@@ -213,6 +216,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
 
   function showHead() {
     const at = drag ?? here();
+    positions.get(document.activeElement)?.(at);
     row.classList.toggle("positioned", Boolean(playing || at));
     const position = still.matches && drag === undefined ? Math.floor(at) : at;
     row.style.setProperty("--at", `${100 * position / duration}%`);
@@ -350,7 +354,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
     slider.setAttribute("aria-valuemax", 100);
     slider.setAttribute("aria-valuenow", 0);
     slider.setAttribute("aria-disabled", false);
-    seek(slider, {
+    const tellPosition = seek(slider, {
       length: () => duration,
       at: () => here(),
       go: (at) => {
@@ -363,6 +367,7 @@ function example(list, { name, about, seconds: duration, shape, file }) {
         showHead();
       },
     });
+    positions.set(slider, tellPosition);
     wave.append(layer.canvas, track, slider);
     return wave;
   }
