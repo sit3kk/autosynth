@@ -8,12 +8,13 @@ export const MP3 = 1_000_000;
 const PAIR = WAV + MP3;
 
 // Wrangler supplies decimal strings. In particular, Number("") is not a limit.
+export function limit(value, name) {
+  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) throw Error(name);
+  return Number(value);
+}
+
 export function limits(env) {
-  function read(name) {
-    const value = env[name];
-    if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) throw Error(name);
-    return Number(value);
-  }
+  const read = (name) => limit(env[name], name);
   return {
     hour: read("HOUR_SECONDS"), day: read("DAY_SECONDS"),
     files: read("DAY_FILES"), bytes: read("DAY_BYTES"), reads: read("DAY_READS"),
@@ -40,20 +41,21 @@ export class Budget {
     return s;
   }
 
-  hold(render) {
+  hold(render, admit) {
     const s = this.read();
     const tomorrow = (s.day + 1) * DAY;
     // A concurrent call can still return unused capacity.
-    const full = (until) => ({ until, pending: Object.keys(s.held).length > 0 });
-    if (s.today + MOST > this.day) return full(tomorrow);
-    if (s.lately + MOST > this.hour) return full((s.hour + 1) * HOUR);
+    const full = (until, reason) => ({ until, reason, pending: Object.keys(s.held).length > 0 });
+    if (s.today + MOST > this.day) return full(tomorrow, "daily server work");
+    if (s.lately + MOST > this.hour) return full((s.hour + 1) * HOUR, "hourly server work");
     if (render) {
-      if (s.files + 2 > this.files || s.bytes + PAIR > this.bytes) {
-        return { ...full(tomorrow), files: true };
-      }
+      if (s.files + 2 > this.files) return { ...full(tomorrow, "daily server file count"), files: true };
+      if (s.bytes + PAIR > this.bytes) return { ...full(tomorrow, "daily server bytes"), files: true };
       s.files += 2;
       s.bytes += PAIR;
     }
+    const refused = admit?.();
+    if (refused) return refused;
     const id = crypto.randomUUID();
     s.today += MOST;
     s.lately += MOST;

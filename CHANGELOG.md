@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hosted MCP uses a one-button OAuth connection without an account. Each connection has its own check, audit and render limits. Audio links remain public until expiry.
+
 - The optional MCP Worker serves expiring WAV and MP3 links with shared work, file, byte and download limits. It checks effect buffers before rendering and before each audit probe.
 - Web: the browser tab uses the shared autodeck.studio glass loop icon
 - Web: the selected preset stays visible when a longer description moves keyboard focus down or a collapsed list opens as a sidebar

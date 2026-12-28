@@ -1,5 +1,6 @@
 name = "autosynth"
 main = "worker/index.js"
+compatibility_flags = ["global_fetch_strictly_public"]
 compatibility_date = "2026-12-01"
 # Without an address nothing is public until a route is set.
 workers_dev = false
@@ -18,6 +19,18 @@ DAY_SECONDS = "7200"
 DAY_FILES = "700"
 DAY_BYTES = "2000000000"
 DAY_READS = "15000"
+CALLS_TEN_MINUTES = "20"
+CALLS_DAY = "100"
+GRANTS_ADDRESS_DAY = "3"
+GRANTS_DAY = "100"
+CONSENTS_DAY = "2000"
+TOKENS_ID_DAY = "32"
+# Set these before deploy. Supply TURNSTILE_SECRET as a Worker secret.
+ISSUER = "http://127.0.0.1:8787"
+TURNSTILE_SITEKEY = ""
+
+[triggers]
+crons = ["17 * * * *"]
 
 [[r2_buckets]]
 binding = "SOUNDS"
@@ -36,11 +49,6 @@ new_sqlite_classes = ["Budget"]
 name = "REQUESTS"
 namespace_id = "1001"
 simple = { limit = 300, period = 60 }
-
-[[ratelimits]]
-name = "RENDERS"
-namespace_id = "1002"
-simple = { limit = 120, period = 60 }
 
 [observability]
 enabled = false
