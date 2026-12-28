@@ -147,7 +147,10 @@ test("exact callback, client, audience and S256 proof are binding", async () => 
 
 test("consent is browser bound and checks origin, Turnstile, hostname and action", async () => {
   const { a, budget } = world();
+  // A real browser serializes the form POST origin as "null" under no-referrer.
+  assert.equal((await a.page()).headers.get("referrer-policy"), "same-origin");
   const start = await a.start();
+  assert.equal((await a.approve(start, { origin: "null" }, "ok")).status, 403);
   assert.equal((await a.approve(start, { origin: "https://other.test" }, "ok")).status, 403);
   assert.equal((await a.approve(start, { cookie: "" }, "ok")).status, 400);
   for (const token of ["bad", "host", "action", "XXXX.DUMMY.TOKEN.XXXX"]) {

@@ -33,7 +33,8 @@ function page({ headers, handle }, client, sitekey) {
   const [name, callback] = client;
   const host = new URL(callback).hostname;
   headers.set("Content-Type", "text/html; charset=utf-8");
-  headers.set("Referrer-Policy", "no-referrer");
+  // A no-referrer page sends Origin: null on a browser form POST.
+  headers.set("Referrer-Policy", "same-origin");
   headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; " +
     "script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; " +
     "style-src 'unsafe-inline'; form-action 'self' " + callback);
