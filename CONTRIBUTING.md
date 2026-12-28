@@ -16,6 +16,12 @@ cargo test --release
 - Do not commit audio or code under a copyleft licence.
 - A change a user notices adds a line to `CHANGELOG.md`.
 
+## CI for browser and documentation changes
+
+Pull requests limited to the browser UI, its JavaScript tests and documentation run the web tests, Rust documentation examples, lint, dependency, packaging and minimum Rust version checks. Native test matrices, plugin bundles and preset audits run for all other pull requests and every push to `main`.
+
+The [CI workflow](.github/workflows/ci.yml) lists the eligible paths. Changes to `docs/format.md` run the full suite because the CLI and MCP server embed it.
+
 ## Commit messages
 
 Pull requests are squashed. Their titles, and the commits in them, follow [Conventional Commits](https://www.conventionalcommits.org):

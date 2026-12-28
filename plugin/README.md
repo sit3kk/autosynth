@@ -8,11 +8,12 @@ There is no patch editor, file picker or standalone player.
 
 ## Install a test build
 
-Open the CI run for the commit you want, download the artifact for your
-system and extract it. The download needs a GitHub sign-in and is kept for
-90 days. Keep the licence files and `NOTICES.txt`. Quit the
-host before replacing a plugin. Copy the entire bundle for each format
-your host uses, including everything inside it.
+Open a successful CI run on `main` or a pull request that ran plugin
+validation. Browser and documentation changes can skip the bundles.
+Download the artifact for your system and extract it. The download
+needs a GitHub sign-in and is kept for 90 days. Keep the licence files
+and `NOTICES.txt`. Quit the host before replacing a plugin. Copy the
+entire bundle for each format your host uses, including everything inside it.
 
 ### macOS on Apple silicon only
 

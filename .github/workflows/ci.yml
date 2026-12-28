@@ -13,6 +13,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web_only: ${{ steps.paths.outputs.web_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR merge commit and its parents include the exact base of this run.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          web_only=false
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && -n "$BASE" ]]; then
+            # Check both sides of renames. A path can contain whitespace or newlines.
+            git diff --no-renames --name-only -z "$BASE" HEAD -- > "$RUNNER_TEMP/paths"
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                # The CLI and MCP server embed the patch format.
+                docs/format.md) web_only=false; break ;;
+                README.md|CHANGELOG.md|CONTRIBUTING.md|docs/*.md|docs/img/*|\
+                web/README.md|web/page/*|web/tests/*.mjs|web/tests/fixtures/*.js)
+                  web_only=true ;;
+                *) web_only=false; break ;;
+              esac
+            done < "$RUNNER_TEMP/paths"
+          fi
+          echo "web_only=$web_only" >> "$GITHUB_OUTPUT"
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -30,6 +63,8 @@ jobs:
           RUSTDOCFLAGS: -D warnings
 
   tests:
+    needs: scope
+    if: needs.scope.outputs.web_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -48,6 +83,8 @@ jobs:
       - run: cargo build --release --locked --manifest-path plugin/Cargo.toml
 
   plugin-validation:
+    needs: scope
+    if: needs.scope.outputs.web_only != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -150,6 +187,7 @@ jobs:
       - run: cargo check --locked --manifest-path ${{ matrix.manifest }}
 
   web:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -157,6 +195,9 @@ jobs:
       - uses: ./.github/actions/rust
         with:
           options: --target wasm32-unknown-unknown
+      # The full Rust suite normally checks the README example.
+      - if: needs.scope.outputs.web_only == 'true'
+        run: cargo test --doc --locked
       - run: web/build.sh
       - run: node --test web/tests/*.mjs
       - run: cargo test --locked --manifest-path web/Cargo.toml
@@ -176,6 +217,8 @@ jobs:
   # `audit` refuses what `check` refuses. It ends with 3 when it finds no fault
   # but leaves out probes, as the patch is too heavy.
   presets:
+    needs: scope
+    if: needs.scope.outputs.web_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -199,10 +242,19 @@ jobs:
   # The one check the branch rules ask for.
   test:
     if: always()
-    needs: [lint, tests, plugin-validation, msrv, web, dependencies, package, presets]
+    needs: [scope, lint, tests, plugin-validation, msrv, web, dependencies, package, presets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           NEEDS: ${{ toJSON(needs) }}
-        run: jq -e 'map_values(.result) | ., all(. == "success")' <<< "$NEEDS"
+        run: |
+          jq -e '
+            (.scope.outputs.web_only == "true") as $web_only
+            | map_values(.result)
+            | ., all(to_entries[];
+                if $web_only and (.key == "tests" or .key == "plugin-validation" or .key == "presets")
+                then .value == "skipped"
+                else .value == "success"
+                end)
+          ' <<< "$NEEDS"
