@@ -1,78 +1,136 @@
-# autosynth in a browser
+# autosynth in the browser
 
-A static page: choose a preset, move its macros, change the tempo, transpose notes and add effects, edit the patch, play it, download the WAV, copy a link to it. It reads only its own files and sends nothing.
+[Open the synth](https://sit3kk.github.io/autosynth/) · [Play the example](https://sit3kk.github.io/autosynth/#track) · [Patch format](../docs/format.md) · [Run locally](#run-locally)
+
+Start with a preset, change the instrument and download a WAV. The editor renders audio on your device. Your patches stay in the browser unless you share them.
+
+<a href="https://sit3kk.github.io/autosynth/#preset=acid">
+  <picture>
+    <source media="(max-width: 600px)" srcset="../docs/img/synth-mobile.png">
+    <img src="../docs/img/synth.png" alt="Acid in the autosynth editor with playback controls, a waveform and the Brightness, Squeal, Decay and Grit macros.">
+  </picture>
+</a>
+
+## Synth
+
+### Try a preset
+
+1. Open [Acid](https://sit3kk.github.io/autosynth/#preset=acid) or choose a category and a sound under **Presets**. On a phone, expand **Presets** below the player.
+2. Press **Play**. Acid loops by default. The arrows beside Play move between presets. Click or tap the waveform to jump to a different point.
+3. In **Macros**, move **Decay** to change how quickly the filter closes. Move **Grit** to change both the filter drive and the amplifier level.
+4. Choose **Download WAV** to keep the result. The measurements below the player show the duration, loudness and peak level of the render.
+
+**Undo** reverses one edit, including a whole slider drag. **Reset to original** restores the sound you opened. You can undo that reset too.
+
+### Build an instrument
+
+Choose **New synth** to pick a part, a tone, a note shape and effects. **Listen** previews the choices while keeping your current sound open. **Create** opens the new instrument with macros for your choices.
+
+| Control | What changes |
+|---|---|
+| **Macros** | Each slider can control several settings. Moving an **Automated** macro removes its automation. Automation on an individual setting still takes priority. |
+| **Tempo, transpose and extra effects** | Transpose shifts the loaded notes relative to their original pitch or the last pitch edit in JSON. Fixed oscillators keep their pitch. Extra effects run after the instrument. |
+| **Modules** | Select a module to inspect its settings, macro ranges and modulation sources. **More settings** reveals the remaining controls. |
+| **Patch JSON** | Edit notes, connections, automation, modulation inputs such as `pm` and `fm`, partials and custom wave frames. |
+
+In **Modules**, follow the numbers through **Voice** for each note, then **Shared** for the mix. The numbering restarts in each group. Modules with the same number run in parallel. Envelopes, LFOs and other control sources appear separately.
+
+Custom wave frames replace the bank selector. Editing an extra effect in **Modules** marks its slider **Custom**. Reset replaces your custom settings with the effect’s default slider value.
+
+### Edit a patch
+
+Moving a control highlights the corresponding line in **Patch JSON**. When you edit the text, the editor renders after a short pause. Press Ctrl+Enter or ⌘+Enter to apply immediately.
+
+If the patch fails, look below the editor for the error. **Play** can still preview the last successful render. **Download WAV** and **Copy link** become available again when the current patch renders successfully.
+
+### Save and share
+
+| Action | What you keep |
+|---|---|
+| **Save** | A sound in **My sounds** in this browser. Saving it again updates the same entry. Clearing browser data removes local sounds. |
+| **Download WAV** | The rendered audio. |
+| **Download JSON** | A reusable preset with a description, an `instrument` and an `example` phrase. Current macro positions become the instrument’s defaults. |
+| **Copy** in **Patch JSON** | A patch with an `instrument` and a `performance`. Save the text as `my-sound.json` for the [command line](../README.md#from-the-browser). |
+| **Copy link** | A link to the current patch. Anyone with the link can open it. |
+
+To render the patch you copied, run `autosynth render my-sound.json my-sound.wav`. For custom wave frames such as those in Aurora, use a CLI built from the same revision as the editor.
+
+**Rename** edits the name and description. **Delete** removes an entry from **My sounds** or **Not saved**.
+
+**Not saved** marks a new or changed sound that you haven’t saved or downloaded as JSON. The editor asks before replacing unsaved work. A newly created sound remains under **Not saved** while you try other presets.
+
+When local storage is available, the editor keeps a draft of the name, description and patch text, including unfinished JSON, alongside the original. When you reopen **Synth**, choose **OK** to restore the draft or **Cancel** to discard it and follow the link. Saving or discarding edits clears the draft.
+
+### Open a file or a reply from an AI chat
+
+Use **Open file**, drop a JSON file on the page or choose **Paste** in **Patch JSON**. The editor accepts both patches and preset files. If clipboard access is unavailable, paste into the field that appears.
+
+To request a sound from an AI chat, choose **Prompt template**. Describe the sound, choose **Copy prompt** and send it to the chat yourself. Copy the full reply, including any surrounding text, and choose **Paste reply**.
+
+A single valid sound opens and plays. **Undo** beside its name restores the previous sound. If the reply contains several options, choose **Listen** to preview one or **Open** to edit it. An invalid option shows its error and leaves your current sound intact.
+
+## Example
+
+[Play Breathtaking space](https://sit3kk.github.io/autosynth/#track) to explore the layers of a track. Press **Play** to start rendering. Playback can begin while later layers are still rendering.
+
+- Select a layer name to mute it. Select it again to bring it back.
+- Click or tap any waveform to move all layers together. With a waveform focused, use the arrow keys, Home or End.
+- Switching views stops playback and preserves the mute settings.
+
+## Links
+
+| URL fragment | Opens |
+|---|---|
+| No fragment or `#synth` | Synth, starting with Acid |
+| `#preset=acid` | Acid in Synth |
+| `#mine=...` | A sound saved in this browser |
+| `#patch=...` | A patch encoded as compact JSON, compressed with raw DEFLATE and encoded as base64url |
+| `#track` | Example |
+
+The browser leaves the fragment out of HTTP requests. A shared patch stays out of the web server’s request logs.
+
+## Run locally
+
+From the repository root, build the WebAssembly module and start a local HTTP server.
 
 ```bash
 rustup target add wasm32-unknown-unknown
 web/build.sh
-python3 -m http.server -d web/dist
+python3 -m http.server 8000 --bind 127.0.0.1 -d web/dist
 ```
 
-`web/dist` can be served from any static host. The workflow `pages` puts it on GitHub Pages; it is started by hand, after Settings > Pages > Source is set to GitHub Actions. Opened as a file it does not run: a browser loads modules and workers only over http.
+Open [the local editor](http://127.0.0.1:8000/). Opening `index.html` directly prevents the browser from loading the modules and workers.
 
-## Synth
-
-1. Choose a kind and a preset, make one with **New synth**, or use **Open file** for a local file.
-2. Press **Play**, beside the waveform, and check **Loop** to hear changes as they render. Loop leaves the patch alone. The arrows on both sides of **Play** open the previous and the next preset.
-3. Under **Change the sound**, try the instrument's main knobs (macros). Shared knobs list the settings they change. Moving an **Automated** knob removes its automation. Automation on a setting itself takes priority over the knob. If there are no macros, the page points to **Modules**. Under **Tempo, transpose and extra effects**, **Transpose notes** is relative to the loaded notes or the last pitch edit in JSON. It leaves fixed oscillators alone.
-4. Open **Modules** for every setting. **Voice** runs for each note, then **Shared** works on the combined sound. The numbers follow the audio inputs, starting over for the shared part. Parallel sources share a number. Envelopes, LFOs and other sources outside the sound path appear separately. The first module on the path is selected when you load an instrument.
-5. **The same sound as JSON**, at the bottom, is the patch that plays. A control above changes it and lights the line. Edit it for connections, notes, automation, modulation (including `pm` and `fm`) and lists such as partials and wave frames: once it is whole, it renders when you stop typing, or at once with Ctrl or ⌘ + Enter, and what is wrong with it is said below. Until then, Play previews the last successful render, if any. **Download WAV** and **Copy link** wait for the current version.
-
-Select a module to see its main choice (such as the waveform), settings written in the patch and those moved by a knob, modulation or automation. A setting mapped to a macro shows the knob and its range. A modulated setting names what moves it. When a module has its own frames, they replace the bank selector. **More settings** counts the remaining controls. Open it to edit them. A control stays in its group as you adjust it, even after a render.
-
-Extra effects follow the instrument. Editing one in **Modules** marks its slider **Custom**. Use its reset button to replace those settings with the simple effect.
-
-**New synth** asks what the sound plays, how it sounds, what each note does and which effects it has. **Listen** plays the choices and leaves the open sound alone; **Create** opens them in Synth, with knobs for what was chosen. The questions and the patch they make are in `page/recipe.js`.
-
-**Paste**, next to **Copy** above the JSON, opens the preset or patch on the clipboard in place of the current sound, and **Undo** next to its name goes back. Where the browser does not let the page read the clipboard, a field to paste into appears. Pasting anywhere on the page outside a field, or into the JSON, does the same, and a file can be dropped on the page. The text around the sound, as in the answer of an AI chat, does not matter. If there are several sounds, the page checks each and lists them to hear and open; one that does not work shows why and leaves the current sound alone. **Prompt template** opens a form that writes the request for the chat and copies it.
-
-**Undo** takes back one change at a time, a whole drag as one. **Reset to original** goes back to the sound as you opened it, and Undo takes that back too. Change the name and description under **Rename**. Its length, loudness and peak stand beside them.
-
-**Save** keeps the sound in this browser, under **My sounds**; saving it again replaces it. **Rename** opens its name and description, and **Delete** removes a sound that you saved or that is under **Not saved**. Clearing the data of the browser removes them all, so use **Download JSON** for a file to keep, which **Open file** or **Paste** opens again: one like those in `presets/`, with a description, the instrument and an example phrase. Knob positions become the instrument's defaults. The command line takes a patch instead: copy the text of the JSON into a file. A shared link carries the patch alone.
-
-**Not saved** means that neither **Save** nor **Download JSON** holds the sound as it is: it has changes, or it is new from **New synth**, a file or a chat. The page asks before replacing it. A new sound stays in the list under **Not saved** while you try others. Your browser may also warn you when you leave. If local storage is available, the page keeps a draft of the name, description and text, including unfinished JSON, along with the original. When you next open **Synth**, choose **OK** to restore the draft or **Cancel** to discard it and follow the link. Saving or discarding edits clears the draft.
+Any static host can serve `web/dist`. For GitHub Pages, set **Settings → Pages → Source** to **GitHub Actions**, then run the `pages` workflow manually.
 
 ## How it works
 
-`src/lib.rs` compiles the engine to WebAssembly with a few `extern "C"` functions that pass bytes: a patch in, JSON and a WAV file out. That needs no `wasm-bindgen`, so no tool beside cargo and no dependency the engine does not have. A Web Worker renders the whole sound, then Web Audio plays it; nothing is synthesized in real time. A new render ends the one before.
+[The Rust entry point](src/lib.rs) exposes the engine to WebAssembly through `extern "C"` functions. A Web Worker renders a complete patch into a WAV file and returns measurements as JSON. Web Audio plays the result. A new render cancels the previous one. The browser and native builds can differ in the last bits of a sample because they use different math libraries.
 
-The samples can differ from a native build in the last bits, as `sin`, `exp` and the like come from another library.
-
-The presets come in the order of `src/presets.rs` of the engine, by kind. The effects of `page/shape.js` are nodes named `page_...` behind the `out` of the patch.
-
-## Example
-
-Below **Breathtaking space** are the sounds it is made of, each with a description and its waveform. Press Play: that starts rendering them, and a bar counts them. Choose a place on any waveform to move all of them together. With the keyboard, focus a waveform and use the arrow keys, Home or End.
-
-The name of a sound is its switch: click it to turn the sound off, and again to turn it on. The waveform of a sound that is off is dim. Switching views stops playback and keeps the switches.
-
-Each entry in `tracks` in `page/app.js` gives a name, a description, the length, the drawing of the whole and a JSON file. In `page/track.json`, each layer has a name, a description, a drawing, a level and a patch. The page shows the drawings before anything renders; a test compares them with the rendered sounds and prints the ones to put there. The patches have the same length and are listed in order of entry. Workers render the layers in parallel. Playback can start while later layers are still rendering. Web Audio mixes them through a compressor.
-
-## Links
-
-| After the address | Opens |
+| Source | Responsibility |
 |---|---|
-| No fragment or `#synth` | Synth, starting with Acid |
-| `#preset=acid` | The preset in Synth |
-| `#mine=...` | A sound saved in this browser |
-| `#patch=...` | The patch in Synth, encoded as compact JSON, deflated (raw), in base64url |
-| `#track` | Example |
+| [Presets](../src/presets.rs) | Preset order and categories |
+| [Instrument builder](page/recipe.js) | Questions in New synth and the patch they produce |
+| [Extra effects](page/shape.js) | Adds `page_...` nodes after the instrument output |
+| [Editor](page/app.js) | Editor state and the list of example tracks |
+| [Track data](page/track.json) | Layer names, descriptions, waveform previews, levels and patches in order of entry |
+| [Track player](page/track.js) | Renders layers in parallel and mixes them through a compressor |
 
-A browser does not send what follows the `#`, so the patch stays out of the server's logs.
+The editor displays stored waveform previews before rendering. A test compares each preview with the rendered sound. All layers share the same duration.
 
 ## Limits
 
-Beside the engine's own:
+The editor applies these limits in addition to the engine’s checks.
 
-| | Page | Engine |
+| Resource | Browser | Engine |
 |---|---|---|
 | Estimated work of a render | 10 s | 60 s |
-| Working buffers, estimated | 384 MB | the modules, 512 MB |
-| Text of a patch | 1 MiB | |
-| Text of a patch in a link | 256 KiB, nested 16 deep | |
-| Time of a render | 60 s | |
+| Working buffers, estimated | 384 MB | 512 MB for modules |
+| Patch text | 1 MiB | |
+| Patch text in a link | 256 KiB, nested 16 deep | |
+| Render timeout | 60 s | |
 
-The work is estimated in seconds of the machine the costs were measured on; a browser takes longer.
+Estimated work uses timings from the reference machine. Actual rendering time depends on the browser and device.
 
 ## Test
 

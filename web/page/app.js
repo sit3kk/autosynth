@@ -6,7 +6,7 @@ import { presetFile, unpack } from "./preset.js";
 import { MOST_TEXT, Replaced, modules, presets, render, save, showIssues } from "./engine.js";
 import { open, pack } from "./link.js";
 import { Player } from "./player.js";
-import { bars, peaks } from "./wave.js";
+import { bars, peaks, spectrum } from "./wave.js";
 import { seek } from "./seek.js";
 import { adopt, customize, recall, remember, shapes } from "./shape.js";
 import { forget, keep, saved } from "./sounds.js";
@@ -75,12 +75,15 @@ let last; // The state after the last finished change.
 let gesture; // The slider that is held, so that a drag is one step of Undo.
 const MOST_STEPS = 50;
 
+const SAVED = "Saved in My sounds";
+
 function identify() {
   $("downloaded").textContent = $("json-copied").textContent = "";
   const fields = current();
   $("name").textContent = fields.name || "Untitled";
   if (unsaved() || chosen !== CUSTOM) tell();
   $("edited").hidden = !(chosen === CUSTOM && loose()) && !unsaved();
+  if (!$("edited").hidden && $("status").textContent === SAVED) $("status").textContent = "Ready";
   $("reset").disabled = matches(fields, original);
   $("undo").disabled = !past.length && (!last || matches(fields, last));
 }
@@ -440,26 +443,11 @@ function draw() {
   $("seek").setAttribute("aria-disabled", !sound);
   showHead();
   if (!sound || !canvas.clientWidth) return;
-  bars(canvas, peaks(sound.buffer, canvas.clientWidth), "#62d9e6", "#7fe0a4", "#b7d65c");
+  bars(canvas, peaks(sound.buffer, canvas.clientWidth), ...spectrum);
 }
 
 /** With a capital, for a text that stands alone. */
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
-
-/** Room for the longest text about a preset, so that a choice moves nothing. */
-function reserve() {
-  const about = $("about");
-  if (!about.clientWidth) return;
-  const probe = Object.assign(document.createElement("p"), { className: "about" });
-  Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: `${about.clientWidth}px` });
-  about.after(probe);
-  const heights = all.filter(({ id }) => builtin.has(id)).map((p) => {
-    probe.textContent = p.about;
-    return probe.offsetHeight;
-  });
-  probe.remove();
-  about.style.minHeight = `${Math.max(0, ...heights)}px`;
-}
 
 function choose(wrong, rendered, draft) {
   typed = false;
@@ -610,9 +598,12 @@ function kinds() {
 function browse(kind) {
   const presets = $("presets");
   const focused = presets.contains(document.activeElement);
+  const keyboard = focused && document.activeElement.matches(":focus-visible");
   const every = kinds();
   const [name, ids] = every.find(([k, x]) => (kind ? k === kind : x.includes(chosen)));
   const button = (textContent, onclick) => Object.assign(document.createElement("button"), { type: "button", textContent, onclick });
+  $("preset-count").textContent = ids.length;
+  $("kind").textContent = name;
   $("groups").replaceChildren(
     ...every.map(([k]) => {
       const b = button(k, () => {
@@ -632,9 +623,17 @@ function browse(kind) {
     }),
   );
   mark();
+  const selected = revealPreset();
+  if (focused) selected?.focus({ preventScroll: true });
+  // A longer description above the list can push the focused row off screen.
+  if (keyboard) selected?.scrollIntoView({ block: "nearest" });
+}
+
+function revealPreset() {
+  const presets = $("presets");
   const selected = presets.querySelector("[aria-current=true]");
   presets.scrollTop = selected ? selected.offsetTop - (presets.clientHeight - selected.offsetHeight) / 2 : 0;
-  if (focused) selected?.focus({ preventScroll: true });
+  return selected;
 }
 
 /** Shows in the list what is chosen, and whether it plays. */
@@ -869,7 +868,7 @@ $("keep").onclick = () => {
   browse();
   deletable(true);
   $("link-error").textContent = "";
-  $("status").textContent = "Saved in My sounds";
+  $("status").textContent = SAVED;
 };
 const deletable = (yes) => ($("delete").hidden = !yes);
 
@@ -926,6 +925,19 @@ function moveFocus(e) {
     row(next(rows, offsetTop)).sort((a, b) => distance(a) - distance(b))[0].focus();
   }
 }
+$("browse").onclick = () => {
+  const button = $("browse");
+  const open = button.getAttribute("aria-expanded") !== "true";
+  button.setAttribute("aria-expanded", open);
+  if (open) revealPreset();
+};
+// A collapsed list can also become a sidebar without a click.
+let presetsVisible = false;
+new ResizeObserver(([entry]) => {
+  const visible = entry.contentRect.height > 0;
+  if (visible && !presetsVisible) revealPreset();
+  presetsVisible = visible;
+}).observe($("presets"));
 $("groups").onkeydown = $("presets").onkeydown = moveFocus;
 $("undo").onclick = () => {
   gesture = undefined;
@@ -964,6 +976,10 @@ $("patch").oninput = () => {
   if (patch) showSliders(patch);
   else for (const row of document.querySelectorAll(".slider")) row.show();
   identify();
+};
+// WebKit can leave only the first line in view when arriving by Tab.
+$("patch").onfocus = () => {
+  if (!$("patch").matches(":active")) $("patch").scrollIntoView({ block: "nearest" });
 };
 $("patch").onscroll = follows;
 // A whole sound takes the place of the text. Anything less is an edit of it.
@@ -1018,10 +1034,7 @@ $("play").onclick = () => {
 $("loop").onchange = () => (player.loop = $("loop").checked);
 $("wav").onclick = () => save(`${filename()}.wav`, sound.wav, "audio/wav");
 $("link").onclick = copyLink;
-new ResizeObserver(() => {
-  draw();
-  reserve();
-}).observe($("wave"));
+new ResizeObserver(draw).observe($("wave"));
 
 function view() {
   const example = location.hash === "#track";
@@ -1076,7 +1089,6 @@ try {
   pasted = agent(list, catalog, current, formattedPatch, start, () => player.wake());
   exampleList = examples($("examples"), tracks);
   if (location.hash === "#track") exampleList.show();
-  reserve();
   await navigate();
 } catch (e) {
   $("status").textContent = "Error";
