@@ -1,7 +1,7 @@
 use autosynth::presets::{self, Preset};
 
 // Sessions store the choice index. Append new ids, never reorder these.
-pub const COUNT: usize = 115;
+pub const COUNT: usize = 118;
 pub const PROGRAMS: [(&str, &str); COUNT] = [
     ("acid", "Acid"),
     ("filterless_acid", "Filterless acid"),
@@ -118,6 +118,9 @@ pub const PROGRAMS: [(&str, &str); COUNT] = [
     ("babbling_bass", "Babbling bass"),
     ("hollow_lead", "Hollow lead"),
     ("aurora", "Aurora"),
+    ("accordion", "Accordion"),
+    ("jaw_harp", "Jaw harp"),
+    ("rainstick", "Rainstick"),
 ];
 
 pub const NAMES: [&str; COUNT] = {

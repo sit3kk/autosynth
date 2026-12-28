@@ -83,6 +83,7 @@ presets! {
         "silver_pins",
         "swaying_keys",
         "grand_piano",
+        "accordion",
     ],
     "plucked": [
         "kalimba",
@@ -103,6 +104,7 @@ presets! {
         "bouzouki",
         "winding_blip",
         "tunnel_pulse",
+        "jaw_harp",
     ],
     "chords": [
         "blooming_saws",
@@ -162,6 +164,7 @@ presets! {
         "siren",
         "night_wind",
         "looming_drone",
+        "rainstick",
     ],
 }
 

@@ -1,0 +1,100 @@
+{
+  "about": "a rainstick tipped on its side. A rush of fine grain carries larger seeds down a hollow tube and thins to separate drops. An `accent` of 1 reverses the fall across the stereo field",
+  "instrument": {
+    "format": 1,
+    "name": "Rainstick",
+    "voice": {"polyphony": 4},
+    "voice_nodes": [
+      {"id": "seeds", "type": "noise", "params": {"color": "dust"}},
+      {"id": "grain", "type": "noise", "params": {"color": "dust", "stereo": true}},
+      {"id": "sand", "type": "noise", "params": {"color": "pink"}},
+      {"id": "stream", "type": "amp", "inputs": {"in": "sand", "gain": "pour"}, "params": {"velocity": 0, "level_db": -11}},
+      {"id": "travel", "type": "adsr", "params": {"sustain": 1, "curve": 0, "release_ms": 6000}},
+      {"id": "pour", "type": "adsr", "params": {"curve": 0.1, "sustain": 0, "release_ms": 670}},
+      {"id": "clumps", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 6}},
+      {
+        "id": "tube",
+        "type": "filter",
+        "inputs": {"in": "seeds"},
+        "params": {"mode": "bandpass", "resonance": 0.69, "key_track": 0.6}
+      },
+      {
+        "id": "rattle",
+        "type": "filter",
+        "inputs": {"in": ["grain", "seeds", "stream"]},
+        "params": {"mode": "bandpass", "resonance": 0.38, "key_track": 0.28}
+      },
+      {
+        "id": "out",
+        "type": "amp",
+        "inputs": {"in": [{"from": "tube", "gain_db": 13}, "rattle"], "gain": "pour"},
+        "params": {"pan": -0.5}
+      }
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {"id": "smooth", "type": "compressor", "inputs": {"in": "voices"}, "params": {"threshold_db": -22, "attack_ms": 0.1, "release_ms": 54, "makeup_db": 9}},
+      {"id": "room", "type": "reverb", "inputs": {"in": "smooth"}, "params": {"size": 0.6, "damping_hz": 4850, "decay_s": 1.52}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "room"}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "pour", "to": "seeds.density", "amount": 2.4},
+      {"from": "pour", "to": "grain.density", "amount": 3.8},
+      {"from": "clumps", "to": "seeds.density", "amount": 1.05},
+      {"from": "clumps", "to": "grain.density", "amount": 0.8},
+      {"from": "travel", "to": "rattle.cutoff_hz", "amount": -0.54},
+      {"from": "travel", "to": "out.pan", "amount": 1},
+      {"from": "note.accent", "to": "out.pan", "amount": 1},
+      {"from": "travel", "via": "note.accent", "to": "out.pan", "amount": -2}
+    ],
+    "macros": [
+      {
+        "name": "Grain",
+        "help": "from distinct seeds to a dense stream",
+        "default": 0.42,
+        "maps": [
+          {"to": "seeds.density", "min": 14, "max": 320, "curve": 1.8},
+          {"to": "grain.density", "min": 18, "max": 300, "curve": 1.4},
+          {"to": "out.level_db", "min": 5, "max": -3}
+        ]
+      },
+      {
+        "name": "Fall",
+        "help": "a short spill to a slow journey down the tube",
+        "default": 0.52,
+        "maps": [
+          {"to": "pour.attack_ms", "min": 45, "max": 1200},
+          {"to": "pour.decay_ms", "min": 710, "max": 6400},
+          {"to": "travel.attack_ms", "min": 290, "max": 3200}
+        ]
+      },
+      {
+        "name": "Shell",
+        "help": "from deep wood to thin bamboo",
+        "default": 0.48,
+        "maps": [
+          {"to": "tube.cutoff_hz", "min": 420, "max": 2050},
+          {"to": "rattle.cutoff_hz", "min": 2450, "max": 9350}
+        ]
+      },
+      {
+        "name": "Space",
+        "help": "dry to a long wash behind the grains",
+        "default": 0.35,
+        "maps": [{"to": "room.mix", "min": 0, "max": 0.55}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 16,
+    "bpm": 90,
+    "seed": 7,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 5.3, "note": "C4", "velocity": 0.9},
+      {"bar": 1, "beat": 1, "length_beats": 2, "note": "G4", "velocity": 0.63, "accent": 1},
+      {"bar": 1, "beat": 3, "length_beats": 1.2, "note": "G4", "velocity": 0.46},
+      {"bar": 2, "beat": 0.25, "length_beats": 5.9, "note": "G3", "velocity": 0.96, "accent": 1}
+    ]
+  }
+}

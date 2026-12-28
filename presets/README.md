@@ -64,6 +64,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [silver_pins](keys/silver_pins.json) | a small struck metal comb with a glassy edge: a waver that comes in slowly as each note rings, and faint echoes | Sparkle, Waver, Ring, Space |
 | [swaying_keys](keys/swaying_keys.json) | short nasal keys through two resonances that travel from side to side and keep travelling across the notes, for riffs of single notes | Bite, Mouth, Sway, Pace |
 | [grand_piano](keys/grand_piano.json) | a concert grand, dark and deep: the overtones change with key and touch, fall fast and then ring on; Weight takes it from clear to crushing | Weight, Light, Hammer, Hold, Space |
+| [accordion](keys/accordion.json) | a button accordion with two reeds slightly apart, one beating against the other. The bellows press and relax across the whole chord, and a firmer touch brings the reeds in sooner | Musette, Bellows, Grille, Room |
 
 ## Plucked
 
@@ -87,6 +88,7 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [bouzouki](plucked/bouzouki.json) | a bouzouki: pairs of steel strings under a hard plectrum, the low ones in octaves, on a small wooden bowl; short strokes on one string make its tremolo | Plectrum, Pick, Steel, Ring, Room |
 | [winding_blip](plucked/winding_blip.json) | a short knock for a pattern that repeats for minutes: a sine bent by a sine whose tuning winds from wood to metal and back over eight bars, while a filter turns over five, so the two only meet again after forty | Metal, Wind, Length, Dark |
 | [tunnel_pulse](plucked/tunnel_pulse.json) | a short, dark pulse for running eighths and sixteenths: a hard snap, a filter that shuts at once, and echoes that cross from side to side and lose their light as they go | Light, Snap, Length, Echo |
+| [jaw_harp](plucked/jaw_harp.json) | a jaw harp played on one low key. A steel tongue buzzes at a steady pitch while the mouth picks out its overtones. An `accent` opens the mouth further | Mouth, Tongue, Ring, Room |
 
 ## Chords
 
@@ -158,3 +160,4 @@ This index is written by `cargo test --test presets -- --ignored`; do not edit i
 | [siren](textures/siren.json) | a slow alarm: one held note that slides between two pitches every two beats, and opens as it goes up; hold a note for as long as the alarm should last | Interval, Horn, Alarm, Space |
 | [night_wind](textures/night_wind.json) | wind at night, tuned: air that whistles at the notes, swells in gusts and rises a little in pitch with each one, as wind does round a wire; no oscillator in it | Whistle, Gusts, Dark, Space |
 | [looming_drone](textures/looming_drone.json) | one held note that turns into an alarm: a heavy, beating low tone stays where it is while a howl climbs about an octave out of it over eight bars, its breath quickening as it goes | Climb, Breath, Grit, Far |
+| [rainstick](textures/rainstick.json) | a rainstick tipped on its side. A rush of fine grain carries larger seeds down a hollow tube and thins to separate drops. An `accent` of 1 reverses the fall across the stereo field | Grain, Fall, Shell, Space |

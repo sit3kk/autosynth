@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Play three new factory instruments, `accordion`, `jaw_harp` and `rainstick`, in the library, browser and plugin
 - Web: the browser tab uses the shared autodeck.studio glass loop icon
 - Web: the selected preset stays visible when a longer description moves keyboard focus down or a collapsed list opens as a sidebar
 - Docs: follow the Acid preset from the browser to the command line and see how to save a preset or share a patch
