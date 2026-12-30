@@ -1215,3 +1215,138 @@ fn the_estimate_counts_a_route_from_the_note_where_the_note_moves() {
         "{key} {velocity} {held}"
     );
 }
+
+/// A partial with an attack: ratio, level, attack in ms, decay.
+type Rising = (f64, f64, f64, f64);
+
+fn rising(list: &[Rising]) -> Value {
+    let one = |&(ratio, level, attack, decay): &Rising| json!({"ratio": ratio, "level_db": level, "attack_ms": attack, "decay_s": decay});
+    list.iter().map(one).collect()
+}
+
+/// Where a partial is some seconds after its note: up in a straight line,
+/// then down.
+fn risen(t: f64, (_, level, attack, decay): Rising) -> f64 {
+    let from = t - attack / 1000.0;
+    let at = |db: f64| 10f64.powf(db / 20.0);
+    at(level)
+        * if from < 0.0 {
+            1.0 + from * 1000.0 / attack
+        } else {
+            at(-60.0 * from / decay)
+        }
+}
+
+#[test]
+fn each_partial_rises_in_its_own_time_and_falls_from_there() {
+    // The long list is one that drops what is gone.
+    for count in [3, 100] {
+        let one = |k: i32| {
+            let k = f64::from(k);
+            (k, -12.0 - 6.0 * k.log2(), 10.0 * (k % 7.0), 0.5 + 2.0 / k)
+        };
+        let list: Vec<Rising> = (1..=count).map(one).collect();
+        let x = render(&note("additive", json!({"partials": rising(&list)}), "A1")).left;
+        let mut worst = 0.0f64;
+        for i in (0..48_000).step_by(3) {
+            let t = i as f64 / 48_000.0;
+            let one = |p: &Rising| {
+                (std::f64::consts::TAU * (55.0 * p.0 * t).fract()).sin() * risen(t, *p)
+            };
+            // The amp is at -20 dB, and up after 5 ms.
+            if t > 0.006 {
+                let want = 0.1 * list.iter().map(one).sum::<f64>();
+                worst = worst.max((f64::from(x[i]) - want).abs());
+            }
+        }
+        println!("{count}: {:.1} dBFS off at most", 20.0 * worst.log10());
+        // Many that are let go at about the same time add up.
+        assert!(worst < 4e-5, "{count}: {worst}");
+    }
+}
+
+#[test]
+fn an_attack_of_no_time_is_none() {
+    for count in [5, 100] {
+        let list = strings(count);
+        let without = listed(&list);
+        let mut with = without.clone();
+        for p in with.as_array_mut().unwrap() {
+            p["attack_ms"] = json!(0);
+        }
+        let of = |list: Value| render(&note("additive", json!({"partials": list}), "A2")).left;
+        assert_eq!(of(with), of(without));
+    }
+}
+
+#[test]
+fn an_attack_between_two_tables_lies_between_theirs() {
+    let of = |key: &str, attack: [f64; 2]| json!({"key": key, "level_db": [0, -6], "attack_ms": attack, "decay_s": [2, 1]});
+    let tables = json!([of("C4", [20.0, 200.0]), of("E4", [60.0, 0.0])]);
+    let got = render(&played(&tables, "D4", 1.0)).left;
+    let mut want = played(&json!([]), "D4", 1.0);
+    let list = [(1.0, 0.0, 40.0, 2.0), (2.0, -6.0, 100.0, 1.0)];
+    want["instrument"]["voice_nodes"][0]["params"] = json!({"partials": rising(&list)});
+    let want = render(&want).left;
+    let far = got.iter().zip(&want).map(|(a, b)| (a - b).abs());
+    let far = far.fold(0.0, f32::max);
+    assert!(far < 1e-5, "{far} apart");
+}
+
+#[test]
+fn a_new_note_of_a_mono_voice_rises_from_where_the_last_was() {
+    let mut p = note(
+        "additive",
+        json!({"partials": rising(&[(1.0, 0.0, 200.0, 0.5)])}),
+        "A4",
+    );
+    p["instrument"]["voice"] = json!({"mode": "mono"});
+    p["performance"]["notes"] = json!([
+        {"bar": 0, "beat": 0, "length_beats": 1.5, "note": "A4"},
+        {"bar": 0, "beat": 1, "length_beats": 4, "note": "A4"}
+    ]);
+    let x = render(&p).left;
+    let one = unit(48_000);
+    let at = |t: f64| {
+        let from = (t * 48_000.0) as usize - 240;
+        10f64.powf((at_hz(&x[from..from + 480], 48_000, 440.0) - one) / 20.0)
+    };
+    let last = risen(0.5, (1.0, 0.0, 200.0, 0.5));
+    for (t, due) in [
+        (0.1, 0.5),
+        (0.495, risen(0.495, (1.0, 0.0, 200.0, 0.5))),
+        (0.6, last + (1.0 - last) * 0.5),
+        (0.9, risen(0.4, (1.0, 0.0, 200.0, 0.5))),
+    ] {
+        let got = at(t);
+        assert!((got - due).abs() < 0.01, "{t} s: {got} for {due}");
+    }
+}
+
+#[test]
+fn a_voice_lasts_until_its_slowest_partial_has_risen_and_rung() {
+    let end = |params: Value| {
+        let x = render(&note("additive", params, "A4")).left;
+        x.iter().rposition(|x| *x != 0.0).unwrap() as f64 / 48_000.0
+    };
+    // 1.5 times the decay is 90 dB, and what drops is let go at 100.
+    let few = end(json!({"partials": rising(&[(1.0, 0.0, 1500.0, 0.6), (2.0, 0.0, 0.0, 0.6)])}));
+    assert!((few - 2.4).abs() < 0.02, "{few}");
+    let table =
+        json!([{"key": "A4", "level_db": [0, 0], "attack_ms": [1500, 0], "decay_s": [0.6, 0.6]}]);
+    let table = end(json!({"tables": table}));
+    assert!((table - 2.5).abs() < 0.02, "{table}");
+}
+
+#[test]
+fn a_part_of_a_slow_attack_is_the_whole() {
+    let list: Vec<Rising> = (1..=80)
+        .map(|k| (f64::from(k), -20.0, 25.0 * f64::from(k), 3.0))
+        .collect();
+    let p = note("additive", json!({"partials": rising(&list)}), "A2");
+    let mut o = Options::default();
+    let whole = render_with(&p, &o).left;
+    o.window = Some((1.0, 2.0));
+    let part = render_with(&p, &o).left;
+    assert_eq!(part, whole[24_000..24_000 + part.len()]);
+}

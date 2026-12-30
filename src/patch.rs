@@ -403,6 +403,10 @@ pub struct Partial {
     /// Its level; at 0 it is as loud as a sine `osc`.
     #[serde(default)]
     pub level_db: f64,
+    /// How long it takes to its level, in a straight line; it falls from
+    /// there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attack_ms: Option<f64>,
     /// How long it rings, to -60 dB, in place of what the module gives it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decay_s: Option<f64>,
@@ -431,6 +435,9 @@ pub struct PartialTable {
     /// The ratios; 1, 2, 3 and on when left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ratio: Vec<f64>,
+    /// How long they take to their levels; no time when left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attack_ms: Vec<f64>,
     /// How long they ring; as the module says when left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub decay_s: Vec<f64>,
@@ -448,10 +455,11 @@ impl PartialTable {
     }
 
     /// Its columns by name, each with its range.
-    pub(crate) fn columns(&self) -> [(&'static str, &[f64], (f64, f64)); 5] {
+    pub(crate) fn columns(&self) -> [(&'static str, &[f64], (f64, f64)); 6] {
         [
             ("level_db", &self.level_db, Partial::LEVEL_DB),
             ("ratio", &self.ratio, Partial::RATIO),
+            ("attack_ms", &self.attack_ms, Partial::ATTACK_MS),
             ("decay_s", &self.decay_s, Partial::DECAY_S),
             ("slow_s", &self.slow_s, Partial::DECAY_S),
             ("slow_db", &self.slow_db, Partial::SLOW_DB),
@@ -463,6 +471,7 @@ impl PartialTable {
         Some(Partial {
             level_db: *self.level_db.get(k)?,
             ratio: self.ratio.get(k).copied().unwrap_or(k as f64 + 1.0),
+            attack_ms: self.attack_ms.get(k).copied(),
             decay_s: self.decay_s.get(k).copied(),
             slow_s: self.slow_s.get(k).copied(),
             slow_db: self.slow_db.get(k).copied(),
@@ -615,6 +624,8 @@ impl Partial {
     pub const RATIO: (f64, f64) = (0.01, 256.0);
     /// Range of `level_db`.
     pub const LEVEL_DB: (f64, f64) = (-96.0, 0.0);
+    /// Range of `attack_ms`.
+    pub const ATTACK_MS: (f64, f64) = (0.0, 10_000.0);
     /// Range of `decay_s`; at the top it holds.
     pub const DECAY_S: (f64, f64) = (0.01, 100.0);
     /// Range of `slow_db`; that of `slow_s` is the one of `decay_s`.
@@ -625,10 +636,16 @@ impl Partial {
         Partial {
             ratio,
             level_db: 0.0,
+            attack_ms: None,
             decay_s: None,
             slow_s: None,
             slow_db: None,
         }
+    }
+
+    /// The seconds until it is at its level.
+    pub(crate) fn attack_s(&self) -> f64 {
+        self.attack_ms.unwrap_or(0.0) / 1000.0
     }
 
     /// The share of the slow part at the start, 0 without one.

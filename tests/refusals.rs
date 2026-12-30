@@ -280,6 +280,11 @@ fn a_wrong_partial_names_its_place() {
             "-96 to 0",
         ),
         (
+            json!([{"ratio": 1, "attack_ms": -1}]),
+            "[0].attack_ms",
+            "0 to 10000",
+        ),
+        (
             json!([{"ratio": 1, "decay_s": 0}]),
             "[0].decay_s",
             "0.01 to 100",
@@ -348,6 +353,16 @@ fn a_wrong_partial_names_its_place() {
             both(json!({"ratio": [1, 300]})),
             "[0].ratio[1]",
             "0.01 to 256",
+        ),
+        (
+            both(json!({"attack_ms": [5, 20000]})),
+            "[0].attack_ms[1]",
+            "0 to 10000",
+        ),
+        (
+            one(json!({"attack_ms": [5, 5]})),
+            "[1].attack_ms",
+            "in every table",
         ),
         (
             both(json!({"decay_s": [1, 0]})),

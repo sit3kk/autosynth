@@ -44,14 +44,14 @@ impl<'a> Around<'a> {
         Around(out)
     }
 
-    /// Partial `k` of the note: levels lie between in dB, times and ratios as
-    /// their logarithms. In a list that lacks it, it is at the lowest level.
+    /// Partial `k` of the note: levels lie between in dB, attacks in ms,
+    /// decays and ratios as their logarithms. In a list that lacks it, it is at the lowest level.
     /// `None` when all lack it.
     pub fn partial(&self, k: usize) -> Option<Partial> {
         let mut have = 0.0;
         let mut level = 0.0;
-        // Ratio, decay, slow decay, its level.
-        let mut sum = [0.0; 4];
+        // Ratio, attack, decay, slow decay, its level.
+        let mut sum = [0.0; 5];
         let mut is = Partial::at(1.0);
         for (t, part) in self.0.iter().filter(|(_, part)| *part > 0.0) {
             let Some(p) = t.partial(k) else {
@@ -64,6 +64,7 @@ impl<'a> Around<'a> {
             let log = |x: Option<f64>| x.map_or(0.0, f64::log2);
             let own = [
                 p.ratio.log2(),
+                p.attack_ms.unwrap_or(0.0),
                 log(p.decay_s),
                 log(p.slow_s),
                 p.slow_db.unwrap_or(0.0),
@@ -75,10 +76,11 @@ impl<'a> Around<'a> {
         if have <= 0.0 {
             return None;
         }
-        let [ratio, decay, slow, under] = sum.map(|s| s / have);
+        let [ratio, attack, decay, slow, under] = sum.map(|s| s / have);
         Some(Partial {
             ratio: ratio.exp2(),
             level_db: level,
+            attack_ms: is.attack_ms.map(|_| attack),
             decay_s: is.decay_s.map(|_| decay.exp2()),
             slow_s: is.slow_s.map(|_| slow.exp2()),
             slow_db: is.slow_db.map(|_| under),

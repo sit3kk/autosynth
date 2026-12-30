@@ -93,6 +93,8 @@ struct Voice {
     slow_fall: f64,
     slow_fall_block: f64,
     slow_env: f64,
+    /// Samples until it is at its level: at a new note, or after its attack.
+    rise: f64,
 }
 
 impl Voice {
@@ -104,7 +106,12 @@ impl Voice {
         self.loudest = (most.level(&p) / OCTAVE_DB).exp2();
     }
 
-    /// Its level against its start.
+    /// Sets how long it takes to its level, in samples.
+    fn climb(&mut self, least: f64, rate: f64) {
+        self.rise = self.partial.attack_s().max(least) * rate;
+    }
+
+    /// Its level against its highest.
     fn left(&self) -> f64 {
         self.env * (1.0 - self.share) + self.slow_env * self.share
     }
@@ -295,7 +302,7 @@ impl Most {
             None if Partial::holds(self.decay) => self.decay,
             None => self.decay / damped(self.damping, p.ratio),
         };
-        match p.slow_s {
+        let rings = match p.slow_s {
             None => after(fast, over),
             // Where both are left, they add up.
             Some(slow) => {
@@ -303,6 +310,11 @@ impl Most {
                 let over = over + OCTAVE_DB;
                 after(fast, over + share).max(after(slow, over + p.slow_db.unwrap_or(0.0)))
             }
+        };
+        if rings > 0.0 {
+            p.attack_s() + rings
+        } else {
+            0.0
         }
     }
 }
@@ -347,8 +359,6 @@ struct Additive {
     heard: f64,
     /// Stretches of the slow lines since the voice began.
     turns: f64,
-    /// Samples until a new note has the partials back.
-    rise: f64,
     /// The values the parts of `voices` were worked out from.
     tuned: [f64; 3],
     levels: [f64; 2],
@@ -413,6 +423,7 @@ impl Additive {
                 slow_fall: 0.0,
                 slow_fall_block: 1.0,
                 slow_env: 1.0,
+                rise: 0.0,
             })
             .collect();
         Additive {
@@ -439,7 +450,6 @@ impl Additive {
             rate: s.rate,
             heard: s.rate / s.oversample,
             turns: 0.0,
-            rise: 0.0,
             tuned: [f64::NAN; 3],
             levels: [f64::NAN; 2],
             decays: [f64::NAN; 2],
@@ -540,6 +550,12 @@ impl Additive {
         if !self.tables.is_empty() {
             self.strike(io);
         }
+        for v in &mut self.voices {
+            v.climb(0.0, self.rate);
+            if v.rise > 0.0 {
+                (v.env, v.slow_env) = (0.0, 0.0);
+            }
+        }
         if self.drops {
             self.arrange(hz);
         }
@@ -561,16 +577,15 @@ impl Additive {
     }
 
     fn decay(&mut self, n: usize) {
-        let back = (n as f64 / self.rise).min(1.0);
-        let rising = self.rise > 0.0;
-        self.rise = (self.rise - n as f64).max(0.0);
         for (lane, awake) in self.voices.chunks_mut(LANE).zip(&mut self.awake) {
             if !*awake {
                 continue;
             }
             let mut left = false;
             for v in lane {
-                if rising {
+                if v.rise > 0.0 {
+                    let back = (n as f64 / v.rise).min(1.0);
+                    v.rise = (v.rise - n as f64).max(0.0);
                     v.env += (1.0 - v.env) * back;
                     v.slow_env += (1.0 - v.slow_env) * back;
                 } else {
@@ -598,7 +613,6 @@ impl Module for Additive {
     fn restart(&mut self, key: u64, _: f64) -> bool {
         self.key = key;
         self.turns = 0.0;
-        self.rise = 0.0;
         self.awake.fill(true);
         self.lanes.fill(Lane::ZERO);
         self.tuned = [f64::NAN; 3];
@@ -620,7 +634,6 @@ impl Module for Additive {
         if io.age == 0 {
             self.start(io, hz[0]);
         } else if io.note.on.is_some() {
-            self.rise = RISE * self.rate;
             if self.drops {
                 // What fell asleep has missed what moved since.
                 self.awake.fill(true);
@@ -634,6 +647,9 @@ impl Module for Additive {
                     v.env = v.gain * v.left();
                 }
                 self.strike(io);
+            }
+            for v in &mut self.voices {
+                v.climb(RISE, self.rate);
             }
             if self.drops {
                 self.arrange(hz[0]);
@@ -715,14 +731,14 @@ pub(super) fn additive() -> ModuleDef {
             holds: Holds::Partials,
             audio_rate: false,
             moves: Moves::Fixed,
-            help: "up to 128 sines, each a `ratio` to the pitch, a `level_db` (0 is as loud as a sine `osc`) and, if it needs one, a `decay_s` of its own; `slow_s` and `slow_db` add a second, slower decay, as strings have; left out, a row of harmonics",
+            help: "up to 128 sines, each a `ratio` to the pitch, a `level_db` (0 is as loud as a sine `osc`) and, if it needs one, an `attack_ms` in which it rises and a `decay_s` of its own; `slow_s` and `slow_db` add a second, slower decay, as strings have; left out, a row of harmonics",
         },
         ParamDef {
             id: "tables",
             holds: Holds::Tables,
             audio_rate: false,
             moves: Moves::Fixed,
-            help: "lists of up to 128 partials, each taken at a `key` and a `velocity`, with a column of numbers for each field of `partials`: `level_db` and, if need be, `ratio` (left out, 1, 2, 3 and on), `decay_s`, `slow_s` and `slow_db`. A new note takes what lies between those around it, partial by partial, and keeps it whatever bends; used in place of `partials`",
+            help: "lists of up to 128 partials, each taken at a `key` and a `velocity`, with a column of numbers for each field of `partials`: `level_db` and, if need be, `ratio` (left out, 1, 2, 3 and on), `attack_ms`, `decay_s`, `slow_s` and `slow_db`. A new note takes what lies between those around it, partial by partial, and keeps it whatever bends; used in place of `partials`",
         },
         ParamDef::count("count", (1.0, limits::PARTIALS as f64), 32.0, "harmonics of the row, each at 1/n of the first as in a saw"),
         ParamDef::linear(
@@ -789,7 +805,7 @@ pub(super) fn additive() -> ModuleDef {
     ModuleDef {
         id: "additive",
         group: "source",
-        summary: "up to 128 sines, harmonic, listed or listed for several keys and velocities, with tilt, stretch, the stiffness of a string, detune, one or two decays of each and a slow motion",
+        summary: "up to 128 sines, harmonic, listed or listed for several keys and velocities, with tilt, stretch, the stiffness of a string, detune, an attack and one or two decays of each and a slow motion",
         params,
         ends: Ends::At(|r, _| {
             if !r.tables("tables").is_empty() {
@@ -803,10 +819,11 @@ pub(super) fn additive() -> ModuleDef {
             }
             let own = list.iter().map(|p| p.decay_s.unwrap_or(r.bounds("decay_s").1));
             let longest = own.reduce(f64::max).unwrap_or(r.bounds("decay_s").1);
+            let attack = list.iter().map(Partial::attack_s).fold(0.0, f64::max);
             if Partial::holds(longest) {
                 f64::INFINITY
             } else {
-                longest * TAIL
+                attack + longest * TAIL
             }
         }),
         cost,
@@ -853,6 +870,7 @@ fn longest_of(r: &Reach, tables: &[PartialTable]) -> f64 {
         for p in all {
             level = level.max(most.level(&p));
             top.ratio = top.ratio.min(p.ratio);
+            top.attack_ms = max(top.attack_ms, p.attack_ms);
             top.decay_s = max(top.decay_s, p.decay_s);
             top.slow_s = max(top.slow_s, p.slow_s);
             top.slow_db = max(top.slow_db, p.slow_db);
