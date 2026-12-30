@@ -637,8 +637,8 @@ pub enum Holds {
         /// The `at` and `value` of the default points.
         default: &'static [(f64, f64)],
     },
-    /// A list of partials, empty by default: `ratio`, `level_db`, `decay_s`,
-    /// `slow_s`, `slow_db`.
+    /// A list of partials, empty by default: `ratio`, `level_db`,
+    /// `attack_ms`, `decay_s`, `slow_s`, `slow_db`.
     Partials,
     /// Lists of partials at some keys and velocities, empty by default: see
     /// [`PartialTable`].
@@ -960,7 +960,7 @@ impl ModuleDef {
                     Holds::Partials => {
                         o.insert(
                             "partials".into(),
-                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "decay_s": Partial::DECAY_S, "slow_s": Partial::DECAY_S, "slow_db": Partial::SLOW_DB, "most": limits::PARTIALS}),
+                            json!({"ratio": Partial::RATIO, "level_db": Partial::LEVEL_DB, "attack_ms": Partial::ATTACK_MS, "decay_s": Partial::DECAY_S, "slow_s": Partial::DECAY_S, "slow_db": Partial::SLOW_DB, "most": limits::PARTIALS}),
                         );
                         o.insert("default".into(), json!([]));
                     }
@@ -971,6 +971,7 @@ impl ModuleDef {
                             "velocity": "0 to 1; 1",
                             "level_db": list(Partial::LEVEL_DB),
                             "ratio": list(Partial::RATIO),
+                            "attack_ms": list(Partial::ATTACK_MS),
                             "decay_s": list(Partial::DECAY_S),
                             "slow_s": list(Partial::DECAY_S),
                             "slow_db": list(Partial::SLOW_DB),

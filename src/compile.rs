@@ -1414,7 +1414,8 @@ fn check_partials(is: &mut Issues, at: &str, p: &[Partial]) {
         return;
     }
     for (i, x) in p.iter().enumerate() {
-        let decays = [
+        let times = [
+            x.attack_ms.map(|t| ("attack_ms", t, Partial::ATTACK_MS)),
             x.decay_s.map(|t| ("decay_s", t, Partial::DECAY_S)),
             x.slow_s.map(|t| ("slow_s", t, Partial::DECAY_S)),
             x.slow_db.map(|db| ("slow_db", db, Partial::SLOW_DB)),
@@ -1424,7 +1425,7 @@ fn check_partials(is: &mut Issues, at: &str, p: &[Partial]) {
             ("level_db", x.level_db, Partial::LEVEL_DB),
         ]
         .into_iter()
-        .chain(decays.into_iter().flatten())
+        .chain(times.into_iter().flatten())
         {
             is.range(format!("{at}[{i}].{field}"), v, min, max);
         }
