@@ -45,8 +45,8 @@ impl<'a> Around<'a> {
     }
 
     /// Partial `k` of the note: levels lie between in dB, attacks in ms,
-    /// decays and ratios as their logarithms. In a list that lacks it, it is at the lowest level.
-    /// `None` when all lack it.
+    /// decays and ratios as their logarithms. In a list that lacks it, it is
+    /// at the lowest level. `None` when all lack it.
     pub fn partial(&self, k: usize) -> Option<Partial> {
         let mut have = 0.0;
         let mut level = 0.0;

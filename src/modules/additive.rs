@@ -106,9 +106,12 @@ impl Voice {
         self.loudest = (most.level(&p) / OCTAVE_DB).exp2();
     }
 
-    /// Sets how long it takes to its level, in samples.
-    fn climb(&mut self, least: f64, rate: f64) {
-        self.rise = self.partial.attack_s().max(least) * rate;
+    /// Sets how long it takes to its level, in seconds of `rate` samples: its
+    /// attack, unless it stays under `floor`.
+    fn climb(&mut self, least: f64, floor: f64, rate: f64) {
+        let heard = self.loudest >= floor;
+        let attack = if heard { self.partial.attack_s() } else { 0.0 };
+        self.rise = attack.max(least) * rate;
     }
 
     /// Its level against its highest.
@@ -531,6 +534,15 @@ impl Additive {
         }
     }
 
+    /// The level under which a partial is let go.
+    fn least(&self) -> f64 {
+        if self.drops {
+            self.floor
+        } else {
+            0.0
+        }
+    }
+
     /// Those that end together share a lane, which then costs nothing.
     fn arrange(&mut self, hz: f64) {
         for (k, v) in self.voices.iter_mut().enumerate() {
@@ -550,8 +562,9 @@ impl Additive {
         if !self.tables.is_empty() {
             self.strike(io);
         }
+        let floor = self.least();
         for v in &mut self.voices {
-            v.climb(0.0, self.rate);
+            v.climb(0.0, floor, self.rate);
             if v.rise > 0.0 {
                 (v.env, v.slow_env) = (0.0, 0.0);
             }
@@ -648,8 +661,9 @@ impl Module for Additive {
                 }
                 self.strike(io);
             }
+            let floor = self.least();
             for v in &mut self.voices {
-                v.climb(RISE, self.rate);
+                v.climb(RISE, floor, self.rate);
             }
             if self.drops {
                 self.arrange(hz[0]);
@@ -662,6 +676,10 @@ impl Module for Additive {
             for v in &mut self.voices {
                 v.env = if v.gain > 0.0 { v.env / v.gain } else { 0.0 };
                 v.slow_env = v.env;
+                // An attack is a way up.
+                if v.env > 1.0 {
+                    v.rise = RISE * self.rate;
+                }
             }
         }
         self.decay(n);
@@ -817,14 +835,11 @@ pub(super) fn additive() -> ModuleDef {
                 let lives = list.iter().map(|p| most.life(p, 0.0, f64::INFINITY));
                 return lives.fold(0.0, f64::max);
             }
-            let own = list.iter().map(|p| p.decay_s.unwrap_or(r.bounds("decay_s").1));
-            let longest = own.reduce(f64::max).unwrap_or(r.bounds("decay_s").1);
-            let attack = list.iter().map(Partial::attack_s).fold(0.0, f64::max);
-            if Partial::holds(longest) {
-                f64::INFINITY
-            } else {
-                attack + longest * TAIL
-            }
+            let of = |p: &Partial| match p.decay_s.unwrap_or(r.bounds("decay_s").1) {
+                t if Partial::holds(t) => f64::INFINITY,
+                t => p.attack_s() + t * TAIL,
+            };
+            list.iter().map(of).fold(0.0, f64::max)
         }),
         cost,
         once: |r| {

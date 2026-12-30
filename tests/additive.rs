@@ -1266,6 +1266,59 @@ fn each_partial_rises_in_its_own_time_and_falls_from_there() {
 }
 
 #[test]
+fn an_attack_ends_with_its_block() {
+    // 33.3 ms are 49.95 blocks of 32, 5.1 ms are 7.65.
+    for (attack, most) in [(33.3, 1e-3), (5.1, 0.07)] {
+        let p = (1.0, 0.0, attack, 0.2);
+        let mut patch = note("additive", json!({"partials": rising(&[p])}), "A4");
+        patch["instrument"]["voice_nodes"][1]["params"] = json!({"level_db": -20, "velocity": 0});
+        let x = render(&patch).left;
+        let far = (300..9_600).map(|i| {
+            let t = i as f64 / 48_000.0;
+            let sine = (std::f64::consts::TAU * (440.0 * t).fract()).sin();
+            (10.0 * f64::from(x[i]) - sine * risen(t, p)).abs()
+        });
+        let far = far.fold(0.0, f64::max);
+        println!("{attack} ms: {far:.1e} off at most");
+        assert!(far < most, "{attack} ms: {far}");
+    }
+}
+
+#[test]
+fn a_new_note_is_free_of_the_attacks_of_the_last() {
+    let tables = json!([
+        {"key": "A3", "level_db": [-10, -10, -10], "attack_ms": [5, 3000, 3000], "decay_s": [20, 20, 20]},
+        {"key": "A4", "level_db": [-10, -60], "attack_ms": [5, 3000], "decay_s": [20, 20]}
+    ]);
+    let mut p = played(&tables, "A3", 1.0);
+    p["instrument"]["voice"] = json!({"mode": "mono"});
+    p["performance"]["notes"] = json!([
+        {"bar": 0, "beat": 0, "length_beats": 7.5, "note": "A3"},
+        {"bar": 1, "beat": 3, "length_beats": 1, "note": "A4"}
+    ]);
+    let x = render(&p).left;
+    let one = unit(48_000);
+    let at = |hz: f64| at_hz(&x[170_400..177_600], 48_000, hz) - one;
+    // The second goes down to its level in 5 ms, and the third is gone.
+    assert!((at(880.0) + 60.0).abs() < 1.5, "{}", at(880.0));
+    assert!(at(1320.0) < -85.0, "{}", at(1320.0));
+}
+
+#[test]
+fn a_partial_nobody_hears_has_no_attack() {
+    let of = |attack: f64| {
+        let mut list = vec![json!({"ratio": 1, "decay_s": 20})];
+        list.extend(
+            (4..100)
+                .map(|k| json!({"ratio": k, "level_db": -96, "attack_ms": attack, "decay_s": 20})),
+        );
+        let params = json!({"partials": list, "tilt_db": -6});
+        render(&note("additive", params, "A1")).left
+    };
+    assert_eq!(of(4_000.0), of(0.0));
+}
+
+#[test]
 fn an_attack_of_no_time_is_none() {
     for count in [5, 100] {
         let list = strings(count);
@@ -1332,6 +1385,9 @@ fn a_voice_lasts_until_its_slowest_partial_has_risen_and_rung() {
     // 1.5 times the decay is 90 dB, and what drops is let go at 100.
     let few = end(json!({"partials": rising(&[(1.0, 0.0, 1500.0, 0.6), (2.0, 0.0, 0.0, 0.6)])}));
     assert!((few - 2.4).abs() < 0.02, "{few}");
+    // Each has its own sum of the two.
+    let apart = end(json!({"partials": rising(&[(1.0, 0.0, 1500.0, 0.1), (2.0, 0.0, 0.0, 1.2)])}));
+    assert!((apart - 1.8).abs() < 0.02, "{apart}");
     let table =
         json!([{"key": "A4", "level_db": [0, 0], "attack_ms": [1500, 0], "decay_s": [0.6, 0.6]}]);
     let table = end(json!({"tables": table}));
