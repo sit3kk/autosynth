@@ -4,6 +4,7 @@
 
 - 39 presets more, 154 in all: guitars and basses, strings, brass, organs, bells, a didgeridoo and analogue synths, in `presets/README.md`
 - 34 presets reworked, such as `grand_piano`, `nylon_guitar`, `bowed_cello`, `opening_choir` and `hand_claps`. Names, macros and macro defaults stay, and eight have a macro more, so a project that uses one sounds different
+- Web: the prompt that changes the current sound refuses 39 large presets, such as `harp` and `electric_piano`, because it would exceed 40 kB
 - `CREDITS.md` credits authors of recordings that presets were fitted to
 - `wavetable` and `grains` nodes with equal `frames` and `morph` share their waves, which takes less memory and sounds the same
 - `additive`: `attack_ms` for each partial, in `partials` and `tables`, so the overtones of a blown or bowed note can come in after its pitch
