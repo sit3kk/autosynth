@@ -1,0 +1,154 @@
+{
+  "about": "a fat, patched-together mono bass: a saw and a slow-moving pulse an octave up go through a warm, driven ladder filter, two oscillators multiplied together strike metal on the front of each note, and one more cord lets an oscillator rough up the filter; `accent` opens it, `slide` ties notes, a dark spring sits behind",
+  "instrument": {
+    "format": 1,
+    "name": "Patchbay bass",
+    "voice": {"mode": "mono", "glide_ms": 45, "glide": "slide"},
+    "voice_nodes": [
+      {"id": "round", "type": "osc", "params": {"wave": "sine", "phase_mode": "reset", "phase": 0.0}},
+      {"id": "saw", "type": "osc", "params": {"wave": "saw", "phase_mode": "reset", "phase": 0.5}},
+      {
+        "id": "pulse",
+        "type": "osc",
+        "params": {"wave": "pulse", "ratio": 2, "width": 0.36, "phase_mode": "reset", "phase": 0.5, "fine_cents": 2, "drift_cents": 4}
+      },
+      {
+        "id": "carrier",
+        "type": "osc",
+        "params": {"wave": "saw", "ratio": 5, "phase_mode": "free", "phase": 0.6, "fine_cents": -3, "drift_cents": 4},
+        "inputs": {"fm": "round"}
+      },
+      {"id": "product", "type": "ring", "inputs": {"in": "carrier", "by": "round"}},
+      {"id": "cross", "type": "ring", "inputs": {"in": "pulse", "by": "round"}},
+      {"id": "wander", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.7}},
+      {"id": "filter_env", "type": "adsr", "params": {"attack_ms": 1.5, "release_ms": 90, "curve": 0.8}},
+      {"id": "loudness", "type": "adsr", "params": {"attack_ms": 2, "release_ms": 70, "curve": 0.75}},
+      {"id": "strike", "type": "adsr", "params": {"attack_ms": 1, "decay_ms": 260, "release_ms": 60, "curve": 0.8}},
+      {"id": "metal", "type": "amp", "inputs": {"in": "product", "gain": "strike"}, "params": {"velocity": 0}},
+      {"id": "cord", "type": "amp", "inputs": {"in": "round"}, "params": {"velocity": 0}},
+      {
+        "id": "mouth",
+        "type": "ladder",
+        "inputs": {"in": [{"from": "saw", "gain_db": -6}, {"from": "pulse", "gain_db": -12}, "metal", {"from": "cross", "gain_db": -14}]},
+        "params": {"drive_db": 9, "key_track": 0.4, "bass_keep": 0.8, "circuit": "transistor"}
+      },
+      {"id": "vca", "type": "amp", "inputs": {"in": "mouth", "gain": "loudness"}, "params": {"level_db": -5, "velocity": 0.6}},
+      {"id": "low_vca", "type": "amp", "inputs": {"in": "round", "gain": "loudness"}, "params": {"velocity": 0.45}}
+    ],
+    "voice_out": "vca",
+    "voice_buses": {"low": "low_vca"},
+    "shared_nodes": [
+      {"id": "desk", "type": "drive", "inputs": {"in": "voices"}, "params": {"shape": "tube", "drive_db": 7, "tone_db": 2}},
+      {
+        "id": "springs",
+        "type": "reverb",
+        "inputs": {"in": "desk"},
+        "params": {"character": "plate", "decay_s": 1.1, "size": 0.4, "predelay_ms": 28, "damping_hz": 2800, "treble": 0.25, "lowcut_hz": 300, "motion": 0.6}
+      },
+      {
+        "id": "deep",
+        "type": "eq",
+        "inputs": {"in": ["springs", "voices.low"]},
+        "params": {"lowcut_hz": 28, "bell_hz": 300, "bell_q": 0.8, "bell_db": -1.5, "high_hz": 4500, "high_db": 0, "low_hz": 110}
+      },
+      {"id": "sum", "type": "limiter", "inputs": {"in": "deep"}, "params": {"ceiling_db": -3.2, "release_ms": 160, "lookahead_ms": 10}}
+    ],
+    "out": "sum",
+    "modulation": [
+      {"from": "filter_env", "to": "mouth.cutoff_hz", "amount": 3.6},
+      {"from": "note.velocity", "to": "mouth.cutoff_hz", "amount": 1.7},
+      {"from": "note.accent", "to": "mouth.cutoff_hz", "amount": 0.7},
+      {"from": "note.accent", "to": "mouth.resonance", "amount": 0.12},
+      {"from": "note.random", "to": "mouth.cutoff_hz", "amount": 0.3},
+      {"from": "wander", "to": "mouth.cutoff_hz", "amount": 0.15},
+      {"from": "wander", "to": "pulse.width", "amount": 0.09},
+      {"from": "cord", "to": "mouth.cutoff_hz", "amount": 2.2},
+      {"from": "note.accent", "to": "metal.level_db", "amount": 4}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "how open the filter rests: a round, covered thud to a bright, biting growl",
+        "default": 0.5,
+        "maps": [{"to": "mouth.cutoff_hz", "min": 130, "max": 5000, "curve": 1.058}]
+      },
+      {
+        "name": "Snap",
+        "help": "how fast a note closes: long and singing to a short, dry pluck",
+        "default": 0.5,
+        "maps": [
+          {"to": "loudness.decay_ms", "min": 1800, "max": 170, "curve": 0.926},
+          {"to": "loudness.sustain", "min": 0.85, "max": 0.08, "curve": 1.36},
+          {"to": "filter_env.decay_ms", "min": 900, "max": 70, "curve": 0.95},
+          {"to": "filter_env.sustain", "min": 0.45, "max": 0.02, "curve": 0.671}
+        ]
+      },
+      {
+        "name": "Clang",
+        "help": "how hard the two multiplied oscillators strike the front of a note: plain bass to struck iron",
+        "default": 0.5,
+        "maps": [{"to": "metal.level_db", "min": -40, "max": 8, "curve": 0.376}, {"to": "strike.sustain", "min": 0.1, "max": 0.8, "curve": 1.485}]
+      },
+      {
+        "name": "Weight",
+        "help": "the round lowest partial under the filter: lean to heavy",
+        "default": 0.5,
+        "maps": [{"to": "low_vca.level_db", "min": -50, "max": -7, "curve": 0.339}, {"to": "deep.low_db", "min": -7, "max": 3, "curve": 0.515}]
+      },
+      {
+        "name": "Unruly",
+        "help": "how far one oscillator shakes the filter and bends another, and how sharp the filter peaks: calm to snarling, the note stays in tune",
+        "default": 0.35,
+        "maps": [
+          {"to": "cord.level_db", "min": -40, "max": 4, "curve": 0.218},
+          {"to": "carrier.fm_depth", "min": 0, "max": 0.9, "curve": 2.966},
+          {"to": "mouth.resonance", "min": 0.15, "max": 0.8, "curve": 0.837}
+        ]
+      },
+      {
+        "name": "Springs",
+        "help": "a dark, short, wide spring echo behind the upper part of the sound; the lows stay dry",
+        "default": 0.4,
+        "maps": [{"to": "springs.mix", "min": 0, "max": 0.6, "curve": 1.0}]
+      }
+    ]
+  },
+  "example": {
+    "bpm": 112,
+    "beats": 17,
+    "seed": 5,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 0.7, "note": "E1", "velocity": 0.95},
+      {"bar": 0, "beat": 0.75, "length_beats": 0.2, "note": "E1", "velocity": 0.5},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.22, "note": "E2", "velocity": 0.8},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.2, "note": "D2", "velocity": 0.55},
+      {"bar": 0, "beat": 2.25, "length_beats": 0.45, "note": "E1", "velocity": 0.85},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.2, "note": "G1", "velocity": 0.6},
+      {"bar": 0, "beat": 3, "length_beats": 0.45, "note": "A1", "velocity": 0.8},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.5, "note": "B1", "velocity": 0.75, "slide": true},
+      {"bar": 1, "beat": 0, "length_beats": 0.7, "note": "E1", "velocity": 0.9},
+      {"bar": 1, "beat": 0.75, "length_beats": 0.2, "note": "E1", "velocity": 0.45},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.22, "note": "E2", "velocity": 0.95, "accent": 1},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.2, "note": "G2", "velocity": 0.6},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.3, "note": "D2", "velocity": 0.7},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.2, "note": "B1", "velocity": 0.55},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.2, "note": "A1", "velocity": 0.65},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "note": "G1", "velocity": 0.9},
+      {"bar": 2, "beat": 0, "length_beats": 1.4, "note": "C1", "velocity": 1},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.22, "note": "C2", "velocity": 0.7},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.2, "note": "E2", "velocity": 0.55},
+      {"bar": 2, "beat": 2, "length_beats": 0.7, "note": "D1", "velocity": 0.9},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.2, "note": "D2", "velocity": 0.6},
+      {"bar": 2, "beat": 3, "length_beats": 0.3, "note": "F#2", "velocity": 0.8, "accent": 0.6},
+      {"bar": 2, "beat": 3.25, "length_beats": 0.2, "note": "D2", "velocity": 0.5},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.5, "note": "B1", "velocity": 0.7},
+      {"bar": 3, "beat": 0, "length_beats": 0.45, "note": "E1", "velocity": 0.95},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.2, "note": "E2", "velocity": 0.6},
+      {"bar": 3, "beat": 0.75, "length_beats": 0.2, "note": "B2", "velocity": 0.75},
+      {"bar": 3, "beat": 1, "length_beats": 0.3, "note": "D3", "velocity": 0.9, "accent": 1},
+      {"bar": 3, "beat": 1.25, "length_beats": 0.3, "note": "B2", "velocity": 0.6, "slide": true},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.4, "note": "G2", "velocity": 0.65, "slide": true},
+      {"bar": 3, "beat": 2, "length_beats": 2, "note": "E1", "velocity": 1, "accent": 0.5, "bend": [{"beat": 0, "value": -2}, {"beat": 0.18, "value": 0}]}
+    ]
+  }
+}

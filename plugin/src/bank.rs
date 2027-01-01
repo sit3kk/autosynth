@@ -1,7 +1,7 @@
 use autosynth::presets::{self, Preset};
 
 // Sessions store the choice index. Append new ids, never reorder these.
-pub const COUNT: usize = 115;
+pub const COUNT: usize = 154;
 pub const PROGRAMS: [(&str, &str); COUNT] = [
     ("acid", "Acid"),
     ("filterless_acid", "Filterless acid"),
@@ -118,6 +118,45 @@ pub const PROGRAMS: [(&str, &str); COUNT] = [
     ("babbling_bass", "Babbling bass"),
     ("hollow_lead", "Hollow lead"),
     ("aurora", "Aurora"),
+    ("fretless_bass", "Fretless bass"),
+    ("muted_bass", "Muted bass"),
+    ("patchbay_bass", "Patchbay bass"),
+    ("acoustic_bass_guitar", "Acoustic bass guitar"),
+    ("night_pulse", "Night pulse"),
+    ("three_saw_bass", "Three saw bass"),
+    ("muted_trumpet", "Muted trumpet"),
+    ("singing_guitar", "Singing guitar"),
+    ("solo_violin", "Solo violin"),
+    ("brass_section", "Brass section"),
+    ("lonely_lead", "Lonely lead"),
+    ("modular_lead", "Modular lead"),
+    ("creamy_brass", "Creamy brass"),
+    ("celesta", "Celesta"),
+    ("chapel_organ", "Chapel organ"),
+    ("cold_glass_bells", "Cold glass bells"),
+    ("combo_organ", "Combo organ"),
+    ("crotales", "Crotales"),
+    ("glockenspiel", "Glockenspiel"),
+    ("harmonium", "Harmonium"),
+    ("music_box", "Music box"),
+    ("singing_bowl", "Singing bowl"),
+    ("tape_flutes", "Tape flutes"),
+    ("upright_piano", "Upright piano"),
+    ("worn_tape_keys", "Worn tape keys"),
+    ("short_strings", "Short strings"),
+    ("distorted_guitar", "Distorted guitar"),
+    ("guitar_harmonics", "Guitar harmonics"),
+    ("guzheng", "Guzheng"),
+    ("jazz_guitar", "Jazz guitar"),
+    ("pizzicato_strings", "Pizzicato strings"),
+    ("slow_opening_arp", "Slow opening arp"),
+    ("twelve_string_guitar", "Twelve-string guitar"),
+    ("city_fog_pad", "City fog pad"),
+    ("string_orchestra", "String orchestra"),
+    ("wavetable_choir", "Wavetable choir"),
+    ("silken_ensemble", "Silken ensemble"),
+    ("gate_bongos", "Gate bongos"),
+    ("didgeridoo", "Didgeridoo"),
 ];
 
 pub const NAMES: [&str; COUNT] = {

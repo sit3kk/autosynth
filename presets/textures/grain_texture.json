@@ -6,78 +6,41 @@
     "voice": {"polyphony": 6},
     "voice_nodes": [
       {"id": "cloud", "type": "grains", "params": {"bank": "glass", "position": 0.4}},
+      {"id": "bed", "type": "amp", "inputs": {"in": "cloud"}, "params": {"velocity": 0}},
       {"id": "dust", "type": "noise", "params": {"color": "dust", "stereo": true}},
-      {
-        "id": "tint",
-        "type": "filter",
-        "inputs": {"in": "dust"},
-        "params": {"mode": "bandpass", "cutoff_hz": 3200, "resonance": 0.55}
-      },
-      {
-        "id": "env",
-        "type": "adsr",
-        "params": {"attack_ms": 1500, "decay_ms": 1000, "sustain": 1, "release_ms": 2500}
-      },
+      {"id": "tint", "type": "filter", "inputs": {"in": "dust"}, "params": {"mode": "bandpass", "cutoff_hz": 3200, "resonance": 0.55}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1500, "decay_ms": 1000, "sustain": 1, "release_ms": 2500}},
       {"id": "wander", "type": "lfo", "params": {"shape": "smooth_random", "every": 2, "start": "note"}},
-      {
-        "id": "clicks",
-        "type": "amp",
-        "inputs": {"in": {"from": "tint", "gain_db": 20}},
-        "params": {"velocity": 0}
-      },
-      {
-        "id": "vca",
-        "type": "amp",
-        "inputs": {"in": ["cloud", "clicks"], "gain": "env"},
-        "params": {"level_db": -1.5}
-      }
+      {"id": "clicks", "type": "amp", "inputs": {"in": {"from": "tint", "gain_db": 20}}, "params": {"velocity": 0}},
+      {"id": "vca", "type": "amp", "inputs": {"in": ["bed", "clicks"], "gain": "env"}, "params": {}}
     ],
     "voice_out": "vca",
     "shared_nodes": [
-      {
-        "id": "room",
-        "type": "reverb",
-        "inputs": {"in": "voices"},
-        "params": {"decay_s": 3.5, "size": 1.4, "lowcut_hz": 350}
-      },
+      {"id": "room", "type": "reverb", "inputs": {"in": "voices"}, "params": {"decay_s": 3.5, "size": 1.4, "lowcut_hz": 350}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "room"}, "params": {"ceiling_db": -3}}
     ],
     "out": "lim",
-    "modulation": [
-      {"from": "wander", "to": "cloud.position", "amount": 0.4},
-      {"from": "wander", "to": "tint.cutoff_hz", "amount": 1.1}
-    ],
+    "modulation": [{"from": "wander", "to": "cloud.position", "amount": 0.4}, {"from": "wander", "to": "tint.cutoff_hz", "amount": 1.1}],
     "macros": [
       {
         "name": "Density",
         "help": "a few grains to a cloud",
         "default": 0.4,
-        "maps": [{"to": "cloud.density", "min": 3, "max": 70}, {"to": "dust.density", "min": 2, "max": 160}]
+        "maps": [
+          {"to": "cloud.density", "min": 3, "max": 70},
+          {"to": "dust.density", "min": 2, "max": 160},
+          {"to": "vca.level_db", "min": 2, "max": -6.5, "curve": 0.968}
+        ]
       },
       {
         "name": "Grain",
         "help": "ticks to smears",
         "default": 0.45,
-        "maps": [{"to": "cloud.size_ms", "min": 15, "max": 500}]
+        "maps": [{"to": "cloud.size_ms", "min": 15, "max": 500}, {"to": "bed.level_db", "min": 3, "max": -6.5, "curve": 1.443}]
       },
-      {
-        "name": "Strange",
-        "help": "random pitch",
-        "default": 0.1,
-        "maps": [{"to": "cloud.jitter_cents", "min": 0, "max": 900, "curve": 2}]
-      },
-      {
-        "name": "Dust",
-        "help": "clicks against tones",
-        "default": 0.6,
-        "maps": [{"to": "clicks.level_db", "min": -30, "max": 2}]
-      },
-      {
-        "name": "Space",
-        "help": "room; 0 is dry",
-        "default": 0.35,
-        "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]
-      }
+      {"name": "Strange", "help": "random pitch", "default": 0.1, "maps": [{"to": "cloud.jitter_cents", "min": 0, "max": 900, "curve": 2}]},
+      {"name": "Dust", "help": "clicks against tones", "default": 0.6, "maps": [{"to": "clicks.level_db", "min": -30, "max": 2}]},
+      {"name": "Space", "help": "room; 0 is dry", "default": 0.35, "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]}
     ]
   },
   "example": {

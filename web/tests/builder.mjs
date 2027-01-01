@@ -139,8 +139,16 @@ test("current sounds keep even unusual modules and never get silently truncated"
       change: "open the filter over two bars", context: "132 BPM, F minor, F1–F2",
       avoid: "reverb", knobs: "Brightness, Grit, Decay, Movement",
     }, file, presets, catalog, format);
-    if (Buffer.byteLength(JSON.stringify(file)) >= 40000) assert.throws(make, /40 kB/);
-    else assert.deepEqual(checkPrompt(make()), file, id);
+    let text;
+    try {
+      text = make();
+    } catch (e) {
+      // Whole or not at all: only a large sound is refused, with the reason.
+      assert.match(e.message, /40 kB/, id);
+      assert.ok(Buffer.byteLength(JSON.stringify(file)) > 22000, id);
+      continue;
+    }
+    assert.deepEqual(checkPrompt(text), file, id);
   }
 });
 

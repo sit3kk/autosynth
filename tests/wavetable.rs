@@ -1,6 +1,7 @@
 mod common;
 use autosynth::measure::{measure, Sound};
-use autosynth::{Options, Rendered};
+use autosynth::variant::Patch;
+use autosynth::{Options, Registry, Rendered};
 use common::*;
 use serde_json::{json, Value};
 use std::f64::consts::TAU;
@@ -35,6 +36,29 @@ fn loudness(o: &Rendered) -> f64 {
 /// The steepest step between two samples.
 fn steepest(x: &[f32]) -> f32 {
     x.windows(2).fold(0.0, |a, w| a.max((w[1] - w[0]).abs()))
+}
+
+#[test]
+fn equal_frames_of_two_nodes_are_held_once() {
+    let take = |second: f64, morph: &str| {
+        let mut v = table(json!({}), "A3");
+        v["instrument"]["voice_nodes"] = json!([
+            {"id": "a", "type": "wavetable", "params": {"frames": [{"level_db": [0, -6]}]}},
+            {"id": "b", "type": "wavetable", "params": {"frames": [{"level_db": [0, second]}], "morph": morph}},
+            {"id": "sum", "type": "amp", "inputs": {"in": ["a", "b"]}},
+        ]);
+        v["instrument"]["voice_out"] = json!("sum");
+        let patch = Patch::from_json(&v).unwrap();
+        let registry = Registry::standard();
+        let plan = patch.plan(&registry).unwrap();
+        plan.cost(&Options::default()).unwrap()
+    };
+    let one = take(-6.0, "blend");
+    // Other frames, or the same in one phase, are waves of their own.
+    for two in [take(-7.0, "blend"), take(-6.0, "even")] {
+        assert!(two.memory_bytes > one.memory_bytes + 1_000_000);
+        assert!(two.estimated_seconds > one.estimated_seconds);
+    }
 }
 
 #[test]
@@ -322,8 +346,8 @@ fn the_estimate_counts_every_cycle_drawn_anew() {
         let nodes = v["instrument"]["voice_nodes"].as_array_mut().unwrap();
         nodes.push(json!({"id": "l", "type": "lfo", "params": {"rate_hz": 15}}));
         v["instrument"]["modulation"] = json!([{"from": "l", "to": to, "amount": by}]);
-        let p = autosynth::variant::Patch::from_json(&v).unwrap();
-        let r = autosynth::Registry::standard();
+        let p = Patch::from_json(&v).unwrap();
+        let r = Registry::standard();
         let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
         c.estimated_seconds
     };
@@ -346,8 +370,8 @@ fn the_estimate_counts_every_cycle_drawn_anew() {
     let bent = |depth: f64, unison: usize| {
         let p = json!({"pm_depth": depth, "unison": unison});
         let v = driven(p, "pm", json!({}), "A1");
-        let p = autosynth::variant::Patch::from_json(&v).unwrap();
-        let r = autosynth::Registry::standard();
+        let p = Patch::from_json(&v).unwrap();
+        let r = Registry::standard();
         let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
         c.estimated_seconds
     };
@@ -365,8 +389,8 @@ fn the_estimate_counts_the_cycles_a_note_draws_as_it_starts() {
         }
         let all = (0..notes).map(|k| json!({"bar": 0, "beat": k as f64 * 4.0 / notes as f64, "length_beats": length, "note": "A1"}));
         v["performance"]["notes"] = all.collect();
-        let p = autosynth::variant::Patch::from_json(&v).unwrap();
-        let r = autosynth::Registry::standard();
+        let p = Patch::from_json(&v).unwrap();
+        let r = Registry::standard();
         let c = p.plan(&r).unwrap().cost(&Options::default()).unwrap();
         c.estimated_seconds
     };

@@ -27,37 +27,22 @@
       {
         "id": "out",
         "type": "amp",
-        "inputs": {
-          "in": [{"from": "tri", "gain_db": -8}, {"from": "dark", "gain_db": 6}, {"from": "soft", "gain_db": -10}],
-          "gain": "env"
-        },
+        "inputs": {"in": [{"from": "tri", "gain_db": -8}, {"from": "dark", "gain_db": 6}, {"from": "soft", "gain_db": -10}], "gain": "env"},
         "params": {"velocity": 0.8}
       }
     ],
     "voice_out": "out",
     "shared_nodes": [
-      {
-        "id": "dbl",
-        "type": "chorus",
-        "inputs": {"in": "voices"},
-        "params": {"mix": 0.3, "rate_hz": 0.5, "depth_ms": 2.5}
-      },
+      {"id": "dbl", "type": "chorus", "inputs": {"in": "voices"}, "params": {"mix": 0.3, "rate_hz": 0.5, "depth_ms": 2.5}},
       {"id": "echo", "type": "delay", "inputs": {"in": "dbl"}, "params": {"feedback": 0.3, "ping_pong": true}},
       {"id": "room", "type": "reverb", "inputs": {"in": "echo"}, "params": {"decay_s": 1.5, "damping_hz": 4500}},
-      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}}
+      {"id": "eq", "type": "eq", "inputs": {"in": "room"}, "params": {"lowcut_hz": 45}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "eq"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
     ],
-    "out": "eq",
-    "modulation": [
-      {"from": "snap", "to": "dark.cutoff_hz", "amount": 2.2, "via": "note.velocity"},
-      {"from": "again", "to": "dark.cutoff_hz", "amount": 3.6}
-    ],
+    "out": "lim",
+    "modulation": [{"from": "snap", "to": "dark.cutoff_hz", "amount": 2.2, "via": "note.velocity"}, {"from": "again", "to": "dark.cutoff_hz", "amount": 3.6}],
     "macros": [
-      {
-        "name": "Breath",
-        "help": "how far a held note opens a second time",
-        "default": 0.5,
-        "maps": [{"to": "again.scale", "min": 0, "max": 1}]
-      },
+      {"name": "Breath", "help": "how far a held note opens a second time", "default": 0.5, "maps": [{"to": "again.scale", "min": 0, "max": 1}]},
       {
         "name": "Wire",
         "help": "soft to bright",

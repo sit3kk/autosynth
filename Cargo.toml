@@ -11,7 +11,7 @@ homepage = "https://sit3kk.github.io/autosynth/"
 repository = "https://github.com/sit3kk/autosynth"
 keywords = ["audio", "synthesizer", "dsp", "offline", "modular"]
 categories = ["multimedia::audio"]
-include = ["/src", "/presets", "/docs/format.md", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+include = ["/src", "/presets", "/docs/format.md", "/README.md", "/CHANGELOG.md", "/CREDITS.md", "/LICENSE-*"]
 
 # The library and the command keep the short name, which is taken on PyPI.
 [lib]

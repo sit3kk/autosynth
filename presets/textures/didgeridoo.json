@@ -1,0 +1,174 @@
+{
+  "about": "a hollow log blown with loose lips: every note barks open and falls into a dark, buzzing drone while a high overtone slides through the mouth; an accent is a shout into the tube",
+  "instrument": {
+    "format": 1,
+    "name": "Didgeridoo",
+    "voice": {"mode": "poly", "polyphony": 6},
+    "voice_nodes": [
+      {"id": "lips", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 8, "start": "note"}},
+      {
+        "id": "glide",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [{"at": 0, "value": 1}, {"at": 30, "value": 0.85}, {"at": 60, "value": 0.18}, {"at": 140, "value": 0.06}, {"at": 350, "value": 0}]
+        }
+      },
+      {
+        "id": "open",
+        "type": "points",
+        "params": {"unit": "ms", "points": [{"at": 0, "value": -1}, {"at": 28.0, "value": -0.55}, {"at": 80.0, "value": 0}]}
+      },
+      {
+        "id": "tone",
+        "type": "additive",
+        "params": {
+          "tables": [
+            {"key":"C#2","velocity":0.5,"level_db":[-15.7,-20.1,-27.3,-33.8,-20.3,-27.1,-22.5,-32.4,-31.2,-27.1,-32.2,-37.5,-25.3,-38.0,-37.2,-31.0,-44.3,-34.8,-33.9,-41.2,-39.6,-28.3,-37.9,-30.3,-34.7,-40.3,-46.4,-47.7,-51.7,-53.3,-50.7,-59.0,-50.6,-52.1,-52.1,-47.1,-51.6,-44.6,-53.8,-55.0,-60.8,-66.2,-49.7,-69.9,-67.3,-65.5,-63.3,-60.8,-62.0,-64.8,-64.9,-65.2,-63.2,-65.2,-64.5,-61.5,-58.8,-61.8,-61.0,-56.6],"decay_s":[0.84,0.23,0.44,1.29,0.23,0.29,1.6,0.84,0.35,1.6,0.44,1.04,0.35,0.84,0.55,0.44,0.84,0.44,0.68,0.68,0.84,0.44,0.68,0.44,0.44,0.68,0.68,0.68,0.15,1.6,0.15,0.15,0.15,0.15,0.15,0.15,0.15,0.15,0.15,0.15,0.15,1.6,0.23,1.6,0.15,0.15,0.15,1.6,1.6,1.6,1.6,0.15,0.15,0.15,0.15,0.15,0.15,0.15,0.15,0.15],"slow_s":[100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100],"slow_db":[-10.0,-20.0,-13.0,-14.0,-19.0,-20.0,-8.0,-14.0,-19.0,-9.0,-20.0,-16.0,-20.0,-20.0,-20.0,-20.0,-20.0,-20.0,-20.0,-20.0,-20.0,-20.0,-20.0,-20.0,-13.0,-15.0,-7.0,-4.0,-0.1,-3.0,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-2.0,-20.0,-5.0,-0.1,-0.1,-0.1,-3.0,-6.0,-3.0,-4.0,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1,-0.1]},
+            {"key":"C#2","velocity":0.9,"level_db":[-5.9,-9.3,-21.6,-20.3,-12.6,-15.9,-16.1,-28.3,-10.6,-22.3,-16.0,-33.2,-13.9,-37.1,-10.9,-21.6,-38.0,-28.9,-41.4,-40.9,-42.0,-38.3,-38.1,-42.5,-44.6,-38.8,-49.1,-48.7,-49.9,-44.3,-43.8,-46.7,-45.1,-46.7,-48.6,-46.9,-50.7,-45.9,-52.0,-48.3,-51.7,-59.2,-58.3,-55.4,-65.8,-58.1,-64.4,-60.6,-59.7,-65.4,-54.5,-59.9,-65.5,-66.6,-64.5,-65.3,-62.3,-54.8,-54.4,-53.3],"decay_s":[0.55,0.19,1.04,1.6,0.35,0.55,0.55,0.55,0.35,0.35,0.23,0.15,0.23,0.15,0.23,0.44,0.15,0.15,0.15,0.15,0.15,0.44,0.15,0.84,0.15,0.15,1.6,0.15,1.6,1.6,0.15,0.15,1.6,1.6,0.15,0.15,1.6,1.6,1.6,1.6,1.6,0.15,1.6,0.44,0.15,1.29,1.6,1.6,1.6,0.15,0.44,1.6,1.6,0.15,0.15,1.6,1.6,0.84,1.6,0.84],"slow_s":[100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100],"slow_db":[-13.0,-20.0,-6.0,-1.0,-20.0,-12.0,-20.0,-18.0,-14.0,-11.0,-20.0,-0.1,-20.0,-0.1,-20.0,-20.0,-0.1,-0.1,-0.1,-0.1,-0.1,-7.0,-0.1,-7.0,-0.1,-0.1,-2.0,-0.1,-4.0,-4.0,-0.1,-0.1,-12.0,-3.0,-0.1,-0.1,-2.0,-7.0,-1.0,-15.0,-12.0,-0.1,-5.0,-8.0,-0.1,-8.0,-2.0,-4.0,-6.0,-0.1,-12.0,-8.0,-3.0,-0.1,-0.1,-4.0,-5.0,-16.0,-14.0,-20.0]}
+          ],
+          "phase_mode": "random",
+          "motion_db": 1.5,
+          "motion_hz": 5
+        }
+      },
+      {"id": "cavity", "type": "filter", "inputs": {"in": "tone"}, "params": {"mode": "lowpass", "slope": "12", "resonance": 0.07}},
+      {
+        "id": "tongue",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": -0.7, "curve": "smooth"},
+            {"at": 90, "value": 0.7, "curve": "smooth"},
+            {"at": 300, "value": 1, "curve": "smooth"},
+            {"at": 1900, "value": -0.3, "curve": "smooth"},
+            {"at": 3800, "value": 0.8, "curve": "smooth"},
+            {"at": 6000, "value": -0.3, "curve": "smooth"}
+          ]
+        }
+      },
+      {"id": "whistle", "type": "filter", "inputs": {"in": "cavity"}, "params": {"mode": "bandpass", "slope": "12", "resonance": 0.6}},
+      {"id": "overtone", "type": "amp", "inputs": {"in": "whistle"}, "params": {"velocity": 0}},
+      {"id": "breath", "type": "noise", "params": {"color": "pink"}},
+      {"id": "tube", "type": "filter", "inputs": {"in": "breath"}, "params": {"mode": "bandpass", "slope": "12", "cutoff_hz": 1500, "resonance": 0}},
+      {"id": "air", "type": "amp", "inputs": {"in": "tube"}, "params": {"velocity": 0}},
+      {
+        "id": "shout",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0},
+            {"at": 12, "value": 0.75},
+            {"at": 30, "value": 1},
+            {"at": 110, "value": 0.95},
+            {"at": 150, "value": 0.35},
+            {"at": 200, "value": 0.2},
+            {"at": 260, "value": 0.08},
+            {"at": 420, "value": 0}
+          ],
+          "scale": 0
+        }
+      },
+      {"id": "throat", "type": "osc", "params": {"wave": "saw", "ratio": 1.52, "drift_cents": 20, "phase_mode": "random"}},
+      {"id": "buzz", "type": "osc", "params": {"wave": "saw", "phase_mode": "random"}},
+      {"id": "clash", "type": "drive", "inputs": {"in": ["throat", "buzz"]}, "params": {"shape": "tanh", "drive_db": 18}},
+      {"id": "yell", "type": "filter", "inputs": {"in": "clash"}, "params": {"mode": "bandpass", "slope": "24", "cutoff_hz": 662, "resonance": 0.7}},
+      {"id": "growl", "type": "amp", "inputs": {"in": {"from": "yell", "gain_db": 14}, "gain": "shout"}, "params": {"velocity": 0}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 10, "decay_ms": 100, "sustain": 1, "release_ms": 110}},
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["cavity", "overtone", "air", "growl"], "gain": "env"},
+        "params": {"level_db": -16, "velocity": 0}
+      }
+    ],
+    "voice_out": "vca",
+    "modulation": [
+      {"from": "lips", "to": "tone.tune_st", "amount": 0.07},
+      {"from": "lips", "to": "vca.level_db", "amount": 0.8},
+      {"from": "glide", "to": "tone.tune_st", "amount": 2.15},
+      {"from": "open", "to": "cavity.cutoff_hz", "amount": 4.13},
+      {"from": "tongue", "to": "whistle.cutoff_hz", "amount": 2},
+      {"from": "note.accent", "to": "shout.scale", "amount": 1},
+      {"from": "lips", "to": "yell.cutoff_hz", "amount": 0.12},
+      {"from": "glide", "to": "throat.tune_st", "amount": -1},
+      {"from": "note.random", "to": "whistle.cutoff_hz", "amount": 0.35},
+      {"from": "note.random", "to": "tone.tune_st", "amount": 0.06},
+      {"from": "note.random", "to": "yell.cutoff_hz", "amount": 0.12},
+      {"from": "note.random", "to": "cavity.cutoff_hz", "amount": -0.3}
+    ],
+    "shared_nodes": [
+      {
+        "id": "cave",
+        "type": "room",
+        "inputs": {"in": "voices"},
+        "params": {"width_m": 6, "depth_m": 9, "height_m": 4, "absorb_low": 0.4, "absorb_mid": 0.3, "absorb_high": 0.5, "spacing_m": 0.7, "source_x": 0.45}
+      },
+      {"id": "trim", "type": "amp", "inputs": {"in": "cave"}, "params": {"level_db": 6.2}},
+      {"id": "limit", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -4.1, "lookahead_ms": 5, "release_ms": 60}}
+    ],
+    "out": "limit",
+    "macros": [
+      {
+        "name": "Mouth",
+        "help": "how far the tongue moves the overtone while a note is held",
+        "default": 0.5,
+        "maps": [{"to": "tongue.scale", "min": 0, "max": 1}, {"to": "overtone.level_db", "min": -8.5, "max": 13.5}]
+      },
+      {
+        "name": "Vowel",
+        "help": "where the mouth rests, from oo to ee",
+        "default": 0.4,
+        "maps": [{"to": "whistle.cutoff_hz", "min": 664, "max": 3759}, {"to": "cavity.cutoff_hz", "min": 4134, "max": 20000}]
+      },
+      {
+        "name": "Shout",
+        "help": "the player's own voice in the tube, on accented notes",
+        "default": 0.7,
+        "maps": [{"to": "growl.level_db", "min": 0.5, "max": 20.5}]
+      },
+      {"name": "Breath", "help": "air through the tube", "default": 0.5, "maps": [{"to": "air.level_db", "min": -52, "max": -12}]},
+      {"name": "Cave", "help": "from the end of the tube to a rock shelter", "default": 0.25, "maps": [{"to": "cave.mix", "min": 0, "max": 0.5}]}
+    ]
+  },
+  "example": {
+    "loop": false,
+    "beats": 18,
+    "bpm": 116,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.0, "note": "D2", "velocity": 0.85},
+      {"bar": 0, "beat": 1.0, "length_beats": 0.5, "note": "D2", "velocity": 0.6},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.25, "note": "D2", "velocity": 0.75},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.25, "note": "D2", "velocity": 0.5},
+      {"bar": 0, "beat": 2.0, "length_beats": 0.75, "note": "D2", "velocity": 1.0, "accent": 0.7},
+      {"bar": 0, "beat": 2.75, "length_beats": 0.25, "note": "D2", "velocity": 0.55},
+      {"bar": 0, "beat": 3.0, "length_beats": 0.5, "note": "D2", "velocity": 0.7},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.5, "note": "D2", "velocity": 0.9},
+      {"bar": 1, "beat": 0.0, "length_beats": 1.0, "note": "D2", "velocity": 0.85},
+      {"bar": 1, "beat": 1.0, "length_beats": 0.5, "note": "D2", "velocity": 0.6},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.25, "note": "D2", "velocity": 0.75},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.25, "note": "D2", "velocity": 0.5},
+      {"bar": 1, "beat": 2.0, "length_beats": 0.75, "note": "D2", "velocity": 1.0, "accent": 1},
+      {"bar": 1, "beat": 2.75, "length_beats": 0.25, "note": "D2", "velocity": 0.55},
+      {"bar": 1, "beat": 3.0, "length_beats": 0.5, "note": "D2", "velocity": 0.7},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.5, "note": "D2", "velocity": 1.0, "accent": 0.5},
+      {"bar": 2, "beat": 0.0, "length_beats": 1.0, "note": "D2", "velocity": 0.85},
+      {"bar": 2, "beat": 1.0, "length_beats": 0.5, "note": "D2", "velocity": 0.6},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.25, "note": "D2", "velocity": 0.75},
+      {"bar": 2, "beat": 1.75, "length_beats": 0.25, "note": "D2", "velocity": 0.5},
+      {"bar": 2, "beat": 2.0, "length_beats": 0.75, "note": "D2", "velocity": 1.0, "accent": 0.7},
+      {"bar": 2, "beat": 2.75, "length_beats": 0.25, "note": "D2", "velocity": 0.55},
+      {"bar": 2, "beat": 3.0, "length_beats": 0.5, "note": "D2", "velocity": 0.7},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.5, "note": "D2", "velocity": 0.9},
+      {"bar": 3, "beat": 0.0, "length_beats": 1.0, "note": "D2", "velocity": 0.85},
+      {"bar": 3, "beat": 1.0, "length_beats": 0.5, "note": "D2", "velocity": 0.6},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.25, "note": "D2", "velocity": 0.75},
+      {"bar": 3, "beat": 1.75, "length_beats": 0.25, "note": "D2", "velocity": 0.5},
+      {"bar": 3, "beat": 2.0, "length_beats": 0.75, "note": "D2", "velocity": 1.0, "accent": 1},
+      {"bar": 3, "beat": 2.75, "length_beats": 0.25, "note": "D2", "velocity": 0.55},
+      {"bar": 3, "beat": 3.0, "length_beats": 1.9, "note": "D2", "velocity": 1.0, "accent": 0.6}
+    ]
+  }
+}

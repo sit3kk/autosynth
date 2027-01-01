@@ -1,148 +1,263 @@
 {
-  "about": "a soft flute in a far hall that answers a moment late; a hard note speaks at once and brighter, a soft one takes its time",
+  "about": "a soft concert flute in a far hall that answers a moment late; a hard note speaks at once and brighter, a soft one takes its time",
   "instrument": {
     "format": 1,
     "name": "Slow flute",
     "voice": {"mode": "poly", "polyphony": 8},
     "voice_nodes": [
       {
-        "id": "pipe",
+        "id": "first",
         "type": "additive",
         "params": {
-          "tune_st": -0.04,
-          "partials": [
-            {"ratio": 1, "level_db": 0}, {"ratio": 2, "level_db": -9.0}, {"ratio": 4, "level_db": -17.3},
-            {"ratio": 6, "level_db": -25.5}, {"ratio": 8, "level_db": -33.7}, {"ratio": 10, "level_db": -43}
+          "tables": [
+            {"key": "B3", "velocity": 0.4, "level_db": [-26.9], "ratio": [1]},
+            {"key": "D4", "velocity": 0.4, "level_db": [-26.0], "ratio": [1]},
+            {"key": "F4", "velocity": 0.4, "level_db": [-27.1], "ratio": [1]},
+            {"key": "G#4", "velocity": 0.4, "level_db": [-26.9], "ratio": [1]},
+            {"key": "B4", "velocity": 0.4, "level_db": [-23.9], "ratio": [1]},
+            {"key": "D5", "velocity": 0.4, "level_db": [-21.4], "ratio": [1]},
+            {"key": "F5", "velocity": 0.4, "level_db": [-19.3], "ratio": [1]},
+            {"key": "G#5", "velocity": 0.4, "level_db": [-17.1], "ratio": [1]},
+            {"key": "B5", "velocity": 0.4, "level_db": [-16.0], "ratio": [1]},
+            {"key": "D6", "velocity": 0.4, "level_db": [-15.6], "ratio": [1]},
+            {"key": "F6", "velocity": 0.4, "level_db": [-15.4], "ratio": [1]},
+            {"key": "G#6", "velocity": 0.4, "level_db": [-15.6], "ratio": [1]},
+            {"key": "B3", "velocity": 0.7, "level_db": [-29.0], "ratio": [1]},
+            {"key": "D4", "velocity": 0.7, "level_db": [-24.8], "ratio": [1]},
+            {"key": "F4", "velocity": 0.7, "level_db": [-22.0], "ratio": [1]},
+            {"key": "G#4", "velocity": 0.7, "level_db": [-19.0], "ratio": [1]},
+            {"key": "B4", "velocity": 0.7, "level_db": [-15.5], "ratio": [1]},
+            {"key": "D5", "velocity": 0.7, "level_db": [-13.5], "ratio": [1]},
+            {"key": "F5", "velocity": 0.7, "level_db": [-11.6], "ratio": [1]},
+            {"key": "G#5", "velocity": 0.7, "level_db": [-10.4], "ratio": [1]},
+            {"key": "B5", "velocity": 0.7, "level_db": [-8.6], "ratio": [1]},
+            {"key": "D6", "velocity": 0.7, "level_db": [-7.3], "ratio": [1]},
+            {"key": "F6", "velocity": 0.7, "level_db": [-7.0], "ratio": [1]},
+            {"key": "G#6", "velocity": 0.7, "level_db": [-7.8], "ratio": [1]},
+            {"key": "B3", "velocity": 1.0, "level_db": [-30.6], "ratio": [1]},
+            {"key": "D4", "velocity": 1.0, "level_db": [-27.7], "ratio": [1]},
+            {"key": "F4", "velocity": 1.0, "level_db": [-23.8], "ratio": [1]},
+            {"key": "G#4", "velocity": 1.0, "level_db": [-19.4], "ratio": [1]},
+            {"key": "B4", "velocity": 1.0, "level_db": [-15.5], "ratio": [1]},
+            {"key": "D5", "velocity": 1.0, "level_db": [-21.0], "ratio": [1]},
+            {"key": "F5", "velocity": 1.0, "level_db": [-13.3], "ratio": [1]},
+            {"key": "G#5", "velocity": 1.0, "level_db": [-9.4], "ratio": [1]},
+            {"key": "B5", "velocity": 1.0, "level_db": [-7.2], "ratio": [1]},
+            {"key": "D6", "velocity": 1.0, "level_db": [-4.4], "ratio": [1]},
+            {"key": "F6", "velocity": 1.0, "level_db": [-1.5], "ratio": [1]},
+            {"key": "G#6", "velocity": 1.0, "level_db": [0.0], "ratio": [1]}
           ],
-          "tilt_db": 1.61
+          "motion_db": 0.6,
+          "motion_hz": 4.0,
+          "phase_mode": "random",
+          "tune_st": -0.11
         }
       },
       {
-        "id": "pipe_odd",
+        "id": "second",
         "type": "additive",
         "params": {
-          "tune_st": -0.04,
-          "partials": [
-            {"ratio": 3, "level_db": -13},
-            {"ratio": 5, "level_db": -25.4},
-            {"ratio": 7, "level_db": -41.5}
+          "tables": [
+            {"key": "B3", "velocity": 0.4, "level_db": [-52.6, -41.7], "ratio": [2, 3]},
+            {"key": "D4", "velocity": 0.4, "level_db": [-41.1, -45.7], "ratio": [2, 3]},
+            {"key": "F4", "velocity": 0.4, "level_db": [-34.9, -41.6], "ratio": [2, 3]},
+            {"key": "G#4", "velocity": 0.4, "level_db": [-33.6, -40.2], "ratio": [2, 3]},
+            {"key": "B4", "velocity": 0.4, "level_db": [-40.3, -42.7], "ratio": [2, 3]},
+            {"key": "D5", "velocity": 0.4, "level_db": [-43.6, -41.3], "ratio": [2, 3]},
+            {"key": "F5", "velocity": 0.4, "level_db": [-38.4, -43.5], "ratio": [2, 3]},
+            {"key": "G#5", "velocity": 0.4, "level_db": [-33.0, -44.2], "ratio": [2, 3]},
+            {"key": "B5", "velocity": 0.4, "level_db": [-35.9, -42.7], "ratio": [2, 3]},
+            {"key": "D6", "velocity": 0.4, "level_db": [-37.8, -42.8], "ratio": [2, 3]},
+            {"key": "F6", "velocity": 0.4, "level_db": [-39.8, -45.3], "ratio": [2, 3]},
+            {"key": "G#6", "velocity": 0.4, "level_db": [-45.1, -49.4], "ratio": [2, 3]},
+            {"key": "B3", "velocity": 0.7, "level_db": [-26.8, -32.7], "ratio": [2, 3]},
+            {"key": "D4", "velocity": 0.7, "level_db": [-24.0, -30.0], "ratio": [2, 3]},
+            {"key": "F4", "velocity": 0.7, "level_db": [-20.0, -29.9], "ratio": [2, 3]},
+            {"key": "G#4", "velocity": 0.7, "level_db": [-19.9, -20.5], "ratio": [2, 3]},
+            {"key": "B4", "velocity": 0.7, "level_db": [-20.7, -19.0], "ratio": [2, 3]},
+            {"key": "D5", "velocity": 0.7, "level_db": [-17.3, -24.0], "ratio": [2, 3]},
+            {"key": "F5", "velocity": 0.7, "level_db": [-21.9, -24.4], "ratio": [2, 3]},
+            {"key": "G#5", "velocity": 0.7, "level_db": [-23.2, -28.2], "ratio": [2, 3]},
+            {"key": "B5", "velocity": 0.7, "level_db": [-25.3, -33.7], "ratio": [2, 3]},
+            {"key": "D6", "velocity": 0.7, "level_db": [-21.7, -36.7], "ratio": [2, 3]},
+            {"key": "F6", "velocity": 0.7, "level_db": [-27.2, -30.3], "ratio": [2, 3]},
+            {"key": "G#6", "velocity": 0.7, "level_db": [-23.7, -33.2], "ratio": [2, 3]},
+            {"key": "B3", "velocity": 1.0, "level_db": [-28.5, -28.1], "ratio": [2, 3]},
+            {"key": "D4", "velocity": 1.0, "level_db": [-26.1, -23.6], "ratio": [2, 3]},
+            {"key": "F4", "velocity": 1.0, "level_db": [-21.2, -19.7], "ratio": [2, 3]},
+            {"key": "G#4", "velocity": 1.0, "level_db": [-18.2, -16.1], "ratio": [2, 3]},
+            {"key": "B4", "velocity": 1.0, "level_db": [-15.4, -15.5], "ratio": [2, 3]},
+            {"key": "D5", "velocity": 1.0, "level_db": [-11.8, -18.1], "ratio": [2, 3]},
+            {"key": "F5", "velocity": 1.0, "level_db": [-14.3, -19.1], "ratio": [2, 3]},
+            {"key": "G#5", "velocity": 1.0, "level_db": [-19.2, -23.9], "ratio": [2, 3]},
+            {"key": "B5", "velocity": 1.0, "level_db": [-20.0, -31.9], "ratio": [2, 3]},
+            {"key": "D6", "velocity": 1.0, "level_db": [-20.3, -32.4], "ratio": [2, 3]},
+            {"key": "F6", "velocity": 1.0, "level_db": [-21.5, -31.3], "ratio": [2, 3]},
+            {"key": "G#6", "velocity": 1.0, "level_db": [-18.4, -29.0], "ratio": [2, 3]}
           ],
-          "tilt_db": 1.71
+          "motion_db": 1.6,
+          "motion_hz": 4.0,
+          "phase_mode": "random",
+          "tune_st": -0.11
         }
       },
       {
-        "id": "mellow",
-        "type": "filter",
-        "inputs": {"in": "pipe"},
-        "params": {"mode": "lowpass", "slope": "12", "resonance": 0.012}
+        "id": "upper",
+        "type": "additive",
+        "params": {
+          "tables": [
+            {"key": "B3", "velocity": 0.4, "level_db": [-60.5, -55.3, -62.6, -54.1, -62.8, -61.3, -65.5, -71.8, -75.3, -82.1, -84.7], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D4", "velocity": 0.4, "level_db": [-53.1, -52.0, -54.8, -58.6, -65.1, -67.8, -69.9, -78.8, -77.0, -83.1, -79.6], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "F4", "velocity": 0.4, "level_db": [-48.2, -44.1, -50.5, -67.9, -70.1, -74.5, -73.4, -81.6, -80.8, -83.2, -87.4], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "G#4", "velocity": 0.4, "level_db": [-51.9, -50.9, -62.7, -68.6, -73.1, -75.6, -75.7, -81.1, -81.1, -85.4, -87.3], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "B4", "velocity": 0.4, "level_db": [-53.9, -59.0, -69.7, -74.1, -77.1, -78.3, -81.7, -83.8, -85.1, -87.4, -88.1], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D5", "velocity": 0.4, "level_db": [-60.9, -64.2, -74.7, -80.9, -81.0, -86.0, -87.7, -88.0, -88.8, -90.5, -90.7], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "F5", "velocity": 0.4, "level_db": [-62.9, -68.1, -78.1, -82.4, -83.6, -84.4, -86.4, -87.0, -86.6, -88.8, -88.8], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "G#5", "velocity": 0.4, "level_db": [-64.7, -68.7, -73.9, -79.0, -80.9, -82.3, -83.9, -85.7, -82.4, -85.4, -83.0], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "B5", "velocity": 0.4, "level_db": [-59.7, -67.2, -69.5, -75.4, -79.1, -78.4, -80.1, -79.2, -78.6, -82.4, -83.2], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D6", "velocity": 0.4, "level_db": [-58.3, -64.6, -67.7, -73.6, -78.8, -72.8, -73.1, -76.2, -79.9], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12]},
+            {"key": "F6", "velocity": 0.4, "level_db": [-58.3, -62.3, -68.5, -69.9, -68.3, -69.9, -74.6], "ratio": [4, 5, 6, 7, 8, 9, 10]},
+            {"key": "G#6", "velocity": 0.4, "level_db": [-58.8, -63.4, -70.5, -65.7, -71.2, -73.6], "ratio": [4, 5, 6, 7, 8, 9]},
+            {"key": "B3", "velocity": 0.7, "level_db": [-33.4, -42.1, -38.9, -39.0, -45.5, -52.2, -58.3, -57.0, -56.4, -61.3, -67.1], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D4", "velocity": 0.7, "level_db": [-35.9, -37.2, -32.8, -40.1, -47.9, -47.8, -53.8, -59.6, -61.0, -63.9, -65.1], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "F4", "velocity": 0.7, "level_db": [-36.7, -33.9, -32.7, -47.6, -52.3, -49.4, -56.7, -59.5, -57.3, -61.9, -67.1], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "G#4", "velocity": 0.7, "level_db": [-33.3, -29.8, -39.1, -49.3, -47.2, -50.2, -55.3, -57.7, -56.0, -62.1, -67.6], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "B4", "velocity": 0.7, "level_db": [-30.6, -29.6, -44.7, -52.8, -44.9, -52.1, -57.2, -55.5, -58.9, -63.1, -62.8], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D5", "velocity": 0.7, "level_db": [-33.2, -35.3, -48.3, -50.6, -48.9, -54.3, -60.1, -58.1, -61.8, -67.5, -68.4], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "F5", "velocity": 0.7, "level_db": [-37.8, -44.3, -46.1, -51.8, -53.4, -58.5, -57.0, -63.7, -64.2, -66.1, -69.7], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "G#5", "velocity": 0.7, "level_db": [-37.7, -41.6, -44.6, -51.9, -53.5, -56.7, -53.6, -60.7, -58.7, -58.1, -58.2], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "B5", "velocity": 0.7, "level_db": [-38.2, -44.4, -48.8, -53.7, -53.4, -56.4, -56.4, -56.8, -55.1, -60.1, -65.5], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D6", "velocity": 0.7, "level_db": [-38.5, -49.1, -47.6, -54.9, -55.1, -56.8, -55.7, -57.6, -64.6], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12]},
+            {"key": "F6", "velocity": 0.7, "level_db": [-44.5, -42.2, -48.1, -54.0, -49.6, -54.8, -58.1], "ratio": [4, 5, 6, 7, 8, 9, 10]},
+            {"key": "G#6", "velocity": 0.7, "level_db": [-41.3, -45.6, -43.3, -45.5, -52.9, -58.7], "ratio": [4, 5, 6, 7, 8, 9]},
+            {"key": "B3", "velocity": 1.0, "level_db": [-29.2, -37.6, -38.4, -41.0, -41.0, -47.7, -50.5, -54.4, -54.2, -58.9, -59.6], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D4", "velocity": 1.0, "level_db": [-25.8, -28.9, -37.4, -39.9, -40.7, -41.2, -49.0, -56.6, -59.8, -58.6, -56.5], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "F4", "velocity": 1.0, "level_db": [-24.2, -31.1, -36.9, -36.8, -42.6, -45.9, -53.6, -54.8, -53.3, -55.2, -58.4], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "G#4", "velocity": 1.0, "level_db": [-29.8, -32.9, -32.7, -41.4, -47.0, -47.3, -50.8, -53.6, -54.8, -58.3, -60.6], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "B4", "velocity": 1.0, "level_db": [-34.2, -39.2, -42.8, -45.5, -48.4, -47.5, -53.0, -57.9, -56.7, -59.2, -63.1], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D5", "velocity": 1.0, "level_db": [-36.0, -37.6, -41.8, -48.9, -49.7, -50.6, -56.2, -57.4, -62.6, -65.7, -67.3], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "F5", "velocity": 1.0, "level_db": [-38.0, -38.9, -35.7, -48.6, -46.1, -51.7, -55.0, -58.8, -56.8, -64.7, -62.0], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "G#5", "velocity": 1.0, "level_db": [-38.7, -41.4, -43.4, -52.0, -50.5, -55.9, -56.0, -63.9, -58.8, -60.3, -62.7], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "B5", "velocity": 1.0, "level_db": [-38.2, -42.8, -48.5, -51.5, -52.5, -55.4, -53.6, -59.3, -56.1, -62.9, -63.9], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+            {"key": "D6", "velocity": 1.0, "level_db": [-34.3, -45.8, -51.3, -51.4, -51.3, -55.0, -51.0, -58.2, -59.6], "ratio": [4, 5, 6, 7, 8, 9, 10, 11, 12]},
+            {"key": "F6", "velocity": 1.0, "level_db": [-38.1, -44.9, -44.9, -48.4, -46.0, -53.9, -54.8], "ratio": [4, 5, 6, 7, 8, 9, 10]},
+            {"key": "G#6", "velocity": 1.0, "level_db": [-40.6, -39.3, -44.5, -43.1, -48.0, -50.4], "ratio": [4, 5, 6, 7, 8, 9]}
+          ],
+          "motion_db": 3.0,
+          "motion_hz": 4.0,
+          "phase_mode": "random",
+          "tune_st": -0.11
+        }
       },
+      {"id": "first_env", "type": "adsr", "params": {"sustain": 1, "release_ms": 462, "curve": 0}},
+      {"id": "first_out", "type": "amp", "inputs": {"in": "first", "gain": "first_env"}, "params": {"level_db": -5.5, "velocity": 0}},
+      {"id": "second_env", "type": "adsr", "params": {"sustain": 1, "release_ms": 194.04, "curve": 0}},
+      {"id": "second_out", "type": "amp", "inputs": {"in": "second", "gain": "second_env"}, "params": {"velocity": 0}},
+      {"id": "upper_env", "type": "adsr", "params": {"sustain": 1, "release_ms": 166.32, "curve": 0}},
+      {"id": "upper_out", "type": "amp", "inputs": {"in": "upper", "gain": "upper_env"}, "params": {"velocity": 0}},
       {
-        "id": "mellow_odd",
-        "type": "filter",
-        "inputs": {"in": "pipe_odd"},
-        "params": {"mode": "lowpass", "slope": "12", "resonance": 0.012}
-      },
-      {"id": "rise", "type": "adsr", "params": {"attack_ms": 977, "sustain": 1, "release_ms": 20000, "curve": 0}},
-      {
-        "id": "opening",
+        "id": "bloom",
         "type": "points",
         "params": {
           "unit": "ms",
-          "points": [
-            {"at": 0, "value": 0},
-            {"at": 8, "value": 0},
-            {"at": 45, "value": 0.155},
-            {"at": 110.7, "value": 1}
-          ]
+          "points": [{"at": 0, "value": 1}, {"at": 60, "value": 1}, {"at": 180, "value": 0.45}, {"at": 450, "value": 0.12}, {"at": 900, "value": 0}]
         }
       },
       {
-        "id": "swell",
-        "type": "amp",
-        "inputs": {"in": ["mellow", "mellow_odd"], "gain": "rise"},
-        "params": {"level_db": 0, "velocity": 0}
-      },
-      {
-        "id": "tone",
-        "type": "amp",
-        "inputs": {"in": "swell", "gain": "rise"},
-        "params": {"level_db": -30.0, "velocity": 0}
-      },
-      {
-        "id": "opened",
-        "type": "amp",
-        "inputs": {"in": "tone", "gain": "opening"},
-        "params": {"level_db": 0, "velocity": 0}
-      },
-      {
-        "id": "early",
-        "type": "points",
-        "params": {"unit": "ms", "points": [{"at": 0, "value": 0}, {"at": 4.3, "value": 0}, {"at": 45.7, "value": 1}]}
-      },
-      {
-        "id": "hint",
-        "type": "amp",
-        "inputs": {"in": ["mellow", "mellow_odd"], "gain": "early"},
-        "params": {"level_db": -32.3, "velocity": 0}
-      },
-      {"id": "air", "type": "noise", "params": {"color": "white"}},
-      {
-        "id": "puff",
+        "id": "scoop",
         "type": "points",
         "params": {
           "unit": "ms",
-          "points": [
-            {"at": 0, "value": 0}, {"at": 8.2, "value": 0}, {"at": 10, "value": 1}, {"at": 12.9, "value": 0.03},
-            {"at": 60, "value": 0.03}
-          ]
+          "points": [{"at": 0, "value": 1}, {"at": 90, "value": 1}, {"at": 200, "value": 0.6}, {"at": 400, "value": 0.2}, {"at": 600, "value": 0}]
         }
       },
+      {"id": "vibrato", "type": "lfo", "params": {"rate_hz": 4.8, "start": "note", "fade_in_ms": 900}},
+      {"id": "lip", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 3, "start": "song"}},
+      {"id": "wind", "type": "noise", "params": {"color": "white"}},
       {
-        "id": "puff_band",
+        "id": "air_band",
         "type": "filter",
-        "inputs": {"in": "air"},
-        "params": {"mode": "bandpass", "slope": "12", "cutoff_hz": 528, "resonance": 0.767, "key_track": 0.565}
+        "inputs": {"in": "wind"},
+        "params": {"mode": "bandpass", "slope": "12", "cutoff_hz": 1800, "resonance": 0.1}
       },
       {
-        "id": "chiff",
-        "type": "amp",
-        "inputs": {"in": "puff_band", "gain": "puff"},
-        "params": {"level_db": -6.51, "velocity": 0}
-      },
-      {
-        "id": "wind",
+        "id": "hiss_band",
         "type": "filter",
-        "inputs": {"in": "air"},
-        "params": {"mode": "bandpass", "slope": "12", "cutoff_hz": 700, "resonance": 0.45, "key_track": 0.7}
+        "inputs": {"in": "wind"},
+        "params": {"mode": "highpass", "slope": "12", "cutoff_hz": 6000, "resonance": 0}
       },
-      {"id": "breath", "type": "amp", "inputs": {"in": "wind", "gain": "opening"}, "params": {"velocity": 0.5}},
-      {"id": "vibrato", "type": "lfo", "params": {"rate_hz": 5.1, "start": "note", "fade_in_ms": 350}},
-      {"id": "gate", "type": "adsr", "params": {"attack_ms": 0.5, "sustain": 1, "release_ms": 18, "curve": 0}},
+      {"id": "low_band", "type": "filter", "inputs": {"in": "wind"}, "params": {"mode": "lowpass", "slope": "24", "cutoff_hz": 170, "resonance": 0}},
+      {"id": "air_env", "type": "adsr", "params": {"attack_ms": 70, "sustain": 1, "release_ms": 739.2, "curve": 0}},
+      {"id": "air", "type": "amp", "inputs": {"in": "air_band", "gain": "air_env"}, "params": {"velocity": 0}},
+      {"id": "hiss", "type": "amp", "inputs": {"in": "hiss_band", "gain": "air_env"}, "params": {"velocity": 0}},
+      {"id": "low", "type": "amp", "inputs": {"in": "low_band", "gain": "air_env"}, "params": {"velocity": 0}},
       {
         "id": "voice",
         "type": "amp",
-        "inputs": {"gain": "gate", "in": ["opened", "hint", "chiff", "breath"]},
-        "params": {"level_db": 0, "velocity": 0}
+        "inputs": {"in": ["first_out", "second_out", "upper_out", "air", "hiss", "low"]},
+        "params": {"level_db": -3.5, "velocity": 0}
       }
     ],
     "voice_out": "voice",
+    "modulation": [
+      {"from": "note.velocity", "to": "first_env.attack_ms", "amount": -1.87},
+      {"from": "note.key", "to": "first_env.attack_ms", "amount": -0.49},
+      {"from": "note.velocity", "to": "first_env.release_ms", "amount": -2.07},
+      {"from": "note.key", "to": "first_env.release_ms", "amount": 0},
+      {"from": "note.random", "to": "first_env.attack_ms", "amount": 0.25},
+      {"from": "vibrato", "to": "first.tune_st", "amount": 0.3},
+      {"from": "scoop", "to": "first.tune_st", "amount": -0.12},
+      {"from": "lip", "to": "first.tune_st", "amount": 0.025},
+      {"from": "note.velocity", "to": "first.tune_st", "amount": 0.15},
+      {"from": "note.random", "to": "first.tune_st", "amount": 0.03},
+      {"from": "vibrato", "to": "first_out.level_db", "amount": 2.5},
+      {"from": "note.velocity", "to": "second_env.attack_ms", "amount": -1.56},
+      {"from": "note.key", "to": "second_env.attack_ms", "amount": -1.0},
+      {"from": "note.velocity", "to": "second_env.release_ms", "amount": -2.07},
+      {"from": "note.key", "to": "second_env.release_ms", "amount": 0},
+      {"from": "note.random", "to": "second_env.attack_ms", "amount": 0.25},
+      {"from": "vibrato", "to": "second.tune_st", "amount": 0.3},
+      {"from": "scoop", "to": "second.tune_st", "amount": -0.12},
+      {"from": "lip", "to": "second.tune_st", "amount": 0.025},
+      {"from": "note.velocity", "to": "second.tune_st", "amount": 0.15},
+      {"from": "note.random", "to": "second.tune_st", "amount": 0.03},
+      {"from": "vibrato", "to": "second_out.level_db", "amount": 5.5},
+      {"from": "note.velocity", "to": "upper_env.attack_ms", "amount": -0.85},
+      {"from": "note.key", "to": "upper_env.attack_ms", "amount": -0.76},
+      {"from": "note.velocity", "to": "upper_env.release_ms", "amount": -2.07},
+      {"from": "note.key", "to": "upper_env.release_ms", "amount": 0},
+      {"from": "note.random", "to": "upper_env.attack_ms", "amount": 0.25},
+      {"from": "vibrato", "to": "upper.tune_st", "amount": 0.3},
+      {"from": "scoop", "to": "upper.tune_st", "amount": -0.12},
+      {"from": "lip", "to": "upper.tune_st", "amount": 0.025},
+      {"from": "note.velocity", "to": "upper.tune_st", "amount": 0.15},
+      {"from": "note.random", "to": "upper.tune_st", "amount": 0.03},
+      {"from": "vibrato", "to": "upper_out.level_db", "amount": 7},
+      {"from": "note.velocity", "to": "air_env.attack_ms", "amount": -1.2},
+      {"from": "air_env", "to": "air.level_db", "amount": 4},
+      {"from": "air_env", "to": "hiss.level_db", "amount": 4},
+      {"from": "air_env", "to": "low.level_db", "amount": 4},
+      {"from": "first_env", "to": "first_out.level_db", "amount": 5.5},
+      {"from": "second_env", "to": "second_out.level_db", "amount": 5},
+      {"from": "upper_env", "to": "upper_out.level_db", "amount": 14},
+      {"from": "note.key", "to": "air_band.cutoff_hz", "amount": 0.3},
+      {"from": "bloom", "to": "second_out.level_db", "amount": -4, "via": "note.velocity"},
+      {"from": "bloom", "to": "upper_out.level_db", "amount": -6, "via": "note.velocity"},
+      {"from": "note.random", "to": "second_out.level_db", "amount": 1},
+      {"from": "note.random", "to": "upper_out.level_db", "amount": 1.5},
+      {"from": "vibrato", "to": "air.level_db", "amount": 4},
+      {"from": "note.velocity", "to": "air.level_db", "amount": 26},
+      {"from": "note.key", "to": "air.level_db", "amount": 5},
+      {"from": "note.velocity", "to": "hiss.level_db", "amount": 28},
+      {"from": "note.key", "to": "hiss.level_db", "amount": 4},
+      {"from": "note.velocity", "to": "low.level_db", "amount": 8},
+      {"from": "note.velocity", "to": "air_env.release_ms", "amount": -2.07}
+    ],
     "shared_nodes": [
-      {
-        "id": "level",
-        "type": "compressor",
-        "inputs": {"in": "voices"},
-        "params": {"threshold_db": -13.1, "ratio": 20, "attack_ms": 3.08, "release_ms": 225}
-      },
-      {
-        "id": "colour",
-        "type": "eq",
-        "inputs": {"in": "level"},
-        "params": {"low_db": -9, "low_hz": 116, "high_db": -0.741, "high_hz": 992}
-      },
       {
         "id": "hall",
         "type": "reverb",
-        "inputs": {"in": "colour"},
+        "inputs": {"in": "voices"},
         "params": {
           "character": "hall",
           "decay_s": 3.2,
@@ -157,51 +272,26 @@
       },
       {"id": "narrow", "type": "width", "inputs": {"in": "hall"}, "params": {"width": 0.35, "mono_below_hz": 0}},
       {"id": "space", "type": "amp", "inputs": {"in": "narrow"}, "params": {}},
-      {"id": "mix", "type": "amp", "inputs": {"in": ["colour", "space"]}, "params": {"level_db": 0}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "mix"}, "params": {"level_db": -1}},
-      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
+      {"id": "mix", "type": "amp", "inputs": {"in": ["voices", "space"]}, "params": {"level_db": 1.2}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "mix"}, "params": {"ceiling_db": -3.5, "release_ms": 120}}
     ],
     "out": "lim",
-    "modulation": [
-      {"from": "note.velocity", "to": "pipe.tune_st", "amount": 0.05},
-      {"from": "note.velocity", "to": "pipe_odd.tune_st", "amount": 0.05},
-      {"from": "note.velocity", "to": "mellow.cutoff_hz", "amount": 1.95},
-      {"from": "note.velocity", "to": "mellow_odd.cutoff_hz", "amount": 1.91},
-      {"from": "note.velocity", "to": "rise.attack_ms", "amount": -3.57},
-      {"from": "note.key", "to": "pipe.tilt_db", "amount": -2.46},
-      {"from": "note.key", "to": "pipe_odd.tilt_db", "amount": -2.53},
-      {"from": "note.key", "to": "pipe.tilt_db", "amount": 0.3, "via": "note.key"},
-      {"from": "note.key", "to": "pipe_odd.tilt_db", "amount": 0.3, "via": "note.key"},
-      {"from": "note.key", "to": "mellow.cutoff_hz", "amount": 1.18},
-      {"from": "note.key", "to": "mellow_odd.cutoff_hz", "amount": 1.0},
-      {"from": "note.key", "to": "pipe.tune_st", "amount": -0.025},
-      {"from": "note.key", "to": "pipe_odd.tune_st", "amount": -0.025},
-      {"from": "note.key", "to": "rise.attack_ms", "amount": -0.514},
-      {"from": "note.velocity", "to": "hint.level_db", "amount": -18.4},
-      {"from": "note.key", "to": "hint.level_db", "amount": 5.07},
-      {"from": "note.key", "to": "tone.level_db", "amount": -1.04},
-      {"from": "note.velocity", "to": "tone.level_db", "amount": 30.0},
-      {"from": "vibrato", "to": "tone.level_db", "amount": 3},
-      {"from": "vibrato", "to": "pipe.tune_st", "amount": 0.6},
-      {"from": "vibrato", "to": "pipe_odd.tune_st", "amount": 0.6},
-      {"from": "vibrato", "to": "mellow.cutoff_hz", "amount": 1.3},
-      {"from": "vibrato", "to": "mellow_odd.cutoff_hz", "amount": 1.3}
-    ],
     "macros": [
       {
         "name": "Breath",
-        "help": "a clean pipe to one full of air",
+        "help": "a clean tone with only its own faint air to one full of breath",
         "default": 0,
-        "maps": [{"to": "breath.level_db", "min": -70, "max": 10, "curve": 0.234}]
+        "maps": [
+          {"to": "air.level_db", "min": -62.5, "max": -32.5, "curve": 0.7},
+          {"to": "hiss.level_db", "min": -87, "max": -59, "curve": 0.7},
+          {"to": "low.level_db", "min": -44, "max": -38, "curve": 0.7}
+        ]
       },
       {
         "name": "Light",
         "help": "dull and round to bright and reedy",
         "default": 0.5,
-        "maps": [
-          {"to": "mellow.cutoff_hz", "min": 143, "max": 2730, "curve": 0.9618},
-          {"to": "mellow_odd.cutoff_hz", "min": 101, "max": 1936, "curve": 0.9618}
-        ]
+        "maps": [{"to": "second_out.level_db", "min": -11, "max": 1}, {"to": "upper_out.level_db", "min": -25, "max": -3}]
       },
       {
         "name": "Vibrato",
@@ -214,11 +304,20 @@
         "help": "close and dry to far off in a hall that answers late",
         "default": 0.5,
         "maps": [{"to": "space.level_db", "min": -55, "max": -3, "curve": 0.241}]
+      },
+      {
+        "name": "Tongue",
+        "help": "a note that grows out of the breath to a quick, firm start",
+        "default": 0.5,
+        "maps": [
+          {"to": "first_env.attack_ms", "min": 407.5, "max": 86.4},
+          {"to": "second_env.attack_ms", "min": 660.0, "max": 140.0},
+          {"to": "upper_env.attack_ms", "min": 346.5, "max": 73.5}
+        ]
       }
     ]
   },
   "example": {
-    "bars": 4,
     "bpm": 84,
     "loop": false,
     "notes": [
@@ -236,6 +335,7 @@
       {"bar": 3, "beat": 0.75, "length_beats": 0.7, "note": "G4", "velocity": 0.6},
       {"bar": 3, "beat": 1.5, "length_beats": 2.3, "note": "A4", "velocity": 0.8},
       {"bar": 3, "beat": 1.5, "length_beats": 2.3, "note": "D4", "velocity": 0.4}
-    ]
+    ],
+    "beats": 16
   }
 }
