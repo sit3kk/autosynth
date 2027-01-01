@@ -94,7 +94,7 @@
     "shared_nodes": [
       {"id": "tone", "type": "eq", "inputs": {"in": "voices"}, "params": {"high_hz": 2500}},
       {"id": "hall", "type": "reverb", "inputs": {"in": "tone"}, "params": {"decay_s": 2.2, "size": 1.2, "predelay_ms": 16, "lowcut_hz": 200}},
-      {"id": "trim", "type": "amp", "inputs": {"in": "hall"}, "params": {"pan": 0.07}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "hall"}, "params": {"pan": -0.05}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -1.5}}
     ],
     "out": "lim",

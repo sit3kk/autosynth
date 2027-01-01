@@ -91,7 +91,8 @@
         "inputs": {"in": "box"},
         "params": {"width_m": 6, "depth_m": 7, "height_m": 3, "absorb_low": 0.3, "absorb_mid": 0.32, "absorb_high": 0.45}
       },
-      {"id": "lim", "type": "limiter", "inputs": {"in": "room"}, "params": {"ceiling_db": -3.1}}
+      {"id": "balance", "type": "amp", "inputs": {"in": "room"}, "params": {"pan": 0.118}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "balance"}, "params": {"ceiling_db": -3.1}}
     ],
     "out": "lim",
     "macros": [

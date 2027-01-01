@@ -245,7 +245,8 @@
         "inputs": {"in": "voices"},
         "params": {"character": "hall", "decay_s": 2.8, "size": 1.4, "predelay_ms": 22, "lowcut_hz": 200, "damping_hz": 5200}
       },
-      {"id": "lim", "type": "limiter", "inputs": {"in": "hall"}, "params": {"ceiling_db": -1.2}}
+      {"id": "balance", "type": "amp", "inputs": {"in": "hall"}, "params": {"pan": 0.147}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "balance"}, "params": {"ceiling_db": -1.2}}
     ],
     "out": "lim",
     "macros": [

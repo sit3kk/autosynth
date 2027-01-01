@@ -89,14 +89,17 @@ impl std::fmt::Debug for Bank {
     }
 }
 
-/// Gives settings with equal frames one bank, so that it is drawn once.
-pub(crate) fn share<'a>(settings: impl Iterator<Item = &'a mut Setting>) {
-    let mut banks: Vec<Arc<Bank>> = Vec::new();
-    for s in settings {
-        let Setting::Frames(b) = s else { continue };
-        match banks.iter().find(|x| x == &&*b) {
-            Some(x) => *b = x.clone(),
-            None => banks.push(b.clone()),
+/// Gives nodes with equal frames and the same `morph` one bank, so that it is
+/// drawn once. Banks with and without `even` hold waves of their own.
+pub(crate) fn share<'a>(nodes: impl Iterator<Item = (&'a mut Vec<Setting>, bool)>) {
+    let mut banks: Vec<(Arc<Bank>, bool)> = Vec::new();
+    for (settings, even) in nodes {
+        for s in settings {
+            let Setting::Frames(b) = s else { continue };
+            match banks.iter().find(|(x, e)| *e == even && x == b) {
+                Some((x, _)) => *b = x.clone(),
+                None => banks.push((b.clone(), even)),
+            }
         }
     }
 }

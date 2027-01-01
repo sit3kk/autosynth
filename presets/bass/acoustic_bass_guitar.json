@@ -2,7 +2,7 @@
   "about": "a fretted acoustic bass guitar played with the fingers: a round woody pluck, a firm low string that rings evenly and a brighter growl when it is played hard",
   "instrument": {
     "format": 1,
-    "name": "Acoustic Bass Guitar",
+    "name": "Acoustic bass guitar",
     "voice": {"mode": "poly", "polyphony": 8},
     "voice_nodes": [
       {"id": "pull", "type": "adsr", "params": {"attack_ms": 0.1, "decay_ms": 350, "sustain": 0, "release_ms": 50}},

@@ -169,7 +169,7 @@
           "spacing_m": 0.35
         }
       },
-      {"id": "level", "type": "amp", "inputs": {"in": "chapel"}, "params": {"level_db": -4.3}}
+      {"id": "level", "type": "amp", "inputs": {"in": "chapel"}, "params": {"level_db": -4.3, "pan": -0.069}}
     ],
     "out": "level",
     "macros": [

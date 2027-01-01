@@ -55,7 +55,7 @@
         "inputs": {"in": "voices"},
         "params": {"width_m": 6, "depth_m": 8, "height_m": 3.2, "source_x": 0.5, "spacing_m": 0.6, "absorb_low": 0.5, "absorb_mid": 0.2, "absorb_high": 0.35}
       },
-      {"id": "trim", "type": "amp", "inputs": {"in": "booth"}, "params": {"level_db": -2.7}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "booth"}, "params": {"level_db": -2.7, "pan": 0.055}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.3, "release_ms": 60.0}}
     ],
     "out": "lim",

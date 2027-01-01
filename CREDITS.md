@@ -1,6 +1,6 @@
 # Credits
 
-Presets hold numbers only, no recordings. These were fitted to measurements of recordings whose licences ask for credit. The measurements were changed in the process.
+Presets hold numbers only, no recordings. These were fitted to measurements of recordings whose licences ask for credit. The measurements were changed in the process. The list is not complete.
 
 | Preset | Measured from | Licence |
 |---|---|---|

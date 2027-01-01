@@ -40,11 +40,11 @@ fn steepest(x: &[f32]) -> f32 {
 
 #[test]
 fn equal_frames_of_two_nodes_are_held_once() {
-    let take = |second: f64| {
-        let mut v = table(json!({"frames": [{"level_db": [0, -6]}]}), "A3");
+    let take = |second: f64, morph: &str| {
+        let mut v = table(json!({}), "A3");
         v["instrument"]["voice_nodes"] = json!([
             {"id": "a", "type": "wavetable", "params": {"frames": [{"level_db": [0, -6]}]}},
-            {"id": "b", "type": "wavetable", "params": {"frames": [{"level_db": [0, second]}]}},
+            {"id": "b", "type": "wavetable", "params": {"frames": [{"level_db": [0, second]}], "morph": morph}},
             {"id": "sum", "type": "amp", "inputs": {"in": ["a", "b"]}},
         ]);
         v["instrument"]["voice_out"] = json!("sum");
@@ -53,9 +53,12 @@ fn equal_frames_of_two_nodes_are_held_once() {
         let plan = patch.plan(&registry).unwrap();
         plan.cost(&Options::default()).unwrap()
     };
-    let (one, two) = (take(-6.0), take(-7.0));
-    assert!(two.memory_bytes > one.memory_bytes + 1_000_000);
-    assert!(two.estimated_seconds > one.estimated_seconds);
+    let one = take(-6.0, "blend");
+    // Other frames, or the same in one phase, are waves of their own.
+    for two in [take(-7.0, "blend"), take(-6.0, "even")] {
+        assert!(two.memory_bytes > one.memory_bytes + 1_000_000);
+        assert!(two.estimated_seconds > one.estimated_seconds);
+    }
 }
 
 #[test]

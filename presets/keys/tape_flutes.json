@@ -79,9 +79,10 @@
     ],
     "shared_nodes": [
       {"id": "head", "type": "eq", "inputs": {"in": "voices"}, "params": {"high_hz": 2200}},
-      {"id": "hall", "type": "room", "inputs": {"in": "head"}, "params": {"absorb_high": 0.45}}
+      {"id": "hall", "type": "room", "inputs": {"in": "head"}, "params": {"absorb_high": 0.45}},
+      {"id": "balance", "type": "amp", "inputs": {"in": "hall"}, "params": {"pan": -0.076}}
     ],
-    "out": "hall",
+    "out": "balance",
     "macros": [
       {"name": "Wear", "help": "a steady tape to one that drags and wavers", "default": 0.2, "maps": [{"to": "wow.depth", "min": 0, "max": 1}]},
       {

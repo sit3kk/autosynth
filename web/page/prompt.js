@@ -25,8 +25,10 @@ export const fields = {
 const nodes = ({ voice_nodes, shared_nodes = [] }) => [...voice_nodes, ...shared_nodes];
 
 function example(presets, role) {
+  // A large example would leave no room for the wish and the catalog.
   const choices = presets.filter(({ kind, patch }) =>
-    (!role || kind === role) && nodes(patch.instrument).every((n) => n.type !== "sampler"));
+    (!role || kind === role) && nodes(patch.instrument).every((n) => n.type !== "sampler") &&
+    bytes(JSON.stringify(patch)) < 12000);
   const { about, patch: { instrument, performance } } = choices.find(({ patch: { instrument } }) =>
     instrument.shared_nodes?.some((n) => n.id === instrument.out && n.type === "limiter")) ?? choices[0];
   return { about, instrument, example: performance };

@@ -156,7 +156,8 @@
         "params": {"width_m": 5, "depth_m": 7, "height_m": 2.8, "absorb_low": 0.4, "absorb_mid": 0.24, "absorb_high": 0.35, "spacing_m": 0.6},
         "inputs": {"in": "echo"}
       },
-      {"id": "level", "type": "limiter", "params": {"gain_db": 0, "ceiling_db": -3.4, "release_ms": 60}, "inputs": {"in": "room"}}
+      {"id": "balance", "type": "amp", "inputs": {"in": "room"}, "params": {"pan": 0.065}},
+      {"id": "level", "type": "limiter", "params": {"gain_db": 0, "ceiling_db": -3.4, "release_ms": 60}, "inputs": {"in": "balance"}}
     ],
     "out": "level",
     "oversample": 1

@@ -121,7 +121,7 @@ pub const PROGRAMS: [(&str, &str); COUNT] = [
     ("fretless_bass", "Fretless bass"),
     ("muted_bass", "Muted bass"),
     ("patchbay_bass", "Patchbay bass"),
-    ("acoustic_bass_guitar", "Acoustic Bass Guitar"),
+    ("acoustic_bass_guitar", "Acoustic bass guitar"),
     ("night_pulse", "Night pulse"),
     ("three_saw_bass", "Three saw bass"),
     ("muted_trumpet", "Muted trumpet"),

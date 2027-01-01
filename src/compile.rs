@@ -350,7 +350,11 @@ impl<'r> Plan<'r> {
         plan.place(&mut is, nodes, &order);
         std::mem::take(&mut is).finish()?;
         let nodes = plan.voice.iter_mut().chain(&mut plan.shared);
-        crate::bank::share(nodes.flat_map(|n| &mut n.settings));
+        crate::bank::share(nodes.map(|n| {
+            let morph = n.def.params.iter().position(|p| p.id == "morph");
+            let even = morph.is_some_and(|k| n.settings[k] == Setting::Choice(1));
+            (&mut n.settings, even)
+        }));
         let overridden = plan.overridden();
         plan.notices.extend(overridden);
         let uncovered = plan.uncovered();

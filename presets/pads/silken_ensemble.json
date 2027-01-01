@@ -64,7 +64,8 @@
       {"id": "hall", "type": "reverb", "inputs": {"in": "crowd"}, "params": {"decay_s": 2.8, "damping_hz": 6500, "lowcut_hz": 260, "predelay_ms": 18}},
       {"id": "sides", "type": "width", "inputs": {"in": "hall"}, "params": {"mono_below_hz": 150}},
       {"id": "eq", "type": "eq", "inputs": {"in": "sides"}, "params": {"lowcut_hz": 35}},
-      {"id": "lim", "type": "limiter", "inputs": {"in": "eq"}, "params": {"ceiling_db": -4, "release_ms": 250}}
+      {"id": "balance", "type": "amp", "inputs": {"in": "eq"}, "params": {"pan": 0.054}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "balance"}, "params": {"ceiling_db": -4, "release_ms": 250}}
     ],
     "out": "lim",
     "modulation": [

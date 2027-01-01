@@ -215,7 +215,7 @@
         "inputs": {"in": "box"},
         "params": {"width_m": 4.6, "depth_m": 6, "height_m": 2.9, "absorb_low": 0.35, "absorb_mid": 0.33, "absorb_high": 0.55, "spacing_m": 0.6}
       },
-      {"id": "trim", "type": "amp", "inputs": {"in": "room"}, "params": {}},
+      {"id": "trim", "type": "amp", "inputs": {"in": "room"}, "params": {"pan": 0.105}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.6, "release_ms": 120}}
     ],
     "out": "lim",

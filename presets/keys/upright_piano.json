@@ -154,7 +154,7 @@
         "inputs": {"in": "voices"},
         "params": {"width_m": 4, "depth_m": 5, "height_m": 2.7, "absorb_low": 0.3, "absorb_mid": 0.4, "absorb_high": 0.6}
       },
-      {"id": "level", "type": "amp", "inputs": {"in": "room"}, "params": {"level_db": 9.3}},
+      {"id": "level", "type": "amp", "inputs": {"in": "room"}, "params": {"level_db": 9.3, "pan": 0.046}},
       {"id": "catch", "type": "limiter", "inputs": {"in": "level"}, "params": {"ceiling_db": -3.5, "release_ms": 200, "lookahead_ms": 5}}
     ],
     "out": "catch",

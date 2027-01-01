@@ -39,7 +39,8 @@
         "inputs": {"in": "shimmer"},
         "params": {"character": "hall", "decay_s": 6.5, "size": 1.7, "predelay_ms": 38, "damping_hz": 1700, "treble": 0.22, "bass": 0.8, "lowcut_hz": 230}
       },
-      {"id": "lim", "type": "limiter", "inputs": {"in": "hall"}, "params": {"ceiling_db": -3.5, "release_ms": 200}}
+      {"id": "balance", "type": "amp", "inputs": {"in": "hall"}, "params": {"pan": 0.042}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "balance"}, "params": {"ceiling_db": -3.5, "release_ms": 200}}
     ],
     "out": "lim",
     "modulation": [

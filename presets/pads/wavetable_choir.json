@@ -273,7 +273,8 @@
         "inputs": {"in": "clear"},
         "params": {"decay_s": 2.8, "size": 1.4, "predelay_ms": 22, "lowcut_hz": 260, "damping_hz": 7000}
       },
-      {"id": "top", "type": "limiter", "inputs": {"in": "hall"}, "params": {"ceiling_db": -3.2, "release_ms": 250}}
+      {"id": "balance", "type": "amp", "inputs": {"in": "hall"}, "params": {"pan": 0.098}},
+      {"id": "top", "type": "limiter", "inputs": {"in": "balance"}, "params": {"ceiling_db": -3.2, "release_ms": 250}}
     ],
     "out": "top",
     "modulation": [
