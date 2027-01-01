@@ -5,16 +5,112 @@
     "name": "Finger snap",
     "voice": {"polyphony": 4},
     "voice_nodes": [
+      {
+        "id": "hollow",
+        "type": "additive",
+        "params": {
+          "partials": [
+            {"ratio": 0.655, "level_db": -20.6},
+            {"ratio": 0.686, "level_db": -20.9},
+            {"ratio": 0.715, "level_db": -21.0},
+            {"ratio": 0.745, "level_db": -20.7},
+            {"ratio": 0.777, "level_db": -20.3},
+            {"ratio": 0.821, "level_db": -21.3},
+            {"ratio": 0.861, "level_db": -23.1},
+            {"ratio": 0.895, "level_db": -24.0},
+            {"ratio": 0.939, "level_db": -23.6},
+            {"ratio": 1.007, "level_db": -25.6},
+            {"ratio": 1.047, "level_db": -28.0},
+            {"ratio": 1.087, "level_db": -28.1},
+            {"ratio": 1.145, "level_db": -28.3},
+            {"ratio": 1.216, "level_db": -29.9},
+            {"ratio": 1.273, "level_db": -31.5},
+            {"ratio": 1.333, "level_db": -33.0},
+            {"ratio": 1.382, "level_db": -33.6},
+            {"ratio": 1.453, "level_db": -34.0},
+            {"ratio": 1.53, "level_db": -36.0},
+            {"ratio": 1.581, "level_db": -36.3},
+            {"ratio": 1.677, "level_db": -37.3},
+            {"ratio": 1.746, "level_db": -38.0},
+            {"ratio": 1.858, "level_db": -40.1},
+            {"ratio": 1.91, "level_db": -40.6},
+            {"ratio": 2.033, "level_db": -39.0},
+            {"ratio": 2.141, "level_db": -39.7},
+            {"ratio": 2.21, "level_db": -38.7},
+            {"ratio": 2.355, "level_db": -37.5},
+            {"ratio": 2.468, "level_db": -38.7},
+            {"ratio": 2.535, "level_db": -37.4},
+            {"ratio": 2.702, "level_db": -36.7},
+            {"ratio": 2.785, "level_db": -36.4},
+            {"ratio": 2.956, "level_db": -35.1},
+            {"ratio": 3.094, "level_db": -35.4},
+            {"ratio": 3.226, "level_db": -34.7},
+            {"ratio": 3.393, "level_db": -33.2},
+            {"ratio": 3.598, "level_db": -31.7},
+            {"ratio": 3.729, "level_db": -31.1},
+            {"ratio": 3.894, "level_db": -28.3},
+            {"ratio": 4.137, "level_db": -26.2},
+            {"ratio": 4.311, "level_db": -24.8},
+            {"ratio": 4.559, "level_db": -23.2},
+            {"ratio": 4.715, "level_db": -22.2},
+            {"ratio": 4.954, "level_db": -19.3},
+            {"ratio": 5.254, "level_db": -17.4},
+            {"ratio": 5.471, "level_db": -16.2},
+            {"ratio": 5.736, "level_db": -14.2},
+            {"ratio": 5.975, "level_db": -12.8},
+            {"ratio": 6.231, "level_db": -9.7},
+            {"ratio": 6.679, "level_db": -7.6},
+            {"ratio": 6.862, "level_db": -6.4},
+            {"ratio": 7.327, "level_db": -4.2},
+            {"ratio": 7.595, "level_db": -3.5},
+            {"ratio": 8.074, "level_db": -2.3},
+            {"ratio": 8.355, "level_db": -1.4},
+            {"ratio": 8.873, "level_db": 0.0},
+            {"ratio": 9.219, "level_db": -0.6},
+            {"ratio": 9.593, "level_db": -0.3},
+            {"ratio": 10.18, "level_db": -1.2},
+            {"ratio": 10.656, "level_db": -2.5},
+            {"ratio": 11.176, "level_db": -3.6},
+            {"ratio": 11.656, "level_db": -4.6},
+            {"ratio": 12.15, "level_db": -5.1},
+            {"ratio": 12.868, "level_db": -7.4},
+            {"ratio": 13.319, "level_db": -8.2},
+            {"ratio": 14.163, "level_db": -9.8},
+            {"ratio": 14.829, "level_db": -12.1},
+            {"ratio": 15.452, "level_db": -12.8},
+            {"ratio": 16.366, "level_db": -14.1},
+            {"ratio": 16.912, "level_db": -14.2},
+            {"ratio": 17.816, "level_db": -12.9},
+            {"ratio": 18.863, "level_db": -12.6}
+          ],
+          "phase_mode": "random"
+        }
+      },
       {"id": "skin", "type": "noise", "params": {"color": "white"}},
       {
-        "id": "rub",
+        "id": "ring",
         "type": "points",
         "params": {
           "unit": "ms",
           "points": [
-            {"at": 0, "value": 0, "curve": "ease_in"},
-            {"at": 11, "value": 1, "curve": "hold"},
-            {"at": 12, "value": 0}
+            {"at": 0, "value": 0},
+            {"at": 9.5, "value": 0.00252},
+            {"at": 11.0, "value": 0.05019},
+            {"at": 11.45, "value": 0.36466},
+            {"at": 12.0, "value": 0.87548},
+            {"at": 12.5, "value": 0.72206},
+            {"at": 13.0, "value": 0.33129},
+            {"at": 14.0, "value": 0.15149},
+            {"at": 15.0, "value": 0.12181},
+            {"at": 16.0, "value": 0.06225},
+            {"at": 17.0, "value": 0.02957},
+            {"at": 19.0, "value": 0.03562},
+            {"at": 21.0, "value": 0.02885},
+            {"at": 24.0, "value": 0.0087},
+            {"at": 28.0, "value": 0.00841},
+            {"at": 36.0, "value": 0.00631},
+            {"at": 50.0, "value": 0.00158},
+            {"at": 67.5, "value": 0}
           ]
         }
       },
@@ -24,146 +120,123 @@
         "params": {
           "unit": "ms",
           "points": [
-            {"at": 0, "value": 0, "curve": "hold"},
-            {"at": 12, "value": 1, "curve": "ease_out"},
-            {"at": 19, "value": 0.16, "curve": "ease_out"},
-            {"at": 60, "value": 0}
+            {"at": 0, "value": 0},
+            {"at": 9.5, "value": 0.00319},
+            {"at": 11.0, "value": 0.06571},
+            {"at": 11.45, "value": 0.90126},
+            {"at": 12.0, "value": 0.93947},
+            {"at": 12.5, "value": 0.21318},
+            {"at": 13.0, "value": 0.13706},
+            {"at": 14.0, "value": 0.17914},
+            {"at": 15.0, "value": 0.11307},
+            {"at": 16.0, "value": 0.03957},
+            {"at": 17.0, "value": 0.0388},
+            {"at": 19.0, "value": 0.0375},
+            {"at": 21.0, "value": 0.01969},
+            {"at": 24.0, "value": 0.00798},
+            {"at": 28.0, "value": 0.00898},
+            {"at": 36.0, "value": 0.00316},
+            {"at": 50.0, "value": 0.001},
+            {"at": 67.5, "value": 0}
           ]
         }
       },
       {
-        "id": "ring",
+        "id": "rub",
         "type": "points",
         "params": {
           "unit": "ms",
           "points": [
-            {"at": 0, "value": 0, "curve": "hold"},
-            {"at": 12, "value": 0, "curve": "linear"},
-            {"at": 12.4, "value": 1, "curve": "ease_out"},
-            {"at": 24, "value": 0.2, "curve": "ease_out"},
-            {"at": 65, "value": 0}
+            {"at": 0, "value": 0},
+            {"at": 0.0, "value": 0.01925},
+            {"at": 1.0, "value": 0.04835},
+            {"at": 4.0, "value": 0.23004},
+            {"at": 6.0, "value": 0.24505},
+            {"at": 8.0, "value": 0.35852},
+            {"at": 9.5, "value": 0.27587},
+            {"at": 11.0, "value": 1.0},
+            {"at": 12.0, "value": 0.4695},
+            {"at": 16.2, "value": 0}
           ]
         }
       },
-      {
-        "id": "bend",
-        "type": "points",
-        "params": {
-          "unit": "ms",
-          "points": [
-            {"at": 0, "value": 1, "curve": "hold"},
-            {"at": 12, "value": 1, "curve": "ease_out"},
-            {"at": 28, "value": 0}
-          ]
-        }
-      },
-      {"id": "hollow", "type": "osc", "params": {"wave": "sine", "fixed_hz": 0, "ratio": 8.6}},
-      {
-        "id": "pop",
-        "type": "amp",
-        "inputs": {"in": "hollow", "gain": "ring"},
-        "params": {"velocity": 0.6}
-      },
-      {
-        "id": "slide",
-        "type": "amp",
-        "inputs": {"in": "skin", "gain": "rub"},
-        "params": {"velocity": 0.6}
-      },
-      {
-        "id": "slap",
-        "type": "amp",
-        "inputs": {"in": "skin", "gain": "burst"},
-        "params": {"velocity": 0.5}
-      },
-      {
-        "id": "cup",
-        "type": "filter",
-        "inputs": {"in": "slap"},
-        "params": {"mode": "bandpass", "key_track": 1, "resonance": 0.55}
-      },
+      {"id": "pop", "type": "amp", "inputs": {"in": "hollow", "gain": "ring"}, "params": {"velocity": 0}},
+      {"id": "cup", "type": "filter", "inputs": {"in": "skin"}, "params": {"mode": "bandpass", "resonance": 0.45, "key_track": 1, "slope": "12"}},
+      {"id": "slap", "type": "amp", "inputs": {"in": "cup", "gain": "burst"}, "params": {"velocity": 0}},
       {
         "id": "edge",
         "type": "filter",
-        "inputs": {"in": ["slap", "slide"]},
-        "params": {"mode": "highpass", "cutoff_hz": 3600}
+        "inputs": {"in": "skin"},
+        "params": {"mode": "highpass", "cutoff_hz": 5500, "resonance": 0.05, "key_track": 0, "slope": "24"}
       },
-      {"id": "bright", "type": "amp", "inputs": {"in": "edge"}, "params": {"velocity": 0.9}},
+      {"id": "bright", "type": "amp", "inputs": {"in": "edge", "gain": "burst"}, "params": {"velocity": 0}},
       {
-        "id": "out",
-        "type": "amp",
-        "inputs": {"in": ["pop", "cup", "bright"]},
-        "params": {"velocity": 0.5}
-      }
+        "id": "touch",
+        "type": "filter",
+        "inputs": {"in": "skin"},
+        "params": {"mode": "highpass", "cutoff_hz": 5000, "resonance": 0.0, "key_track": 0, "slope": "12"}
+      },
+      {"id": "slide", "type": "amp", "inputs": {"in": "touch", "gain": "rub"}, "params": {"velocity": 0}},
+      {"id": "out", "type": "amp", "inputs": {"in": ["pop", "slap", "bright", "slide"]}, "params": {"velocity": 1}}
     ],
     "voice_out": "out",
     "shared_nodes": [
-      {"id": "eq", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 350}},
+      {"id": "eq", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 230}},
       {
         "id": "space",
         "type": "room",
         "inputs": {"in": "eq"},
         "params": {
-          "width_m": 3,
-          "depth_m": 4,
-          "height_m": 2.5,
+          "width_m": 4,
+          "depth_m": 5,
+          "height_m": 2.8,
           "source_x": 0.55,
           "spacing_m": 0.8,
-          "absorb_low": 0.4,
-          "absorb_mid": 0.25,
-          "absorb_high": 0.35
+          "absorb_low": 0.12,
+          "absorb_mid": 0.155,
+          "absorb_high": 0.31,
+          "predelay_ms": 23,
+          "level_db": -1.5623
         }
       },
       {"id": "trim", "type": "amp", "inputs": {"in": "space"}},
-      {
-        "id": "lim",
-        "type": "limiter",
-        "inputs": {"in": "trim"},
-        "params": {"ceiling_db": -3.5, "release_ms": 60}
-      }
+      {"id": "lim", "type": "limiter", "inputs": {"in": "trim"}, "params": {"ceiling_db": -3.2, "release_ms": 60}}
     ],
     "out": "lim",
     "modulation": [
-      {"from": "bend", "to": "hollow.tune_st", "amount": 5},
-      {"from": "note.random", "to": "hollow.fine_cents", "amount": 60}
+      {"from": "note.random", "to": "hollow.tune_st", "amount": 0.8},
+      {"from": "note.random", "to": "bright.level_db", "amount": 3},
+      {"from": "note.random", "to": "slide.level_db", "amount": -4},
+      {"from": "note.velocity", "to": "out.level_db", "amount": 3}
     ],
     "macros": [
       {
         "name": "Hollow",
         "help": "an open hand to a tight one",
         "default": 0.33,
-        "maps": [
-          {"to": "hollow.tune_st", "min": -6, "max": 6},
-          {"to": "cup.cutoff_hz", "min": 1700, "max": 3500}
-        ]
+        "maps": [{"to": "hollow.tune_st", "min": -4.0, "max": 8.12}, {"to": "cup.cutoff_hz", "min": 1840, "max": 3230}]
       },
       {
         "name": "Pop",
         "help": "all skin to a clear tone",
         "default": 0.52,
         "maps": [
-          {"to": "pop.level_db", "min": -22, "max": -6},
-          {"to": "slap.level_db", "min": 7, "max": -2},
-          {"to": "out.level_db", "min": 2, "max": -2.5}
+          {"to": "pop.level_db", "min": -26.0, "max": 0.92},
+          {"to": "slap.level_db", "min": 3.94, "max": -53.75},
+          {"to": "out.level_db", "min": 2.0, "max": -4.73}
         ]
       },
       {
         "name": "Skin",
         "help": "dull to crisp, with more of the rub",
         "default": 0.5,
-        "maps": [
-          {"to": "bright.level_db", "min": -24, "max": -2},
-          {"to": "slide.level_db", "min": -34, "max": -10}
-        ]
+        "maps": [{"to": "bright.level_db", "min": -15.6, "max": 8.4}, {"to": "slide.level_db", "min": -38.03, "max": -10.03}]
       },
       {
         "name": "Room",
         "help": "dry to a stairwell",
         "default": 0.2,
-        "maps": [
-          {"to": "space.mix", "min": 0, "max": 0.7},
-          {"to": "trim.level_db", "min": 14, "max": 9}
-        ]
+        "maps": [{"to": "space.mix", "min": 0, "max": 0.7}, {"to": "trim.level_db", "min": -2.8, "max": 1.2}]
       }
     ]
   },

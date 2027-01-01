@@ -1,0 +1,133 @@
+{
+  "about": "wide analogue brass that swells open: the tone rises from dark to bright within a third of a second, settles and slowly closes; two detuned layers, hard keys brighter, an accent leans on the held note, brighter and trembling",
+  "instrument": {
+    "format": 1,
+    "name": "Creamy brass",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {"id": "saw1", "type": "osc", "params": {"wave": "saw", "drift_cents": 1}},
+      {"id": "sine1", "type": "osc", "params": {"wave": "sine", "phase": 0.25}},
+      {"id": "belly1", "type": "amp", "inputs": {"in": "sine1"}, "params": {"velocity": 0, "level_db": -12.53}},
+      {"id": "saw2", "type": "osc", "params": {"wave": "saw", "drift_cents": 1}},
+      {"id": "sine2", "type": "osc", "params": {"wave": "sine", "phase": 0.25}},
+      {"id": "belly2", "type": "amp", "inputs": {"in": "sine2"}, "params": {"velocity": 0, "level_db": -12.53}},
+      {"id": "open1", "type": "adsr", "params": {"decay_ms": 397.0, "sustain": 0.696, "release_ms": 520, "curve": 0.49}},
+      {"id": "open2", "type": "adsr", "params": {"decay_ms": 444.0, "sustain": 0.696, "release_ms": 700, "curve": 0.49}},
+      {"id": "sink", "type": "adsr", "params": {"decay_ms": 4500, "sustain": 0, "release_ms": 600, "curve": 0.78}},
+      {"id": "env", "type": "adsr", "params": {"decay_ms": 5994.0, "sustain": 0.679, "release_ms": 560, "curve": 0.601}},
+      {"id": "press", "type": "adsr", "params": {"attack_ms": 1500, "decay_ms": 3000, "sustain": 0.8, "release_ms": 300, "curve": 0.1}},
+      {"id": "lean", "type": "points", "params": {"unit": "ms", "points": [{"at": 0, "value": 1, "curve": "ease_out"}, {"at": 320, "value": 0}]}},
+      {"id": "lip", "type": "lfo", "params": {"rate_hz": 5.1, "start": "note", "fade_in_ms": 700, "depth": 0}},
+      {"id": "lp1", "type": "filter", "inputs": {"in": ["saw1", "belly1"]}, "params": {"resonance": 0.347, "key_track": 0.97}},
+      {"id": "lp2", "type": "filter", "inputs": {"in": ["saw2", "belly2"]}, "params": {"resonance": 0.347, "key_track": 0.97}},
+      {"id": "left", "type": "amp", "inputs": {"in": "lp1"}, "params": {"velocity": 0, "pan": -0.45}},
+      {"id": "right", "type": "amp", "inputs": {"in": "lp2"}, "params": {"velocity": 0, "pan": 0.45}},
+      {"id": "mod", "type": "osc", "params": {"wave": "sine", "ratio": 2, "fine_cents": 5}},
+      {"id": "ringer", "type": "ring", "inputs": {"in": ["left", "right"], "by": "mod"}},
+      {"id": "out", "type": "amp", "inputs": {"in": "ringer", "gain": "env"}, "params": {"velocity": 0.6, "level_db": -20.5}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {"id": "cho", "type": "chorus", "inputs": {"in": "voices"}, "params": {"rate_hz": 0.55, "depth_ms": 2.2, "delay_ms": 9}},
+      {"id": "hall", "type": "reverb", "inputs": {"in": "cho"}, "params": {"decay_s": 2.6, "damping_hz": 4200, "lowcut_hz": 260, "predelay_ms": 22}},
+      {"id": "sides", "type": "width", "inputs": {"in": "hall"}, "params": {"mono_below_hz": 120}},
+      {"id": "eq", "type": "eq", "inputs": {"in": "sides"}, "params": {"lowcut_hz": 28}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "eq"}, "params": {"ceiling_db": -4, "release_ms": 220}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "open1", "to": "lp1.cutoff_hz", "amount": 2.782},
+      {"from": "sink", "to": "lp1.cutoff_hz", "amount": 0.55},
+      {"from": "open1", "to": "lp1.cutoff_hz", "amount": -0.106, "via": "note.key"},
+      {"from": "note.key", "to": "lp1.cutoff_hz", "amount": 0.08, "via": "note.key"},
+      {"from": "note.velocity", "to": "lp1.cutoff_hz", "amount": 1.8},
+      {"from": "note.random", "to": "lp1.cutoff_hz", "amount": 0.2},
+      {"from": "press", "to": "lp1.cutoff_hz", "amount": 1.3, "via": "note.accent"},
+      {"from": "note.key", "to": "belly1.level_db", "amount": -2.6},
+      {"from": "lean", "to": "saw1.fine_cents", "amount": -60},
+      {"from": "lip", "to": "saw1.fine_cents", "amount": 20},
+      {"from": "note.random", "to": "saw1.fine_cents", "amount": 2},
+      {"from": "lean", "to": "sine1.fine_cents", "amount": -60},
+      {"from": "lip", "to": "sine1.fine_cents", "amount": 20},
+      {"from": "note.random", "to": "sine1.fine_cents", "amount": 2},
+      {"from": "open2", "to": "lp2.cutoff_hz", "amount": 2.782},
+      {"from": "sink", "to": "lp2.cutoff_hz", "amount": 0.55},
+      {"from": "open2", "to": "lp2.cutoff_hz", "amount": -0.106, "via": "note.key"},
+      {"from": "note.key", "to": "lp2.cutoff_hz", "amount": 0.08, "via": "note.key"},
+      {"from": "note.velocity", "to": "lp2.cutoff_hz", "amount": 1.8},
+      {"from": "note.random", "to": "lp2.cutoff_hz", "amount": -0.2},
+      {"from": "press", "to": "lp2.cutoff_hz", "amount": 1.3, "via": "note.accent"},
+      {"from": "note.key", "to": "belly2.level_db", "amount": -2.6},
+      {"from": "lean", "to": "saw2.fine_cents", "amount": -60},
+      {"from": "lip", "to": "saw2.fine_cents", "amount": 20},
+      {"from": "note.random", "to": "saw2.fine_cents", "amount": -2},
+      {"from": "lean", "to": "sine2.fine_cents", "amount": -60},
+      {"from": "lip", "to": "sine2.fine_cents", "amount": 20},
+      {"from": "note.random", "to": "sine2.fine_cents", "amount": -2},
+      {"from": "press", "to": "lip.depth", "amount": 0.85, "via": "note.accent"},
+      {"from": "press", "to": "out.level_db", "amount": 2, "via": "note.accent"}
+    ],
+    "macros": [
+      {
+        "name": "Brilliance",
+        "help": "covered to blazing",
+        "default": 0.45,
+        "maps": [{"to": "lp1.cutoff_hz", "min": 90, "max": 820, "curve": 1.247}, {"to": "lp2.cutoff_hz", "min": 90, "max": 820, "curve": 1.247}]
+      },
+      {
+        "name": "Swell",
+        "help": "quick to slow: how long the sound takes to open",
+        "default": 0.35,
+        "maps": [
+          {"to": "open1.attack_ms", "min": 45, "max": 2400, "curve": 0.6965},
+          {"to": "open2.attack_ms", "min": 50, "max": 2900, "curve": 0.7124},
+          {"to": "sink.attack_ms", "min": 45, "max": 2400, "curve": 0.6965},
+          {"to": "env.attack_ms", "min": 10, "max": 800, "curve": 1.0152}
+        ]
+      },
+      {"name": "Lean", "help": "straight on the note to sliding up into it", "default": 0.15, "maps": [{"to": "lean.scale", "min": 0, "max": 1}]},
+      {
+        "name": "Detune",
+        "help": "two layers in tune to far apart",
+        "default": 0.35,
+        "maps": [
+          {"to": "saw1.fine_cents", "min": 0, "max": -13},
+          {"to": "sine1.fine_cents", "min": 0, "max": -13},
+          {"to": "saw2.fine_cents", "min": 0, "max": 13},
+          {"to": "sine2.fine_cents", "min": 0, "max": 13}
+        ]
+      },
+      {"name": "Ring", "help": "pure to metallic", "default": 0, "maps": [{"to": "ringer.mix", "min": 0, "max": 0.55}]},
+      {
+        "name": "Space",
+        "help": "near and dry to wide and far",
+        "default": 0.35,
+        "maps": [{"to": "cho.mix", "min": 0.05, "max": 0.5}, {"to": "hall.mix", "min": 0, "max": 0.42}]
+      }
+    ]
+  },
+  "example": {
+    "beats": 14,
+    "bpm": 76,
+    "seed": 7,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 3.8, "note": "D2", "velocity": 0.5},
+      {"bar": 0, "beat": 0.03, "length_beats": 3.77, "note": "A2", "velocity": 0.52},
+      {"bar": 0, "beat": 0.06, "length_beats": 3.74, "note": "F3", "velocity": 0.54},
+      {"bar": 0, "beat": 0.09, "length_beats": 3.71, "note": "C4", "velocity": 0.56},
+      {"bar":0,"beat":0.75,"length_beats":2.9,"note":"E4","velocity":0.72,"accent":0.8,"bend":[{"beat":0,"value":0,"curve":"smooth"},{"beat":1.5,"value":0,"curve":"smooth"},{"beat":1.95,"value":3,"curve":"smooth"}]},
+      {"bar": 0, "beat": 3.7, "length_beats": 0.95, "note": "F4", "velocity": 0.6},
+      {"bar": 1, "beat": 0.0, "length_beats": 3.7, "note": "A#1", "velocity": 0.55},
+      {"bar": 1, "beat": 0.03, "length_beats": 3.67, "note": "F2", "velocity": 0.57},
+      {"bar": 1, "beat": 0.06, "length_beats": 3.64, "note": "D3", "velocity": 0.59},
+      {"bar": 1, "beat": 0.09, "length_beats": 3.61, "note": "A3", "velocity": 0.61},
+      {"bar":1,"beat":0.6,"length_beats":2.2,"note":"D5","velocity":0.85,"accent":0.9,"bend":[{"beat":0,"value":-5,"curve":"smooth"},{"beat":0.12,"value":-5,"curve":"smooth"},{"beat":0.5,"value":0,"curve":"smooth"},{"beat":1.7,"value":0,"curve":"smooth"},{"beat":2.1,"value":-2,"curve":"smooth"}]},
+      {"bar": 1, "beat": 2.8, "length_beats": 1.1, "note": "A4", "velocity": 0.62, "accent": 0.2},
+      {"bar":1,"beat":3.9,"length_beats":3.9,"note":"C5","velocity":0.95,"accent":1,"bend":[{"beat":0,"value":0,"curve":"smooth"},{"beat":1.6,"value":0,"curve":"smooth"},{"beat":2.05,"value":-3,"curve":"smooth"},{"beat":2.6,"value":-3,"curve":"smooth"}]},
+      {"bar": 2, "beat": 0.0, "length_beats": 4.4, "note": "G1", "velocity": 0.62},
+      {"bar": 2, "beat": 0.03, "length_beats": 4.37, "note": "D2", "velocity": 0.64},
+      {"bar": 2, "beat": 0.06, "length_beats": 4.34, "note": "A#2", "velocity": 0.66},
+      {"bar": 2, "beat": 0.09, "length_beats": 4.31, "note": "F3", "velocity": 0.68}
+    ]
+  }
+}

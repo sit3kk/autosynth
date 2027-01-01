@@ -6,65 +6,36 @@
     "voice_nodes": [
       {"id": "body", "type": "resonator", "params": {"model": "glass", "release_s": 3.5, "spread": 0.6}},
       {"id": "air", "type": "noise", "params": {"color": "pink"}},
-      {
-        "id": "aenv",
-        "type": "adsr",
-        "params": {"attack_ms": 6, "decay_ms": 160, "sustain": 0, "release_ms": 60}
-      },
+      {"id": "aenv", "type": "adsr", "params": {"attack_ms": 6, "decay_ms": 160, "sustain": 0, "release_ms": 60}},
       {"id": "breath", "type": "amp", "inputs": {"in": "air", "gain": "aenv"}},
-      {
-        "id": "breathf",
-        "type": "filter",
-        "inputs": {"in": "breath"},
-        "params": {"mode": "bandpass", "cutoff_hz": 4200, "key_track": 0.3}
-      },
-      {
-        "id": "vca",
-        "type": "amp",
-        "inputs": {"in": ["body", {"from": "breathf", "gain_db": -26}]},
-        "params": {"velocity": 0.5, "level_db": 7.3}
-      }
+      {"id": "breathf", "type": "filter", "inputs": {"in": "breath"}, "params": {"mode": "bandpass", "cutoff_hz": 4200, "key_track": 0.3}},
+      {"id": "vca", "type": "amp", "inputs": {"in": ["body", {"from": "breathf", "gain_db": -26}]}, "params": {"velocity": 0.5}}
     ],
     "voice_out": "vca",
     "shared_nodes": [
-      {
-        "id": "room",
-        "type": "reverb",
-        "inputs": {"in": "voices"},
-        "params": {"decay_s": 4, "size": 1.5, "predelay_ms": 30, "lowcut_hz": 400}
-      },
+      {"id": "room", "type": "reverb", "inputs": {"in": "voices"}, "params": {"decay_s": 4, "size": 1.5, "predelay_ms": 30, "lowcut_hz": 400}},
       {"id": "lim", "type": "limiter", "inputs": {"in": "room"}, "params": {"ceiling_db": -3}}
     ],
     "out": "lim",
     "modulation": [
       {"from": "note.velocity", "to": "body.hardness", "amount": 0.3},
-      {"from": "note.random", "to": "body.strike", "amount": 0.05}
+      {"from": "note.random", "to": "body.strike", "amount": 0.05},
+      {"from": "note.key", "to": "vca.level_db", "amount": 1.6}
     ],
     "macros": [
       {
         "name": "Brightness",
         "help": "felt to a hard tip",
         "default": 0.35,
-        "maps": [{"to": "body.hardness", "min": 0.05, "max": 0.7}, {"to": "body.damping", "min": 0.8, "max": 0.05}]
+        "maps": [
+          {"to": "body.hardness", "min": 0.05, "max": 0.7},
+          {"to": "body.damping", "min": 0.8, "max": 0.05},
+          {"to": "vca.level_db", "min": 12.5, "max": 0.5, "curve": 0.555}
+        ]
       },
-      {
-        "name": "Ring",
-        "help": "how long it rings",
-        "default": 0.5,
-        "maps": [{"to": "body.decay_s", "min": 0.4, "max": 12}]
-      },
-      {
-        "name": "Strange",
-        "help": "the partials pulled apart",
-        "default": 0.5,
-        "maps": [{"to": "body.stretch", "min": 0.9, "max": 1.1}]
-      },
-      {
-        "name": "Space",
-        "help": "room; 0 is dry",
-        "default": 0.35,
-        "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]
-      }
+      {"name": "Ring", "help": "how long it rings", "default": 0.5, "maps": [{"to": "body.decay_s", "min": 0.4, "max": 12}]},
+      {"name": "Strange", "help": "the partials pulled apart", "default": 0.5, "maps": [{"to": "body.stretch", "min": 0.9, "max": 1.1}]},
+      {"name": "Space", "help": "room; 0 is dry", "default": 0.35, "maps": [{"to": "room.mix", "min": 0, "max": 0.6}]}
     ]
   },
   "example": {

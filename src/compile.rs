@@ -349,6 +349,8 @@ impl<'r> Plan<'r> {
         };
         plan.place(&mut is, nodes, &order);
         std::mem::take(&mut is).finish()?;
+        let nodes = plan.voice.iter_mut().chain(&mut plan.shared);
+        crate::bank::share(nodes.flat_map(|n| &mut n.settings));
         let overridden = plan.overridden();
         plan.notices.extend(overridden);
         let uncovered = plan.uncovered();

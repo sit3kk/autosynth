@@ -1,0 +1,135 @@
+{
+  "about": "a dark, short, hollow pulse bass for steady eighth notes: each note barks once as the filter opens and snaps shut, the filter as a whole opens over four bars and closes over the next four; a plain low tone stays firm in the middle",
+  "instrument": {
+    "format": 1,
+    "name": "Night pulse",
+    "voice": {"mode": "mono"},
+    "voice_nodes": [
+      {"id": "pulse", "type": "osc", "params": {"wave": "pulse", "width": 0.46, "drift_cents": 2}},
+      {"id": "edge", "type": "osc", "params": {"wave": "saw", "tune_st": 12, "fine_cents": 4, "phase_mode": "free", "drift_cents": 4}},
+      {"id": "floor", "type": "osc", "params": {"wave": "sine"}},
+      {"id": "slow", "type": "lfo", "params": {"shape": "triangle", "rate_hz": 0.11}},
+      {"id": "rise", "type": "lfo", "params": {"shape": "triangle", "every": 32, "phase": 0.25, "positive": true}},
+      {"id": "bark", "type": "adsr", "params": {"sustain": 0, "release_ms": 70, "curve": 0.45}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 5, "release_ms": 45, "curve": 0.5}},
+      {"id": "lowenv", "type": "adsr", "params": {"attack_ms": 3, "release_ms": 50, "curve": 0.7}},
+      {
+        "id": "mouth",
+        "type": "svf",
+        "inputs": {"in": ["pulse", {"from": "edge", "gain_db": -10}]},
+        "params": {"slope": "24", "drive_db": 9, "key_track": 0.35}
+      },
+      {"id": "thin", "type": "filter", "inputs": {"in": "mouth"}, "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 390, "key_track": 1}},
+      {"id": "body", "type": "amp", "inputs": {"in": "thin", "gain": "env"}, "params": {"velocity": 0.7}},
+      {"id": "low", "type": "amp", "inputs": {"in": "floor", "gain": "lowenv"}, "params": {"velocity": 0.4}}
+    ],
+    "voice_out": "body",
+    "voice_buses": {"low": "low"},
+    "shared_nodes": [
+      {"id": "wide", "type": "chorus", "inputs": {"in": "voices"}, "params": {"rate_hz": 0.35, "depth_ms": 1.6, "delay_ms": 7}},
+      {"id": "centre", "type": "width", "inputs": {"in": "wide"}, "params": {"mono_below_hz": 220}},
+      {
+        "id": "hold",
+        "type": "compressor",
+        "inputs": {"in": "centre"},
+        "params": {"threshold_db": -28, "ratio": 4, "attack_ms": 0.5, "release_ms": 70, "makeup_db": 8.5}
+      },
+      {"id": "glue", "type": "drive", "inputs": {"in": ["hold", "voices.low"]}, "params": {"shape": "tube", "drive_db": 6}},
+      {"id": "tone", "type": "eq", "inputs": {"in": "glue"}, "params": {"lowcut_hz": 24, "high_hz": 5000, "high_db": -3}},
+      {"id": "lim", "type": "limiter", "inputs": {"in": "tone"}, "params": {"ceiling_db": -3.5, "release_ms": 150, "lookahead_ms": 10, "gain_db": 1}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "bark", "to": "mouth.cutoff_hz", "amount": 3},
+      {"from": "rise", "to": "mouth.cutoff_hz", "amount": 2.2},
+      {"from": "note.velocity", "to": "mouth.cutoff_hz", "amount": 0.8},
+      {"from": "note.accent", "to": "mouth.cutoff_hz", "amount": 0.6},
+      {"from": "note.random", "to": "mouth.cutoff_hz", "amount": 0.12},
+      {"from": "slow", "to": "pulse.width", "amount": 0.07}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "where the filter rests: far away in the dark to close and lit",
+        "default": 0.45,
+        "maps": [{"to": "mouth.cutoff_hz", "min": 160, "max": 1300}]
+      },
+      {
+        "name": "Bark",
+        "help": "the peak that the filter gives each note: smooth to a clear, vocal bite",
+        "default": 0.7,
+        "maps": [{"to": "mouth.resonance", "min": 0.1, "max": 0.9}, {"to": "bark.attack_ms", "min": 5, "max": 22}]
+      },
+      {
+        "name": "Length",
+        "help": "a dry tick to a full, held eighth",
+        "default": 0.3,
+        "maps": [
+          {"to": "env.decay_ms", "min": 70, "max": 900, "curve": 1.5},
+          {"to": "env.sustain", "min": 0.04, "max": 0.72},
+          {"to": "lowenv.decay_ms", "min": 90, "max": 900, "curve": 1.5},
+          {"to": "lowenv.sustain", "min": 0.3, "max": 0.85},
+          {"to": "bark.decay_ms", "min": 110, "max": 480},
+          {"to": "body.level_db", "min": 3.5, "max": -0.5}
+        ]
+      },
+      {
+        "name": "Rise",
+        "help": "how far the filter opens by itself over four bars, and closes over the next four: still to wide open",
+        "default": 0.6,
+        "maps": [{"to": "rise.depth", "min": 0, "max": 1}]
+      },
+      {
+        "name": "Weight",
+        "help": "the plain low tone in the middle: thin to heavy",
+        "default": 0.5,
+        "maps": [{"to": "low.level_db", "min": -18, "max": -4}]
+      },
+      {
+        "name": "Width",
+        "help": "the harmonics spread to the sides, the lows stay in the middle: mono to wide",
+        "default": 0.35,
+        "maps": [{"to": "wide.mix", "min": 0, "max": 0.5}]
+      }
+    ]
+  },
+  "example": {
+    "bpm": 96,
+    "beats": 16,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 0.4, "note": "A1", "velocity": 0.95},
+      {"bar": 0, "beat": 0.5, "length_beats": 0.36, "note": "A1", "velocity": 0.66},
+      {"bar": 0, "beat": 1.0, "length_beats": 0.4, "note": "A1", "velocity": 0.78},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.36, "note": "A1", "velocity": 0.68},
+      {"bar": 0, "beat": 2.0, "length_beats": 0.4, "note": "A1", "velocity": 0.9},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.36, "note": "A1", "velocity": 0.66},
+      {"bar": 0, "beat": 3.0, "length_beats": 0.4, "note": "A1", "velocity": 0.8},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.36, "note": "A1", "velocity": 0.7},
+      {"bar": 1, "beat": 0.0, "length_beats": 0.4, "note": "F1", "velocity": 0.95},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.36, "note": "F1", "velocity": 0.66},
+      {"bar": 1, "beat": 1.0, "length_beats": 0.4, "note": "F1", "velocity": 0.78},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.36, "note": "F1", "velocity": 0.68},
+      {"bar": 1, "beat": 2.0, "length_beats": 0.4, "note": "F1", "velocity": 0.9},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.36, "note": "F1", "velocity": 0.66},
+      {"bar": 1, "beat": 3.0, "length_beats": 0.4, "note": "C2", "velocity": 0.8},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.36, "note": "F1", "velocity": 0.7},
+      {"bar": 2, "beat": 0.0, "length_beats": 0.4, "note": "D1", "velocity": 0.95},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.36, "note": "D1", "velocity": 0.66},
+      {"bar": 2, "beat": 1.0, "length_beats": 0.4, "note": "D1", "velocity": 0.78},
+      {"bar": 2, "beat": 1.5, "length_beats": 0.36, "note": "D1", "velocity": 0.68},
+      {"bar": 2, "beat": 2.0, "length_beats": 0.4, "note": "D1", "velocity": 0.9},
+      {"bar": 2, "beat": 2.5, "length_beats": 0.36, "note": "D1", "velocity": 0.66},
+      {"bar": 2, "beat": 3.0, "length_beats": 0.4, "note": "A1", "velocity": 0.8},
+      {"bar": 2, "beat": 3.5, "length_beats": 0.36, "note": "D1", "velocity": 0.7},
+      {"bar": 3, "beat": 0.0, "length_beats": 0.4, "note": "E1", "velocity": 0.95},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.36, "note": "E1", "velocity": 0.66},
+      {"bar": 3, "beat": 1.0, "length_beats": 0.4, "note": "E1", "velocity": 0.78},
+      {"bar": 3, "beat": 1.5, "length_beats": 0.36, "note": "E1", "velocity": 0.68},
+      {"bar": 3, "beat": 2.0, "length_beats": 0.4, "note": "E1", "velocity": 0.9},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.36, "note": "E1", "velocity": 0.66},
+      {"bar": 3, "beat": 3.0, "length_beats": 0.4, "note": "G1", "velocity": 0.8},
+      {"bar": 3, "beat": 3.5, "length_beats": 0.36, "note": "G#1", "velocity": 0.7}
+    ]
+  }
+}

@@ -5,41 +5,20 @@
     "name": "Singing bass",
     "voice": {"mode": "mono", "glide_ms": 45},
     "voice_nodes": [
-      {
-        "id": "string",
-        "type": "pluck",
-        "params": {"decay_s": 1.6, "pick": 0.28, "brightness": 0.45, "release_s": 0.09}
-      },
+      {"id": "string", "type": "pluck", "params": {"decay_s": 1.6, "pick": 0.28, "brightness": 0.45, "release_s": 0.09}},
       {"id": "wood", "type": "filter", "inputs": {"in": "string"}},
       {"id": "sub", "type": "osc", "params": {"wave": "sine"}},
       {"id": "reed", "type": "osc", "params": {"drift_cents": 4}},
       {"id": "hand", "type": "lfo", "params": {"rate_hz": 5.2, "start": "note", "fade_in_ms": 900}},
       {"id": "swell", "type": "adsr", "params": {"sustain": 1, "release_ms": 90, "curve": 0.1}},
-      {
-        "id": "mouth",
-        "type": "svf",
-        "inputs": {"in": "reed"},
-        "params": {"mode": "bandpass", "cutoff_hz": 120, "resonance": 0.6}
-      },
+      {"id": "mouth", "type": "svf", "inputs": {"in": "reed"}, "params": {"mode": "bandpass", "cutoff_hz": 120, "resonance": 0.6}},
       {"id": "sing", "type": "amp", "inputs": {"in": "mouth", "gain": "swell"}, "params": {"velocity": 0.3}},
       {"id": "env", "type": "adsr", "params": {"attack_ms": 4, "decay_ms": 1500, "sustain": 0.75, "release_ms": 70}},
       {"id": "low", "type": "amp", "inputs": {"in": "sub", "gain": "env"}, "params": {"velocity": 0.4}},
-      {
-        "id": "out",
-        "type": "amp",
-        "inputs": {"in": [{"from": "wood", "gain_db": 3}, "low", "sing"]},
-        "params": {"velocity": 0.2, "level_db": -7}
-      }
+      {"id": "out", "type": "amp", "inputs": {"in": [{"from": "wood", "gain_db": 3}, "low", "sing"]}, "params": {"velocity": 0.2, "level_db": -7}}
     ],
     "voice_out": "out",
-    "shared_nodes": [
-      {
-        "id": "eq",
-        "type": "eq",
-        "inputs": {"in": "voices"},
-        "params": {"lowcut_hz": 28, "high_db": -3, "high_hz": 4000}
-      }
-    ],
+    "shared_nodes": [{"id": "eq", "type": "eq", "inputs": {"in": "voices"}, "params": {"lowcut_hz": 28, "high_db": -3, "high_hz": 4000}}],
     "out": "eq",
     "modulation": [
       {"from": "swell", "to": "mouth.cutoff_hz", "amount": 2.9},
@@ -48,12 +27,7 @@
       {"from": "note.velocity", "to": "wood.cutoff_hz", "amount": 1.2}
     ],
     "macros": [
-      {
-        "name": "Sing",
-        "help": "how far a held note opens its mouth",
-        "default": 0.5,
-        "maps": [{"to": "sing.level_db", "min": -14, "max": 4}]
-      },
+      {"name": "Sing", "help": "how far a held note opens its mouth", "default": 0.5, "maps": [{"to": "sing.level_db", "min": -14, "max": 3.2}]},
       {
         "name": "Swell",
         "help": "how soon the string hands over",

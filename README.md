@@ -190,6 +190,6 @@ The API, patch format and sound can still change. See the [changelog](https://gi
 
 ## Licence
 
-[MIT](https://github.com/sit3kk/autosynth/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/sit3kk/autosynth/blob/main/LICENSE-APACHE), at your option.
+[MIT](https://github.com/sit3kk/autosynth/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/sit3kk/autosynth/blob/main/LICENSE-APACHE), at your option. Presets hold no recordings; [CREDITS.md](https://github.com/sit3kk/autosynth/blob/main/CREDITS.md) names those that some were fitted to.
 
 Built by [autodeck.studio](https://autodeck.studio).

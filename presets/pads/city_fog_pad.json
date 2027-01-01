@@ -1,0 +1,105 @@
+{
+  "about": "a cold, wide poly pad for slow minor chords: a hollow wave and a thin octave behind a filter that takes seconds to open, with a little fog of noise; the copies of a note start together and drift apart while it is held",
+  "instrument": {
+    "format": 1,
+    "name": "City fog pad",
+    "voice": {"mode": "poly", "polyphony": 12},
+    "voice_nodes": [
+      {"id": "sq", "type": "osc", "params": {"wave": "pulse", "width": 0.38, "unison": 3, "detune_cents": 3, "spread": 0.9, "phase_mode": "random"}},
+      {"id": "saw", "type": "osc", "params": {"wave": "saw", "ratio": 2, "fine_cents": -4, "phase_mode": "random"}},
+      {"id": "root", "type": "osc", "params": {"wave": "triangle", "phase_mode": "random", "drift_cents": 2}},
+      {"id": "air", "type": "noise", "params": {"color": "pink", "stereo": true}},
+      {"id": "env", "type": "adsr", "params": {"decay_ms": 3000, "sustain": 0.9, "release_ms": 1700, "curve": 0.35}},
+      {"id": "lift", "type": "adsr", "params": {"sustain": 1, "release_ms": 2600, "curve": 0.1}},
+      {"id": "part", "type": "adsr", "params": {"attack_ms": 4500, "release_ms": 6000, "curve": 0}},
+      {"id": "turn", "type": "lfo", "params": {"shape": "triangle", "rate_hz": 0.23, "start": "note"}},
+      {"id": "wander", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.35, "start": "note"}},
+      {
+        "id": "thin",
+        "type": "filter",
+        "inputs": {"in": ["sq", {"from": "saw", "gain_db": -5}]},
+        "params": {"mode": "highpass", "cutoff_hz": 420, "key_track": 0.9, "resonance": 0.05}
+      },
+      {"id": "fog", "type": "filter", "inputs": {"in": "air"}, "params": {"mode": "bandpass", "resonance": 0.3, "key_track": 0.6}},
+      {"id": "haze", "type": "amp", "inputs": {"in": "fog"}, "params": {"velocity": 0}},
+      {"id": "veil", "type": "svf", "inputs": {"in": ["thin", "haze"]}, "params": {"slope": "24", "resonance": 0.32, "drive_db": 3, "key_track": 0.5}},
+      {"id": "out", "type": "amp", "inputs": {"in": ["veil", {"from": "root", "gain_db": -9}], "gain": "env"}, "params": {"velocity": 0.5}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {"id": "mist", "type": "chorus", "inputs": {"in": "voices"}, "params": {"rate_hz": 0.18, "depth_ms": 3.5, "delay_ms": 14}},
+      {
+        "id": "street",
+        "type": "reverb",
+        "inputs": {"in": "mist"},
+        "params": {"character": "hall", "decay_s": 4.5, "size": 1.7, "predelay_ms": 35, "damping_hz": 4200, "lowcut_hz": 320}
+      },
+      {"id": "wide", "type": "width", "inputs": {"in": "street"}, "params": {"width": 1.15, "mono_below_hz": 180}},
+      {
+        "id": "eq",
+        "type": "eq",
+        "inputs": {"in": "wide"},
+        "params": {"lowcut_hz": 60, "bell_db": -3, "bell_hz": 330, "bell_q": 0.7, "high_db": 2, "high_hz": 2600}
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "eq"}, "params": {"ceiling_db": -4, "release_ms": 250}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "lift", "to": "veil.cutoff_hz", "amount": 3.2},
+      {"from": "note.velocity", "to": "veil.cutoff_hz", "amount": 0.9},
+      {"from": "wander", "to": "veil.cutoff_hz", "amount": 0.35},
+      {"from": "note.random", "to": "veil.cutoff_hz", "amount": 0.3},
+      {"from": "turn", "to": "sq.width", "amount": 0.12},
+      {"from": "note.random", "to": "turn.rate_hz", "amount": 0.8},
+      {"from": "part", "to": "sq.detune_cents", "amount": 14},
+      {"from": "part", "to": "saw.fine_cents", "amount": -5},
+      {"from": "note.random", "to": "root.fine_cents", "amount": 3}
+    ],
+    "macros": [
+      {
+        "name": "Light",
+        "help": "streetlights off to on: how far the filter opens",
+        "default": 0.5,
+        "maps": [{"to": "veil.cutoff_hz", "min": 120, "max": 720}, {"to": "out.level_db", "min": -8, "max": -12}]
+      },
+      {
+        "name": "Rise",
+        "help": "quick to slow: how long a chord takes to come in and open",
+        "default": 0.45,
+        "maps": [{"to": "env.attack_ms", "min": 40, "max": 2400, "curve": 1.4}, {"to": "lift.attack_ms", "min": 500, "max": 10000, "curve": 1.2}]
+      },
+      {
+        "name": "Apart",
+        "help": "how far the voices drift from each other while a note is held",
+        "default": 0.5,
+        "maps": [{"to": "part.sustain", "min": 0, "max": 1}, {"to": "sq.drift_cents", "min": 1, "max": 9}, {"to": "saw.drift_cents", "min": 1, "max": 11}]
+      },
+      {
+        "name": "Fog",
+        "help": "clear to misty: breath of noise and wavering copies",
+        "default": 0.4,
+        "maps": [{"to": "mist.mix", "min": 0, "max": 0.55}, {"to": "fog.cutoff_hz", "min": 900, "max": 2600}, {"to": "haze.level_db", "min": -34, "max": 0}]
+      },
+      {"name": "Distance", "help": "near to the far end of the street", "default": 0.45, "maps": [{"to": "street.mix", "min": 0, "max": 0.6}]}
+    ]
+  },
+  "example": {
+    "beats": 12,
+    "bpm": 76,
+    "seed": 3,
+    "notes": [
+      {"bar": 0, "beat": 0.0, "length_beats": 4.0, "note": "C#3", "velocity": 0.62},
+      {"bar": 0, "beat": 0.03, "length_beats": 3.97, "note": "G#3", "velocity": 0.65},
+      {"bar": 0, "beat": 0.06, "length_beats": 3.94, "note": "E4", "velocity": 0.68},
+      {"bar": 0, "beat": 0.09, "length_beats": 3.91, "note": "B4", "velocity": 0.62},
+      {"bar": 1, "beat": 0.0, "length_beats": 3.8, "note": "A2", "velocity": 0.66},
+      {"bar": 1, "beat": 0.03, "length_beats": 3.77, "note": "G#3", "velocity": 0.69},
+      {"bar": 1, "beat": 0.06, "length_beats": 3.74, "note": "C#4", "velocity": 0.72},
+      {"bar": 1, "beat": 0.09, "length_beats": 3.71, "note": "E4", "velocity": 0.66},
+      {"bar": 2, "beat": 0.0, "length_beats": 2.4, "note": "F#2", "velocity": 0.7},
+      {"bar": 2, "beat": 0.03, "length_beats": 2.37, "note": "A3", "velocity": 0.73},
+      {"bar": 2, "beat": 0.06, "length_beats": 2.34, "note": "C#4", "velocity": 0.76},
+      {"bar": 2, "beat": 0.09, "length_beats": 2.31, "note": "G#4", "velocity": 0.7}
+    ]
+  }
+}

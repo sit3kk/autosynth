@@ -1,0 +1,117 @@
+{
+  "about": "chilly digital bells: a glassy strike, a long clean ring that turns pure as it dies, and a long dark hall behind it",
+  "instrument": {
+    "format": 1,
+    "name": "Cold glass bells",
+    "voice": {"mode": "poly", "polyphony": 10},
+    "voice_nodes": [
+      {"id": "toll_mod", "type": "osc", "params": {"wave": "sine", "ratio": 3.4}},
+      {"id": "toll_fade", "type": "adsr", "params": {"attack_ms": 0.5, "decay_ms": 4200, "sustain": 0.0, "release_ms": 1800, "curve": 0.55}},
+      {"id": "toll_depth", "type": "amp", "inputs": {"in": "toll_mod", "gain": "toll_fade"}, "params": {"velocity": 0.6}},
+      {"id": "bell", "type": "osc", "inputs": {"pm": "toll_depth"}, "params": {"wave": "sine", "pm_depth": 1.7}},
+      {"id": "glass_mod", "type": "osc", "params": {"wave": "sine", "ratio": 4.003}},
+      {"id": "glass_fade", "type": "adsr", "params": {"attack_ms": 0.5, "decay_ms": 2600, "sustain": 0, "release_ms": 1200, "curve": 0.6}},
+      {"id": "glass_depth", "type": "amp", "inputs": {"in": "glass_mod", "gain": "glass_fade"}, "params": {"velocity": 0.6}},
+      {"id": "glass", "type": "osc", "inputs": {"pm": "glass_depth"}, "params": {"wave": "sine", "ratio": 2, "pm_depth": 2.3}},
+      {"id": "under", "type": "osc", "params": {"wave": "sine", "unison": 2, "spread": 0.9}},
+      {"id": "tip", "type": "osc", "inputs": {"pm": "toll_mod"}, "params": {"wave": "sine", "ratio": 8.2, "pm_depth": 1.0}},
+      {"id": "tip_env", "type": "adsr", "params": {"attack_ms": 0.4, "decay_ms": 170, "sustain": 0, "release_ms": 120, "curve": 0.75}},
+      {"id": "strike", "type": "amp", "inputs": {"in": "tip", "gain": "tip_env"}, "params": {"velocity": 1}},
+      {"id": "glass_env", "type": "adsr", "params": {"attack_ms": 0.8, "sustain": 0, "curve": 0.5}},
+      {"id": "glass_level", "type": "amp", "inputs": {"in": "glass", "gain": "glass_env"}, "params": {"velocity": 0.2}},
+      {"id": "env", "type": "adsr", "params": {"attack_ms": 1.2, "sustain": 0, "curve": 0.45}},
+      {"id": "body", "type": "amp", "inputs": {"in": ["bell", {"from": "under", "gain_db": -5}], "gain": "env"}, "params": {"velocity": 0}},
+      {
+        "id": "vca",
+        "type": "amp",
+        "inputs": {"in": ["body", "glass_level", {"from": "strike", "gain_db": 0}]},
+        "params": {"velocity": 0.6, "level_db": -16.5}
+      }
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {"id": "soft_top", "type": "filter", "inputs": {"in": "voices"}, "params": {"mode": "lowpass", "cutoff_hz": 6500, "resonance": 0}},
+      {"id": "tone", "type": "eq", "inputs": {"in": "soft_top"}, "params": {"lowcut_hz": 90, "high_db": -3, "high_hz": 4500}},
+      {"id": "shimmer", "type": "chorus", "inputs": {"in": "tone"}, "params": {"rate_hz": 0.45, "depth_ms": 1.4, "delay_ms": 14}},
+      {
+        "id": "hall",
+        "type": "reverb",
+        "inputs": {"in": "shimmer"},
+        "params": {"character": "hall", "decay_s": 6.5, "size": 1.7, "predelay_ms": 38, "damping_hz": 1700, "treble": 0.22, "bass": 0.8, "lowcut_hz": 230}
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "hall"}, "params": {"ceiling_db": -3.5, "release_ms": 200}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "note.key", "to": "env.decay_ms", "amount": -0.35},
+      {"from": "note.key", "to": "glass_env.decay_ms", "amount": -0.35},
+      {"from": "note.key", "to": "toll_fade.decay_ms", "amount": -0.35},
+      {"from": "note.key", "to": "glass_fade.decay_ms", "amount": -0.35},
+      {"from": "note.key", "to": "bell.pm_depth", "amount": -0.35},
+      {"from": "note.key", "to": "glass.pm_depth", "amount": -0.4},
+      {"from": "note.key", "to": "strike.level_db", "amount": -4},
+      {"from": "note.random", "to": "vca.pan", "amount": 0.25},
+      {"from": "note.random", "to": "strike.level_db", "amount": 1.5}
+    ],
+    "macros": [
+      {
+        "name": "Toll",
+        "help": "a pure tone to a clanging bell",
+        "default": 0.45,
+        "maps": [{"to": "toll_depth.level_db", "min": -30, "max": 4, "curve": 0.4}]
+      },
+      {
+        "name": "Glass",
+        "help": "the hard, clear octave above the note",
+        "default": 0.5,
+        "maps": [{"to": "glass_level.level_db", "min": -22, "max": 3, "curve": 0.55}, {"to": "glass_depth.level_db", "min": -10, "max": 4}]
+      },
+      {
+        "name": "Strike",
+        "help": "how hard the tip hits, from none to a sharp tick",
+        "default": 0.5,
+        "maps": [{"to": "strike.level_db", "min": -32, "max": 9, "curve": 0.5}]
+      },
+      {
+        "name": "Ring",
+        "help": "a short drop of ice to a long ring",
+        "default": 0.55,
+        "maps": [
+          {"to": "env.decay_ms", "min": 1200, "max": 24000, "curve": 1.4},
+          {"to": "glass_env.decay_ms", "min": 800, "max": 15000, "curve": 1.4},
+          {"to": "env.release_ms", "min": 300, "max": 2600},
+          {"to": "glass_env.release_ms", "min": 250, "max": 2000}
+        ]
+      },
+      {
+        "name": "Shimmer",
+        "help": "still to a slow wide waver",
+        "default": 0.4,
+        "maps": [{"to": "shimmer.mix", "min": 0, "max": 0.45}, {"to": "under.detune_cents", "min": 0, "max": 5}]
+      },
+      {"name": "Hall", "help": "dry to a long dark hall", "default": 0.5, "maps": [{"to": "hall.mix", "min": 0, "max": 0.62}]}
+    ]
+  },
+  "example": {
+    "beats": 13,
+    "bpm": 76,
+    "seed": 7,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 3.6, "note": "F#3", "velocity": 0.6},
+      {"bar": 0, "beat": 0.02, "length_beats": 3.6, "note": "C#4", "velocity": 0.5},
+      {"bar": 0, "beat": 0.04, "length_beats": 1.4, "note": "A4", "velocity": 0.8},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.9, "note": "C#5", "velocity": 0.55},
+      {"bar": 0, "beat": 2.5, "length_beats": 1.4, "note": "G#4", "velocity": 0.7},
+      {"bar": 1, "beat": 0, "length_beats": 3.6, "note": "D3", "velocity": 0.62},
+      {"bar": 1, "beat": 0.02, "length_beats": 3.6, "note": "A3", "velocity": 0.5},
+      {"bar": 1, "beat": 0.04, "length_beats": 1.4, "note": "F#4", "velocity": 0.75},
+      {"bar": 1, "beat": 1.5, "length_beats": 0.9, "note": "E5", "velocity": 0.6},
+      {"bar": 1, "beat": 2.25, "length_beats": 0.7, "note": "C#5", "velocity": 0.45},
+      {"bar": 1, "beat": 3, "length_beats": 0.9, "note": "A4", "velocity": 0.6},
+      {"bar": 2, "beat": 0, "length_beats": 3.4, "note": "B2", "velocity": 0.62},
+      {"bar": 2, "beat": 0.02, "length_beats": 3.4, "note": "F#3", "velocity": 0.52},
+      {"bar": 2, "beat": 0.04, "length_beats": 3.4, "note": "D4", "velocity": 0.6},
+      {"bar": 2, "beat": 0.06, "length_beats": 3.4, "note": "C#5", "velocity": 0.82}
+    ]
+  }
+}

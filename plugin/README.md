@@ -3,7 +3,7 @@
 AutoSynth has no window of its own. Use the host’s parameter list to
 choose a factory program and adjust its macros and output. This stereo
 instrument uses the library’s [live input](../docs/live.md) and includes
-115 factory instruments. The host supplies the keyboard and audio device.
+154 factory instruments. The host supplies the keyboard and audio device.
 There is no patch editor, file picker or standalone player.
 
 ## Install a test build

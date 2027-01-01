@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 39 presets more, 154 in all: guitars and basses, strings, brass, organs, bells, a didgeridoo and analogue synths, in `presets/README.md`
+- 34 presets reworked, such as `grand_piano`, `nylon_guitar`, `bowed_cello`, `opening_choir` and `hand_claps`. Names, macros and macro defaults stay, so a project that uses one sounds different
+- `CREDITS.md` credits authors of recordings that presets were fitted to
+- `wavetable` and `grains` nodes with equal `frames` share their waves, which takes less memory and sounds the same
 - `additive`: `attack_ms` for each partial, in `partials` and `tables`, so the overtones of a blown or bowed note can come in after its pitch
 - Library, breaking: `Partial` and `PartialTable` have a field `attack_ms`; `Partial::at` makes one without it
 - Hosted MCP uses a one-button OAuth connection without an account. Each connection has its own check, audit and render limits. Audio links remain public until expiry.

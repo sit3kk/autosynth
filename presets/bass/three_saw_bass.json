@@ -1,0 +1,108 @@
+{
+  "about": "a heavy, slow mono bass: three saw oscillators a few cents apart lean on one warm, driven ladder filter that opens and sinks back with each new note; a plain low tone keeps the lowest partial firm, tied notes slide, `accent` opens the filter further",
+  "instrument": {
+    "format": 1,
+    "name": "Three saw bass",
+    "voice": {"mode": "mono", "legato": true, "glide": "overlap", "glide_ms": 95},
+    "voice_nodes": [
+      {"id": "middle", "type": "osc", "params": {"wave": "saw", "phase_mode": "free", "phase": 0.0}},
+      {"id": "flat", "type": "osc", "params": {"wave": "saw", "phase_mode": "free", "phase": 0.37, "drift_cents": 3.5}},
+      {"id": "sharp", "type": "osc", "params": {"wave": "saw", "phase_mode": "free", "phase": 0.71, "drift_cents": 3.5}},
+      {"id": "root", "type": "osc", "params": {"wave": "sine", "phase_mode": "free"}},
+      {
+        "id": "sides",
+        "type": "filter",
+        "inputs": {"in": ["flat", "sharp"]},
+        "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 520, "key_track": 1}
+      },
+      {"id": "opening", "type": "adsr", "params": {"release_ms": 180, "curve": 0.75}},
+      {"id": "loudness", "type": "adsr", "params": {"decay_ms": 1100, "sustain": 0.78, "release_ms": 130, "curve": 0.75}},
+      {"id": "breath", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.45}},
+      {
+        "id": "ladder",
+        "type": "ladder",
+        "inputs": {"in": [{"from": "middle", "gain_db": 0}, {"from": "sides", "gain_db": 0}]},
+        "params": {"resonance": 0.28, "bass_keep": 0.85, "key_track": 0.4}
+      },
+      {"id": "above", "type": "filter", "inputs": {"in": "ladder"}, "params": {"mode": "highpass", "slope": "24", "cutoff_hz": 390, "key_track": 1}},
+      {"id": "vca", "type": "amp", "inputs": {"in": "above", "gain": "loudness"}, "params": {"velocity": 0.6, "level_db": -5}},
+      {"id": "floor", "type": "amp", "inputs": {"in": "root", "gain": "loudness"}, "params": {"velocity": 0.5}}
+    ],
+    "voice_out": "vca",
+    "voice_buses": {"low": "floor"},
+    "shared_nodes": [
+      {"id": "warmth", "type": "drive", "inputs": {"in": "voices"}, "params": {"shape": "tape"}},
+      {
+        "id": "tone",
+        "type": "eq",
+        "inputs": {"in": ["warmth", "voices.low"]},
+        "params": {"lowcut_hz": 27, "bell_hz": 280, "bell_db": -2, "bell_q": 0.7, "high_hz": 3500, "high_db": -3}
+      },
+      {"id": "lim", "type": "limiter", "inputs": {"in": "tone"}, "params": {"ceiling_db": -3.5, "release_ms": 180, "lookahead_ms": 10}}
+    ],
+    "out": "lim",
+    "modulation": [
+      {"from": "opening", "to": "ladder.cutoff_hz", "amount": 2.8},
+      {"from": "note.velocity", "to": "ladder.cutoff_hz", "amount": 0.9},
+      {"from": "note.accent", "to": "ladder.cutoff_hz", "amount": 0.7},
+      {"from": "breath", "to": "ladder.cutoff_hz", "amount": 0.12}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "how open the filter rests: covered to clear, never sharp",
+        "default": 0.4,
+        "maps": [{"to": "ladder.cutoff_hz", "min": 150, "max": 1700}]
+      },
+      {
+        "name": "Detune",
+        "help": "how far the outer two oscillators stand from the middle one: nearly one voice to a slow, wide beating; the lowest partial stays firm",
+        "default": 0.45,
+        "maps": [{"to": "flat.fine_cents", "min": -1.5, "max": -17, "curve": 1.3}, {"to": "sharp.fine_cents", "min": 1.2, "max": 14, "curve": 1.3}]
+      },
+      {
+        "name": "Drive",
+        "help": "how hard the three are pushed into the filter: smooth to thick and dense",
+        "default": 0.48,
+        "maps": [{"to": "ladder.drive_db", "min": 0, "max": 30}, {"to": "warmth.drive_db", "min": 0, "max": 15}]
+      },
+      {
+        "name": "Opening",
+        "help": "how slowly the filter sinks back after each new note: a short pluck to a long sigh",
+        "default": 0.42,
+        "maps": [{"to": "opening.decay_ms", "min": 140, "max": 2600}, {"to": "opening.sustain", "min": 0.02, "max": 0.4}]
+      },
+      {
+        "name": "Weight",
+        "help": "the lowest partial against the rest: lean to heavy",
+        "default": 0.5,
+        "maps": [{"to": "floor.level_db", "min": -20, "max": -6}]
+      },
+      {
+        "name": "Front",
+        "help": "how a new note starts: a soft swell to a firm edge",
+        "default": 0.7,
+        "maps": [{"to": "opening.attack_ms", "min": 150, "max": 4, "curve": 0.6}, {"to": "loudness.attack_ms", "min": 70, "max": 3, "curve": 0.6}]
+      }
+    ]
+  },
+  "example": {
+    "bpm": 76,
+    "beats": 12,
+    "seed": 7,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.75, "note": "C1", "velocity": 0.9},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.8, "note": "D#1", "velocity": 0.7, "slide": true},
+      {"bar": 0, "beat": 2.5, "length_beats": 0.45, "note": "G1", "velocity": 0.7},
+      {"bar": 0, "beat": 3, "length_beats": 1, "note": "F1", "velocity": 0.8},
+      {"bar": 1, "beat": 0, "length_beats": 1.5, "note": "G#0", "velocity": 0.95},
+      {"bar": 1, "beat": 1.5, "length_beats": 1, "note": "C1", "velocity": 0.7, "slide": true},
+      {"bar": 1, "beat": 2.5, "length_beats": 0.45, "note": "D#2", "velocity": 0.6},
+      {"bar": 1, "beat": 3, "length_beats": 0.5, "note": "D2", "velocity": 0.7},
+      {"bar": 1, "beat": 3.5, "length_beats": 0.5, "note": "A#1", "velocity": 0.7, "slide": true},
+      {"bar": 2, "beat": 0, "length_beats": 0.9, "note": "C2", "velocity": 0.9, "accent": 0.6},
+      {"bar": 2, "beat": 1, "length_beats": 0.45, "note": "G1", "velocity": 0.65},
+      {"bar": 2, "beat": 1.5, "length_beats": 2, "note": "C1", "velocity": 0.95, "slide": true}
+    ]
+  }
+}

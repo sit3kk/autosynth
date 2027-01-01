@@ -99,6 +99,7 @@ fn a_macro_of_a_preset_is_heard_or_says_why_not() {
             "vowel_lead Vowel",
             "rotor_organ Rotor",
             "bleep Overtone",
+            "slow_opening_arp Open",
             "riser Rise",
             "siren Horn"
         ]

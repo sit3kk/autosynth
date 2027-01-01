@@ -1,9 +1,10 @@
 //! The waves of a `wavetable` or `grains`: a computed bank, or the frames of a
-//! patch, drawn once for all of its voices.
+//! patch, drawn once for all that play them.
 
 use crate::dsp::{aligned, bank, db, Aligned, Wave, FINE, TABLE, TOP_HARMONIC};
 use crate::patch::Frame;
 use crate::registry::{Setting, Setup};
+use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 use std::sync::{Arc, OnceLock};
 
@@ -88,15 +89,29 @@ impl std::fmt::Debug for Bank {
     }
 }
 
-/// What the frames among some settings take: nanoseconds, bytes.
-pub(crate) fn weight<'a>(settings: impl Iterator<Item = &'a Setting>) -> [f64; 2] {
-    settings.fold([0.0; 2], |[ns, bytes], s| match s {
-        Setting::Frames(b) => {
-            let [a, b] = b.weight();
-            [ns + a, bytes + b]
+/// Gives settings with equal frames one bank, so that it is drawn once.
+pub(crate) fn share<'a>(settings: impl Iterator<Item = &'a mut Setting>) {
+    let mut banks: Vec<Arc<Bank>> = Vec::new();
+    for s in settings {
+        let Setting::Frames(b) = s else { continue };
+        match banks.iter().find(|x| x == &&*b) {
+            Some(x) => *b = x.clone(),
+            None => banks.push(b.clone()),
         }
-        _ => [ns, bytes],
-    })
+    }
+}
+
+/// What the frames among some settings take: nanoseconds, bytes. A bank that
+/// several read counts once.
+pub(crate) fn weight<'a>(settings: impl Iterator<Item = &'a Setting>) -> [f64; 2] {
+    let mut seen = BTreeMap::new();
+    for s in settings {
+        if let Setting::Frames(b) = s {
+            seen.insert(Arc::as_ptr(b), b.weight());
+        }
+    }
+    seen.values()
+        .fold([0.0; 2], |[ns, bytes], [a, b]| [ns + a, bytes + b])
 }
 
 /// The partials of a frame as sine and cosine, partial 1 first, at any level.

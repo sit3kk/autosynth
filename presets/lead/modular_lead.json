@@ -1,0 +1,121 @@
+{
+  "about": "a fat solo lead for one hand: three oscillators and one an octave below that never quite agree push into a warm filter, which snaps open and sinks back; overlapping notes glide without a new attack, vibrato comes in late, `accent` opens the filter further",
+  "instrument": {
+    "format": 1,
+    "name": "Modular lead",
+    "voice": {"mode": "mono", "legato": true, "glide_ms": 55, "glide": "overlap"},
+    "voice_nodes": [
+      {"id": "one", "type": "osc", "params": {"wave": "saw", "tune_st": 0, "fine_cents": -2, "phase_mode": "free", "phase": 0.1, "drift_cents": 2}},
+      {"id": "two", "type": "osc", "params": {"wave": "saw", "tune_st": 0, "phase_mode": "free", "phase": 0.55, "drift_cents": 2}},
+      {"id": "three", "type": "osc", "params": {"wave": "pulse", "tune_st": 0, "phase_mode": "free", "phase": 0.8, "drift_cents": 2, "width": 0.42}},
+      {
+        "id": "low",
+        "type": "osc",
+        "params": {"wave": "pulse", "tune_st": -12, "fine_cents": 1.5, "phase_mode": "free", "phase": 0.3, "drift_cents": 2, "width": 0.5}
+      },
+      {"id": "wander_one", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.23, "phase": 0}},
+      {"id": "wander_two", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.31, "phase": 0.4}},
+      {"id": "wander_low", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.17, "phase": 0.7}},
+      {"id": "vibrato", "type": "lfo", "params": {"rate_hz": 5.4, "shape": "triangle", "start": "note", "fade_in_ms": 700, "fade_from": "note"}},
+      {
+        "id": "mixer",
+        "type": "drive",
+        "inputs": {"in": [{"from": "one", "gain_db": -6}, {"from": "two", "gain_db": -12}, {"from": "three", "gain_db": -18}, {"from": "low", "gain_db": -11}]},
+        "params": {"shape": "uneven", "drive_db": 4, "mix": 0.6}
+      },
+      {"id": "contour", "type": "adsr", "params": {"attack_ms": 4, "hold_ms": 90, "release_ms": 320, "curve": 0.85}},
+      {"id": "loudness", "type": "adsr", "params": {"attack_ms": 3, "decay_ms": 700, "sustain": 0.82, "release_ms": 240, "curve": 0.65}},
+      {"id": "filter", "type": "ladder", "inputs": {"in": "mixer"}, "params": {"resonance": 0.3, "key_track": 0.6, "bass_keep": 0.55}},
+      {"id": "vca", "type": "amp", "inputs": {"in": "filter", "gain": "loudness"}, "params": {"velocity": 0.45}}
+    ],
+    "voice_out": "vca",
+    "shared_nodes": [
+      {
+        "id": "echo",
+        "type": "delay",
+        "inputs": {"in": "voices"},
+        "params": {"time_beats": 0.75, "right_beats": 1, "feedback": 0.28, "lowcut_hz": 300, "highcut_hz": 3200, "cross": 0.5}
+      },
+      {
+        "id": "place",
+        "type": "room",
+        "inputs": {"in": "echo"},
+        "params": {"width_m": 9, "depth_m": 12, "height_m": 4, "absorb_low": 0.25, "source_x": 0.45, "direct": false}
+      }
+    ],
+    "out": "place",
+    "modulation": [
+      {"from": "contour", "to": "filter.cutoff_hz", "amount": 3.7},
+      {"from": "note.velocity", "to": "filter.cutoff_hz", "amount": 0.9},
+      {"from": "note.accent", "to": "filter.cutoff_hz", "amount": 0.5},
+      {"from": "wander_one", "to": "one.fine_cents", "amount": 2.5},
+      {"from": "wander_two", "to": "two.fine_cents", "amount": 3},
+      {"from": "wander_low", "to": "low.fine_cents", "amount": 2},
+      {"from": "vibrato", "to": "one.tune_st", "amount": 0.3},
+      {"from": "vibrato", "to": "two.tune_st", "amount": 0.3},
+      {"from": "vibrato", "to": "three.tune_st", "amount": 0.3},
+      {"from": "vibrato", "to": "low.tune_st", "amount": 0.3}
+    ],
+    "macros": [
+      {
+        "name": "Brightness",
+        "help": "how open the filter rests: dark and round to wide open",
+        "default": 0.45,
+        "maps": [{"to": "filter.cutoff_hz", "min": 208.0, "max": 1794.0, "curve": 1.55}]
+      },
+      {
+        "name": "Snap",
+        "help": "how fast each new note closes again: a slow sigh to a short bite",
+        "default": 0.45,
+        "maps": [{"to": "contour.decay_ms", "min": 2200, "max": 180, "curve": 0.5}, {"to": "contour.sustain", "min": 0.6, "max": 0.1}]
+      },
+      {
+        "name": "Beating",
+        "help": "how far the oscillators stand apart: nearly one to wide and rolling",
+        "default": 0.35,
+        "maps": [
+          {"to": "two.fine_cents", "min": 0.5, "max": 11},
+          {"to": "three.fine_cents", "min": -1.5, "max": -13},
+          {"to": "wander_one.depth", "min": 0.2, "max": 1}
+        ]
+      },
+      {
+        "name": "Push",
+        "help": "how hard the oscillators lean on the filter: clean to growling",
+        "default": 0.4,
+        "maps": [{"to": "filter.drive_db", "min": 0, "max": 22.5}, {"to": "vca.level_db", "min": -4.9, "max": -8.9}]
+      },
+      {"name": "Vibrato", "help": "comes in late on a held note; 0 is none", "default": 0.4, "maps": [{"to": "vibrato.depth", "min": 0, "max": 1}]},
+      {
+        "name": "Space",
+        "help": "dry to an echo in a room",
+        "default": 0.35,
+        "maps": [{"to": "echo.mix", "min": 0, "max": 0.36}, {"to": "place.mix", "min": 0, "max": 0.4}]
+      }
+    ]
+  },
+  "example": {
+    "loop": false,
+    "beats": 20,
+    "bpm": 112,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.55, "note": "D4", "velocity": 0.85},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.55, "note": "F4", "velocity": 0.7},
+      {"bar": 0, "beat": 2, "length_beats": 2.1, "note": "A4", "velocity": 0.95, "accent": 0.5},
+      {"bar": 1, "beat": 0, "length_beats": 0.45, "note": "G4", "velocity": 0.6},
+      {"bar": 1, "beat": 0.5, "length_beats": 0.45, "note": "F4", "velocity": 0.55},
+      {"bar": 1, "beat": 1, "length_beats": 1.1, "note": "E4", "velocity": 0.7},
+      {"bar": 1, "beat": 2, "length_beats": 1.85, "note": "C4", "velocity": 0.8, "bend": [{"beat": 0, "value": -2}, {"beat": 0.35, "value": 0, "curve": "smooth"}]},
+      {"bar": 2, "beat": 0, "length_beats": 0.45, "note": "D4", "velocity": 0.6},
+      {"bar": 2, "beat": 0.5, "length_beats": 0.45, "note": "A3", "velocity": 0.55},
+      {"bar": 2, "beat": 1, "length_beats": 1.1, "note": "D4", "velocity": 0.8},
+      {"bar": 2, "beat": 2, "length_beats": 0.6, "note": "C5", "velocity": 0.85},
+      {"bar": 2, "beat": 2.5, "length_beats": 2.1, "note": "D5", "velocity": 1, "accent": 1},
+      {"bar": 3, "beat": 0.5, "length_beats": 0.6, "note": "Bb4", "velocity": 0.75},
+      {"bar": 3, "beat": 1, "length_beats": 1.05, "note": "A4", "velocity": 0.8},
+      {"bar": 3, "beat": 2, "length_beats": 0.55, "note": "F4", "velocity": 0.65},
+      {"bar": 3, "beat": 2.5, "length_beats": 0.45, "note": "E4", "velocity": 0.6},
+      {"bar": 3, "beat": 3, "length_beats": 3.4, "note": "D4", "velocity": 0.9, "accent": 0.8}
+    ]
+  }
+}

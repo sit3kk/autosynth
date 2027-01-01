@@ -1,0 +1,213 @@
+{
+  "about": "a solo violin close by in a small room: the hair catches, the note blooms under the bow, and a vibrato arrives late and never sits still",
+  "instrument": {
+    "format": 1,
+    "name": "Solo violin",
+    "voice": {"mode": "poly", "polyphony": 8, "glide_ms": 30},
+    "voice_nodes": [
+      {"id": "hand", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 2.6, "start": "note"}},
+      {"id": "breath", "type": "lfo", "params": {"shape": "smooth_random", "rate_hz": 0.9, "start": "note"}},
+      {"id": "vibrato", "type": "lfo", "params": {"shape": "sine", "rate_hz": 5.35, "start": "note"}},
+      {
+        "id": "roll",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0},
+            {"at": 130, "value": 0.03},
+            {"at": 300, "value": 0.4},
+            {"at": 620, "value": 0.85},
+            {"at": 1300, "value": 1},
+            {"at": 2600, "value": 0.8}
+          ]
+        }
+      },
+      {
+        "id": "arm",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [{"at": 0, "value": 0.35}, {"at": 250, "value": 0.35}, {"at": 900, "value": 1}, {"at": 1700, "value": 0.75}, {"at": 3200, "value": 0}]
+        }
+      },
+      {
+        "id": "bite",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [{"at": 0, "value": -1}, {"at": 25, "value": -0.9}, {"at": 70, "value": -0.1}, {"at": 115, "value": 0.45}, {"at": 210, "value": 0}]
+        }
+      },
+      {
+        "id": "string",
+        "type": "additive",
+        "params": {
+          "tables": [
+            {"key":"G3","velocity":0.35,"level_db":[-36.6,-30.1,-4.0,-32.7,-21.8,-4.3,-30.6,-36.6,-44.6,-29.6,-39.8,-36.4,-40.5,-39.3,-42.9,-47.6,-54.3,-46.2,-47.2,-47.3,-58.5,-46.7,-40.6,-52.3,-45.0,-56.3,-54.9,-62.2,-63.1,-63.5,-58.6,-58.0,-62.3,-60.6,-66.2,-72.3,-69.0,-74.1,-67.9,-70.0,-69.7]},
+            {"key":"G3","velocity":0.9,"level_db":[-32.0,-31.1,-4.8,-24.7,-17.4,-7.6,-28.2,-22.5,-31.4,-28.1,-28.5,-36.9,-37.2,-36.9,-33.4,-31.9,-40.0,-45.4,-34.0,-44.0,-39.4,-49.1,-39.8,-33.3,-36.1,-39.6,-41.7,-52.1,-49.8,-51.0,-43.7,-44.9,-44.1,-51.0,-52.5,-57.3,-55.4,-54.4,-55.1,-55.4,-59.1,-59.5,-63.9,-62.0,-62.9,-60.8,-60.3,-64.3,-65.8,-64.9,-68.0,-66.2,-68.2,-64.8,-65.8,-67.0,-67.5,-66.3,-68.4,-69.5,-66.3,-69.8]},
+            {"key":"A3","velocity":0.35,"level_db":[-15.5,-16.6,-13.5,-10.6,-17.2,-24.9,-16.3,-34.8,-28.6,-33.9,-30.8,-42.0,-34.1,-41.6,-43.0,-44.9,-32.9,-51.2,-40.1,-42.5,-38.1,-36.8,-45.3,-49.6,-46.8,-54.9,-55.7,-47.1,-47.7,-55.3,-59.1,-60.1,-65.8,-65.8,-62.4,-63.8,-71.8,-71.7,-69.3,-66.2,-69.3,-74.2,-75.4,-75.5,-76.0,-79.5,-74.7,-70.3,-74.3,-78.5,-75.8,-75.6,-78.0,-76.2]},
+            {"key":"A3","velocity":0.9,"level_db":[-21.8,-17.0,-17.8,-8.2,-21.3,-29.8,-13.8,-32.7,-16.8,-23.4,-22.9,-42.6,-37.0,-28.5,-39.4,-39.0,-32.8,-46.0,-37.8,-36.8,-35.5,-29.9,-32.7,-42.4,-38.9,-43.4,-46.8,-39.7,-42.8,-47.2,-48.5,-53.9,-53.4,-53.6,-50.9,-54.8,-59.2,-56.8,-59.0,-59.8,-59.8,-60.6,-62.7,-64.6,-65.6,-64.8,-62.9,-65.1,-68.6,-68.6,-67.4,-64.9,-66.6,-68.1,-74.3,-77.1,-73.6,-66.3,-73.1,-74.1]},
+            {"key":"C4","velocity":0.35,"level_db":[-19.4,-9.6,-27.2,-31.7,-49.0,-39.7,-45.7,-45.8,-37.6,-57.5,-47.3,-50.2,-54.4,-41.1,-57.1,-55.2,-54.1,-54.6,-53.1,-65.0,-63.7,-69.1,-65.1,-72.3,-69.6,-73.9]},
+            {"key":"C4","velocity":0.9,"level_db":[-15.6,-7.7,-26.6,-31.7,-42.8,-34.1,-42.8,-39.1,-34.9,-51.9,-46.5,-41.7,-47.8,-33.9,-46.9,-48.0,-46.7,-46.0,-45.9,-56.6,-56.3,-57.0,-54.3,-57.2,-60.8,-61.1,-64.7,-67.9,-65.9,-66.2,-69.8,-69.3,-72.1,-71.2,-73.5,-72.1]},
+            {"key":"E4","velocity":0.35,"level_db":[-2.6,-15.7,-17.6,-32.4,-36.3,-30.1,-29.3,-41.5,-36.0,-40.2,-39.4,-48.1,-49.7,-44.6,-46.1,-48.8,-48.3,-55.3,-52.7,-57.9,-59.5,-61.0,-59.1,-61.0,-58.8,-63.8,-65.5,-64.6,-66.6,-70.2,-70.6,-69.6,-68.3]},
+            {"key":"E4","velocity":0.9,"level_db":[-2.8,-15.9,-15.4,-26.8,-34.0,-28.4,-27.5,-39.4,-38.6,-38.6,-29.3,-39.5,-35.6,-36.9,-40.2,-41.9,-44.2,-46.7,-47.3,-54.9,-54.0,-54.1,-49.6,-52.1,-54.2,-56.7,-57.8,-56.0,-56.3,-58.2,-60.3,-60.2,-62.3,-61.3,-63.0,-64.5,-64.5,-64.4,-64.6,-66.8,-65.2]},
+            {"key":"G4","velocity":0.35,"level_db":[-20.0,-14.1,-8.4,-16.2,-14.8,-23.8,-34.7,-23.3,-34.3,-40.9,-47.7,-35.0,-42.8,-40.1,-47.0,-43.4,-49.6,-54.2,-50.5,-55.1,-52.4,-61.3,-60.3,-62.4,-66.1,-68.2,-67.5,-67.6,-63.2,-68.4]},
+            {"key":"G4","velocity":0.9,"level_db":[-19.8,-13.2,-4.8,-17.1,-15.3,-23.2,-33.2,-18.9,-28.0,-32.5,-34.3,-26.4,-33.2,-36.6,-42.4,-41.6,-44.3,-46.1,-45.2,-47.8,-48.2,-53.7,-49.9,-52.4,-54.4,-56.7,-55.7,-55.3,-57.3,-55.6,-60.3,-62.1,-62.2,-61.9,-63.8,-65.5,-65.8]},
+            {"key":"A4","velocity":0.35,"level_db":[-20.4,-2.8,-30.4,-32.6,-21.3,-34.8,-27.6,-34.7,-44.8,-40.7,-36.8,-42.9,-48.4,-44.8,-48.8,-52.7,-54.7,-58.7,-59.6,-59.6,-56.7,-62.8,-63.8,-66.0,-63.9,-66.5]},
+            {"key":"A4","velocity":0.9,"level_db":[-22.1,-4.1,-26.9,-33.1,-18.9,-35.5,-25.8,-30.0,-35.9,-32.5,-25.6,-38.9,-41.1,-39.2,-41.8,-47.1,-48.7,-48.8,-50.9,-54.6,-51.8,-58.1,-57.0,-54.8,-52.2,-56.1,-57.7,-60.5,-59.4,-61.0,-63.1,-66.1,-67.0,-67.4]},
+            {"key": "C5", "velocity": 0.35, "level_db": [-8.0, -26.4, -32.3, -38.3, -39.4, -37.5, -27.9, -46.4, -46.3, -51.8, -61.8, -51.3, -62.2, -60.5, -60.1, -63.1, -68.8, -65.3, -68.9, -67.1, -72.7, -70.2, -73.3]},
+            {"key":"C5","velocity":0.9,"level_db":[-8.9,-26.8,-34.4,-40.1,-41.4,-34.2,-31.3,-42.4,-39.1,-51.7,-58.1,-52.1,-57.4,-54.7,-60.0,-64.8,-64.1,-63.0,-64.8,-65.1,-67.5,-66.4,-67.0,-69.6,-69.8,-73.3,-71.6,-74.3]},
+            {"key": "E5", "velocity": 0.35, "level_db": [-4.9, -23.1, -20.1, -33.2, -29.5, -32.1, -28.7, -39.8, -44.1, -39.7, -44.5, -47.7, -54.3, -44.4, -46.1, -52.0, -59.6, -57.9, -59.6, -59.3, -61.5, -61.0]},
+            {"key": "E5", "velocity": 0.9, "level_db": [-10.2, -23.0, -15.6, -28.2, -20.7, -34.0, -24.4, -31.6, -32.4, -35.5, -39.7, -43.5, -43.6, -43.8, -46.6, -48.4, -46.9, -52.0, -54.4, -52.7, -53.3, -53.1, -52.0, -52.7]},
+            {"key": "G5", "velocity": 0.35, "level_db": [-16.6, -20.3, -27.4, -17.6, -31.8, -21.8, -32.5, -35.3, -38.0, -40.2, -48.9, -44.7, -46.2, -51.7, -48.6, -53.6, -53.3, -59.6, -53.2, -55.4]},
+            {"key": "G5", "velocity": 0.9, "level_db": [-16.1, -15.7, -23.2, -14.2, -28.5, -22.7, -27.4, -21.9, -31.2, -33.6, -39.0, -36.2, -39.1, -40.9, -41.4, -45.1, -41.9, -44.4, -47.2, -48.3]},
+            {"key": "A5", "velocity": 0.35, "level_db": [-3.1, -33.0, -30.8, -32.6, -32.7, -38.4, -37.1, -42.6, -47.9, -50.2, -52.2, -54.3, -55.6, -56.2, -56.8, -59.7, -61.0, -64.5]},
+            {"key": "A5", "velocity": 0.9, "level_db": [-0.8, -29.3, -30.3, -26.9, -32.1, -31.0, -29.2, -36.4, -41.2, -42.2, -42.3, -45.7, -45.2, -50.2, -50.6, -53.7, -52.8, -57.5]},
+            {"key": "C6", "velocity": 0.35, "level_db": [-7.4, -17.9, -16.3, -31.0, -29.0, -28.1, -38.8, -47.2, -43.7, -48.7, -48.6, -50.6, -51.6, -61.8, -56.1]},
+            {"key": "C6", "velocity": 0.9, "level_db": [-7.7, -20.7, -17.7, -29.5, -27.2, -26.5, -35.9, -41.3, -40.7, -45.4, -44.7, -48.5, -48.5, -51.4, -56.6]},
+            {"key": "E6", "velocity": 0.35, "level_db": [-15.3, -27.1, -32.5, -27.8, -32.7, -39.8, -38.0, -46.1, -50.7, -50.1, -51.4, -59.6]},
+            {"key": "E6", "velocity": 0.9, "level_db": [-16.4, -24.6, -27.2, -21.9, -26.9, -34.2, -33.6, -38.9, -40.9, -41.2, -45.3, -48.2]},
+            {"key": "G6", "velocity": 0.35, "level_db": [-13.7, -10.6, -17.1, -22.0, -38.5, -40.6, -45.4, -47.1, -49.2, -53.6]},
+            {"key": "G6", "velocity": 0.9, "level_db": [-11.9, -11.2, -18.5, -19.1, -34.6, -36.6, -38.0, -39.9, -43.8, -45.7]},
+            {"key": "A6", "velocity": 0.35, "level_db": [-22.9, -19.8, -22.0, -33.1, -37.6, -43.9, -51.4, -50.4, -57.4]},
+            {"key": "A6", "velocity": 0.9, "level_db": [-22.6, -19.1, -22.6, -31.2, -35.5, -38.5, -39.9, -43.6, -44.3]},
+            {"key": "C7", "velocity": 0.35, "level_db": [-20.4, -21.9, -21.2, -34.8, -45.3, -47.7, -54.7]},
+            {"key": "C7", "velocity": 0.9, "level_db": [-20.2, -20.9, -18.8, -35.9, -40.1, -41.4, -45.7]}
+          ],
+          "phase_mode": "random",
+          "motion_db": 2.2,
+          "motion_hz": 8
+        }
+      },
+      {"id": "env", "type": "adsr", "params": {"decay_ms": 100, "sustain": 1, "release_ms": 135, "curve": 0.2}},
+      {"id": "tone", "type": "amp", "inputs": {"in": "string", "gain": "env"}, "params": {"level_db": 0, "velocity": 0}},
+      {"id": "hair", "type": "noise", "params": {"color": "pink"}},
+      {"id": "rub", "type": "filter", "inputs": {"in": "hair"}, "params": {"mode": "lowpass", "cutoff_hz": 5000, "resonance": 0}},
+      {"id": "thin", "type": "filter", "inputs": {"in": "rub"}, "params": {"mode": "highpass", "cutoff_hz": 260, "resonance": 0}},
+      {"id": "grip", "type": "adsr", "params": {"attack_ms": 14, "decay_ms": 100, "sustain": 1, "release_ms": 110, "curve": 0.4}},
+      {
+        "id": "catch",
+        "type": "points",
+        "params": {
+          "unit": "ms",
+          "points": [
+            {"at": 0, "value": 0.55},
+            {"at": 22, "value": 1},
+            {"at": 42, "value": 0.85},
+            {"at": 75, "value": 0.55},
+            {"at": 140, "value": 0.2},
+            {"at": 320, "value": 0}
+          ]
+        }
+      },
+      {"id": "noise", "type": "amp", "inputs": {"in": "thin", "gain": "grip"}, "params": {"velocity": 0}},
+      {"id": "out", "type": "amp", "inputs": {"in": ["tone", "noise"]}, "params": {"velocity": 0}}
+    ],
+    "voice_out": "out",
+    "shared_nodes": [
+      {"id": "box", "type": "body", "inputs": {"in": "voices"}, "params": {"model": "violin", "resonance": 0.75}},
+      {"id": "upper", "type": "filter", "inputs": {"in": "voices"}, "params": {"mode": "highpass", "cutoff_hz": 1300, "resonance": 0}},
+      {"id": "plate", "type": "body", "inputs": {"in": "upper"}, "params": {"model": "violin", "resonance": 0.75, "size": 0.82}},
+      {"id": "bridge", "type": "body", "inputs": {"in": "upper"}, "params": {"model": "violin", "resonance": 0.75, "size": 0.6}},
+      {
+        "id": "place",
+        "type": "room",
+        "inputs": {"in": ["box", {"from": "plate", "gain_db": -3}, {"from": "bridge", "gain_db": -3}]},
+        "params": {
+          "width_m": 6.2,
+          "depth_m": 8.4,
+          "height_m": 3.6,
+          "absorb_low": 0.3,
+          "absorb_mid": 0.27,
+          "absorb_high": 0.4,
+          "spacing_m": 0.4,
+          "source_x": 0.45,
+          "predelay_ms": 2
+        }
+      },
+      {"id": "limit", "type": "limiter", "inputs": {"in": "place"}, "params": {"ceiling_db": -3.5}}
+    ],
+    "out": "limit",
+    "modulation": [
+      {"from": "vibrato", "to": "string.tune_st", "amount": 0.34, "via": "roll"},
+      {"from": "vibrato", "to": "out.level_db", "amount": 0.5, "via": "roll"},
+      {"from": "vibrato", "to": "string.odd_even", "amount": 0.12, "via": "roll"},
+      {"from": "vibrato", "to": "string.tilt_db", "amount": 0.4, "via": "roll"},
+      {"from": "hand", "to": "vibrato.rate_hz", "amount": 0.09},
+      {"from": "note.random", "to": "vibrato.rate_hz", "amount": 0.12},
+      {"from": "note.key", "to": "vibrato.rate_hz", "amount": 0.03},
+      {"from": "breath", "to": "vibrato.depth", "amount": 0.12},
+      {"from": "note.velocity", "to": "vibrato.depth", "amount": 0.12},
+      {"from": "bite", "to": "string.tune_st", "amount": 0.22},
+      {"from": "bite", "to": "string.tune_st", "amount": 0.14, "via": "note.random"},
+      {"from": "hand", "to": "string.tune_st", "amount": 0.03},
+      {"from": "note.random", "to": "string.tune_st", "amount": 0.05},
+      {"from": "arm", "to": "out.level_db", "amount": 1.8},
+      {"from": "arm", "to": "string.tilt_db", "amount": 0.35},
+      {"from": "catch", "to": "string.tilt_db", "amount": -2.0},
+      {"from": "breath", "to": "out.level_db", "amount": 0.9},
+      {"from": "breath", "to": "string.tilt_db", "amount": 0.35},
+      {"from": "hand", "to": "string.tilt_db", "amount": 0.2},
+      {"from": "note.velocity", "to": "out.level_db", "amount": 13.0},
+      {"from": "note.velocity", "to": "env.attack_ms", "amount": -2.7},
+      {"from": "note.random", "to": "env.attack_ms", "amount": 0.35},
+      {"from": "catch", "to": "noise.level_db", "amount": 22.44, "via": "note.velocity"},
+      {"from": "note.random", "to": "noise.level_db", "amount": 3.0},
+      {"from": "note.key", "to": "noise.level_db", "amount": 0.0},
+      {"from": "note.velocity", "to": "noise.level_db", "amount": 12.0}
+    ],
+    "macros": [
+      {
+        "name": "Bow",
+        "help": "from over the fingerboard, soft and flutey, to near the bridge, thin and bright",
+        "default": 0.5,
+        "maps": [{"to": "string.tilt_db", "min": -4.5, "max": 4.5}, {"to": "out.level_db", "min": -16.0, "max": -25.5}]
+      },
+      {
+        "name": "Attack",
+        "help": "from a bow laid on slowly to one that bites",
+        "default": 0.5,
+        "maps": [{"to": "env.attack_ms", "min": 1728.0, "max": 168.75, "curve": 0.3923}]
+      },
+      {
+        "name": "Vibrato",
+        "help": "the left hand, from still to wide; it always arrives after the start of the note",
+        "default": 0.5,
+        "maps": [{"to": "vibrato.depth", "min": 0, "max": 1}]
+      },
+      {"name": "Hair", "help": "the rub of the bow hair on the string", "default": 0.6, "maps": [{"to": "noise.level_db", "min": -63, "max": -33}]},
+      {
+        "name": "Space",
+        "help": "from close and dry to the far side of a live wooden room",
+        "default": 0.25,
+        "maps": [{"to": "place.mix", "min": 0, "max": 0.65, "curve": 0.6075}]
+      }
+    ]
+  },
+  "example": {
+    "loop": false,
+    "beats": 13,
+    "bpm": 76,
+    "notes": [
+      {"bar": 0, "beat": 0, "length_beats": 1.52, "note": "D4", "velocity": 0.62, "string": 1},
+      {"bar": 0, "beat": 1.5, "length_beats": 0.27, "note": "F4", "velocity": 0.7, "string": 1, "slide": true},
+      {"bar": 0, "beat": 1.75, "length_beats": 0.27, "note": "G4", "velocity": 0.76, "string": 1, "slide": true},
+      {"bar": 0, "beat": 2.0, "length_beats": 1.52, "note": "A#4", "velocity": 0.8, "string": 2},
+      {"bar": 0, "beat": 3.5, "length_beats": 0.5, "note": "A4", "velocity": 0.7, "string": 2, "slide": true},
+      {"bar": 1, "beat": 0.02, "length_beats": 1.02, "note": "D5", "velocity": 0.86, "string": 1, "bend": [{"beat": 0, "value": -1.8}, {"beat": 0.06, "value": -1.6}, {"beat": 0.2, "value": 0}]},
+      {"bar": 1, "beat": 1.02, "length_beats": 0.25, "note": "C5", "velocity": 0.8, "string": 1},
+      {"bar": 1, "beat": 1.26, "length_beats": 0.27, "note": "A#4", "velocity": 0.76, "string": 2},
+      {"bar": 1, "beat": 1.51, "length_beats": 0.26, "note": "A4", "velocity": 0.74, "string": 2, "slide": true},
+      {"bar": 1, "beat": 1.75, "length_beats": 0.27, "note": "A#4", "velocity": 0.82, "string": 2, "slide": true},
+      {"bar": 1, "beat": 2.02, "length_beats": 2.02, "note": "G5", "velocity": 0.96, "string": 1, "bend": [{"beat": 0, "value": -1.3}, {"beat": 0.05, "value": -1.1}, {"beat": 0.18, "value": 0}]},
+      {"bar": 2, "beat": 0.02, "length_beats": 0.27, "note": "F5", "velocity": 0.84, "string": 2},
+      {"bar": 2, "beat": 0.27, "length_beats": 0.27, "note": "D#5", "velocity": 0.8, "string": 2, "slide": true},
+      {"bar": 2, "beat": 0.52, "length_beats": 0.5, "note": "D5", "velocity": 0.74, "string": 2, "slide": true},
+      {"bar": 2, "beat": 1.02, "length_beats": 0.52, "note": "A4", "velocity": 0.66, "string": 1},
+      {"bar": 2, "beat": 1.52, "length_beats": 0.52, "note": "F#4", "velocity": 0.7, "string": 1, "slide": true},
+      {"bar": 2, "beat": 2.03, "length_beats": 2.4, "note": "G3", "velocity": 0.5, "string": 3},
+      {"bar": 2, "beat": 2.06, "length_beats": 2.4, "note": "G4", "velocity": 0.68, "string": 2}
+    ]
+  }
+}
